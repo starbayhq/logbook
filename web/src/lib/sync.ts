@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, files, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
+import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, bytesOf, compare, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import type { Store } from './store.ts'
@@ -122,6 +122,8 @@ export class Sync {
         if (this.state !== 'offline' && this.state !== 'signed-out') this.#set('busy')
         if (leaving()) await signOut()
         await this.#store.flush()
+        // A new note that is sent into nowhere cannot get another path here, as the server may know it.
+        if (this.state === 'offline' || !navigator.onLine) await knock()
         // The first list says which vault this is, and nothing is sent before that.
         const first = !this.#store.server.etag
         if (first) await this.#take()

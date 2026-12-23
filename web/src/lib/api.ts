@@ -59,6 +59,9 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   throw new Refused(answer.status, problem.error ?? 'unknown', problem.current)
 }
 
+/** Fails if the server does not answer. */
+export const knock = () => call('GET', '/healthz')
+
 async function json<T>(answer: Response): Promise<T> {
   try {
     return await answer.json() as T

@@ -405,9 +405,12 @@ test('without a connection, a new note only leaves its folder if that cannot cha
   harbor.write('Projects/map.png', 'x')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  harbor.wire = 'cut'
+  harbor.cut()
+  await wake(page)
+  await expect(page.getByText('No connection')).toBeVisible()
   await newNote(page)
   await page.keyboard.type('![[map.png]]')
+  await page.waitForTimeout(1500) // it was sent by now, if it was
   await rename(page, 'Projects/New')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
   await name(page).fill('Logs/New') // the same folder

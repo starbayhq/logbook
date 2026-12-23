@@ -1,0 +1,329 @@
+<h1 align="center">
+  <img src="docs/pictures/cover.svg" width="100%" alt="Starbay Logbook. Your notebook. Always at hand. Beside the words, the sun rises behind the pages of an open logbook on the water.">
+</h1>
+
+<p align="center">
+  <a href="https://logbook.starbayhq.com/">Website</a> &nbsp; ✦ &nbsp;
+  <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
+  <a href="#keys">Keys</a> &nbsp; ✦ &nbsp;
+  <a href="#ai-agents">AI agents</a> &nbsp; ✦ &nbsp;
+  <a href="#where-things-are-kept">Where things are kept</a> &nbsp; ✦ &nbsp;
+  <a href="#run-it-on-a-server">Run it on a server</a> &nbsp; ✦ &nbsp;
+  <a href="#guides">Guides</a>
+</p>
+
+<p align="center">
+  <em>What happens to your notes when the connection drops?</em>
+</p>
+
+**Logbook** has them on your device, and you keep writing. It is a quiet
+notebook that works offline. Your notes stay ordinary Markdown files in one
+folder. It is one small program that you run yourself, and an app you install
+from the browser on every device. Your AI agents can use the notes too, each
+with a key of its own.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/note-dawn.webp">
+  <img src="docs/pictures/note-day.webp" width="100%" alt="Logbook with a list of folders and notes on the left, and a note about a weekend on an island with tasks and a table.">
+</picture>
+
+This is version 0.1. It is young and not finished, so keep a backup of your
+notes. [ROADMAP.md](ROADMAP.md) says what is missing.
+
+## Try it
+
+You need [mise](https://mise.jdx.dev), which gets the right versions of Go,
+Node.js and pnpm for this folder.
+
+```sh
+git clone https://github.com/starbayhq/logbook.git && cd logbook
+mise trust && mise install
+(cd web && mise exec -- pnpm install && mise exec -- pnpm build)
+mise exec -- go build -o bin/logbook .
+mkdir -p tmp/notes
+bin/logbook serve --vault tmp/notes --state tmp/state
+```
+
+It prints an access key once. Open <http://127.0.0.1:1248> and sign in with
+the key. For some notes to play with, run
+`mise exec -- node web/e2e/sample.ts tmp/notes` first.
+
+`bin/logbook` is the whole program. It has the app inside it and needs nothing
+else on the server.
+
+## Keys
+
+<kbd>Ctrl</kbd>+<kbd>K</kbd> opens a menu with every command and its key. They
+are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place of
+<kbd>Ctrl</kbd> and <kbd>⌥</kbd> that of <kbd>Alt</kbd>.
+
+| Key | Does |
+| --- | --- |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | New note. A browser tab keeps that key for itself, so there it is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find in this note, with the browser's own search |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search all notes |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Between reading and editing |
+| <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make this line a task, tick it or untick it |
+| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
+| <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
+| <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |
+| <kbd>Ctrl</kbd>+<kbd>\</kbd> | Hide or show the list |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Download this note |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>?</kbd> | The menu too, when you are not writing |
+
+There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
+
+On a Linux desktop, one key can open [Quick Log](docs/entry-window.md),
+a small window for your logs.
+
+## In a note
+
+Notes open to be read, and logs to be written. To edit a note, double-click a
+word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
+
+Notes are Markdown, and two things are quicker to write:
+
+- `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
+  After `[[`, the names of notes that fit are there to choose from.
+  A picture or a PDF that has the line for itself is shown in the preview.
+- `[] ` at the start of a line makes a task.
+
+Put `#tag` anywhere to tag a note. Click a tag in the preview, or type `#` in the
+search, to see the notes that have it. More words after it narrow them down.
+
+Paste or drop a picture, a PDF or any other file into a note, or use **Add a
+file** in the menu. It is kept on the device first, so this works offline too.
+
+The preview reads notes from Obsidian too: pictures and other notes with
+`![[name]]`, callouts, highlights, comments and footnotes. It never changes a
+file.
+
+The calculator reads the line you are on: `2 + 12 * 3 =`, `67 miles to km`,
+`820 fl oz to l`. The answer is only a hint until you put it in.
+
+## Save a page
+
+- **On a computer,** drag **Save to Logbook** from Settings to the bookmarks bar.
+  Select some text on a page, or nothing, and press the bookmark.
+- **On an Android phone,** install Logbook from the browser. Then it is in the
+  share menu of other apps.
+
+Both open a new entry with the title, the address and the selected text. It is
+not saved until you press **Save** or type in it. Use the bookmark in a browser
+where you have opened Logbook before. The page then goes from one to the other on
+the device itself, also without a connection.
+
+Some sites do not let a bookmark send anything. From most of these you still get
+the title and the address, and have to copy the text yourself. From a few, nothing
+happens.
+
+Logbook does not read or sum up the page. An [agent](#ai-agents) that can open web
+pages can do that later. Ask it, for example: *Go through the pages I saved this
+week, add two lines on each, and move them to Reading.* This sends the text of the
+pages, and of your entries about them, to the company that runs its model.
+
+## Folders
+
+Every note and folder in the list has a button with dots, also in Logs and in
+"Latest first". On a computer it shows up under the mouse, and a right click opens
+the same menu. There you rename and move, start a note in a folder, make a folder
+in it, and move it to the trash. With a mouse you can also drag. After each of
+these, **Undo** is there for a moment.
+
+A folder moves with everything in it, also pictures and hidden files. It never
+joins another one. Links that would lead nowhere are updated, and all others stay
+as they are. This needs a connection. Without one, Logbook says so and changes
+nothing. `Logs` and `trash` keep their names and places.
+
+A folder goes to the trash in the same way: in one step, with everything in it,
+and Logbook says how many notes and files that were. **Trash** takes back the whole
+folder or one note of it. If its name is taken by then, it comes back as `Name-2`.
+`Logs` and `assets` do not go to the trash. An empty folder is just removed.
+
+## Where things are kept
+
+- **Notes** are the `.md` and `.markdown` files in the folder you give to `--vault`. Logbook
+  adds nothing to them and keeps nothing beside them. Other programs can change
+  them at any time.
+- **New entries** go to `Logs/` in that folder, named by date and time. Change it
+  with `--entries`, or use `--entries .` for the folder itself.
+- **Pictures and other files** that you add go to `assets/`, up to 50 MB each. A
+  few letters are added to the name, so that no file replaces another.
+- **Deleted notes and files** move to `trash/`, and so does your version of a note that an
+  agent changes. Nothing is erased, and the app can take them back. A whole folder
+  gets the time in its name there, such as `trash/Projects (2026-05-04 09.30.00)`.
+  If you gave a folder such a name yourself, it has two pairs of brackets there.
+- **State** is the folder you give to `--state`: an ID, hashes of the access key,
+  of each signed-in device and of each agent's key, and the public half of each
+  passkey, which cannot sign anybody in. It also has the names of
+  the last 100 notes that agents changed. It must be outside the notes. If you
+  lose it, no note on the server is lost, but every device and agent needs a new
+  key, and passkeys have to be added again.
+- **Each device** has a full copy of the notes in the browser's storage. Every
+  letter is saved there first, then sent. On a new device the note you open
+  comes first, then the newest ones, and the rest while you read and write.
+
+Pictures, PDFs and other files stay on the server, so a device shows them only
+while it is connected. Signing out also clears the pictures that the browser kept.
+
+**Settings > Files** lists them, the largest first, with the notes that use them.
+It can show only those that no note uses, and move a file to the trash. A file
+that a note names in any way counts as used, also in code or in a comment.
+
+**Export** in Settings saves all notes and files as one ZIP file, without the
+trash. It has the same files and folders as the server.
+
+Logbook leaves out hidden files, symbolic links, notes over 2 MB and notes that
+are not UTF-8. Settings lists the files it could not read.
+
+## Passkeys
+
+**Settings > Passkeys** adds one on a device that is signed in, and asks for your
+access key to do so. After that, the sign-in page also takes your fingerprint, face
+or PIN. This needs https, or `localhost`.
+
+A passkey works only at the address where you added it. Keep the access key: it
+is the way in at another address or on a device without a passkey.
+
+Removing a passkey stops it at once, but devices that are signed in stay signed
+in. If you fear that somebody else got in, run `logbook key` on the server. It
+signs every device out and removes every passkey. Agents keep their keys.
+
+## AI agents
+
+Agents can do everything with your notes that you can: search, read, write,
+edit, move, delete and restore, and make and move folders. They do not update the
+links to what they move, but they hear which links in a note may lead to another
+file from its new folder. To move a folder with notes to the trash, an agent has to
+say how many notes are in it, so that a misunderstanding does not clear a notebook.
+They connect to `/mcp` with a key of their own.
+
+**Settings > Agents** adds one and asks for your access key to do so. You choose
+whether it gets all notes or only some folders. It can only read them, unless you
+choose **Read and change**, which an agent that keeps notes for you needs, such as
+Pilot. To change what an agent may do, add it again with the same name. It gets a
+new key then. Logbook shows the new key once, with a button that copies the
+command for Claude Code and one that copies the JSON for others. There you also
+remove an agent, and see when each was last used, to the hour, and the last 100
+changes that agents made.
+
+The command line on the server does the same. There too, an agent can only read
+unless you say `--write`, and it gets all notes unless you name folders:
+
+```sh
+logbook agent add pilot --state DIR --write            # reads and changes all notes
+logbook agent add claude --state DIR --only Projects   # only reads, in some folders
+logbook agent remove pilot --state DIR                 # works at once
+```
+
+For example, in Claude Code:
+
+```sh
+claude mcp add --transport http logbook https://ADDRESS/mcp \
+  --header "Authorization: Bearer KEY"
+```
+
+Most other agents take the same two things in a JSON file:
+
+```json
+{ "mcpServers": { "logbook": {
+  "url": "https://ADDRESS/mcp",
+  "headers": { "Authorization": "Bearer ${LOGBOOK_KEY}" } } } }
+```
+
+Before an agent changes something you wrote, your version is copied to `trash/`.
+An agent can never save over a change it has not seen. An agent that is limited
+to some folders is not told that others exist. When you or an
+agent rename or move such a folder in Logbook, the limit goes along, also to the
+trash and back. After another program has done that, add the agent again.
+
+What an agent reads goes to the company that runs its model. Logbook itself
+sends nothing anywhere.
+
+## Two devices, one note
+
+While Logbook is in view, a change from another device or an agent appears at
+once, and a file that another program changed within a few seconds.
+
+A save says which version it was made from. If the file has changed since, the
+server writes nothing, and the app shows both versions and asks which to keep.
+A note deleted on one device and changed on another is kept. If it may only have
+moved, the app asks before your changes go to the new place.
+
+## Run it on a server
+
+[docs/server.md](docs/server.md) has every step: a systemd unit, HTTPS with
+Tailscale or another proxy, updates, backups, and coming from Obsidian, ZenNotes
+or JotDown.
+
+**Back up the notes and the state folder.** Sync is not a backup: a mistake
+reaches every device too.
+
+Notes on a device are not encrypted by Logbook. Use a screen lock and an
+encrypted disk. Sign out in Settings to remove them from a device.
+Without a connection, the session and the pictures that the browser kept end
+the next time Logbook reaches the server. The browser's own history still has
+the names of notes you opened, and downloads stay where they are.
+
+Logbook asks for the access key on its sign-in page and when you add an agent or a
+passkey in Settings, and nowhere else. A PDF in a note opens in the browser's own viewer,
+where it can show a question of its own. Never give it your key.
+
+## Work on it
+
+```sh
+./check.sh                    # build, types, tests, then a real browser
+./check.sh -g "two devices"   # only the browser tests with these words
+(cd web && mise exec -- pnpm speed)   # measure with 5,000 made-up notes
+```
+
+The browser tests need Google Chrome. They start real servers on made-up notes
+and cut the connection, kill the browser and fill the storage.
+
+| Where | What |
+| --- | --- |
+| `main.go` | The command line |
+| `internal/vault` | The only code that touches note files |
+| `internal/server` | Sign-in, passkeys, the JSON API, the app's files, and the tools for agents |
+| `web/src/lib/model.ts` | What can happen to a note, without any storage or network |
+| `web/src/lib/store.ts`, `sync.ts` | The copy on the device, and how it meets the server |
+| `web/src/lib/rename.ts` | Names a note or a folder can have, and links that go along |
+| `web/src/lib/passkeys.ts` | How the browser asks the device for a passkey |
+| `web/src/lib/names.ts` | Names to choose from after `[[` |
+| `web/src/lib/clip.ts` | A page from another site or app as an entry, and the bookmark |
+| `web/src/lib/files.ts` | Which notes use a file |
+| `web/src/lib/preview.ts` | A note as a finished page |
+| `web/src/*.svelte` | The screens |
+| `web/src/vendor/calc.js` | The calculator |
+
+The server uses only Go's standard library. The app uses Svelte, and marked for
+the preview.
+
+## Guides
+
+| Guide | Read it to |
+| --- | --- |
+| [Server](docs/server.md) | Install Logbook on a server, update it, back it up, and bring notes from another app |
+| [Quick Log](docs/entry-window.md) | Open a small window for your logs with one key |
+| [Roadmap](ROADMAP.md) | See what is missing and what is not planned |
+
+## Part of Starbay
+
+[Starbay](https://www.starbayhq.com/) is a home for independent, open-source
+projects for personal computing, developer productivity and AI.
+
+- [**Pilot**](https://pilot.starbayhq.com/) is the AI agent you talk to every day.
+- [**Outpost**](https://outpost.starbayhq.com/) sets up and maintains your own always-on development server.
+- [**Deck**](https://deck.starbayhq.com/) is a personal Linux workstation built on Omarchy.
+- **Logbook** is your notebook.
+
+Each one is useful without the others.
+
+## License
+
+Logbook is available under the [MIT License](LICENSE). It doesn’t cover the
+Starbay names and logos. The four fonts have
+[their own open license](web/public/licenses).

@@ -1,0 +1,569 @@
+import type { Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, field, NO_ROUTE, safari, status, test } from './harbor.ts'
+import { writeSample } from './sample.ts'
+
+const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
+
+const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
+const names = (page: Page) => page.locator('.row .name')
+
+test('folders open and close, and stay that way', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  harbor.write('Projects/Pier 3/Relay.md', 'x\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  // The open entry is in a folder that nobody opened.
+  await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
+  await expect(row(page, 'Logs')).toHaveClass(/holds/)
+  await row(page, 'Projects').click()
+  await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Pier 3', 'Crew', 'Harbor', 'Logbook'])
+  await row(page, 'Logs').click()
+  await expect(names(page).nth(3)).toHaveText('Harbor launch moved to Friday')
+  await expect(names(page).nth(4)).toHaveText('Paint for the hull')
+  await row(page, 'Logs').click()
+  await row(page, 'Logbook').click()
+
+  await page.reload()
+  await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Pier 3', 'Crew', 'Harbor', 'Logbook'])
+  await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
+
+  await page.goto('/note/Projects/Pier%203/Relay.md') // a link
+  await expect(page.locator('.row[aria-current]')).toHaveText('Relay')
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.type('frost') // a search, which has no folders
+  await expect(page.locator('.row')).toHaveCount(1)
+  await expect(page.locator('.row')).toContainText('Garden')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.press('Escape')
+  await expect(row(page, 'Garden')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Beans')
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByLabel('Access key').waitFor()
+  expect(await page.evaluate(() => localStorage.getItem('logbook.folders'))).toBe(null)
+  expect(laptop.problems).toEqual([])
+})
+
+test('another app at the same host name gets nothing to sign in with', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const got: (string | undefined)[] = []
+  const other = createServer((ask, answer) => { got.push(ask.headers.cookie ?? ask.headers.authorization); answer.end('hello') })
+  await new Promise<void>(resolve => other.listen(0, '127.0.0.1', resolve))
+  const address = `http://127.0.0.1:${(other.address() as AddressInfo).port}`
+  await page.goto(address + '/api/file/none')
+  await page.evaluate(() => Promise.all(['/', '/api/notes', '/api/file?name=a.png'].map(path => fetch(path, { credentials: 'include' }))))
+  other.close()
+  expect(got).toEqual([undefined, undefined, undefined, undefined])
+  await page.goto('/')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+})
+
+test('the export has every note', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const page = await (await harbor.device()).signIn()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('dialog')).toContainText(harbor.notes)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^logbook_\d{4}-\d\d-\d\d_\d{6}\.zip$/)
+  const zip = readFileSync(await (await download).path())
+  for (const file of harbor.files()) expect(zip.includes(file)).toBe(true)
+})
+
+test('an agent gets a key, changes a note, and is removed', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const panel = page.getByRole('dialog')
+  const agents = async () => {
+    await page.getByRole('button', { name: 'Settings' }).first().click()
+    await page.getByRole('tab', { name: 'Agents' }).click()
+  }
+  /** As the agent does it. */
+  const use = async (key: string, tool: string, args: unknown) => {
+    const answer = await fetch(harbor.url + '/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+    })
+    return answer.ok ? (await answer.json()).result.content[0].text as string : answer.status
+  }
+  await agents()
+  await expect(panel).toContainText('No agent can use your notes yet.')
+  await expect(panel).toContainText('Nothing yet.')
+  await panel.getByRole('button', { name: 'Add an agent…' }).click()
+  await page.keyboard.type('pilot')
+  await panel.getByLabel('Your access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  // Nothing is chosen for the owner that would give more than reading.
+  await expect(panel.getByRole('alert')).toHaveText('Choose which notes it can use.')
+  await expect(panel.getByRole('radio', { name: 'Only read' })).toBeChecked()
+  await panel.getByRole('radio', { name: 'Read and change' }).check()
+  await panel.getByRole('radio', { name: 'Only some folders' }).check()
+  await panel.getByRole('button', { name: 'Projects', exact: true }).click()
+  await panel.getByLabel('Your access key').fill('wrong')
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('alert')).toHaveText('That is not the access key.')
+  await panel.getByLabel('Your access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('The key for pilot')
+  const key = (await panel.locator('code').textContent())!
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  await panel.getByRole('button', { name: 'Copy for Claude Code' }).click()
+  await expect(page).toHaveTitle(`claude mcp add --transport http logbook ${harbor.url}/mcp --header "Authorization: Bearer ${key}"`)
+  await expect(panel.getByRole('button', { name: 'Copied' })).toHaveCount(1)
+  await panel.getByRole('button', { name: 'Copy as JSON for others' }).click()
+  await expect.poll(async () => JSON.parse(await page.title())).toEqual({ mcpServers: { logbook: { url: harbor.url + '/mcp', headers: { Authorization: 'Bearer ' + key } } } })
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('body')).not.toContainText(key)
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, history.state]))).not.toContain(key)
+
+  expect(await use(key, 'write', { path: 'Projects/Plan.md', text: '# Plan\n\nFrom the pilot.\n' })).toContain('Saved')
+  expect(await use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: Projects.')
+  expect(await use(key, 'write', { path: 'Projects/Old.md', text: 'x' })).toContain('Saved')
+  expect(await use(key, 'trash', { path: 'Projects/Old.md' })).toContain('Moved to trash')
+  await agents()
+  await expect(panel.locator('li')).toContainText(/pilot.*Can read and change Projects\. Last used/)
+  await expect(panel.locator('.row')).toHaveCount(3)
+  await expect(panel.locator('.row .place')).toHaveText(['Moved to the trash by pilot, Projects', 'Written by pilot, Projects', 'Written by pilot, Projects'])
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await panel.locator('.row', { hasText: 'Plan' }).click()
+  await expect(field(page)).toHaveValue('# Plan\n\nFrom the pilot.')
+  await expect(page.locator('main > header .path')).toHaveText('Projects/Plan.md')
+  await agents()
+  await panel.locator('.row', { hasText: 'Old' }).first().click()
+  await expect(panel.getByRole('tab', { selected: true })).toHaveText('Trash')
+  await panel.getByRole('button', { name: 'Close' }).click()
+
+  await agents()
+  await panel.getByRole('button', { name: 'Remove pilot' }).click()
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toContain('From the pilot.')
+  await panel.getByRole('button', { name: 'Remove pilot' }).click()
+  await panel.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(panel).toContainText('No agent can use your notes yet.')
+  await expect(panel.locator('.row')).toHaveCount(3)
+  expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
+
+  await page.keyboard.press('Escape')
+  harbor.wire = 'cut'
+  await agents()
+  await expect(panel.getByRole('alert')).toHaveText('The server does not answer. This needs a connection, so try again later.')
+  harbor.wire = 'fine'
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel).toContainText('Written by pilot')
+  expect(laptop.problems).toEqual([])
+})
+
+test('the sections of the settings do one thing at a time, and nothing once they are closed', async ({ harbor }) => {
+  harbor.write('Old/Plan.md', 'old plan\n')
+  harbor.write('Projects/Harbor.md', 'x\n')
+  harbor.agent('one')
+  await fetch(harbor.url + '/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + harbor.agent('two') },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'trash', arguments: { path: 'Old', notes: 1 } } }),
+  })
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const panel = page.getByRole('dialog')
+  const toast = page.locator('.toast')
+  const open = async (section: string) => {
+    if (!await panel.isVisible()) await page.keyboard.press('Control+,')
+    await panel.getByRole('tab', { name: section }).click()
+  }
+  const NO_ANSWER = 'The server does not answer. This needs a connection, so try again later.'
+  /** Holds what goes to this path until the returned function lets it go. */
+  const hold = (path: string) => {
+    let go = () => {}, asked = 0
+    const held = new Promise<void>(resolve => { go = resolve })
+    harbor.before = one => one === path ? (asked++, held) : undefined
+    return { go, asked: () => asked }
+  }
+
+  // Pressed twice, it is asked for once.
+  await open('Agents')
+  await panel.getByRole('button', { name: 'Remove one' }).click()
+  const removing = hold('/api/agents/remove')
+  await panel.getByRole('button', { name: 'Remove', exact: true }).evaluate((node: HTMLButtonElement) => { node.click(); node.click() })
+  await expect.poll(removing.asked).toBe(1)
+  await expect(panel.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled()
+  removing.go()
+  await expect(panel.locator('li .title')).toHaveText(['two'])
+  expect(removing.asked()).toBe(1)
+
+  // The key of a new agent comes when its section is closed. It is shown nowhere.
+  await panel.getByRole('button', { name: 'Add an agent…' }).click()
+  await panel.getByLabel('Name', { exact: true }).fill('late')
+  await panel.getByRole('radio', { name: 'All notes' }).check()
+  await panel.getByLabel('Your access key').fill(harbor.key)
+  const adding = hold('/api/agents')
+  const answer = page.waitForResponse(one => one.url().endsWith('/api/agents') && one.request().method() === 'POST')
+  await page.keyboard.press('Enter')
+  await expect.poll(adding.asked).toBe(1)
+  await open('General')
+  adding.go()
+  const { key } = await (await answer).json()
+  await open('Agents')
+  await expect(panel.locator('li', { hasText: 'late' })).toContainText('Can only read all notes.')
+  expect(await page.content()).not.toContain(key)
+
+  // What was pressed did not work. That is said where it was pressed, or in the window if the section is closed.
+  await open('Trash')
+  await panel.locator('.row', { hasText: 'Old' }).click()
+  await expect(panel.locator('.row')).toHaveText(/Plan/)
+  harbor.wire = 'cut'
+  const back = panel.getByRole('button', { name: 'Take back the whole folder' })
+  await back.click()
+  await expect(panel.getByRole('alert')).toHaveText(NO_ANSWER)
+  await expect(panel.locator('.list').getByRole('alert')).toHaveCount(0) // which can be long
+  harbor.wire = 'fine'
+  const taking = hold('/api/folder/restore')
+  await back.click()
+  await expect.poll(taking.asked).toBe(1)
+  await panel.getByRole('button', { name: 'Close' }).click()
+  harbor.wire = 'lose answers'
+  taking.go()
+  await expect(toast).toHaveText(NO_ANSWER)
+  harbor.wire = 'fine'
+  expect(laptop.problems).toEqual([])
+})
+
+test('signing out without a connection still ends the session', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  harbor.cut() // Chrome's own offline mode lets some requests of a closing page through
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.locator('main')).toContainText('There is no connection')
+  expect((await laptop.context.cookies()).length).toBe(1)
+
+  harbor.wire = 'fine'
+  await expect(page.locator('main')).toContainText('Enter the access key once', { timeout: 20_000 })
+  await expect.poll(async () => (await laptop.context.cookies()).length).toBe(0)
+  await expect(page.locator('.row')).toHaveCount(0)
+  await laptop.signIn()
+  expect(laptop.problems).toEqual([])
+})
+
+test('signing out in one window empties the other, also if the server does not answer', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'private')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('private')
+  await laptop.context.route(/api\/session/, () => {}) // nothing ever comes back
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await other.keyboard.type(' and more')
+  for (const one of [page, other]) {
+    await expect(one.getByLabel('Access key')).toBeVisible()
+    await expect(field(one)).toHaveCount(0)
+  }
+  await page.waitForTimeout(500) // longer than a letter waits to be written
+  expect(await page.evaluate(() => new Promise(resolve => {
+    indexedDB.open('logbook').onsuccess = ({ target }) => {
+      const notes = (target as IDBOpenDBRequest).result.transaction('notes').objectStore('notes').getAll()
+      notes.onsuccess = () => resolve(notes.result)
+    }
+  }))).toEqual([])
+  expect(await page.evaluate(() => Object.values(localStorage).join())).not.toContain('private')
+  expect(laptop.problems).toEqual([])
+})
+
+test('signing in again before the server has ended the last session', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('Logs/2026-12-01-080000.md', 'private')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  let ends = 0
+  let late = () => {}
+  await laptop.context.route(/api\/session/, async route => {
+    if (route.request().method() === 'DELETE') ends++
+    else return route.continue()
+    if (ends === 1) return // never answered, so the sign-in page asks again
+    if (ends === 2) await new Promise<void>(resolve => { late = resolve })
+    await route.continue().catch(() => {})
+  })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect.poll(() => ends).toBe(2)
+  await page.getByLabel('Access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('logbook.leaving'))).toBe(null)
+  late()
+  await expect(field(page)).toHaveValue('private')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a damaged session only asks for the key again', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', '![[pier.png]]')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  for (const damaged of ['{"secret":', 'null']) {
+    await page.evaluate(text => localStorage.setItem('logbook.session', text), damaged)
+    await page.reload()
+    await expect(page.locator('.sync')).toContainText('Signed out')
+    await page.keyboard.press('Control+e')
+    await expect(page.locator('article')).toContainText('pier.png')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Sign out…' }).click()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await page.waitForURL('/')
+    await laptop.signIn()
+  }
+  expect(laptop.problems).toEqual([])
+})
+
+test('there is always a note to show', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Projects/Crew.md') // a link, before this device had any note
+  const open = page.locator('main > header .path')
+  await expect(open).toHaveText('Projects/Crew.md')
+  await row(page, 'Projects').click() // closes the folder
+  await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('d')
+  await expect(page.getByText('Moved to trash')).toBeVisible()
+  await expect(open).toHaveText(/^Logs\//) // the latest one
+  await expect(field(page)).not.toHaveValue('')
+  expect(laptop.problems).toEqual([])
+})
+
+test('the keys in the folders', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('o')
+  await row(page, 'Projects').focus()
+  await page.keyboard.press('ArrowLeft') // it is closed already
+  await expect(page.locator('.row')).toHaveCount(5)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.row')).toHaveCount(7)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.row')).toHaveCount(7)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.row')).toHaveCount(5)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.row')).toHaveCount(7)
+  await expect(row(page, 'Projects')).toBeFocused()
+
+  // Up and down go through the notes in the order they are seen.
+  for (const name of ['Crew', 'Harbor', 'Logbook']) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('.row[aria-current]')).toHaveText(name)
+    await expect(page.locator('.row[aria-current]')).toBeFocused()
+  }
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect(field(page)).toHaveValue(/# Harbor/)
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('d')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note can be left before its preview is there', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device('laptop', { serviceWorkers: 'block' })
+  const page = await laptop.signIn()
+  let go = () => {}
+  const held = new Promise<void>(resolve => { go = resolve })
+  await page.route(/assets\/preview-.*\.js/, async route => { await held; await route.continue() })
+  const asked = page.waitForRequest(/assets\/preview-.*\.js/)
+  await page.goto('/note/Projects/Crew.md')
+  await asked
+  await page.keyboard.press('Control+Shift+o')
+  await expect(field(page)).toBeFocused()
+  const came = page.waitForResponse(/assets\/preview-.*\.js/)
+  go()
+  await (await came).finished()
+  await page.keyboard.type('New')
+  await expect(status(page)).toHaveText('Synced')
+  await row(page, 'Crew').click()
+  await expect(page.getByRole('article')).toBeVisible()
+  // Without a service worker the app has another problem, which is not the question here.
+  expect(laptop.problems.filter(one => /path/.test(one))).toEqual([])
+})
+
+test('a new note goes into the folder', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.goto('/note/Projects/Crew.md')
+  const path = page.locator('main > header .path')
+  const made = (folder: string) => harbor.files().filter(file => new RegExp(`^${folder}\\d{4}-\\d\\d-\\d\\d-\\d{6}(-\\d)?\\.md$`).test(file) && /^New/.test(harbor.read(file)!))
+  await expect(page.locator('.row[aria-current]')).toHaveText('Crew')
+  await page.keyboard.press('Control+Shift+o')
+  await expect(path).toHaveText('New note in Projects') // where the open note was
+  await row(page, 'Garden').click()
+  await expect(path).toHaveText('New note in Garden')
+  await row(page, 'Garden').click() // closed again, but the note will be seen
+  await field(page).focus()
+  await page.keyboard.type('New for the garden')
+  await expect(page.locator('.row[aria-current]')).toHaveText(/^New for the garden/)
+  await expect(status(page)).toHaveText('Synced')
+  expect(made('Garden/')).toHaveLength(1)
+  expect(page.url()).toContain('/note/Garden/')
+
+  await row(page, 'Logbook').click() // a note ends what the folder began
+  await page.keyboard.press('Control+Shift+o')
+  await expect(path).toHaveText('New note')
+  await page.keyboard.type('New at the top')
+  await expect(status(page)).toHaveText('Synced')
+  expect(made('')).toHaveLength(1)
+
+  await row(page, 'Garden').click()
+  await page.getByRole('button', { name: /^Logs \d/ }).click()
+  await page.keyboard.press('Control+Shift+o')
+  await expect(path).toHaveText('New entry')
+  await page.keyboard.type('New entry')
+  await expect(status(page)).toHaveText('Synced')
+  expect(made('Logs/')).toHaveLength(1)
+  expect(laptop.problems).toEqual([])
+})
+
+test('the latest notes first', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  const latest = page.getByRole('button', { name: 'Latest first' })
+  await latest.click()
+  await expect(latest).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.row')).toHaveCount(11)
+  await expect(page.locator('.row').nth(4)).toContainText('Projects · The starship docks')
+  await page.reload()
+  await expect(page.locator('.row')).toHaveCount(11)
+  await page.getByRole('button', { name: /^Logs \d/ }).click()
+  await expect(latest).toBeHidden()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog').getByRole('button', { name: /folders/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('l')
+  await expect(latest).toHaveAttribute('aria-pressed', 'false')
+  await expect(row(page, 'Projects')).toBeVisible()
+})
+
+test('a closed folder shows that a note in it needs review', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.goto('/note/Projects/Crew.md')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Crew')
+  await page.keyboard.press('Enter')
+  harbor.wire = 'cut'
+  await page.keyboard.type('mine ')
+  await expect(status(page)).toHaveText('Saved on device')
+  await expect(row(page, 'Crew').locator('.dot')).toBeVisible()
+  harbor.write('Projects/Crew.md', '# Theirs\n')
+  harbor.wire = 'fine'
+  await page.keyboard.press('Control+s')
+  await expect(row(page, 'Crew').getByText('Needs review')).toBeVisible()
+  await expect(row(page, 'Projects').getByText('Needs review')).toHaveCount(0)
+  await row(page, 'Projects').click()
+  await expect(row(page, 'Projects').getByText('Needs review')).toBeVisible()
+})
+
+test('a folder with thousands of notes', async ({ harbor }) => {
+  for (let i = 1; i <= 3000; i++) harbor.write(`Archive/Note ${i}.md`, `text ${i}\n`)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.goto('/note/Archive/Note%202500.md')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Note 2500')
+  await expect(page.locator('.row[aria-current]')).toBeInViewport()
+  expect(await page.locator('.row').count()).toBeLessThan(200)
+  await page.locator('.row[aria-current]').click()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'Note 2503')).toBeFocused()
+  const list = page.getByRole('navigation', { name: 'Notes' })
+  await list.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(row(page, 'Note 3000')).toBeInViewport()
+  await list.evaluate(node => { node.scrollTop = 0 })
+  await expect(row(page, 'Note 1')).toBeInViewport()
+  await list.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(row(page, 'Note 3000')).toBeInViewport()
+  await page.evaluate(() => document.querySelector('nav')!.scrollTo(0, 0))
+  await row(page, 'Archive').click()
+  await expect(names(page)).toHaveText(['Archive'])
+})
+
+test('folders on a phone', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const deep = 'Projects/Harbor/Lights/Pier 3/Relays/Suppliers/2026/Quotes/October'
+  harbor.write(`${deep}/Lens and housing from the works in Aberdeen.md`, 'x\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await page.getByRole('button', { name: /^Notes/ }).tap()
+  for (const name of deep.split('/')) await row(page, name).first().tap()
+  const last = row(page, 'Lens and housing from the works in Aberdeen')
+  await expect(last).toBeInViewport()
+  expect((await last.boundingBox())!.height).toBe(44)
+  expect((await last.locator('.name').boundingBox())!.width).toBeGreaterThan(200)
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('nav')!.scrollWidth])).toEqual([393, 393])
+  await page.getByRole('button', { name: 'New note' }).last().tap()
+  await expect(page.locator('main > header .path')).toHaveText(`New note in ${deep}`)
+  await page.goBack()
+  await last.tap()
+  await expect(field(page)).toHaveValue('x')
+  await expect(page.locator('aside')).toBeHidden()
+  await page.goBack()
+  await expect(last).toBeInViewport()
+  expect(device.problems).toEqual([])
+})
+
+test('tags, from the search and from a note', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  harbor.write('Projects/Orbit.md', '# Orbit\n\nFuel first. #ship/fuel #pilot\n')
+  harbor.write('Logs/2026-12-23-101000.md', 'Said the tower\n\nFrom [Chat](https://pilot.example/chats/3) #pilot\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  const tag = (name: string) => page.getByRole('group', { name: 'Tags' }).getByRole('button', { name })
+  await page.keyboard.press('Control+k')
+  await page.getByText('Find by tag').click()
+  await expect(search).toHaveValue('#')
+  await expect(page.getByRole('group', { name: 'Tags' }).getByRole('button')).toHaveText(['#pilot 2', '#harbor 1', '#launch 1', '#ship/fuel 1'])
+  await page.keyboard.type('pi')
+  await tag('#pilot').click()
+  await expect(search).toHaveValue('#pilot ')
+  await expect(page.locator('.row')).toHaveCount(2)
+  await expect(page.locator('.row').filter({ hasText: 'Said the tower' })).not.toContainText('chats/3')
+  await page.keyboard.type('fuel') // the keys stayed in the search
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await page.locator('article').getByRole('link', { name: '#ship/fuel' }).click()
+  await expect(search).toHaveValue('#ship/fuel')
+  await expect(page.locator('.row')).toHaveCount(1)
+  await search.fill('#harbor') // from the list at the top of the note
+  await expect(page.locator('.row')).toContainText('Harbor')
+  expect(laptop.problems).toEqual([])
+
+  const device = await harbor.device('phone', phone)
+  const small = await device.signIn()
+  await small.goto('/note/Projects/Orbit.md')
+  await small.locator('article').getByRole('link', { name: '#pilot' }).tap()
+  await expect(small.locator('aside')).toBeVisible()
+  await expect(small.locator('.row')).toHaveCount(2)
+  await small.locator('.row').filter({ hasText: 'Orbit' }).tap()
+  await expect(small.locator('article')).toBeVisible()
+  expect(device.problems).toEqual([])
+})

@@ -1,0 +1,73 @@
+#!/bin/sh
+# Shows Quick Log, the small window of Logbook, or hides it if it is in front.
+# docs/entry-window.md says how to put it on a key.
+page=log
+url=${1:-$LOGBOOK_URL}
+url=${url%/}/$page?small
+case $url in http://* | https://*) ;; *) echo 'Usage: logbook-entry https://ADDRESS' >&2; exit 1 ;; esac
+
+launch() {
+  # On Omarchy, xdg-settings only names a wrapper around the default browser.
+  if command -v omarchy-launch-webapp; then omarchy-launch-webapp "$url"; return; fi
+  default=$(xdg-settings get default-web-browser)
+  default=${default%.desktop}
+  case $default in
+    google-chrome* | chromium* | brave* | microsoft-edge*) default="$default $default-stable ${default%-browser}" ;;
+    *) default= ;;
+  esac
+  for browser in $default google-chrome-stable chromium chromium-browser brave brave-browser microsoft-edge-stable; do
+    if command -v "$browser"; then "$browser" --app="$url"; return; fi
+  done
+}
+
+if [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ]; then launch >/dev/null 2>&1 & exit; fi
+
+# One at a time, or a second press during the start would open a second window.
+exec 9>"$XDG_RUNTIME_DIR/logbook-entry.lock"
+flock -n 9 || exit 0
+
+# The browser names the window after the address, without the port, and the
+# profile: chrome-notes.example.com__log-Default
+host=${url#*://}
+host=${host%%/*}
+class="-${host%:*}__$page-"
+hidden=special:logbook-entry
+
+find_window() {
+  hyprctl clients | while read -r key value; do
+    case $key in
+      Window) address=${value%% *} ;;
+      class:) case $value in *"$class"*) echo "$address"; break ;; esac ;;
+    esac
+  done
+}
+
+tell() { hyprctl "$@" >/dev/null; }
+
+window=$(find_window)
+if [ -z "$window" ]; then
+  # It starts out of sight, so that it does not push other windows around.
+  tell eval "hl.window_rule({ name = 'logbook-entry', match = { class = '.*$class.*' }, workspace = '$hidden silent', float = true, size = { 860, 580 } })"
+  launch >/dev/null 2>&1 9>&- &
+  tries=200
+  while window=$(find_window); [ -z "$window" ]; do
+    tries=$((tries - 1))
+    [ $tries -gt 0 ] || exit 1
+    sleep 0.05
+  done
+else
+  read -r _ active _ <<END
+$(hyprctl activewindow)
+END
+  if [ "$active" = "$window" ]; then
+    tell dispatch "hl.dsp.window.move({ window = 'address:0x$window', workspace = '$hidden', follow = false })"
+    exit
+  fi
+fi
+
+read -r _ here _ <<END
+$(hyprctl activeworkspace)
+END
+tell dispatch "hl.dsp.window.move({ window = 'address:0x$window', workspace = '$here', follow = false })"
+tell dispatch "hl.dsp.window.center({ window = 'address:0x$window' })"
+tell dispatch "hl.dsp.focus({ window = 'address:0x$window' })"

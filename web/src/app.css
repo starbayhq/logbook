@@ -1,0 +1,117 @@
+@font-face { font-family: "Instrument Sans"; src: url("./fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("./fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("./fonts/literata.woff2") format("woff2"); font-weight: 200 900; font-display: fallback; }
+@font-face { font-family: "Literata"; src: url("./fonts/literata-italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: fallback; }
+@font-face { font-family: "Fraunces"; src: url("./fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: fallback; }
+@font-face { font-family: "Fraunces"; src: url("./fonts/fraunces-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: fallback; }
+
+/* Starship Day and Starship Dawn, from starbay-branding/tokens/colors.css. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#fff8e9, #1e282b);
+  --surface: light-dark(#f8f0de, #172023);
+  --raised: light-dark(#f4ebd7, #2b383b);
+  --border: light-dark(#cec9b5, #536961);
+  --line: light-dark(#e2dbc6, #33443f);
+  --heading: light-dark(#11181a, #fff1d8);
+  --text: light-dark(#1e282b, #e2dac1);
+  --secondary: light-dark(#50645e, #a3b5a9);
+  --accent: light-dark(#a4420a, #ffab73);
+  --green: light-dark(#4d6a27, #a7c489);
+  --gold: light-dark(#805b08, #e6bf7c);
+  --red: light-dark(#af3433, #fb948e);
+  --sea: light-dark(#166c60, #80c1b2);
+  --rose: light-dark(#a43c5b, #e7a0af);
+  --tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --dawn: linear-gradient(light-dark(#d66382, #e7a0af), light-dark(#e1662d, #ffab73));
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* A note as it reads: its text and its headings. */
+  --reading: "Literata", Georgia, serif;
+  --display: "Fraunces", Georgia, serif;
+  --control: 2rem;
+  /* The space beside a note. Reading and writing start at the same place. */
+  --side: max(1.5rem, calc((100cqi - 41rem) / 2));
+}
+@media (max-width: 639px) { :root { --side: 1rem; } }
+:root[data-theme="day"] { color-scheme: light; }
+:root[data-theme="dawn"] { color-scheme: dark; }
+@media (pointer: coarse) { :root { --control: 2.75rem; } }
+
+*, ::before, ::after { box-sizing: border-box; }
+::selection { background: #486356; color: #fff1d8; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+body { background: var(--background); color: var(--text); font: 0.875rem/1.5 var(--sans); -webkit-tap-highlight-color: transparent; overflow: hidden; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+h1, h2 { color: var(--heading); font-weight: 600; letter-spacing: -0.015em; }
+button, input { font: inherit; color: inherit; border-radius: 0; margin: 0; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: start; touch-action: manipulation; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: var(--control); padding: 0 0.875rem;
+  border: 1px solid var(--border); background: var(--raised); color: var(--heading); white-space: nowrap; }
+.button:hover { background: color-mix(in srgb, var(--accent) 10%, var(--raised)); }
+.button.main { background: var(--accent); border-color: var(--accent); color: var(--background); font-weight: 600; }
+.button.main:hover { background: color-mix(in srgb, var(--heading) 12%, var(--accent)); }
+.icon { display: inline-grid; place-items: center; width: var(--control); height: var(--control); flex: none; color: var(--secondary); }
+.icon:hover { color: var(--heading); background: var(--tint); }
+.link { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* A note in the list or in the folders. */
+.row { width: 100%; border-inline-start: 2px solid transparent; }
+.row:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.row[aria-current] { background: var(--tint); border-inline-start-color: var(--accent); }
+.row:focus-visible { outline-offset: -2px; }
+/* The dots for its menu. With a mouse or a keyboard, only where they are needed. */
+.more:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { li:not(:has(> button:hover), :focus-within) > .more { visibility: hidden; } }
+.dot { margin-inline-start: 0.5rem; width: 0.375rem; height: 0.375rem; align-self: center; background: var(--gold); }
+.flag { margin-inline-start: 0.5rem; font-size: 0.75rem; color: var(--red); }
+
+/* The one box that has the reader's attention. */
+.dawn.dawn:focus-within { /* twice, to win over the box's own border */ border-color: transparent; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box; }
+
+/* Of a few things, one. */
+.choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--border);
+  label { position: relative; cursor: pointer; }
+  label + label { border-inline-start: 1px solid var(--border); }
+  input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+  span { display: grid; place-items: center; min-height: var(--control); }
+  :checked + span { background: var(--tint); color: var(--accent); font-weight: 600; }
+  :focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+
+/* A section of the settings: words at the top, and mostly a list under them. */
+.panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0.75rem 1.25rem 0; overflow: hidden auto; overscroll-behavior: contain;
+  header { display: flex; align-items: center; margin: -0.25rem 0 0.25rem -0.5rem; }
+  header h2 { min-width: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  p, .may { color: var(--secondary); overflow-wrap: anywhere; }
+  .bad { margin-top: 0.375rem; color: var(--red); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  .list, form { flex: 1; min-height: 0; margin: 0.75rem -1.25rem 0; padding-bottom: 1rem; overflow: hidden auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+  .list > p { padding: 0.75rem 1.25rem 0; }
+  .list > .actions { padding-inline: 1.25rem; }
+  ul { list-style: none; }
+  li, .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; }
+  li { border-bottom: 1px solid var(--line); }
+  li > :is(.may, .actions) { grid-column: 1 / -1; }
+  .row { padding: 0.4375rem 1.25rem; }
+  .row:hover { background: var(--tint); }
+  .title, .place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { font-weight: 560; color: var(--heading); }
+  .place { color: var(--sea); }
+  form { padding: 0.25rem 1.25rem 1.25rem; }
+  form > :is(label, h3) { display: block; margin: 0.75rem 0 0.375rem; font-size: inherit; font-weight: 600; color: var(--heading); }
+  form p { margin-top: 0.375rem; }
+  .field { border: 1px solid var(--border); background: var(--raised); }
+  .field input { width: 100%; height: calc(var(--control) + 0.25rem); padding: 0 0.625rem; border: 0; outline: 0; background: none; }
+  .field [type="password"] { font-family: var(--mono); }
+  .row > :nth-child(2) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
+}
+@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } .panel li .link { padding: 0.75rem; margin: -0.75rem; } .panel .field input { font-size: max(1rem, 16px); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .button, .icon, .row { transition: background-color 120ms, color 120ms; }
+}

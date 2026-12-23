@@ -1,0 +1,554 @@
+// Keeps this device and the server the same. Every save names the version it
+// was made from, so the server refuses one that would undo somebody else's
+// work. Only one window at a time does this. Pictures and other files go by
+// themselves, after the notes, so that a large one holds nothing up.
+import { changed, files, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
+import { accepted, bytesOf, compare, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
+import { folders, moved, spelled } from './rename.ts'
+import type { Store } from './store.ts'
+import { folder, freePath, isBlank, same, within } from './text.ts'
+
+export type State =
+  | 'idle' | 'busy'
+  | 'offline' // no answer
+  | 'trouble' // the server has a problem, such as a full disk
+  | 'signed-out'
+  | 'other-vault' // this address has other notes now
+
+const AFTER_TYPING = 1000
+const WHILE_TYPING = 5000
+const POLL = 20_000
+const WAITS = [1000, 3000, 8000, 15_000]
+/** So that an agent that changes many notes does not keep this device busy. */
+const REST = 500
+const BATCH = 500
+/** The newest notes come before the others, so that the list has something to show. */
+const NEWEST = 50
+/** A file that did not get through costs data every time, so the waits grow to ten minutes. */
+const fileWait = (failures: number) => Math.min(5000 * 2 ** failures, 600_000)
+
+async function hashOf(text: string): Promise<string> {
+  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(sum), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export class Sync {
+  state: State = 'idle'
+  /** The first sync: how many notes are here, of how many. */
+  progress: { done: number; all: number } | null = null
+  onchange = () => {}
+  /** The path of the note that the owner waits for. It comes before all others. */
+  wanted: () => string | undefined = () => undefined
+
+  #store: Store
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #at = Infinity
+  #running = false
+  #pull = false
+  #failures = 0
+  #typing = 0
+  #sending = false
+  #filesAt = 0
+  #fileFailures = 0
+  /** While this window waits for the server to say that something changed. */
+  #waiting: AbortController | undefined
+  #waitFailures = 0
+  /** The tag of a list that the server called old twice, and the last one that it called old. */
+  #old = ''
+  #told = ''
+
+  constructor(store: Store) { this.#store = store }
+
+  start() {
+    const now = () => {
+      if (document.visibilityState !== 'visible') return
+      this.#old = this.#told = ''
+      this.soon(0, true)
+    }
+    addEventListener('online', () => { this.#filesAt = 0; now() })
+    addEventListener('focus', now)
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' ? now() : void this.leave())
+    addEventListener('pagehide', () => void this.leave())
+    setInterval(now, POLL)
+    now()
+  }
+
+  /** The window may be closed at any moment now. */
+  async leave() {
+    this.#waiting?.abort()
+    await this.#store.leave()
+    if (this.#store.due(Date.now()).length) this.soon(0)
+  }
+
+  /** Something was typed. */
+  typed() {
+    const now = Date.now()
+    this.#typing ||= now
+    this.#plan(Math.min(now + AFTER_TYPING, this.#typing + WHILE_TYPING), true)
+  }
+
+  soon(delay = 0, pull = false) {
+    this.#pull ||= pull
+    if (pull || delay === 0) this.#failures = Math.min(this.#failures, 1)
+    this.#plan(Date.now() + delay)
+  }
+
+  /** Tries everything again at once. */
+  retry() {
+    this.#filesAt = 0
+    this.soon(0, true)
+  }
+
+  #plan(at: number, later = false) {
+    if (!later && this.#at <= at) return
+    clearTimeout(this.#timer)
+    this.#at = at
+    this.#timer = setTimeout(() => void this.#run(), Math.max(0, at - Date.now()))
+  }
+
+  #set(state: State) {
+    if (state === this.state) return
+    this.state = state
+    this.onchange()
+  }
+
+  async #run() {
+    this.#at = Infinity
+    if (this.#running) { this.#plan(Date.now() + 200); return }
+    this.#running = true
+    this.#typing = 0
+    try {
+      await navigator.locks.request('logbook.sync', async () => {
+        if (this.state !== 'offline' && this.state !== 'signed-out') this.#set('busy')
+        if (leaving()) await signOut()
+        await this.#store.flush()
+        // The first list says which vault this is, and nothing is sent before that.
+        const first = !this.#store.server.etag
+        if (first) await this.#take()
+        await this.#send()
+        if (this.#pull && !first) {
+          await this.#take()
+          await this.#send()
+        }
+        this.#pull = false
+      })
+      this.#failures = 0
+      if (this.state === 'offline' || this.state === 'signed-out') this.#filesAt = 0
+      this.#set('idle')
+      void this.#sendFiles()
+      void this.#listen()
+    } catch (error) {
+      this.#fail(error)
+    } finally {
+      this.#running = false
+      const wait = this.#wait()
+      if (wait !== null) this.#plan(Date.now() + wait)
+    }
+  }
+
+  /** Waits until the server has something new, and then syncs. This holds
+   *  nothing up, and one visible window does it for the whole device. When it
+   *  does not work, the look every 20 seconds is still there. */
+  async #listen() {
+    const store = this.#store
+    // A proxy may change tags, and then asking again would never end. The first time, a change may have been undone.
+    if (this.#waiting || this.state !== 'idle' || document.visibilityState !== 'visible' || store.server.etag === this.#old) return
+    const { signal } = this.#waiting = new AbortController()
+    let rest = REST
+    try {
+      await navigator.locks.request('logbook.wait', { signal }, async () => {
+        const asked = store.server.etag!
+        const tag = await changed(asked, signal)
+        if (tag !== asked) {
+          if (this.#told === asked) this.#old = asked
+          this.#told = asked
+        }
+        // After a save of this device that is under way, it may be no news at all.
+        if (tag !== asked && await navigator.locks.request('logbook.sync', () => tag !== store.server.etag)) this.soon(0, true)
+      })
+      this.#waitFailures = 0
+    } catch {
+      if (!signal.aborted) {
+        rest = WAITS[Math.min(this.#waitFailures++, WAITS.length - 1)]
+        this.soon(0, true) // finds out what is wrong
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, rest))
+    this.#waiting = undefined
+    void this.#listen()
+  }
+
+  #fail(error: unknown) {
+    if (error instanceof Refused && error.status === 401) return this.#set('signed-out')
+    if (error instanceof Refused && error.reason === 'vault') return this.#set('other-vault')
+    this.#failures++
+    if (error instanceof Unreachable) return this.#set('offline')
+    if (!(error instanceof Refused)) console.error('Logbook could not sync', error)
+    this.#set('trouble')
+  }
+
+  /** How long until there is something to do. Null: until something happens. */
+  #wait(): number | null {
+    if (this.state === 'signed-out' || this.state === 'other-vault') return null
+    if (this.state === 'offline' || this.state === 'trouble') return WAITS[Math.min(this.#failures, WAITS.length) - 1] ?? WAITS[0]
+    const now = Date.now()
+    if (this.#store.due(now).length) return AFTER_TYPING
+    let next = this.#filesDue() ? this.#filesAt : Infinity
+    for (const note of this.#store.notes.values()) {
+      if (note.trashed !== undefined && !note.conflict && !note.refused) next = Math.min(next, note.trashed + TRASH_DELAY)
+    }
+    return next === Infinity ? null : Math.max(100, next - now)
+  }
+
+  /** Does one thing the owner waits for, while nothing else is synced. */
+  #alone<T>(work: (vault: string) => Promise<T>): Promise<T> {
+    return navigator.locks.request('logbook.sync', async () => {
+      if (!await this.#store.flush()) throw new Error('The device is full')
+      return work(this.#store.server.vault!)
+    }).finally(() => this.soon(0, true))
+  }
+
+  /** Gives a note another path. An earlier try may have worked without an
+   *  answer, so this looks at the list first, which follows the note. */
+  move(id: string, to: string): Promise<void> {
+    return this.#alone(async vault => {
+      await this.#take()
+      await this.#sendOne(id)
+      const note = this.#store.notes.get(id)
+      if (!note || note.trashed !== undefined || note.conflict === 'gone') throw new Refused(409, 'gone')
+      if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
+      if (note.path === to) return
+      await this.#move(vault, note.path, to)
+      await this.#leaves(note.path)
+      await this.#one(id, now => ({ ...now, path: to }))
+    })
+  }
+
+  /** Asks for a move. This is written down first, as the answer may never arrive. The next list tells how it went. */
+  async #move(vault: string, from: string, to: string) {
+    const store = this.#store
+    const know = (moving?: Move) => store.setServer({ ...store.server, moving })
+    await know({ from, to })
+    await move(vault, from, to).catch(async error => {
+      if (error instanceof Refused) await know()
+      throw error
+    })
+  }
+
+  /** Gives a folder another path, with everything in it. */
+  moveFolder(from: string, to: string): Promise<void> {
+    return this.#alone(async vault => {
+      const store = this.#store
+      await this.#take()
+      await this.#send()
+      const inside = (dir: string) => [...store.notes.values()].filter(note => within(note.path, dir))
+      const known = (dir: string) => inside(dir).some(note => note.base !== null) || store.server.empty?.some(one => within(one, dir))
+      if (known(from)) await this.#move(vault, from, to)
+      else if (!inside(from).length) { // an earlier try may have worked without an answer
+        if (known(to)) return
+        throw new Refused(409, 'conflict')
+      }
+      await store.change(inside(from).map(note => note.id), notes => notes.map(note => note && {
+        ...note, path: moved(note.path, from, to), refused: note.refused === 'path' ? undefined : note.refused,
+      }))
+      await store.setServer({ ...store.server, empty: store.server.empty?.map(one => moved(one, from, to)) })
+    })
+  }
+
+  /** Makes an empty folder, or removes one. */
+  folder(path: string, make: boolean): Promise<void> {
+    return this.#alone(async vault => {
+      await this.#take()
+      if (make && this.#store.server.empty?.includes(path)) return // an earlier try worked without an answer
+      await (make ? makeFolder : removeFolder)(vault, path)
+      await this.#take()
+    })
+  }
+
+  /** Moves a folder to the trash with everything in it. Without an answer it looks
+   *  whether that worked. */
+  trashFolder(path: string): Promise<TrashedFolder> {
+    return this.#alone(async vault => {
+      const store = this.#store
+      const inside = () => [...store.notes.values()].filter(note => within(note.path, path))
+      await this.#take()
+      await this.#trashNow(inside())
+      if (inside().some(note => note.conflict || note.refused)) throw new Refused(409, 'review')
+      const gone = await trashFolder(vault, path).catch(async error => {
+        if (!(error instanceof Unreachable)) throw error
+        await this.#take()
+        if (inside().some(note => note.base !== null) || store.server.empty?.some(one => within(one, path))) throw error
+        return (await trashed()).folders.filter(one => one.from === path).sort((a, b) => b.modified - a.modified)[0]
+          ?? { path: '', from: path, modified: 0, notes: 0, files: 0 }
+      })
+      await this.#take().catch(() => {}) // it has worked, and the next sync does this too
+      return gone
+    })
+  }
+
+  /** Takes a whole folder out of the trash, and gives its path. */
+  restoreFolder(from: string, to: string): Promise<string> {
+    return this.#alone(async vault => {
+      const { path } = await restoreFolder(vault, from, to)
+      await this.#take()
+      return path
+    })
+  }
+
+  /** Sends everything, also what went to the trash here a moment ago. */
+  async #trashNow(notes: Iterable<Note>) {
+    const ids = [...notes].filter(note => note.trashed !== undefined).map(note => note.id)
+    await this.#store.change(ids, notes => notes.map(note => note?.trashed === undefined ? note : { ...note, trashed: 1 }))
+    await this.#send()
+  }
+
+  /** A folder stays when the last note leaves it. The list says so too, but only later. */
+  async #leaves(path: string) {
+    const { server } = this.#store
+    if (folder(path)) await this.#store.setServer({ ...server, empty: [...server.empty ?? [], folder(path)] })
+  }
+
+  /** The files on the server. When they are here, every note that uses one is too. */
+  files(): Promise<Asset[]> {
+    return this.#alone(async () => {
+      const all = await files()
+      await this.#take()
+      return all
+    })
+  }
+
+  /** What is in the trash, with what was put there a moment ago. */
+  trashed(): Promise<Trash> {
+    return this.#alone(async () => {
+      await this.#trashNow(this.#store.notes.values())
+      return trashed()
+    })
+  }
+
+  /** Takes a note out of the trash. */
+  restore(from: string, to: string): Promise<{ id: string; path: string }> {
+    return this.#alone(async vault => {
+      const note = await restore(vault, from, to)
+      const [id] = await this.#keep([note])
+      return { id, path: note.path }
+    })
+  }
+
+  async #send() {
+    for (const { id } of this.#store.due(Date.now())) await this.#sendOne(id)
+  }
+
+  #filesDue() { return !this.#sending && [...this.#store.files.values()].some(file => !file.refused) }
+
+  /** Sends the files, the small ones first. Each gets one try, and then the
+   *  next one its turn. */
+  async #sendFiles() {
+    const store = this.#store
+    if (!this.#filesDue() || Date.now() < this.#filesAt) return
+    this.#sending = true
+    const failed = new Set<string>()
+    try {
+      await navigator.locks.request('logbook.files', async () => {
+        while (!store.due(Date.now()).length) { // notes go before files
+          const [file] = (await store.loadFiles()).filter(file => !file.refused && !failed.has(file.name)).sort((a, b) => a.data.size - b.data.size)
+          if (!file) break
+          try {
+            await sendFile(store.server.vault!, file.name, file.data)
+            await store.forgetFile(file.name)
+            this.#fileFailures = 0
+          } catch (error) {
+            const reason = error instanceof Refused ? error.status === 413 ? 'large' : error.reason : ''
+            if (reason === 'session' || reason === 'vault') throw error
+            if (reason === 'large' || reason === 'name' || reason === 'path') await store.refuseFile(file, reason)
+            else failed.add(file.name)
+            if (error instanceof Unreachable) this.#pull = true // is it this file, or the connection?
+          }
+        }
+      })
+    } catch (error) {
+      this.#sending = false
+      return this.#fail(error)
+    }
+    this.#sending = false
+    if (failed.size) this.#filesAt = Date.now() + fileWait(this.#fileFailures++)
+    if (this.#pull) this.soon()
+    else if (this.#filesDue()) this.#plan(Math.max(this.#filesAt, Date.now() + AFTER_TYPING))
+  }
+
+  async #one(id: string, work: (note: Note) => Note | null): Promise<Note | null | undefined> {
+    return (await this.#store.change([id], ([note]) => [note && work(note)]))[0]
+  }
+
+  async #sendOne(id: string) {
+    const vault = this.#store.server.vault!
+    for (let tries = 0; tries < 5; tries++) {
+      let note = await this.#one(id, now => now) // another window may have changed it a moment ago
+      if (!note || !isDue(note, Date.now())) return
+      try {
+        if (note.draft !== null && !isBlank(note.draft)) {
+          const text = bytesOf(note)
+          const hash = await hashOf(text)
+          const asked = await this.#one(id, now => sending(now, hash))
+          if (!asked) return
+          const saved = await save(vault, asked.path, note.base ?? '', text)
+          note = await this.#one(id, now => accepted(now, saved.hash, text)) ?? undefined
+          const { server } = this.#store
+          if (saved.step && server.etag) await this.#store.setServer({ ...server, etag: stepped(server.etag, saved.step) })
+        }
+        if (!note || note.trashed === undefined || !isDue(note, Date.now())) return
+        if (note.draft !== null && !isBlank(note.draft)) continue // more was written meanwhile
+        if (note.base === null) return void await this.#one(id, now => isEmpty(now) ? null : now)
+        await trash(vault, note.path, note.base)
+        await this.#leaves(note.path)
+        await this.#one(id, now => removed(now))
+        return
+      } catch (error) {
+        if (!(error instanceof Refused) || !await this.#answer(id, note!, error)) throw error
+      }
+    }
+    // No name was free, so it is a folder that only the server knows. The owner has to choose another.
+    await this.#one(id, now => now.base === null ? refuse(now, 'path') : now)
+  }
+
+  /** Deals with a no that is about this one note. False: it is about more. */
+  async #answer(id: string, asked: Note, error: Refused): Promise<boolean> {
+    if (error.reason === 'conflict') {
+      const current = error.current
+      const now = await this.#one(id, now => now)
+      if (!current) await this.#take(true) // it is gone, or it only moved
+      else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id)
+      else await this.#one(id, now => received(now, current))
+      return true
+    }
+    if (error.reason === 'name' && asked.base === null) {
+      await this.#take() // a folder may have other capitals now
+      if (this.#store.notes.get(id)?.path === asked.path) await this.#rename(id)
+      return true
+    }
+    if (error.reason === 'name' || error.reason === 'path' || error.reason === 'text') {
+      // Not if it was changed meanwhile. It may be short enough now.
+      await this.#one(id, now => now.rev === asked.rev ? refuse(now, error.reason === 'text' ? 'text' : 'path') : now)
+      return true
+    }
+    return false
+  }
+
+  /** A new note gets another name if its own is taken, or its folder as the server writes it. */
+  async #rename(id: string) {
+    const { notes, server } = this.#store
+    const paths = this.#store.paths()
+    const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path).concat((server.empty ?? []).map(path => path + '/')))
+    await this.#one(id, now => {
+      if (now.base !== null) return now
+      const path = spelled(now.path, every, same)
+      return { ...now, path: freePath(path, path === now.path ? paths.concat(path) : paths.filter(one => one !== now.path)), sent: undefined,
+        refused: now.refused === 'path' ? undefined : now.refused }
+    })
+  }
+
+  /** Takes over what changed on the server, or everything that is there. */
+  async #take(everything = false): Promise<void> {
+    const store = this.#store
+    // Another window may have been at it, and this one did not hear of everything yet.
+    if (!store.server.etag) {
+      await store.reload()
+      store.onchange([])
+    }
+    const server = store.server
+    const listed = await list(everything ? undefined : server.etag)
+    if (!listed) {
+      server.pulled = Date.now()
+      if (server.moving) await store.setServer({ ...server, moving: undefined }) // it never got there
+      return
+    }
+    if (server.vault && server.vault !== listed.vault) throw new Refused(409, 'vault')
+    // Without the tag, a list that is only half taken over is asked for again.
+    const next = { vault: listed.vault, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
+    if (!server.vault) await store.setServer(next)
+    await store.flush()
+
+    const plan = compare(listed.notes, listed.skipped.map(one => one.path), store.notes.values(), server.moving)
+    const when = new Map(listed.notes.map(one => [one.path, one.modified]))
+    const left = new Set(plan.fetch.sort((a, b) => when.get(b)! - when.get(a)!))
+    if (!server.etag) {
+      const here = this.#here()
+      const before = new Map(store.missing)
+      store.missing.clear()
+      for (const { path, hash, modified } of listed.notes) {
+        if (!here.has(path)) store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
+      }
+    }
+    for (const id of plan.clash) await this.#rename(id)
+    const moves = new Map(plan.moved.map(one => [one.id, one]))
+    const gone = new Set(plan.gone)
+    const ids = [...moves.keys(), ...plan.over, ...gone]
+    if (ids.length) {
+      let late = false
+      await store.change(ids, notes => notes.map(note => {
+        if (!note) return note
+        const here = store.notes.get(note.id)
+        if (note.base !== here?.base || note.path !== here.path) {
+          late = true
+          return note
+        }
+        if (gone.has(note.id)) return removed(note)
+        const move = moves.get(note.id)
+        return move ? followed(note, move) : settled(note)
+      }))
+      if (late) { // another window changed one, and this one did not hear of it yet, so the plan was wrong
+        await store.reload()
+        return this.#take(everything)
+      }
+    }
+    // What was not followed is a note of its own.
+    for (const { id, path } of plan.moved) if (store.notes.get(id)?.path !== path) left.add(path)
+
+    const shown = left.size > 20 || store.missing.size > 0
+    const all = listed.notes.length
+    let size = NEWEST
+    try {
+      while (left.size) {
+        const wanted = this.wanted()
+        const paths = wanted !== undefined && left.has(wanted) ? [wanted] : [...left].slice(0, size)
+        if (paths.length > 1) size = BATCH
+        const answer = read(listed.vault, paths)
+        if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
+        const { notes, done } = await answer
+        await this.#keep(notes)
+        for (const path of paths.slice(0, Math.max(1, done))) {
+          left.delete(path)
+          store.missing.delete(path) // it may be gone from the server by now
+        }
+      }
+    } finally {
+      if (this.progress) { this.progress = null; this.onchange() }
+    }
+
+    // A note that was emptied before the server answered, and never arrived.
+    const isLost = (note?: Note) => note?.base === null && note.trashed !== undefined && isBlank(note.draft ?? '')
+    const lost = [...store.notes.values()].filter(isLost)
+    if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note))
+    await store.setServer({ ...next, etag: listed.etag, pulled: Date.now() })
+  }
+
+  /** The notes here that the server may know, by path. */
+  #here(): Map<string, string> {
+    const here = new Map<string, string>()
+    for (const note of this.#store.notes.values()) {
+      if (note.base !== null || note.sent) here.set(note.path, note.id)
+    }
+    return here
+  }
+
+  /** Takes over the text of some notes, and says which they are here. */
+  async #keep(versions: (Version & { path: string })[]): Promise<string[]> {
+    const here = this.#here()
+    const ids = versions.map(one => here.get(one.path) ?? this.#store.missing.get(one.path)?.id ?? crypto.randomUUID())
+    await this.#store.change(ids, notes => notes.map((note, i) => {
+      const { path, hash, text, modified } = versions[i]
+      return note ? received(note, { hash, text, modified })
+        : { id: ids[i], path, base: hash, raw: text, draft: null, rev: 0, modified }
+    }))
+    return ids
+  }
+}

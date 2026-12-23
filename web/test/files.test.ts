@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { finder, named, sizeName, uses } from '../src/lib/files.ts'
+import { newNote } from '../src/lib/model.ts'
+import { render } from '../src/lib/preview.ts'
+
+const asset = (path: string) => ({ path, size: 1, modified: 1 })
+const here = 'Plans/Harbor.md'
+
+test('a name means the file that the server finds', () => {
+  // The same as TestFilesByName in vault_test.go, in the order of the server.
+  const find = finder(['Archive/Fog.PNG', 'Deep/down/img/crane.png', 'Plans/pier.png', 'assets/pier.png', 'assets/tide.png', 'img/crane.png', 'map.png', 'pier.png', 'x/tide.png', 'ü/a.zip', 'yy/a.zip', 'zz/a.zip'].map(asset))
+  for (const [name, want] of Object.entries({
+    'pier.png': 'Plans/pier.png', '../pier.png': 'pier.png', '/map.png': 'map.png', '../../../map.png': 'map.png', 'tide.png': 'assets/tide.png',
+    'crane.png': 'img/crane.png', 'down/img/crane.png': 'Deep/down/img/crane.png', 'fog.png': 'Archive/Fog.PNG', 'a.zip': 'ü/a.zip',
+    'Plans/pier.png': 'Plans/pier.png', 'rane.png': undefined, '': undefined, '.': undefined, '..': undefined, 'map.png/x': undefined,
+  })) assert.equal(find(name, here)?.path, want, name)
+})
+
+test('every file that the preview shows is found', () => {
+  for (const text of [
+    '![[a.png]]', '[[a.png]]', 'see [[ img/a b.png |a pier]] and [[b.pdf#page=3]]', '![[a.png|300]]', '| x |\n| - |\n| ![[a.png\\|300]] |',
+    '![x](a.png)', '[x](<img/a b.png>)', '[x](a%20b.png "title")', '[![x](a.png)](b.pdf)', '[x](a(1).png)', '[x](a\\_b.png)', '[x](a%23b.png#top)',
+    '[x][1]\n\n[1]: a.png', '![x][]\n\n[x]: <a b.png> "title"', '[x](\n  a.png\n)', '> [!tip] ![[a.png]]\n> ![[b.pdf]]', 'x[^1]\n\n[^1]: ![[a.png]]', 'x^[![[a.png]]]',
+    '\\[[[a.png]]', '`[[a` ![[b.png]]', '[[a\n![[b.png]]', '[[a] [[b.png]]', '==![[a.png]]==', '[a%b](100%.png)', '- [ ] ![[a.png]]', '../[[../a.png]]', '[x]( a.zip )',
+  ]) {
+    const shown = new Set<string>()
+    render(text, here, { find: () => undefined, address: name => { shown.add(name); return '' }, frames: true })
+    assert.ok(shown.size, text)
+    for (const name of shown) assert.ok(named(text).includes(name), `${name} in ${text}: ${named(text)}`)
+  }
+  // In doubt, it is used.
+  for (const text of ['```\n[[a.png]]\n```', '[[unclosed ![[a.png]]', '%% [[a.png]] %%', '<img width="3" src="a.png">', '---\ncover: "[[a.png]]"\n---']) assert.ok(named(text).includes('a.png'), text)
+  assert.deepEqual(named('a.png, [x] (a.png) and [[Crew]]'), ['Crew'])
+})
+
+test('a hostile note takes no long time', () => {
+  const start = performance.now()
+  for (const part of ['[', '](', '](a', '[[a', '](\\', '](((', '](<', ']: ', 'src="']) named(part.repeat(2_000_000 / part.length))
+  assert.ok(performance.now() - start < 3000)
+})
+
+test('the notes that use a file', () => {
+  const files = ['assets/a.png', 'assets/b.png', 'assets/c.png', 'Plans/a.png'].map(asset)
+  const theirs = { ...newNote('3', 'Crew.md', 'x', 1), conflict: { hash: 'h', text: '[[b.png]]', modified: 1 } }
+  const found = uses(files, [newNote('1', here, '[[a.png]] ![[a.png]] [[assets/a.png]]', 1), newNote('2', 'Fog.md', '![](a.png)', 1), theirs])
+  assert.deepEqual([...found].map(([path, notes]) => [path, notes.map(note => note.path)]),
+    [['Plans/a.png', [here]], ['assets/a.png', [here, 'Fog.md']], ['assets/b.png', ['Crew.md']]])
+})
+
+test('sizes', () => {
+  assert.deepEqual([0, 1, 1023, 1024, 3_500_000, 50 << 20, 5e12].map(sizeName), ['0 B', '1 B', '1023 B', '1.0 KB', '3.3 MB', '50 MB', '4.5 TB'])
+})

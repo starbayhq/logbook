@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { changeLinks, folders, leadsTo, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
+import { linked } from '../src/lib/text.ts'
+
+test('the name that is offered', () => {
+  assert.equal(suggested('Projects/Harbor.md', '# Something else\n', []), 'Projects/Harbor')
+  assert.equal(suggested('Logs/2026-12-23-101530.md', 'Fog until ten: no/yes\n', []), 'Logs/Fog until ten no yes')
+  assert.equal(suggested('2026-12-23-101530.md', '# Fog\n', ['fog.md']), 'Fog-2')
+  assert.equal(suggested('Logs/2026-12-23-101530.md', '', []), 'Logs/2026-12-23-101530')
+  assert.equal(suggested('2026-12-23 1015 Meeting.md', 'x\n', []), '2026-12-23 1015 Meeting')
+})
+
+test('the path for what was written', () => {
+  assert.equal(pathFor('Projects/Harbor', 'a.md'), 'Projects/Harbor.md')
+  assert.equal(pathFor(' / Projects / New pier.md ', 'a.md'), 'Projects/New pier.md')
+  assert.equal(pathFor('b', 'a.markdown'), 'b.markdown')
+  assert.equal(pathFor('v1.2', 'a.md'), 'v1.2.md')
+})
+
+test('names that cannot be had', () => {
+  const others = ['Projects/Crew.md', 'Letters/2026/a.md']
+  const problem = (path: string, old = 'Logs/a.md', Logs = 'Logs') => pathProblem(path, old, others, Logs)
+  for (const fine of ['b.md', 'New/folder/b.md', 'Projects/Harbor.md', 'trash.md', 'x/trash/a.md', 'नोट.md']) assert.equal(problem(fine), null, fine)
+  assert.match(problem('.md')!, /Give the note a name/)
+  assert.match(problem('Projects/.md')!, /Give the note a name/)
+  assert.match(problem('Projects//a.md')!, /too many/)
+  assert.match(problem('.git/a.md')!, /dot/)
+  assert.match(problem('../a.md')!, /dot/)
+  assert.match(problem('a\tb.md')!, /character/)
+  assert.match(problem('न'.repeat(90) + '.md')!, /too long/)
+  assert.match(problem('d/'.repeat(32) + 'a.md')!, /too long/)
+  assert.match(problem('trash/a.md')!, /trash/)
+  assert.match(problem('logs/Trash/a.md')!, /trash/)
+  assert.match(problem('projects/crew.md')!, /Another note/)
+  assert.match(problem('projects/new.md')!, /called Projects already/)
+  assert.match(problem('Letters/2026/A.md')!, /Another note/)
+  assert.match(problem('logs/b.md')!, /called Logs already/)
+  assert.equal(problem('Logs/A.md'), null) // only the capitals are new
+  assert.deepEqual(folders([...others, 'x.md']), ['Letters', 'Letters/2026', 'Projects'])
+})
+
+const notes = ['Crew.md', 'Projects/Crew.md', 'Projects/Harbor.md', 'Letters/Crew.md', 'Letters/Ines.md', 'Logs/a.md'].map(path => ({ path }))
+
+test('links still lead to a note with a new name', () => {
+  const to = relinker(notes, 'Projects/Harbor.md', 'Garden/New pier (2).md')
+  const a = (text: string) => to(text, 'Logs/a.md')
+  assert.equal(a('See [[Harbor]] and [[projects/harbor#Lights|the lights]].'), 'See [[New pier (2)]] and [[New pier (2)#Lights|the lights]].')
+  assert.equal(a('[plan](../Projects/Harbor.md#Lights%20out "Plan") ![x](Harbor.md)'), '[plan](../Garden/New%20pier%20%282%29.md#Lights%20out "Plan") ![x](New%20pier%20%282%29.md)')
+  assert.equal(a('[plan](<../Projects/Harbor.md>)'), '[plan](<../Garden/New pier (2).md>)')
+  const same = 'Harbor, [[Crew]], [[Harbors]], [[Nobody]], [Harbor](https://x.example/Harbor.md), [[#Harbor]] and [Harbor](Harbor.txt)'
+  assert.equal(a(same), same)
+})
+
+test('a link that still leads there stays as it is', () => {
+  const to = relinker(notes, 'Projects/Harbor.md', 'Garden/Harbor.md')
+  assert.equal(to('[[Harbor]] [[Projects/Harbor]] [x](Harbor.md)', 'Logs/a.md'), '[[Harbor]] [[Harbor]] [x](Harbor.md)')
+})
+
+test('a link that other apps can follow stays one', () => {
+  const away = relinker(notes, 'Projects/Harbor.md', 'Garden/Beds/Harbor.md')
+  assert.equal(away('[a](Crew.md) [b](../Letters/Ines.md#Top) [c](./Harbor.md)', 'Projects/Harbor.md'), '[a](../../Projects/Crew.md) [b](../../Letters/Ines.md#Top) [c](./Harbor.md)')
+  assert.equal(away('[a](Harbor.md)', 'Projects/Crew.md'), '[a](../Garden/Beds/Harbor.md)')
+  // In every app, Crew.md is the one in the same folder, and not the one at the top.
+  assert.equal(linked('Crew.md', 'Letters/Ines.md', notes)?.path, 'Letters/Crew.md')
+  assert.equal(linked('../Crew.md', 'Letters/Ines.md', notes)?.path, 'Crew.md')
+})
+
+test('the shortest form that leads there', () => {
+  // Crew alone is another note.
+  const to = relinker(notes, 'Projects/Harbor.md', 'Garden/Beds/Crew.md')
+  assert.equal(to('[[Harbor]]', 'Logs/a.md'), '[[Beds/Crew]]')
+  // A name with # or ] cannot be said in a link.
+  assert.equal(relinker(notes, 'Projects/Harbor.md', 'C#.md')('[[Harbor]]', 'Logs/a.md'), '[[Harbor]]')
+  assert.equal(relinker(notes, 'Projects/Harbor.md', 'a]b.md')('[[Harbor]]', 'Logs/a.md'), '[[Harbor]]')
+})
+
+test('links to other notes do not begin to mean this one, and its own still work', () => {
+  const some = notes.filter(note => note.path !== 'Crew.md')
+  // Without Crew.md at the top, [[Crew]] is the one in the same folder.
+  const to = relinker(some, 'Projects/Harbor.md', 'Crew.md')
+  assert.equal(to('[[Crew]]', 'Projects/x.md'), '[[Projects/Crew]]')
+  const away = relinker(some, 'Projects/Harbor.md', 'Letters/Harbor.md')
+  assert.equal(away('[[Crew]] and [[Harbor#Top]]', 'Projects/Harbor.md'), '[[Projects/Crew]] and [[Harbor#Top]]')
+})
+
+test('a note that moves alone still shows the same files', () => {
+  const files = ['A/map.png', 'B/map.png', 'B/A/map.png', 'C# 100%/map.png', 'assets/pier.png'].map(path => ({ path, size: 1, modified: 1 }))
+  const to = (from: string, to: string) => (text: string) => relinker([{ path: from }], from, to, files)(text, from)
+  assert.equal(to('B/a.md', 'C/a.md')('![](map.png) ![[map.png|300]] ![[map.png\\|30]] [[pier.png]] [[none.png]]'),
+    '![](../B/map.png) ![[B/map.png|300]] ![[B/map.png\\|30]] [[pier.png]] [[none.png]]')
+  // From B, A/map.png is the one in B/A.
+  assert.equal(to('A/a.md', 'B/a.md')('![[map.png]]'), '![[../A/map.png]]')
+  assert.equal(to('C# 100%/a.md', 'B/a.md')('![](map.png) ![](<map.png>)'), '![](../C%23%20100%25/map.png) ![](<../C%23 100%25/map.png>)')
+})
+
+test('the lines that say where a [name] leads are links too', () => {
+  const to = relinker(notes, 'Projects/Harbor.md', 'Garden/New pier.md')
+  const text = (path: string, angle: string) => `[plan][p], ![x][q] and [r]\n\n[p]: ${path} "Plan"\n> [q]:<${angle}>\n- [r]:  ${path}#Lights\n`
+  assert.equal(to(text('../Projects/Harbor.md', '../Projects/Harbor.md'), 'Logs/a.md'), text('../Garden/New%20pier.md', '../Garden/New pier.md'))
+  const same = '[^1]: Projects/Harbor.md\n[p]: https://x.example/Harbor.md\n[p]: Harbor.md is ours\nsee [p]: Harbor.md\n\n    [p]: Harbor.md\n'
+  assert.equal(to(same, 'Logs/a.md'), same)
+  assert.equal(to('[p]: [[Harbor]]', 'Logs/a.md'), '[p]: [[New pier]]')
+  assert.equal(leadsTo('[p]: ../Projects/Harbor.md', 'Logs/a.md', 'Projects/Harbor.md', notes), true)
+})
+
+test('a % in a wiki link is a part of the name', () => {
+  const files = ['A/map%20a.png', 'A/map a.png', 'B/map%20a.png', 'B/map a.png'].map(path => ({ path, size: 1, modified: 1 }))
+  const all = [{ path: 'A/a.md' }, { path: 'C/100%25.md' }, { path: 'C/100%.md' }]
+  assert.equal(relinker(all, 'A/a.md', 'B/a.md', files)('![[map%20a.png]] ![](map%20a.png)', 'A/a.md'), '![[A/map%20a.png]] ![](../A/map%20a.png)')
+  assert.equal(relinker(all, 'C/100%25.md', 'C/x.md')('[[100%25]] [[100%]] [a](100%25.md) [b](100%2525.md)', 'A/a.md'), '[[x]] [[100%]] [a](100%25.md) [b](x.md)')
+  assert.equal(leadsTo('[[100%25]]', 'A/a.md', 'C/100%.md', all), false)
+})
+
+test('code is left alone', () => {
+  const to = relinker(notes, 'Projects/Harbor.md', 'Pier.md')
+  const a = (text: string) => to(text, 'Logs/a.md')
+  const code = '---\nup: "[[Harbor]]"\n---\n`[[Harbor]]` and ``[[Harbor]] ` ``\n\n```\n[[Harbor]]\n```\n~~~md\n[x](Harbor.md)\n~~~\n\n    [[Harbor]]\n\n    [[Harbor]]\n'
+  assert.equal(a(code), code)
+  assert.equal(a('`x` [[Harbor]] `y`'), '`x` [[Pier]] `y`')
+  assert.equal(a('- one\n\n    [[Harbor]]\ntext\n    [[Harbor]]\n`x` [[Harbor]]'), '- one\n\n    [[Pier]]\ntext\n    [[Pier]]\n`x` [[Pier]]')
+})
+
+test('which notes link here', () => {
+  const leads = (text: string, path = 'Projects/Harbor.md') => leadsTo(text, 'Logs/a.md', path, notes)
+  assert.equal(leads('[[harbor#Top|x]]'), true)
+  assert.equal(leads('[x](../Projects/Harbor.md)'), true)
+  assert.equal(leads('`[[Harbor]]`'), false)
+  assert.equal(leads('[[Crew]]', 'Projects/Crew.md'), false)
+  assert.equal(leads('[[Crew]]', 'Crew.md'), true)
+})
+
+test('where a folder can go', () => {
+  const others = ['Projects/Crew.md', 'Projects/Old/a.md', 'Bu\u0308ro/b.md', 'Garden/c.md']
+  const problem = (path: string, old = 'Projects', logs = 'Logs') => pathProblem(path, old, others, logs, [...folders(others), 'Empty'], 'folder')
+  for (const fine of ['Work', 'projects', 'Garden/Projects', 'Projects2', 'Empty/Projects', 'Garden/trash']) assert.equal(problem(fine), null, fine)
+  assert.match(problem('')!, /Give the folder a name/)
+  assert.match(problem('Garden/')!, /Give the folder a name/)
+  assert.match(problem('garden')!, /There is a folder called Garden already/)
+  assert.match(problem('Empty', '')!, /There is a folder called Empty already/)
+  assert.match(problem('B\u00fcro')!, /There is a folder/)
+  assert.match(problem('Projects/Old/x')!, /into itself/)
+  assert.match(problem('projects/x')!, /called Projects already/)
+  assert.match(problem('garden/x')!, /called Garden already/)
+  for (const trash of ['trash', 'Trash/x', 'logs/trash']) assert.match(problem(trash)!, /is the trash/, trash)
+  assert.match(problem('Old', 'Logs')!, /keeps its name/)
+  assert.match(problem('Logs', 'Garden')!, /keeps its name/)
+  assert.match(problem('b', 'a', 'a/Logs')!, /keeps its name/)
+  assert.equal(problem('b', 'Garden', ''), null)
+  assert.match(problem('d/'.repeat(31) + 'a')!, /too long/)
+  // The folder that is there already is used, however its name was typed.
+  assert.equal(spelled('B\u00fcro/New/\u00fc.md', ['B', 'Bu\u0308ro']), 'Bu\u0308ro/New/\u00fc.md')
+  assert.equal(spelled('Garden/x.md', ['Gard']), 'Garden/x.md')
+  assert.deepEqual(['a', 'a/b.md', 'ab/c.md', 'c.md'].map(path => moved(path, 'a', 'x/y')), ['x/y', 'x/y/b.md', 'ab/c.md', 'c.md'])
+})
+
+test('links when a folder gets another name or place', () => {
+  const file = (path: string) => ({ path, size: 1, modified: 1 })
+  const files = ['Projects/pier.png', 'assets/map.png', 'Garden/bed.png'].map(file)
+  const all = [...notes, { path: 'Projects/Old/Plan.md' }]
+  const to = relinker(all, 'Projects', 'Work', files)
+  // By name only, or within the folder: nothing to do.
+  const same = '[[Harbor]] [[Old/Plan]] [x](Old/Plan.md) [[Ines]] [i](../Letters/Ines.md) ![[pier.png]] ![](pier.png) ![](../assets/map.png) [[Nobody]] ![](gone.png) [w](https://x.example/Projects/pier.png)'
+  assert.equal(to(same, 'Projects/Harbor.md'), same)
+  assert.equal(to('[[Harbor]] [[pier.png]] [[Crew]] `[[Projects/Harbor]]`', 'Logs/a.md'), '[[Harbor]] [[pier.png]] [[Crew]] `[[Projects/Harbor]]`')
+  // With the old name in it.
+  assert.equal(to('[[Projects/Harbor#Lights|x]] [h](../Projects/Harbor.md) [[Projects/Crew]] ![[Projects/pier.png]] ![](../Projects/pier.png) ![](Projects/pier.png)', 'Logs/a.md'),
+    '[[Harbor#Lights|x]] [h](../Work/Harbor.md) [[Work/Crew]] ![[Work/pier.png]] ![](../Work/pier.png) ![](../Work/pier.png)')
+  // Deeper, so that the ways out of it are longer.
+  const deep = relinker(all, 'Projects', 'Garden/Projects', files)
+  assert.equal(deep('[i](../Letters/Ines.md) [p](Old/Plan.md) ![](../assets/map.png) ![](../Garden/bed.png) ![](pier.png)', 'Projects/Harbor.md'),
+    '[i](../../Letters/Ines.md) [p](Old/Plan.md) ![](../../assets/map.png) ![](../bed.png) ![](pier.png)')
+  // Another note with the same name is nearer to the top now.
+  const up = relinker([{ path: 'a/b/Crew.md' }, { path: 'x/Crew.md' }, { path: 'n.md' }], 'a/b', 'b')
+  assert.equal(up('[[x/Crew]] [[Crew]]', 'n.md'), '[[x/Crew]] [[x/Crew]]')
+})
+
+test('a line of backticks does not hold the app up', () => {
+  let line = ''
+  for (let i = 1; line.length < 200_000; i++) line += '`'.repeat(i) + 'a'
+  const from = performance.now()
+  assert.equal(changeLinks(line + ' [[a]]', () => 'b'), line + ' [[b]]')
+  assert.ok(performance.now() - from < 2000)
+  assert.equal(changeLinks('`[[a]]` ``[[a]] ` `` [[a]] ```[[a]]``', () => 'b'), '`[[a]]` ``[[a]] ` `` [[b]] ```[[b]]``')
+})

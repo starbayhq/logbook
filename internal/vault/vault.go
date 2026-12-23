@@ -1,0 +1,1486 @@
+// Package vault is the only code that touches note files. A note is a Markdown
+// file in one folder. Nothing is added to the file or kept beside it. Other
+// files, such as pictures, are only added, in a folder of their own, or moved
+// to the trash and back.
+//
+// Every change names the SHA-256 of the file it was made from. If the file has
+// changed since, by any program, nothing is written and the caller gets the
+// current text back.
+package vault
+
+import (
+	"archive/zip"
+	"bytes"
+	"cmp"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	// MaxNote is the largest file that is treated as a note.
+	MaxNote = 2 << 20
+	// maxBatch bounds the text one Read returns, not counting its last note.
+	maxBatch = 4 << 20
+	// racy is how long after a change a file could change again without its
+	// times moving, so a hash taken inside it is not remembered.
+	racy = 100 * time.Millisecond
+	// maxDepth is for new folders. To list one takes a step for each above it, so
+	// a few very deep ones would hold everything up.
+	maxDepth = 32
+	maxPath  = 3000
+
+	trashDir  = "trash"
+	assetsDir = "assets"
+	// binned comes after the name of a folder that is in the trash as a whole.
+	binned = " (2006-01-02 15.04.05)"
+	// lastEnd is the longest one that firstFree adds.
+	lastEnd = "-1000"
+	when    = `\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d`
+)
+
+var (
+	// whole matches such a folder and everything in it: trash/Projects (2026-12-23 14.05.10)/Harbor.md
+	whole = regexp.MustCompile(`^(.*?[^/])( \(` + when + `\))(/.*)?$`)
+	// The owner can have given a folder such a name too. On the way to the trash it
+	// gets one more pair of brackets, Projects ((2026-12-23 14.05.10)), and loses it
+	// on the way back. What is in a folder that went as a whole stays as it is.
+	dated  = regexp.MustCompile(` \((\(*` + when + `\)*)\)(/|$)`)
+	marked = regexp.MustCompile(` \(\((\(*` + when + `\)*)\)\)(/|$)`)
+	// escaped matches what the export writes for a backslash, and what it writes for that.
+	escaped = regexp.MustCompile(`(?i)%((?:25)*5C)`)
+	// ours matches the names that hidden makes, and no other file of the owner.
+	ours = regexp.MustCompile(`^\.logbook-[A-Z2-7]{26}\.(tmp|(?i:md|markdown))$`)
+)
+
+// hidden is a new name in dir that only Logbook knows.
+func hidden(dir, ext string) string { return path.Join(dir, ".logbook-"+rand.Text()[:26]+ext) }
+
+// inBin is where p goes in the trash, if there is room for it with this end. The path also
+// needs some for the end that firstFree adds, there or on the way back. Without it, the
+// trash could not show it.
+func inBin(p, end string) (string, error) {
+	to := trashDir + "/" + dated.ReplaceAllString(p, " ((${1}))${2}")
+	if !validFolder(to+end) || len(to+lastEnd) > maxPath {
+		return "", ErrLong
+	}
+	return to, nil
+}
+
+func offBin(p string) string { return marked.ReplaceAllString(p, " (${1})${2}") }
+
+var (
+	ErrPath = errors.New("not a note path")
+	// ErrLong is ErrPath for one that is too long, here or in the trash.
+	ErrLong = fmt.Errorf("too long: %w", ErrPath)
+	ErrText = errors.New("not a note text")
+	ErrName = errors.New("another file already has this name")
+	// errAbove is ErrName for a folder on the way, where another name for the file is no help.
+	errAbove = fmt.Errorf("a folder: %w", ErrName)
+	// ErrFolder is for a folder that has to stay where it is, or cannot go there.
+	ErrFolder = errors.New("a folder cannot go there")
+	ErrFull   = errors.New("there is something in the folder")
+)
+
+// Conflict reports that a file is not what the change was made from.
+// Current is nil if there is no file any more.
+type Conflict struct{ Current *Content }
+
+func (c *Conflict) Error() string { return "the note has changed" }
+
+// Note identifies one version of a note.
+type Note struct {
+	Path     string `json:"path"`
+	Hash     string `json:"hash"`
+	Modified int64  `json:"modified"` // Unix milliseconds
+	// Step is only set by a save, and says what it did to the Fingerprint.
+	Step string `json:"step,omitempty"`
+}
+
+type Content struct {
+	Note
+	Text string `json:"text"`
+	file stamp
+}
+
+// File is a file that is not a note, such as a picture.
+type File struct {
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"` // Unix milliseconds
+}
+
+// Folder is a whole folder in the trash. Files are all things in it that are not
+// notes, also hidden ones.
+type Folder struct {
+	Path     string `json:"path"`
+	From     string `json:"from"`
+	Modified int64  `json:"modified"` // when it went there, in Unix milliseconds
+	Notes    int    `json:"notes"`
+	Files    int    `json:"files"`
+}
+
+// Skipped is a Markdown file Logbook leaves alone, and why.
+type Skipped struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+type Vault struct {
+	root *os.Root
+	logs string
+
+	mu     sync.Mutex // held for every operation, so checks and writes are one step
+	hashes map[string]hashed
+	agents map[string]hashed // each note as an agent last left it, until it moves or a person saves
+
+	changed chan struct{}
+}
+
+type hashed struct {
+	file stamp
+	hash string // empty if the file is not valid UTF-8
+}
+
+// stamp tells whether a path still has the same file, as it was. Programs can set the
+// time of modification, but not that of the last change.
+type stamp struct {
+	size, modified, changed int64
+	number                  uint64
+}
+
+func stampOf(info fs.FileInfo) stamp {
+	return stamp{info.Size(), info.ModTime().UnixNano(), placed(info).UnixNano(), info.Sys().(*syscall.Stat_t).Ino}
+}
+
+// Tag changes with the content of a file.
+func Tag(info fs.FileInfo) string { return hashOf(fmt.Append(nil, stampOf(info)))[:32] }
+
+// Open uses the folder at dir. Logs is the folder for new entries,
+// relative to dir, or "." for dir itself.
+func Open(dir, logs string) (*Vault, error) {
+	logs = path.Clean(logs)
+	if logs != "." && !validFolder(logs) {
+		return nil, fmt.Errorf("the folder for entries, %q, must be a plain folder inside the vault", logs)
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]hashed{}, changed: make(chan struct{})}
+	v.removeTemps()
+	return v, nil
+}
+
+func (v *Vault) Close() error { return v.root.Close() }
+
+// Dir is the vault's folder on this machine.
+func (v *Vault) Dir() string { return v.root.Name() }
+
+// Logs is the folder for new entries, or "" for the top of the vault.
+func (v *Vault) Logs() string {
+	if v.logs == "." {
+		return ""
+	}
+	return v.logs
+}
+
+// Changed returns a channel that closes when a note changes through this
+// vault. What other programs do is only seen by a look at the List.
+func (v *Vault) Changed() <-chan struct{} {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.changed
+}
+
+func (v *Vault) tell() {
+	close(v.changed)
+	v.changed = make(chan struct{})
+}
+
+func hashOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func isNote(name string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return (ext == ".md" || ext == ".markdown") && len(name) > len(ext)
+}
+
+func validName(name string) bool {
+	return name != "" && name[0] != '.' && len(name) <= 255 && utf8.ValidString(name) &&
+		!strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f })
+}
+
+func validFolder(dir string) bool {
+	if !fs.ValidPath(dir) || len(dir) > maxPath {
+		return false
+	}
+	for part := range strings.SplitSeq(dir, "/") {
+		if !validName(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func validNote(p string) bool { return validFolder(p) && isNote(path.Base(p)) }
+
+// origin knows both places deleted notes are kept: the top of the vault, and
+// the folder for entries, which is where JotDown puts them. Capitals make no
+// difference, because on a Mac they do not.
+func (v *Vault) origin(p string) (from string, trashed bool) {
+	if top, rest, _ := strings.Cut(p, "/"); strings.EqualFold(top, trashDir) {
+		return rest, true
+	}
+	if entry, ok := strings.CutPrefix(p, v.logs+"/"); ok {
+		if top, rest, _ := strings.Cut(entry, "/"); strings.EqualFold(top, trashDir) {
+			return v.logs + "/" + rest, true
+		}
+	}
+	return p, false
+}
+
+func (v *Vault) inTrash(p string) bool {
+	_, trashed := v.origin(p)
+	return trashed
+}
+
+// Origin is where something in the trash came from. Other paths stay as they are.
+func (v *Vault) Origin(p string) string {
+	from, trashed := v.origin(p)
+	if !trashed {
+		return p
+	}
+	if in := whole.FindStringSubmatch(from); in != nil {
+		return offBin(in[1]) + in[3]
+	}
+	return offBin(from)
+}
+
+// Below is Origin for limits. For what is in a folder that went to the trash as a whole,
+// it is only the folder above that one, with a slash, because by now another one can
+// have the name it had.
+func (v *Vault) Below(p string) string {
+	from, trashed := v.origin(p)
+	if !trashed {
+		return p
+	}
+	if in := whole.FindStringSubmatch(from); in != nil {
+		above, _ := path.Split(offBin(in[1]))
+		return above
+	}
+	return offBin(from)
+}
+
+// each calls look for every folder and every ordinary file. Hidden ones, symbolic
+// links and the trash are left out.
+func (v *Vault) each(look func(p string, d fs.DirEntry) error) error {
+	return fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			// A file can go away while the folder is read. Anything else must
+			// not look like a note that was deleted.
+			if errors.Is(err, fs.ErrNotExist) && p != "." {
+				return nil
+			}
+			return err
+		}
+		if p == "." {
+			return nil
+		}
+		if !validName(d.Name()) || v.inTrash(p) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.IsDir() && !d.Type().IsRegular() {
+			return nil
+		}
+		return look(p, d)
+	})
+}
+
+// List returns every note, sorted by path, and the folders with nothing in them.
+// All other folders can be told from the paths. The one for entries is left out,
+// because it is made again whenever it is needed.
+func (v *Vault) List() ([]Note, []Skipped, []string, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	notes, skipped := []Note{}, []Skipped{}
+	seen := make(map[string]hashed, len(v.hashes))
+	empty := map[string]bool{}
+	err := v.each(func(p string, d fs.DirEntry) error {
+		delete(empty, path.Dir(p))
+		if d.IsDir() && p != v.logs {
+			empty[p] = true
+		}
+		if d.IsDir() || !isNote(d.Name()) {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Size() > MaxNote {
+			skipped = append(skipped, Skipped{p, "large"})
+			return nil
+		}
+		known, file := v.hashes[p], stampOf(info)
+		if known.file != file {
+			started := time.Now()
+			data, err := v.root.ReadFile(p)
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			known = hashed{file: file}
+			if utf8.Valid(data) {
+				known.hash = hashOf(data)
+			}
+			if started.Sub(placed(info)) > racy && int64(len(data)) == info.Size() {
+				seen[p] = known
+			}
+		} else {
+			seen[p] = known
+		}
+		if known.hash == "" {
+			skipped = append(skipped, Skipped{p, "encoding"})
+			return nil
+		}
+		notes = append(notes, Note{Path: p, Hash: known.hash, Modified: info.ModTime().UnixMilli()})
+		return nil
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	v.hashes = seen
+	slices.SortFunc(notes, func(a, b Note) int { return cmp.Compare(a.Path, b.Path) })
+	return notes, skipped, slices.Sorted(maps.Keys(empty)), nil
+}
+
+// Files returns every file that is not a note, in the order in which Find looks
+// at them. It takes no lock either.
+func (v *Vault) Files() ([]File, error) {
+	files := []File{}
+	err := v.each(func(p string, d fs.DirEntry) error {
+		if d.IsDir() || isNote(d.Name()) {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err == nil {
+			files = append(files, File{p, info.Size(), info.ModTime().UnixMilli()})
+		}
+		return err
+	})
+	return files, err
+}
+
+// lstat looks at what is at p. It follows no symbolic links, so that everything
+// has one path.
+func (v *Vault) lstat(p string) (fs.FileInfo, error) {
+	for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
+		if info, err := v.root.Lstat(dir); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			return nil, ErrPath
+		}
+	}
+	info, err := v.root.Lstat(p)
+	if errors.Is(err, syscall.ENOTDIR) {
+		return nil, ErrPath
+	}
+	return info, err
+}
+
+// stat is lstat for an ordinary file.
+func (v *Vault) stat(p string) (fs.FileInfo, error) {
+	info, err := v.lstat(p)
+	if err == nil && !info.Mode().IsRegular() {
+		return nil, ErrPath
+	}
+	return info, err
+}
+
+// read returns nil without an error if there is no file at p.
+func (v *Vault) read(p string) (*Content, error) {
+	info, err := v.stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > MaxNote {
+		return nil, ErrPath
+	}
+	data, err := v.root.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.Valid(data) {
+		return nil, ErrPath
+	}
+	return &Content{Note{Path: p, Hash: hashOf(data), Modified: info.ModTime().UnixMilli()}, string(data), stampOf(info)}, nil
+}
+
+// is tells whether the note at p has this hash.
+func (v *Vault) is(p, hash string) bool {
+	found, err := v.read(p)
+	return err == nil && found != nil && found.Hash == hash
+}
+
+// conflict is the error for a file that changed at this moment.
+func (v *Vault) conflict(p string) error {
+	found, err := v.there(p)
+	if err != nil {
+		return err
+	}
+	return &Conflict{found}
+}
+
+// there is read for a note. Of any other file it only tells that it is there, and
+// such a file has no hash.
+func (v *Vault) there(p string) (*Content, error) {
+	if isNote(p) {
+		return v.read(p)
+	}
+	info, err := v.stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Content{Note: Note{Path: p, Modified: info.ModTime().UnixMilli()}}, nil
+}
+
+// Find returns the path of the file that the note at from means by name: a path
+// from the folder of the note, or from the top of the vault, or in the folder for
+// added files, or the end of any path. Of several, the shortest is meant. Without one the error is
+// fs.ErrNotExist. A path that may refuses is not looked at, so that not even
+// the time this takes tells of it. It takes no lock, so a large vault never
+// holds up a save.
+func (v *Vault) Find(name, from string, may func(string) bool) (string, error) {
+	near := path.Join(path.Dir(from), name)
+	name = path.Clean("/" + name)[1:]
+	for _, p := range []string{near, name, path.Join(assetsDir, name)} {
+		if !may(p) {
+			continue
+		}
+		if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
+			return p, err
+		}
+	}
+	found := ""
+	err := v.each(func(p string, d fs.DirEntry) error {
+		if d.IsDir() {
+			return nil
+		}
+		if at := len(p) - len(name); at >= 0 && strings.EqualFold(("/" + p)[at:], "/"+name) && (found == "" || len(p) < len(found)) && may(p) {
+			found = p
+		}
+		return nil
+	})
+	if err == nil && found == "" {
+		err = fs.ErrNotExist
+	}
+	return found, err
+}
+
+// file looks at a file that may be shown. Any other is one that is not there.
+func (v *Vault) file(p string) (fs.FileInfo, error) {
+	if !validFolder(p) || v.inTrash(p) {
+		return nil, fs.ErrNotExist
+	}
+	info, err := v.stat(p)
+	if errors.Is(err, ErrPath) {
+		return nil, fs.ErrNotExist
+	}
+	return info, err
+}
+
+// Open opens the file at p, which Find returned.
+func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
+	info, err := v.file(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	file, err := v.root.Open(p)
+	return file, info, err
+}
+
+// Export writes every folder, note and other file into one ZIP file, without the
+// trash. After an error it has no end, so nobody takes it for a whole one.
+func (v *Vault) Export(to io.Writer) error {
+	out := zip.NewWriter(to)
+	// It takes no lock, and what moves meanwhile can get to where it has looked
+	// already. So it looks again until there is nothing new.
+	done := map[string]bool{}
+	for before := -1; before < len(done); {
+		before = len(done)
+		if err := v.export(out, done); err != nil {
+			return err
+		}
+	}
+	return out.Close()
+}
+
+// export adds what is not done yet.
+func (v *Vault) export(out *zip.Writer, done map[string]bool) error {
+	return v.each(func(p string, d fs.DirEntry) error {
+		if done[p] {
+			return nil
+		}
+		// Windows takes a backslash for a folder, also for one outside. A name that has
+		// %5C already becomes %255C, that one %25255C, and so on. Any other % stays.
+		name := strings.ReplaceAll(escaped.ReplaceAllString(p, "%25${1}"), `\`, "%5C")
+		if d.IsDir() {
+			done[p] = true
+			_, err := out.Create(name + "/")
+			return err
+		}
+		file, info, err := v.Open(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		done[p] = true
+		entry := &zip.FileHeader{Name: name, Modified: info.ModTime(), Method: zip.Store} // most files are packed already
+		if isNote(p) {
+			entry.Method = zip.Deflate
+		}
+		into, err := out.CreateHeader(entry)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(into, file)
+		return err
+	})
+}
+
+// Trashed returns the paths of deleted notes and of versions that an agent
+// replaced, the last to get there first, and of other files too if files is
+// set. Modified is when that was.
+func (v *Vault) Trashed(files bool) ([]Note, error) {
+	notes := []Note{}
+	err := fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if p != "." && !v.inTrash(p) && !strings.HasPrefix(v.logs+"/", p+"/") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || !validFolder(p) || !v.inTrash(p) || !files && !isNote(p) {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err == nil && (info.Size() <= MaxNote || !isNote(p)) {
+			since := placed(info)
+			if at := binnedAt(p); !at.IsZero() {
+				since = at
+			}
+			notes = append(notes, Note{Path: p, Modified: since.UnixMilli()})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(notes, func(a, b Note) int { return cmp.Compare(b.Modified, a.Modified) })
+	return notes, nil
+}
+
+// binnedAt is when the whole folder that p is in, or is, went to the trash.
+func binnedAt(p string) (at time.Time) {
+	if in := whole.FindStringSubmatch(p); in != nil {
+		at, _ = time.ParseInLocation(binned, in[2], time.Local)
+	}
+	return at
+}
+
+// TrashedFolders returns the folders that went to the trash as a whole and still
+// have something in them.
+func (v *Vault) TrashedFolders() ([]Folder, error) {
+	folders := []Folder{}
+	err := fs.WalkDir(v.root.FS(), trashDir, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || !d.IsDir() || !validFolder(p) || !whole.MatchString(p) {
+			return err
+		}
+		if entries, err := fs.ReadDir(v.root.FS(), p); err != nil {
+			return err
+		} else if len(entries) > 0 {
+			one, err := v.inside(p)
+			if err != nil {
+				return err
+			}
+			folders = append(folders, one)
+		}
+		return fs.SkipDir
+	})
+	return folders, err
+}
+
+// inside counts what is in a folder.
+func (v *Vault) inside(dir string) (Folder, error) {
+	all := Folder{Path: dir, From: v.Origin(dir), Modified: binnedAt(dir).UnixMilli()}
+	err := fs.WalkDir(v.root.FS(), dir, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if d.Type().IsRegular() && validNote(p) {
+			all.Notes++
+		} else {
+			all.Files++
+		}
+		return nil
+	})
+	return all, err
+}
+
+// Read returns the notes at paths, in order. It stops early once it has a few
+// megabytes, so ask again for the rest. A note that no longer exists is left
+// out. Done is how many of the paths were looked at.
+func (v *Vault) Read(paths []string) (notes []Content, done int, err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	notes = []Content{}
+	size := 0
+	for _, p := range paths {
+		if size >= maxBatch {
+			break
+		}
+		done++
+		if !validNote(p) {
+			continue
+		}
+		note, err := v.read(p)
+		if errors.Is(err, ErrPath) || err == nil && note == nil {
+			continue
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		size += len(note.Text)
+		notes = append(notes, *note)
+	}
+	return notes, done, nil
+}
+
+// Scan calls look with the text of every note, several at the same time. It
+// takes no lock, so a long search never holds up a save. The text is only good
+// during the call, because the next note is read into the same memory.
+func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
+	var next atomic.Int64
+	problems := make([]error, min(8, runtime.GOMAXPROCS(0)))
+	var workers sync.WaitGroup
+	for worker := range problems {
+		workers.Go(func() {
+			var data bytes.Buffer
+			for i := int(next.Add(1)) - 1; i < len(notes); i = int(next.Add(1)) - 1 {
+				file, err := v.root.Open(notes[i].Path)
+				if err == nil {
+					data.Reset()
+					_, err = data.ReadFrom(file)
+					file.Close()
+				}
+				if err == nil {
+					look(i, data.Bytes())
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					problems[worker] = err
+				}
+			}
+		})
+	}
+	workers.Wait()
+	return errors.Join(problems...)
+}
+
+// Save writes text to the note at p if the file still has the hash base. An
+// empty base means the note is new. Repeating a save that already worked is
+// not a conflict, so a lost answer can be retried.
+func (v *Vault) Save(p, base, text string) (Note, error) {
+	return v.save(p, base, text, false)
+}
+
+// SaveByAgent is Save for a program. What a person wrote is copied to the
+// trash before it is replaced. What an agent wrote is not, so many small edits
+// leave one copy.
+func (v *Vault) SaveByAgent(p, base, text string) (Note, error) {
+	return v.save(p, base, text, true)
+}
+
+func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
+	if !validNote(p) || v.inTrash(p) {
+		return Note{}, ErrPath
+	}
+	if len(text) > MaxNote || !utf8.ValidString(text) {
+		return Note{}, ErrText
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	current, err := v.read(p)
+	if errors.Is(err, ErrPath) {
+		return Note{}, ErrName // something is there, and it is not a note
+	}
+	if err != nil {
+		return Note{}, err
+	}
+	if !agent {
+		delete(v.agents, p) // it is the owner's now, also with the same text
+	}
+	hash := hashOf([]byte(text))
+	switch {
+	case current != nil && current.Hash == hash:
+		return current.Note, nil
+	case current == nil && base != "":
+		return Note{}, &Conflict{}
+	case current != nil && current.Hash != base:
+		return Note{}, &Conflict{current}
+	case current == nil:
+		if err := v.makeRoom(p, ""); err != nil {
+			return Note{}, err
+		}
+	}
+	if agent && current != nil && v.agents[p] != (hashed{current.file, current.Hash}) {
+		if err := v.keep(current); err != nil {
+			return Note{}, err
+		}
+	}
+	if err := v.write(p, []byte(text), current); errors.Is(err, ErrPath) {
+		return Note{}, ErrName // it is not a note any more
+	} else if err != nil {
+		return Note{}, err
+	}
+	info, err := v.root.Lstat(p)
+	if err != nil {
+		return Note{}, err
+	}
+	if agent {
+		v.agents[p] = hashed{stampOf(info), hash}
+	}
+	saved := Note{Path: p, Hash: hash, Modified: info.ModTime().UnixMilli()}
+	step := saved.mark()
+	if current != nil {
+		step = step.xor(current.mark())
+	}
+	saved.Step = step.String()
+	return saved, nil
+}
+
+// write replaces the file at p in one step, or creates it if current is nil.
+// Creating never replaces a file that appeared in the meantime.
+func (v *Vault) write(p string, data []byte, current *Content) (err error) {
+	defer v.tell()
+	mode, ext := fs.FileMode(0o644), ".tmp"
+	if current != nil {
+		info, err := v.root.Lstat(p)
+		if err != nil {
+			return err
+		}
+		mode, ext = info.Mode().Perm(), path.Ext(p) // removeTemps keeps a note
+	}
+	temp := hidden(path.Dir(p), ext)
+	file, err := v.root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	spare := true // nothing is lost without the file at temp
+	defer func() {
+		file.Close()
+		if spare {
+			v.root.Remove(temp)
+		}
+	}()
+	if current != nil {
+		if err := file.Chmod(mode); err != nil {
+			return err
+		}
+	}
+	if _, err := file.Write(data); err != nil {
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	switch {
+	case current == nil:
+		err = link(v.root, temp, p)
+		if errors.Is(err, ErrName) {
+			found, readErr := v.read(p)
+			if readErr == nil && found != nil {
+				return &Conflict{found}
+			}
+			return err
+		}
+	case !v.is(p, current.Hash): // another program saved while the new file was written
+		return v.conflict(p)
+	default:
+		spare = false
+		spare, err = v.replace(temp, p, current.Hash, hashOf(data))
+	}
+	if err != nil {
+		return err
+	}
+	return v.syncDir(path.Dir(p))
+}
+
+// swap and link are variables so that tests can act right before or after them.
+var swap = exchange
+
+// link gives a file a second name, and never takes one that something else has.
+var link = func(root *os.Root, from, to string) error {
+	err := root.Link(from, to)
+	if errors.Is(err, fs.ErrExist) {
+		return ErrName
+	}
+	return err
+}
+
+// replace puts the new file at temp in the place of the old one at p. It tells whether
+// what is at temp then can go. Another program may save after the last look at p. So
+// the two change places in one step, and what came out tells what was replaced.
+func (v *Vault) replace(temp, p, old, fresh string) (spare bool, err error) {
+	dir, err := v.root.Open(path.Dir(p))
+	if err != nil {
+		return true, err
+	}
+	defer dir.Close()
+	err = swap(dir, path.Base(temp), path.Base(p))
+	if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) {
+		// A Mac and some network drives cannot do that. Linux says EINVAL for a file
+		// system that cannot. There, a save since the last look is lost.
+		return true, v.root.Rename(temp, p)
+	}
+	if err == nil {
+		if v.is(temp, old) {
+			return true, nil
+		}
+		// The save of the other program goes back. That brings out the new text, or yet
+		// another save, or nothing if p is gone.
+		err = swap(dir, path.Base(temp), path.Base(p))
+	}
+	// What is not the new text is kept, also after an error.
+	if !v.is(temp, fresh) {
+		if err := v.rescue(temp, p); err != nil {
+			return false, err
+		}
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return true, err
+	}
+	return true, v.conflict(p)
+}
+
+// rescue moves what another program saved at p, and what is in a hidden file now, to
+// the trash. If there is no room for it, or p is there already, it goes next to p.
+func (v *Vault) rescue(temp, p string) error {
+	to, err := inBin(p, "")
+	if err != nil || v.inTrash(p) {
+		to = p
+	}
+	_, err = v.move(temp, to, "")
+	return err
+}
+
+func (v *Vault) syncDir(dir string) error {
+	d, err := v.root.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// AddFile puts a file that is not a note, such as a picture, in the folder for
+// them, and returns its size. It never replaces a file. Adding the same bytes
+// again is a success, so a lost answer can be retried.
+func (v *Vault) AddFile(p string, data io.Reader) (size int64, err error) {
+	name, ok := strings.CutPrefix(p, assetsDir+"/")
+	if !ok || !validName(name) || isNote(name) || strings.ContainsFunc(name, unseen) {
+		return 0, ErrPath
+	}
+	dir, err := v.assets()
+	if err != nil {
+		return 0, err
+	}
+	temp := hidden(dir, ".tmp")
+	file, err := v.root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		file.Close()
+		v.root.Remove(temp)
+	}()
+	// Nothing is locked while the bytes come in, which can take minutes.
+	sum := sha256.New()
+	if size, err = io.Copy(io.MultiWriter(file, sum), data); err != nil {
+		return 0, err
+	}
+	if err := errors.Join(file.Sync(), file.Close()); err != nil {
+		return 0, err
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	p = path.Join(dir, name)
+	if err := v.makeRoom(p, ""); err != nil {
+		return 0, err
+	}
+	if err := link(v.root, temp, p); errors.Is(err, ErrName) {
+		if same, err := v.hasBytes(p, size, sum.Sum(nil)); err != nil {
+			return 0, err
+		} else if !same {
+			return 0, ErrName
+		}
+	} else if err != nil {
+		return 0, err
+	}
+	return size, v.syncDir(dir)
+}
+
+// unseen finds what does not belong in the name of a file: a slash of either
+// kind, and letters that cannot be seen or turn the ones after them around.
+func unseen(r rune) bool {
+	return r == '/' || r == '\\' || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp)
+}
+
+// assets returns the folder for files that are not notes, and makes it if there
+// is none. One with capitals is used as it is. Notes find a file by its name.
+func (v *Vault) assets() (string, error) {
+	entries, err := fs.ReadDir(v.root.FS(), ".")
+	if err != nil {
+		return "", err
+	}
+	dir := ""
+	for _, entry := range entries { // sorted, so the usual name comes last
+		if strings.EqualFold(entry.Name(), assetsDir) {
+			if !entry.IsDir() {
+				return "", ErrPath // also a symbolic link
+			}
+			dir = entry.Name()
+		}
+	}
+	if dir != "" {
+		return dir, nil
+	}
+	if err := v.root.Mkdir(assetsDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", err
+	}
+	return assetsDir, v.syncDir(".")
+}
+
+// hasBytes tells whether there is an ordinary file at p with this content.
+func (v *Vault) hasBytes(p string, size int64, sum []byte) (bool, error) {
+	info, err := v.root.Lstat(p)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return false, err
+	}
+	file, err := v.root.Open(p)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	found := sha256.New()
+	_, err = io.Copy(found, file)
+	return bytes.Equal(found.Sum(nil), sum), err
+}
+
+// makeRoom creates the folders above p. It refuses a name that differs from an
+// existing one only in case, because the vault may be copied to a Mac. Folders
+// in the trash may differ so, because deleting has to work, and so may what goes
+// to p from the same folder.
+func (v *Vault) makeRoom(p, from string) error {
+	parent, missing := ".", ""
+	parts := strings.Split(p, "/")
+	for i, name := range parts {
+		entries, err := fs.ReadDir(v.root.FS(), parent)
+		if errors.Is(err, fs.ErrNotExist) {
+			if len(parts) > maxDepth && !v.inTrash(p) {
+				return ErrPath
+			}
+			missing = parent
+			break
+		}
+		if err != nil {
+			return err
+		}
+		folder := i < len(parts)-1
+		for _, entry := range entries {
+			if entry.Name() == name {
+				if folder && !entry.IsDir() {
+					return errAbove
+				}
+			} else if strings.EqualFold(entry.Name(), name) && !(folder && v.inTrash(p)) && (folder || path.Join(parent, entry.Name()) != from) {
+				if folder {
+					return errAbove
+				}
+				return ErrName
+			}
+		}
+		parent = path.Join(parent, name)
+	}
+	if err := v.root.MkdirAll(path.Dir(p), 0o755); err != nil {
+		return err
+	}
+	// Without this, a crash could take a new folder away, and what was saved in it.
+	for dir := path.Dir(p); missing != "" && within(dir, missing); dir = path.Dir(dir) {
+		if err := v.syncDir(path.Dir(dir)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Trash moves the note at p to the trash folder if it still has the hash base,
+// and returns where it went. A note that is already gone is not an error. For
+// any other file base is empty.
+func (v *Vault) Trash(p, base string) (string, error) {
+	if !validFolder(p) || v.inTrash(p) {
+		return "", ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	current, err := v.there(p)
+	if err != nil || current == nil {
+		return "", err
+	}
+	if current.Hash != base {
+		return "", &Conflict{current}
+	}
+	to, err := inBin(p, "")
+	if err != nil {
+		return "", err
+	}
+	return v.move(p, to, base)
+}
+
+// Restore moves a note or another file out of the trash, back to the path to or a
+// free name next to it.
+func (v *Vault) Restore(from, to string) (Content, error) {
+	if !validFolder(from) || !v.inTrash(from) || !validFolder(to) || v.inTrash(to) || isNote(from) != isNote(to) {
+		return Content{}, ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	current, err := v.there(from)
+	if err != nil {
+		return Content{}, err
+	}
+	if current == nil {
+		return Content{}, &Conflict{}
+	}
+	p, err := v.move(from, to, current.Hash)
+	if err != nil {
+		return Content{}, err
+	}
+	current.Path = p
+	return *current, nil
+}
+
+// Move gives the note or the folder at from another path. It never replaces
+// anything, and joins no folders.
+func (v *Vault) Move(from, to string) error {
+	if !validFolder(from) || v.inTrash(from) || !validFolder(to) || v.inTrash(to) {
+		return ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	info, err := v.lstat(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &Conflict{}
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return v.moveFolder(from, to, info)
+	}
+	if !isNote(from) || !isNote(to) {
+		return ErrPath
+	}
+	if current, err := v.read(from); err != nil {
+		return err
+	} else if current == nil {
+		return &Conflict{}
+	}
+	return v.rename(from, to, "")
+}
+
+func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
+
+// moveFolder takes everything in the folder along in one step, also what is hidden.
+// So a crash leaves it at one of the two places, and a program that has a file in
+// it open goes on in the same file.
+func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
+	// New entries would go on under the old name, and what is in their trash would
+	// come back as notes. Or notes would go into that trash. On a Mac, capitals make
+	// no difference.
+	logs := strings.ToLower(v.logs)
+	if within(logs, strings.ToLower(from)) || within(logs, strings.ToLower(to)) || from != to && within(to, from) || isNote(to) {
+		return ErrFolder
+	}
+	deeper, longer := strings.Count(to, "/") > strings.Count(from, "/") && !v.inTrash(to), len(to) > len(from)
+	err := fs.WalkDir(v.root.FS(), from, func(p string, _ fs.DirEntry, err error) error {
+		p = to + p[len(from):]
+		if deeper && strings.Count(p, "/") >= maxDepth || longer && len(p) > maxPath {
+			return ErrFolder
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := v.makeRoom(to, from); err != nil {
+		return err
+	}
+	// On a Mac, a name that differs only in capitals is the same folder. If another
+	// program makes the new one right after this look, the rename fails, or replaces
+	// it while nothing is in it.
+	if there, err := v.root.Lstat(to); err == nil && (from == to || !os.SameFile(info, there)) {
+		return ErrName
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	err = v.root.Rename(from, to)
+	if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR) {
+		return ErrName
+	}
+	if err != nil {
+		return err
+	}
+	defer v.tell()
+	maps.DeleteFunc(v.agents, func(p string, _ hashed) bool { return within(p, from) || within(p, to) })
+	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
+}
+
+// MakeFolder makes an empty folder, and the ones above it.
+func (v *Vault) MakeFolder(p string) error {
+	if !validFolder(p) || v.inTrash(p) {
+		return ErrPath
+	}
+	if isNote(p) || strings.Count(p, "/") >= maxDepth-1 { // a note has to fit in it
+		return ErrFolder
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	defer v.tell()
+	if err := v.makeRoom(p, ""); err != nil {
+		return err
+	}
+	if err := v.root.Mkdir(p, 0o755); errors.Is(err, fs.ErrExist) {
+		return ErrName
+	} else if err != nil {
+		return err
+	}
+	return v.syncDir(path.Dir(p))
+}
+
+// RemoveFolder removes a folder that has nothing in it, not even a hidden file.
+func (v *Vault) RemoveFolder(p string) error {
+	if !validFolder(p) || v.inTrash(p) {
+		return ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, err := v.removeFolder(p)
+	return err
+}
+
+func (v *Vault) removeFolder(p string) (fs.FileInfo, error) {
+	info, err := v.lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, &Conflict{}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, ErrPath
+	}
+	// With the slash, a file that takes its place at this moment stays.
+	if err := v.root.Remove(p + "/"); errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, fs.ErrExist) {
+		return info, ErrFull
+	} else if err != nil {
+		return nil, err
+	}
+	defer v.tell()
+	return info, v.syncDir(path.Dir(p))
+}
+
+// TrashFolder moves a folder to the trash in one step, with everything in it. If sure
+// says no to how much that is, it stays, and the error is ErrFull. One with nothing in
+// it is removed, and then the path is "".
+func (v *Vault) TrashFolder(p string, sure func(Folder) bool) (Folder, error) {
+	if !validFolder(p) || v.inTrash(p) {
+		return Folder{}, ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	info, err := v.removeFolder(p)
+	if !errors.Is(err, ErrFull) {
+		return Folder{}, err
+	}
+	// Notes everywhere show what is in the folder for added files. One with the name of a
+	// note could not come back, and one with a very long name cannot take the time in it.
+	to, err := inBin(p, binned)
+	if err != nil || strings.EqualFold(p, assetsDir) || isNote(p) {
+		return Folder{}, ErrFolder
+	}
+	gone, err := v.inside(p)
+	if err != nil {
+		return Folder{}, err
+	}
+	if !sure(gone) {
+		return gone, ErrFull
+	}
+	at := time.Now()
+	for range 1000 {
+		gone.Path = to + at.Format(binned)
+		if err = v.moveFolder(p, gone.Path, info); !errors.Is(err, ErrName) || errors.Is(err, errAbove) {
+			break
+		}
+		at = at.Add(time.Second) // another one with this name went there in the same second
+	}
+	gone.Modified = binnedAt(gone.Path).UnixMilli()
+	return gone, err
+}
+
+// RestoreFolder takes a whole folder out of the trash, back to the path to or a free
+// name next to it, and returns where it is.
+func (v *Vault) RestoreFolder(from, to string) (string, error) {
+	in := whole.FindStringSubmatch(from)
+	if in == nil || in[3] != "" || !validFolder(from) || !v.inTrash(from) || !validFolder(to) || v.inTrash(to) {
+		return "", ErrPath
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	info, err := v.lstat(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", &Conflict{}
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", ErrPath
+	}
+	return firstFree(to, "", func(to string) error { return v.moveFolder(from, to, info) })
+}
+
+// move is rename, to the first free one of to, to-2, to-3 and so on.
+func (v *Vault) move(from, to, hash string) (string, error) {
+	return firstFree(to, path.Ext(to), func(to string) error { return v.rename(from, to, hash) })
+}
+
+// rename moves a note that has this hash, or any file if hash is empty.
+func (v *Vault) rename(from, to, hash string) error {
+	defer v.tell()
+	// Another note may get this path now, even one with the same text.
+	delete(v.agents, from)
+	delete(v.agents, to)
+	if err := v.makeRoom(to, from); err != nil {
+		return err
+	}
+	// Other programs can save at from and at to in every moment. What this file is and
+	// where it goes is only told from a second name of it, which they do not know.
+	mine := hidden(path.Dir(from), ".tmp")
+	if err := link(v.root, from, mine); err != nil {
+		return err
+	}
+	defer v.root.Remove(mine)
+	if hash != "" && !v.is(mine, hash) { // another program saved since the last look
+		return v.conflict(from)
+	}
+	// A link fails if the name is taken. A rename would replace what is there.
+	if err := link(v.root, mine, to); err != nil {
+		return err
+	}
+	if !v.same(mine, to) { // another program saved there already, so this is its name
+		return ErrName
+	}
+	// Another program may have saved a new file at from since then. Take aside
+	// what is there and look. The list shows the name aside, so a crash or an
+	// error on the way cannot hide the only copy of something.
+	aside := path.Join(path.Dir(from), "logbook-"+rand.Text()+path.Ext(from))
+	if err := v.root.Rename(from, aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	} else if err == nil {
+		if !v.same(mine, aside) { // it goes back, and is not a part of this
+			if _, err := firstFree(from, path.Ext(from), func(p string) error { return link(v.root, aside, p) }); err != nil {
+				return err
+			}
+		}
+		if err := v.root.Remove(aside); err != nil {
+			return err
+		}
+	}
+	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
+}
+
+// same tells whether two names are of one file.
+func (v *Vault) same(a, b string) bool {
+	one, err := v.root.Lstat(a)
+	other, bad := v.root.Lstat(b)
+	return err == nil && bad == nil && os.SameFile(one, other)
+}
+
+// keep puts a copy of a note in the trash.
+func (v *Vault) keep(note *Content) error {
+	to, err := inBin(note.Path, "")
+	if err != nil {
+		return err
+	}
+	_, err = firstFree(to, path.Ext(note.Path), func(to string) error {
+		if err := v.makeRoom(to, ""); err != nil {
+			return err
+		}
+		err := v.write(to, []byte(note.Text), nil)
+		var taken *Conflict
+		if errors.As(err, &taken) {
+			if taken.Current.Hash == note.Hash {
+				return nil // this version is there already
+			}
+			return ErrName
+		}
+		return err
+	})
+	return err
+}
+
+func firstFree(to, ext string, put func(string) error) (string, error) {
+	dir, stem := path.Split(strings.TrimSuffix(to, ext))
+	for i := 2; ; i++ {
+		if !validFolder(to) {
+			return "", ErrLong
+		}
+		err := put(to)
+		if !errors.Is(err, ErrName) || errors.Is(err, errAbove) || i > 1000 {
+			return to, err
+		}
+		end := "-" + strconv.Itoa(i) + ext
+		for len(stem) > 1 && len(stem+end) > 255 { // a very long name gives up its last letters
+			_, size := utf8.DecodeLastRuneInString(stem)
+			stem = stem[:len(stem)-size]
+		}
+		to = dir + stem + end
+	}
+}
+
+// removeTemps clears what a crash in the middle of a write left behind. A note can be
+// what another program saved in that moment, so it is kept.
+func (v *Vault) removeTemps() {
+	fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == "." {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if name[0] == '.' {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !ours.MatchString(name) || !d.Type().IsRegular() {
+			return nil
+		}
+		if isNote(name) {
+			v.rescue(p, path.Join(path.Dir(p), name[1:]))
+		} else if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+			v.root.Remove(p)
+		}
+		return nil
+	})
+}
+
+// A mark stands for one line of a list. Marks are joined by XOR, so the same
+// step takes one out or puts it in, in any order.
+type mark [2]uint64
+
+// secret is another one after each start. With it, nobody can work out changes
+// whose marks cancel each other out.
+var secret = rand.Text()
+
+func markOf(line string) mark {
+	sum := sha256.Sum256([]byte(secret + line))
+	return mark{binary.BigEndian.Uint64(sum[:8]), binary.BigEndian.Uint64(sum[8:16])}
+}
+
+func (m mark) xor(other mark) mark { return mark{m[0] ^ other[0], m[1] ^ other[1]} }
+func (m mark) String() string      { return fmt.Sprintf("%016x%016x", m[0], m[1]) }
+func (n Note) mark() mark          { return markOf(fmt.Sprintf("%s\x00%s\x00%d", n.Path, n.Hash, n.Modified)) }
+
+// Fingerprint changes whenever what List returns or the folder for entries does.
+// A device that saved a note works out the new one with the Step of the save,
+// so its own notes are no news to it.
+func Fingerprint(logs string, notes []Note, skipped []Skipped, empty []string) string {
+	all := markOf(logs)
+	for _, n := range notes {
+		all = all.xor(n.mark())
+	}
+	for _, s := range skipped {
+		all = all.xor(markOf(fmt.Sprintf("\x00%s\x00%s", s.Path, s.Reason)))
+	}
+	for _, p := range empty {
+		all = all.xor(markOf("\x00" + p + "/"))
+	}
+	return all.String()
+}

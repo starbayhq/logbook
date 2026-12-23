@@ -1,0 +1,47 @@
+# Logbook as a system service. Put it in /etc/systemd/system/ and change three
+# things: the user, and the notes folder in ExecStart and in BindPaths.
+[Unit]
+Description=Logbook
+Documentation=https://logbook.starbayhq.com
+
+[Service]
+User=you
+ExecStart=/usr/local/bin/logbook serve --vault /srv/notes --state /var/lib/logbook
+Restart=on-failure
+RestartSec=5
+
+# All it can write: the notes, and /var/lib/logbook, which this makes for it.
+BindPaths=/srv/notes
+StateDirectory=logbook
+StateDirectoryMode=0700
+UMask=0077
+
+# The rest of the system is read-only, and home folders are out of sight.
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+# It talks only to programs on this machine, such as the one that does HTTPS.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

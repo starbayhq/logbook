@@ -1,0 +1,220 @@
+# Logbook on a server
+
+Logbook is one program. It needs a folder for the notes, a folder for its
+state, and something in front of it that speaks HTTPS. These steps are for
+Linux with systemd. They use `/srv/notes` for the notes. Yours can be anywhere,
+also in a home folder.
+
+## Start it
+
+Do the first two steps of [Try it](../README.md#try-it) on your computer. Then
+build the program for the server. Use `arm64` if it has an ARM processor.
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o logbook .
+scp logbook deploy/logbook.service you@server:
+```
+
+On the server, put both in place:
+
+```sh
+sudo install -m 755 logbook /usr/local/bin/logbook
+sudo install -m 644 logbook.service /etc/systemd/system/logbook.service
+sudoedit /etc/systemd/system/logbook.service
+```
+
+In the editor, set `User` to the user who owns the notes, and the notes folder
+in `ExecStart` and in `BindPaths`. Then close the notes to other users of the
+server, and start it:
+
+```sh
+sudo chmod 700 /srv/notes
+sudo systemctl daemon-reload
+sudo systemctl enable --now logbook
+curl http://127.0.0.1:1248/healthz     # says ok
+```
+
+It starts again by itself after a failure and after a restart of the server. It
+can write to the two folders and nowhere else, and it cannot see the rest of
+the home folders. `journalctl -u logbook` shows its log, which never has a note
+or a key in it.
+
+New notes need hard links, so keep the notes on an ordinary Linux disk, not on
+a FAT stick or a network share.
+
+## The first key
+
+Run this as the user in the unit, or with `sudo`.
+
+```sh
+logbook key --state /var/lib/logbook
+```
+
+It prints the key once. Keep it in your password manager. The same command
+makes a new key later. It signs every device out and removes every passkey, so that
+nobody who got in before can come back with one. Sign in with the new key and add
+your passkeys again. A download that is running still finishes, and agents keep
+their keys.
+
+## HTTPS
+
+Logbook listens only on the server itself. Browsers allow offline apps only
+over HTTPS, so something with a certificate must stand in front of it. It needs
+an address of its own, not a folder of another site.
+
+With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve),
+only your own devices can reach it. `sudo tailscale serve --https=8444 off`
+undoes it.
+
+```sh
+sudo tailscale serve --bg --https=8444 http://127.0.0.1:1248
+tailscale serve status                  # shows the address
+```
+
+Other apps may answer at the same name on other ports. They cannot use your
+sign-in: it is kept in storage that belongs to Logbook's port, and not in a cookie,
+which every port would get. Only type the access key at Logbook's own address.
+
+Such an app can also ask the browser for your Logbook passkey, because a passkey
+belongs to the host name and not to the port. It cannot sign in to Logbook with it:
+the browser writes the full address into what the device signs, and Logbook takes a
+passkey only from the address where it was added. But it can replace or delete the
+passkey on your device. If that happens, or after a change of the name, the port or
+http to https, sign in with the access key and add the passkeys again.
+
+With Caddy, `reverse_proxy 127.0.0.1:1248` in a site of its own is enough.
+Another proxy must pass on the `Host` header, set `X-Forwarded-Proto` to `https`
+and let requests of 50 MB through, which can take a slow phone half an hour. In
+nginx that is `client_max_body_size 50m`. The names of files that you add are in
+the addresses, so they show up in its log if it keeps one. It must not ask for a
+password of its own (Basic auth), because that takes the header the app needs.
+
+Passkeys need the exact address too. If the proxy changes `Host`, leaves out its
+port or does not set `X-Forwarded-Proto`, Settings says so and adds none. The
+access key works all the same. In nginx, use `proxy_set_header Host $http_host`,
+because `$host` leaves out the port.
+
+An open window keeps one request waiting for up to 25 seconds, so that changes
+appear at once. A proxy must allow that long for an answer. Caddy, Tailscale and
+nginx do so by themselves. In nginx, `proxy_read_timeout` has to stay above 25
+seconds. If it is shorter, everything still works, but changes can take 20
+seconds to appear.
+
+## Add an agent
+
+Use Settings > Agents in the app. Choose **Read and change** for an agent that
+also writes, such as Pilot, or it can only read. Or do it here, again as the user
+in the unit. Pilot needs `--write`. Without it, an agent can only read. Without
+`--only Projects`, it gets all notes:
+
+```sh
+logbook agent add pilot --write --state /var/lib/logbook
+```
+
+The command prints the key and what the agent can do. It works at once, without a
+restart. Give every agent the address where you open
+Logbook yourself, followed by `/mcp`, also an agent on the server itself. When it
+links to a note, it uses the address it is connected to. With
+`http://127.0.0.1:1248/mcp` everything else works too, but its links open only on
+the server. The [README](../README.md#ai-agents) shows the rest: limits, settings
+and taking a key away.
+
+## Update, and go back
+
+Build and copy the new program as above. Then keep the old one and swap them:
+
+```sh
+sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
+sudo install -m 755 logbook /usr/local/bin/logbook
+sudo systemctl restart logbook
+```
+
+What you write during the restart waits on your device. To go back:
+
+```sh
+sudo mv /usr/local/bin/logbook.before /usr/local/bin/logbook
+sudo systemctl restart logbook
+```
+
+## Back up
+
+Sync is not a backup: a mistake reaches every device too. Copy both folders
+every day, and keep the copies on another machine. Logbook can keep running. With
+`umask`, other users of the server cannot read the copy.
+
+```sh
+sudo sh -c 'umask 077; tar -C / -czf logbook-$(date +%F).tar.gz srv/notes var/lib/logbook'
+```
+
+The state is only a few hashes, public keys and the names of notes that agents changed, but
+with it your devices stay signed in. Without it they see another notebook, and
+what they had not sent yet must be downloaded from each of them by hand.
+
+To restore on this server or a new one, first install the program and the unit
+as above, but do not start it. Then:
+
+```sh
+sudo systemctl stop logbook
+sudo mv /srv/notes /srv/notes.old       # if there is one
+sudo tar -C / -xpzf logbook-2027-01-31.tar.gz
+sudo systemctl start logbook
+```
+
+After a restore, every device takes over the restored notes, even where its own
+copy is newer. If only a few notes are damaged, copy back only those.
+
+An old state also knows old keys and passkeys. If you made a new key, took one
+from an agent or removed a passkey since the backup, do that again.
+
+Try a restore once before you need it.
+
+## Come from another app
+
+Logbook reads the folder as it is. There is nothing to import. Try it on a copy
+first:
+
+```sh
+cp -a ~/Notes ~/notes-trial
+logbook serve --vault ~/notes-trial --state ~/notes-trial-state
+```
+
+New entries go to the folder in `--entries`:
+
+| You come from | `--vault` | `--entries` |
+| --- | --- | --- |
+| Obsidian | The vault | The folder you use for new notes, such as `Inbox` |
+| ZenNotes | The vault | `quick`, or rename that folder to `Logs` first and leave this out |
+| JotDown | The folder with your notes | `.` |
+
+If quick notes are in a folder inside your other notes, give the whole folder to
+`--vault` and the inner one to `--entries`.
+
+Logbook leaves these alone and does not show them: hidden files and folders such
+as `.obsidian`, symbolic links, everything that is not Markdown, files over 2 MB
+and files that are not UTF-8. Settings lists the last two kinds.
+
+When you are happy, stop the trial and give the real folder to `--vault`.
+
+**To go back,** stop Logbook and open the old app. Your files are where they
+were, and only what you changed yourself has changed. What you deleted is in
+`trash/`. A note whose path is so long that it could not come back from there
+does not go to the trash. Give it a shorter one first.
+
+**What may run beside it on the same folder.** Other editors may. Logbook
+notices what they change and keeps both versions if you changed the note too.
+Close a note there before you write in it here, because the other editor may not
+look before it saves. A folder sync such as Syncthing may too. Its conflict
+copies show up as notes.
+
+If another program saves in the very moment in which Logbook does, it depends on the
+system. On Linux, Logbook looks at what it has just replaced. If that is a newer save,
+it puts it back and shows you both versions. A Mac and some network drives cannot do
+that. There, a save by another program in the last instant before Logbook's own is
+lost. On every system, Logbook puts a new file in the place of the old one, so what a
+program writes later into a file that it kept open is lost too. A move, the trash and
+a restore replace nothing on any system: if another program saves there meanwhile,
+both files stay.
+
+**What may not.** A second Logbook, and the server or the sync of your old app,
+such as a ZenNotes server. They keep copies of their own and can put an old text
+over a new one.

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="768" height="768">
+  <title>Starbay Logbook</title>
+  <desc>Sunrise behind an open logbook on the water. The right page lifts from its cover.</desc>
+  <style>.shape{fill:#FFF1D8}.light{fill:#FFAB73}.edge{fill:#E7A0AF}.facet{fill:#80C1B2}</style>
+  <path class="light" d="M13 35A27.1 27.1 0 0 1 67 31Q58 36 48 44Q34 35 13 35Z"/>
+  <path class="edge" d="M13 35A27.1 27.1 0 0 1 67 31C58 11 22 12 13 35Z"/>
+  <path class="shape" d="M4 41Q28 40 45 50V72Q28 63 4 64ZM51 50Q65 38 85 31V44L92 43V64Q68 63 51 72Z"/>
+  <path class="facet" d="M4 58Q28 57 45 68V72Q28 63 4 64ZM51 72Q64 60 85 54V44L92 43V64Q68 63 51 72Z"/>
+  <path class="light" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

@@ -1,0 +1,286 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+
+// changed asks for the record as the owner does.
+func (f *fixture) changed() []string {
+	f.t.Helper()
+	status, out, _ := f.do("GET", "/api/agents", nil)
+	if status != 200 {
+		f.t.Fatal(status, out)
+	}
+	all := []string{}
+	for _, one := range out["changes"].([]any) {
+		all = append(all, fmt.Sprint(one.(m)["agent"], " ", one.(m)["did"], " ", one.(m)["path"]))
+	}
+	return all
+}
+
+func TestAgentsInTheApp(t *testing.T) {
+	f := start(t, map[string]string{"Projects/a.md": "a\n", "Private/b.md": "b\n"})
+	f.signIn()
+	status, out, _ := f.do("POST", "/api/agents", m{"key": f.key, "name": "pilot", "readOnly": true, "only": []string{"Projects"}})
+	if status != 200 {
+		t.Fatal(status, out)
+	}
+	c := &client{f, out["key"].(string)}
+	c.do("read", m{"paths": []string{"Projects/a.md"}})
+	c.refused("no note", "read", m{"paths": []string{"Private/b.md"}})
+
+	// The command line shows the same, and what it adds shows up here.
+	other, _ := OpenState(filepath.Dir(f.state.path()))
+	if all, err := other.Agents(); err != nil || len(all) != 1 || all[0].Name != "pilot" || !all[0].ReadOnly || all[0].Only[0] != "Projects" {
+		t.Fatal(all, err)
+	}
+	second, _ := other.AddAgent(Agent{Name: "crew"})
+	_, out, _ = f.do("GET", "/api/agents", nil)
+	agents := out["agents"].([]any)
+	if len(agents) != 2 || agents[0].(m)["used"] == nil || agents[1].(m)["used"] != nil || agents[1].(m)["only"] != nil {
+		t.Fatal(agents)
+	}
+	if text := fmt.Sprint(out); strings.Contains(text, digest(c.key)) || strings.Contains(text, digest(second)) || strings.Contains(text, "hash") {
+		t.Fatal("a digest left the server: ", text)
+	}
+	if data, _ := os.ReadFile(f.state.path()); strings.Contains(string(data), c.key) || strings.Contains(f.logs.String(), c.key) {
+		t.Fatal("the key was kept")
+	}
+
+	status, out, _ = f.do("POST", "/api/agents/remove", m{"name": "pilot"})
+	if status != 200 || len(out["agents"].([]any)) != 1 {
+		t.Fatal(status, out)
+	}
+	if status, _ := c.post(list, nil); status != 401 {
+		t.Fatal("a removed agent got", status)
+	}
+	if status, _, _ = f.do("POST", "/api/agents/remove", m{"name": "pilot"}); status != 200 {
+		t.Fatal("removed twice:", status)
+	}
+}
+
+func TestAddingAnAgentNeedsTheAccessKey(t *testing.T) {
+	f := start(t, nil)
+	f.signIn()
+	good := m{"key": f.key, "name": "pilot", "readOnly": true, "only": nil}
+	for _, wrong := range []string{"", "x", f.secret, digest(plainKey(f.key))} {
+		if status, out, _ := f.do("POST", "/api/agents", m{"key": wrong, "name": "pilot"}); status != 403 || out["error"] != "key" {
+			t.Fatal(wrong, status, out)
+		}
+	}
+	for _, bad := range []m{
+		{"name": ""}, {"name": "-x"}, {"name": "a\nb"}, {"name": strings.Repeat("a", 65)},
+		{"name": "pilot", "only": []string{}}, {"name": "pilot", "only": []string{""}}, {"name": "pilot", "only": []string{"Logs", ""}},
+	} {
+		bad["key"], bad["readOnly"] = f.key, true
+		if bad["only"] == nil {
+			bad["only"] = nil // all notes, and said
+		}
+		if status, out, _ := f.do("POST", "/api/agents", bad); status != 422 || out["error"] != "agent" {
+			t.Error(bad, status, out)
+		}
+	}
+	// What it may do has to be said, or a mistake would give it more than was meant.
+	for _, one := range []struct {
+		unsaid string
+		body   m
+	}{
+		{"readOnly", m{"only": []string{"Logs"}}}, {"readOnly", m{"only": nil, "readOnly": nil}}, {"only", m{"readOnly": true}}, {"only", m{"readOnly": false}},
+	} {
+		one.body["key"], one.body["name"] = f.key, "pilot"
+		if status, out, _ := f.do("POST", "/api/agents", one.body); status != 422 || out["error"] != one.unsaid {
+			t.Error(one.body, status, out)
+		}
+	}
+	if status, out, _ := f.do("POST", "/api/agents", m{"key": f.key, "name": "pilot", "readOnly": true, "only": "Logs"}); status != 400 {
+		t.Error(status, out)
+	}
+	if status, _, _ := f.do("POST", "/api/agents", good, "X-Logbook-Vault", "other"); status != 409 {
+		t.Fatal("meant for another notebook:", status)
+	}
+	if all, _ := f.state.Agents(); len(all) != 0 {
+		t.Fatal("added all the same:", all)
+	}
+
+	// Wrong keys count together with those at the sign-in, and the right one always works.
+	for range 16 {
+		f.do("POST", "/api/session", m{"key": "x"})
+	}
+	if status, _, h := f.do("POST", "/api/agents", m{"key": "x", "name": "pilot"}); status != 429 || h.Get("Retry-After") == "" {
+		t.Fatal(status)
+	}
+	if status, _, _ := f.do("POST", "/api/agents", good); status != 200 {
+		t.Fatal(status)
+	}
+	if all, _ := f.state.Agents(); len(all) != 1 || !all[0].ReadOnly || all[0].Only != nil {
+		t.Fatal("null is all notes:", all)
+	}
+}
+
+func TestAgentsFromBeforeKeepWhatTheyHave(t *testing.T) {
+	dir := t.TempDir()
+	key := "logbook_OLD"
+	os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"vault":"v","agents":[{"name":"old","hash":"`+digest(key)+`","added":"2026-12-01T08:00:00Z"}]}`), 0o600)
+	state, err := OpenState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old, err := state.agent(key, time.Now()); err != nil || old == nil || old.ReadOnly || old.Only != nil {
+		t.Fatal(old, err)
+	}
+}
+
+func TestAnAgentCannotManageAgents(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	c.secret = c.key
+	for _, one := range []struct {
+		method, path string
+		body         any
+	}{{"GET", "/api/agents", nil}, {"POST", "/api/agents", m{"key": c.fixture.key, "name": "spy"}}, {"POST", "/api/agents/remove", m{"name": "pilot"}}} {
+		if status, out, _ := c.fixture.do(one.method, one.path, one.body, "Cookie", "logbook_files="+digest(c.key)); status != 401 || len(out) != 1 {
+			t.Error(one.path, status, out)
+		}
+	}
+	if all, _ := c.state.Agents(); len(all) != 1 || all[0].Name != "pilot" {
+		t.Fatal(all)
+	}
+}
+
+func TestARemovedAgentDoesNotFinish(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	body, more := io.Pipe()
+	req, _ := http.NewRequest("POST", c.url+"/mcp", body)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	status := make(chan int)
+	go func() {
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			status <- 0
+			return
+		}
+		res.Body.Close()
+		status <- res.StatusCode
+	}()
+	io.WriteString(more, `{"jsonrpc":"2.0","id":1,"method":"tools/call",`)
+	for { // until the server has let the request in
+		if all, _ := c.state.Agents(); !all[0].Used.IsZero() {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	c.state.RemoveAgent("pilot")
+	io.WriteString(more, `"params":{"name":"write","arguments":{"path":"late.md","text":"x"}}}`)
+	more.Close()
+	if got := <-status; got != 401 {
+		t.Fatal(got)
+	}
+	c.file("late.md", "")
+}
+
+func TestLastUsedIsWrittenOnceAnHour(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, one := range []struct{ after, want time.Duration }{{0, 0}, {59 * time.Minute, 0}, {61 * time.Minute, 61 * time.Minute}} {
+		if a, err := c.state.agent(c.key, now.Add(one.after)); a == nil || err != nil {
+			t.Fatal(a, err)
+		}
+		if all, _ := c.state.Agents(); !all[0].Used.Equal(now.Add(one.want)) {
+			t.Fatal(one.after, all[0].Used)
+		}
+	}
+}
+
+func TestTheRecordOfChanges(t *testing.T) {
+	c := start(t, map[string]string{"Projects/a.md": "whale\n", "Private/b.md": "b\n"}).agent(Agent{})
+	c.signIn()
+	c.do("search", m{"query": "whale"})
+	c.do("read", m{"paths": []string{"Projects/a.md"}})
+	c.refused("already", "write", m{"path": "Projects/a.md", "text": "x"})
+	if all := c.changed(); len(all) != 0 {
+		t.Fatal("nothing was changed yet:", all)
+	}
+	c.do("write", m{"path": "Projects/new.md", "text": "kraken"})
+	c.do("edit", m{"path": "Projects/a.md", "append": "kraken"})
+	c.do("move", m{"from": "Projects/a.md", "to": "Private/a.md"})
+	c.do("trash", m{"path": "Private/a.md"})
+	c.do("restore", m{"path": "trash/Private/a.md"})
+	want := []string{"pilot restored Private/a.md", "pilot trashed Private/a.md", "pilot moved Private/a.md", "pilot edited Projects/a.md", "pilot wrote Projects/new.md"}
+	if all := c.changed(); strings.Join(all, "|") != strings.Join(want, "|") {
+		t.Fatal(all)
+	}
+	data, _ := os.ReadFile(c.state.changesPath())
+	info, err := os.Stat(c.state.changesPath())
+	if err != nil || info.Mode().Perm() != 0o600 || strings.Contains(string(data), "kraken") {
+		t.Fatal(err, info.Mode(), string(data))
+	}
+
+	// What changes nothing cannot push out what did.
+	c.do("edit", m{"path": "Private/a.md", "edits": []m{{"find": "kraken", "replace": "kraken"}}})
+	c.do("write", m{"path": "Private/b.md", "text": "b\n"})
+	if all := c.changed(); len(all) != len(want) {
+		t.Fatal(all)
+	}
+
+	// It stays short, with the latest first.
+	for i := range maxChanges + 5 {
+		if err := c.state.record(change{"crew", "wrote", fmt.Sprint(i, ".md"), time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if all := c.changed(); len(all) != maxChanges || all[0] != fmt.Sprintf("crew wrote %d.md", maxChanges+4) || all[maxChanges-1] != "crew wrote 5.md" {
+		t.Fatal(len(all), all)
+	}
+
+	// An agent that is limited sees nothing of it, whatever it asks for.
+	limited := c.agent(Agent{Only: []string{"Projects"}})
+	for _, tool := range []string{"search", "read"} {
+		text, _ := limited.try(tool, m{"search": m{"query": "crew"}, "read": m{"paths": []string{"changes.json", c.state.changesPath()}}}[tool])
+		if strings.Contains(text, ".md") {
+			t.Fatal(text)
+		}
+	}
+}
+
+func TestAChangeWorksWithoutTheRecord(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	c.signIn()
+	os.WriteFile(c.state.changesPath(), []byte("{ damaged"), 0o600)
+	if all := c.changed(); len(all) != 0 { // the agents are still there to be removed
+		t.Fatal(all)
+	}
+	c.do("write", m{"path": "a.md", "text": "a"})
+	if all := c.changed(); len(all) != 1 {
+		t.Fatal("the record did not start again:", all)
+	}
+	os.Remove(c.state.changesPath())
+	os.MkdirAll(filepath.Join(c.state.changesPath(), "in the way"), 0o700)
+	c.do("write", m{"path": "secret.md", "text": "b"})
+	c.file("secret.md", "b")
+	if logs := c.logs.String(); !strings.Contains(logs, "could not be recorded") || strings.Contains(logs, "secret.md") {
+		t.Fatal(logs)
+	}
+}
+
+func TestAnAgentIsLetInWithAFullDisk(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	c := start(t, nil).agent(Agent{})
+	dir := filepath.Dir(c.state.path())
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	if status, answer := c.post(list, nil); status != 200 {
+		data, _ := json.Marshal(answer)
+		t.Fatal(status, string(data))
+	}
+}

@@ -1,0 +1,33 @@
+//go:build amd64 || arm64
+
+package vault
+
+import (
+	"os"
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+
+// exchange lets two names in one folder change places in one step. It is renameat2 with
+// RENAME_EXCHANGE, which the syscall package does not have for every processor.
+func exchange(dir *os.File, a, b string) error {
+	number := uintptr(316)
+	if runtime.GOARCH == "arm64" {
+		number = 276
+	}
+	one, err := syscall.BytePtrFromString(a)
+	if err != nil {
+		return err
+	}
+	other, err := syscall.BytePtrFromString(b)
+	if err != nil {
+		return err
+	}
+	_, _, failed := syscall.Syscall6(number, dir.Fd(), uintptr(unsafe.Pointer(one)), dir.Fd(), uintptr(unsafe.Pointer(other)), 2, 0)
+	runtime.KeepAlive(dir)
+	if failed != 0 {
+		return failed
+	}
+	return nil
+}

@@ -1,0 +1,183 @@
+// The calls to the server, and nothing else. A path or a note is only ever in
+// the body of a request, never in its address. Only the name of a new file is.
+import type { Listed, Version } from './model.ts'
+import type { Skipped } from './store.ts'
+
+/** The server answered, but not with a yes. */
+export class Refused extends Error {
+  status: number
+  reason: string
+  current?: (Version & { path: string }) | null
+  constructor(status: number, reason: string, current?: (Version & { path: string }) | null) {
+    super(`${status} ${reason}`)
+    this.status = status
+    this.reason = reason
+    this.current = current
+  }
+}
+
+/** There was no answer. */
+export class Unreachable extends Error {}
+
+/** What this device signs in with. It is not a cookie, because a browser sends
+ *  those to every port of a host name, and another app may answer there. Files
+ *  have a cookie of their own, for a path that only this app knows. */
+const SESSION = 'logbook.session'
+function session(): { secret?: string; files?: string } {
+  try { return JSON.parse(localStorage.getItem(SESSION)!) ?? {} } catch { return {} } // damaged: sign in again
+}
+
+/** Where the browser gets the file that the note at from names. */
+export const fileAddress = (name: string, from: string) => (session().files ?? '/api/file/none') + '?' + new URLSearchParams({ name, from })
+
+async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, stop?: AbortSignal): Promise<Response> {
+  const text = body === undefined ? undefined : JSON.stringify(body)
+  const late = AbortSignal.timeout(text && text.length > 500_000 ? 120_000 : 30_000)
+  return reach(path, {
+    method,
+    body: text,
+    headers: text === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+    // A small save goes through even if the window closes. 64 KB is the most a browser allows.
+    keepalive: text !== undefined && text.length < 20_000,
+    signal: stop ? AbortSignal.any([late, stop]) : late,
+  })
+}
+
+async function reach(path: string, request: RequestInit): Promise<Response> {
+  let answer: Response
+  try {
+    const { secret } = session()
+    const headers = { ...request.headers, ...secret && { Authorization: 'Bearer ' + secret } }
+    answer = await fetch(path, { ...request, headers, cache: 'no-store', redirect: 'error' })
+  } catch (error) {
+    throw new Unreachable(String(error))
+  }
+  if (answer.ok || answer.status === 304) return answer
+  const problem = await answer.json().catch(() => ({}))
+  // A gateway that answers for a server that is down is no answer either.
+  if (!problem.error && answer.status >= 500) throw new Unreachable(String(answer.status))
+  throw new Refused(answer.status, problem.error ?? 'unknown', problem.current)
+}
+
+async function json<T>(answer: Response): Promise<T> {
+  try {
+    return await answer.json() as T
+  } catch (error) {
+    throw new Unreachable(String(error)) // it was cut off, or something else answered
+  }
+}
+
+const begin = async (answer: Response) => localStorage.setItem(SESSION, JSON.stringify(await json(answer)))
+export const signIn = async (key: string) => begin(await call('POST', '/api/session', { key }))
+
+/** What a device signed to show that it has a passkey, in base64. */
+export interface Proof { id: string; client: string; device: string; signature: string }
+/** What the device has to sign. '' if no passkey works at this address. */
+export const askPasskey = async () => (await json<{ challenge: string }>(await call('GET', '/api/session/passkey'))).challenge
+export const signInPasskey = async (proof: Proof) => begin(await call('POST', '/api/session/passkey', proof))
+
+const LEAVING = 'logbook.leaving'
+export const leaving = () => localStorage.getItem(LEAVING) !== null
+
+/** Only the server can end a session. Without a connection it hears of it
+ *  later, and until then this device asks it for nothing else. */
+export async function signOut() {
+  const ended = localStorage.getItem(SESSION)
+  localStorage.setItem(LEAVING, '1')
+  await call('DELETE', '/api/session', {}) // with a body, it goes out even if the window closes
+  if (localStorage.getItem(SESSION) !== ended) return // the owner has signed in again since
+  localStorage.removeItem(SESSION)
+  localStorage.removeItem(LEAVING)
+}
+
+export interface List { vault: string; folder: string; logs: string; notes: Listed[]; skipped: Skipped[]; empty: string[] | null; etag: string }
+
+/** Null: nothing changed since the list with this tag. */
+export async function list(etag?: string): Promise<List | null> {
+  const answer = await call('GET', '/api/notes', undefined, etag ? { 'If-None-Match': etag } : {})
+  if (answer.status === 304) return null
+  return { ...await json<Omit<List, 'etag'>>(answer), etag: answer.headers.get('ETag') ?? '' }
+}
+
+/** Waits until the server's list is another than the one with this tag, and
+ *  gives the new tag. After 25 seconds it gives back the same. */
+export async function changed(etag: string, stop: AbortSignal): Promise<string> {
+  const answer = await call('GET', '/api/wait', undefined, { 'If-None-Match': etag }, stop)
+  return answer.status === 304 ? etag : answer.headers.get('ETag') ?? ''
+}
+
+/** The tag after a save of this device. The server knows what a save does to
+ *  it, so the device need not load the whole list for its own note. */
+export const stepped = (etag: string, step: string) => etag.replace(/[0-9a-f]{32}(?="$)/, old =>
+  (BigInt('0x' + old) ^ BigInt('0x' + step)).toString(16).padStart(32, '0'))
+
+const change = async <T>(vault: string, path: string, body: unknown) =>
+  json<T>(await call('POST', path, body, { 'X-Logbook-Vault': vault }))
+
+export const read = (vault: string, paths: string[]) =>
+  change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths })
+export const save = (vault: string, path: string, base: string, text: string) =>
+  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text })
+/** Base is empty for a file that is not a note. */
+export const trash = (vault: string, path: string, base: string) =>
+  change<{ path: string }>(vault, '/api/trash', { path, base })
+/** From is a note or a folder. */
+export const move = (vault: string, from: string, to: string) =>
+  change<{ path: string }>(vault, '/api/move', { from, to })
+export const makeFolder = (vault: string, path: string) => change<{ path: string }>(vault, '/api/folder', { path })
+/** Only one with nothing in it. */
+export const removeFolder = (vault: string, path: string) => change<{ path: string }>(vault, '/api/folder/remove', { path })
+/** Everything in it goes along. One with nothing in it is removed, and has no path then. */
+export const trashFolder = (vault: string, path: string) => change<TrashedFolder>(vault, '/api/folder/trash', { path })
+/** The path is another one if there is a folder at to. */
+export const restoreFolder = (vault: string, from: string, to: string) => change<{ path: string }>(vault, '/api/folder/restore', { from, to })
+export const restore = (vault: string, from: string, to: string) =>
+  change<Version & { path: string }>(vault, '/api/restore', { from, to })
+
+/** The largest file the server takes. */
+export const MAX_FILE = 50 << 20
+
+/** Sends a file that is not a note. The server allows half an hour for the largest. */
+export async function sendFile(vault: string, name: string, data: Blob): Promise<void> {
+  const { size } = await json<{ size: number }>(await reach('/api/file?path=' + encodeURIComponent('assets/' + name), {
+    method: 'POST',
+    body: data,
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Logbook-Vault': vault },
+    signal: AbortSignal.timeout(60_000 + data.size / 30),
+  }))
+  if (size !== data.size) throw new Unreachable('The file did not arrive as it was')
+}
+
+/** An address that gives all notes and files once, as a ZIP file. */
+export const exported = async (vault: string) => (await change<{ address: string }>(vault, '/api/export', {})).address
+
+/** A file on the server that is not a note. */
+export interface Asset { path: string; size: number; modified: number }
+export const files = async () => (await json<{ files: Asset[] }>(await call('GET', '/api/files'))).files
+
+/** A note or another file in the trash, and where it was. */
+export interface Trashed { path: string; from: string; modified: number }
+/** A whole folder there. What is in it is in the list of notes too, but not what is hidden. */
+export interface TrashedFolder extends Trashed { notes: number; files: number }
+export interface Trash { notes: Trashed[]; folders: TrashedFolder[] }
+export const trashed = async () => json<Trash>(await call('GET', '/api/trashed'))
+
+/** A program that may use the notes: all of them, or only those in some folders. */
+export interface Agent { name: string; readOnly?: boolean; only?: string[] }
+/** Something an agent did to a note or a folder. */
+export interface Change { agent: string; did: 'wrote' | 'edited' | 'moved' | 'trashed' | 'restored' | 'made' | 'removed' | 'trashed folder'; path: string; at: string }
+export interface Agents { agents: (Agent & { used?: string })[]; changes: Change[] }
+export const agents = async () => json<Agents>(await call('GET', '/api/agents'))
+/** Takes the access key, and returns the key of the agent. What it may do is always said: only is null for all notes. */
+export const addAgent = async (vault: string, key: string, agent: { name: string; readOnly: boolean; only: string[] | null }) =>
+  (await change<{ key: string }>(vault, '/api/agents', { ...agent, key })).key
+export const removeAgent = (vault: string, name: string) => change<Agents>(vault, '/api/agents/remove', { name })
+
+export interface Passkey { id: string; name: string; origin: string; added: string; used?: string }
+export const passkeys = async () => (await json<{ passkeys: Passkey[] }>(await call('GET', '/api/passkeys'))).passkeys
+/** Takes the access key, and returns what the new passkey has to sign. */
+export const allowPasskey = async (vault: string, key: string) => (await change<{ challenge: string }>(vault, '/api/passkeys/allow', { key })).challenge
+export const addPasskey = async (vault: string, made: Omit<Proof, 'signature'> & { public: string; name: string }) =>
+  (await change<{ passkeys: Passkey[] }>(vault, '/api/passkeys', made)).passkeys
+export const removePasskey = async (vault: string, id: string) =>
+  (await change<{ passkeys: Passkey[] }>(vault, '/api/passkeys/remove', { id })).passkeys

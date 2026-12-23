@@ -1,0 +1,102 @@
+<!-- The files that are not notes, the largest first, and which notes use them. -->
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import type { Asset } from './lib/api.ts'
+  import { fileAddress } from './lib/api.ts'
+  import type { App } from './lib/app.svelte.ts'
+  import { atEnd } from './lib/atEnd.ts'
+  import { fullDate } from './lib/dates.ts'
+  import { sizeName, uses } from './lib/files.ts'
+  import { bytesOf, type Note } from './lib/model.ts'
+  import { folder, PDF, PICTURE, summary } from './lib/text.ts'
+  import { Work } from './lib/work.svelte.ts'
+
+  let { app, onclose }: { app: App; onclose: () => void } = $props()
+  const PAGE = 80
+  let list = $state<HTMLElement>()
+  let all = $state.raw<Asset[] | null>(null)
+  let used = $state.raw(new Map<string, Note[]>())
+  let unused = $state(false)
+  let limit = $state(PAGE)
+  let leaving = $state<string | null>(null)
+  const work = new Work(untrack(() => app))
+  const rows = $derived((all ?? []).filter(one => !unused || !used.has(one.path)))
+  const skipped = $derived(app.store.server.skipped.length)
+
+  const load = () => work.ask(() => app.files(), files => {
+    used = uses(files, app.store.all().filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
+    all = files.sort((a, b) => b.size - a.size)
+  }, true)
+  void load()
+
+  function filter(only: boolean) {
+    unused = only
+    limit = PAGE
+    list!.scrollTop = 0
+  }
+
+  const trash = (path: string) => work.ask(() => app.trashFile(path), () => {
+    all = all!.filter(one => one.path !== path)
+    leaving = null
+  })
+
+  const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+  function user(path: string): string {
+    const [note, ...others] = used.get(path) ?? []
+    if (!note) return ''
+    return summary(bytesOf(note), note.path).title + (others.length ? ` and ${others.length} other ${others.length === 1 ? 'note' : 'notes'}` : '')
+  }
+
+  /** To the note that uses it. The browser opens a file that no note uses. */
+  function visit(event: MouseEvent, path: string) {
+    const [note] = used.get(path) ?? []
+    if (!note) return
+    event.preventDefault()
+    if (app.visit(app.store.note(note.id)?.path ?? note.path)) onclose()
+    else work.problem = 'This note is not there any more.'
+  }
+</script>
+
+{#if all}
+  <p role="status">{rows.length.toLocaleString()} {rows.length === 1 ? 'file' : 'files'}{unused ? ' that no note uses' : ''}, {sizeName(rows.reduce((sum, one) => sum + one.size, 0))}.
+    {#if unused && skipped}Logbook could not read {skipped === 1 ? 'one note' : `${skipped} notes`}, which may use some of them.{/if}</p>
+  <div class="choices" role="radiogroup" aria-label="Which files">
+    {#each [[false, 'All files'], [true, 'Not used']] as const as [value, label]}
+      <label><input type="radio" name="unused" checked={unused === value} onchange={() => filter(value)}><span>{label}</span></label>
+    {/each}
+  </div>
+{:else}<p>Pictures, PDFs and everything else that is not a note.</p>{/if}
+{#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
+<div class="list" bind:this={list}>
+  {#if all}
+    <ul>
+      {#each rows.slice(0, limit) as { path, size, modified } (path)}
+        <li>
+          <a class="row" href={fileAddress(path, '')} title={`${path}, ${fullDate(modified)}`} onclick={event => visit(event, path)}
+            {...PICTURE.test(path) || PDF.test(path) ? { target: '_blank', rel: 'noopener' } : { download: name(path) }}>
+            <span class="title">{name(path)}</span><span>{sizeName(size)}</span>
+            <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{folder(path) && ` · ${folder(path)}`}</span>
+          </a>
+          {#if leaving !== path}<button class="link" aria-label={`Remove ${name(path)}`} onclick={() => leaving = path}>Remove…</button>
+          {:else}
+            <p class="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
+            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button" onclick={() => leaving = null}>Cancel</button></div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if limit < rows.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
+    {#if !rows.length}<p>{all.length ? 'Every file is used in a note.' : 'There are no files yet.'}</p>{/if}
+  {:else if work.busy}<p>Getting the files.</p>
+  {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
+</div>
+
+<style>
+  .choices { margin-top: 0.75rem; }
+  a { color: inherit; text-decoration: none; }
+  .place { grid-column: 1 / -1; }
+  li { padding-inline-end: 1.25rem; }
+  li > :is(.may, .actions) { margin-inline-start: 1.25rem; }
+  .actions { margin-block: 0.5rem 0.75rem; }
+  .row:has(+ .may) { grid-column: 1 / -1; width: auto; margin-inline-end: -1.25rem; }
+</style>

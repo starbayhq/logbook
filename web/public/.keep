@@ -1,0 +1,1 @@
+Go needs web/dist to exist before the first build. Vite copies this file there.

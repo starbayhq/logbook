@@ -1,0 +1,127 @@
+<!-- The notes in their folders. Every row has the same height, so only those
+     near the ones in sight are on the page, however many there are. -->
+<script lang="ts">
+  import { tick, untrack } from 'svelte'
+  import type { App } from './lib/app.svelte.ts'
+  import Icon from './Icon.svelte'
+  import { bytesOf, isWaiting, type Note } from './lib/model.ts'
+  import type { Row } from './lib/tree.ts'
+  import { fileName, folder, isTimed, summary, within } from './lib/text.ts'
+
+  let { app, rows, onmenu, onkey }: { app: App; rows: Row[]; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
+
+  const PAGE = 20
+  const MOST = 6 * PAGE // a tall screen has room for 70
+  let from = $state(0)
+  let box: HTMLElement
+  const start = $derived(Math.max(0, Math.min(from, rows.length - MOST)))
+  const height = () => box.querySelector('li')!.getBoundingClientRect().height
+  const look = () => { from = (Math.floor(box.scrollTop / height() / PAGE) - 1) * PAGE }
+
+  const name = (note: Note) => isTimed(note.path) ? summary(bytesOf(note), note.path).title : fileName(note.path)
+  const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? name(note) : path.slice(path.lastIndexOf('/') + 1)
+
+  // Keeps the open note in sight, also when it was opened from elsewhere.
+  $effect(() => {
+    const id = app.open
+    const at = untrack(() => rows.findIndex(row => row.note && row.note.id === id))
+    if (at < 0) return
+    const top = at * height()
+    box.scrollTop = Math.min(top, Math.max(box.scrollTop, top + height() - box.clientHeight))
+    look()
+    if (document.activeElement?.matches('.row')) void tick().then(() => document.getElementById('note-' + id)?.focus({ preventScroll: true }))
+  })
+
+  const rowAt = (event: Event): Row | undefined => rows[Number((event.target as Element).closest('li')?.dataset.at)]
+
+  function menu(event: MouseEvent) {
+    const row = rowAt(event)
+    if (row) onmenu(event, row, called(row))
+  }
+
+  // Only with a mouse. A finger that moves scrolls the list, and has the button with the dots.
+  const mouse = matchMedia('(pointer: fine)').matches
+  const KIND = 'application/x-logbook-row' // not text, or the note would take it in
+  let dragged: Row | undefined
+  /** The folder that would get it. '' is none of them. */
+  let into = $state<string | null>(null)
+
+  function drag(event: DragEvent) {
+    dragged = rowAt(event)
+    event.dataTransfer?.setData(KIND, '')
+  }
+
+  function over(event: DragEvent) {
+    if (!dragged || !event.dataTransfer?.types.includes(KIND)) return
+    const row = rowAt(event)
+    const to = row?.note ? folder(row.path) : row?.path ?? ''
+    into = to === folder(dragged.path) || !dragged.note && within(to, dragged.path) ? null : to
+    if (into === null) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+  }
+
+  function drop(event: DragEvent) {
+    if (!dragged || into === null) return
+    event.preventDefault()
+    void app.drop(dragged.path, into, dragged.note?.id)
+    into = null
+  }
+
+  function keys(event: KeyboardEvent) {
+    const row = rowAt(event)!
+    const { path, note, open } = row
+    onkey(event, row)
+    if (note || event.key !== (open ? 'ArrowLeft' : 'ArrowRight') || event.altKey || event.ctrlKey || event.metaKey) return
+    event.preventDefault()
+    app.toggle(path)
+  }
+</script>
+
+<nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={look} oncontextmenu={menu}
+  ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
+  <ul style:height="calc({rows.length} * var(--control))" style:padding-top="calc({start} * var(--control))">
+    {#each rows.slice(start, start + MOST) as { path, depth, note, open, review, empty }, i (note?.id ?? path)}
+      <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path }}>
+        {#if note}
+          <button id={'note-' + note.id} class="row" title={path} aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id)} onkeydown={keys}>
+            <span class="name">{name(note)}</span>
+            {#if note.conflict}<span class="flag">Needs review</span>
+            {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
+          </button>
+        {:else}
+          <button class={['row', 'folder', { holds: !open && app.page?.path.startsWith(path + '/') }]} title={path} aria-expanded={open}
+            onclick={() => app.toggle(path)} onkeydown={keys}>
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d={open ? 'M2.5 4.5L6 8l3.5-3.5' : 'M4.5 2.5L8 6l-3.5 3.5'} /></svg>
+            <span class="name">{called({ path })}</span>
+            {#if review && !open}<span class="flag">Needs review</span>{:else if empty}<span class="empty">Empty</span>{/if}
+          </button>
+        {/if}
+        {#if !app.quick}<button class="icon more" aria-label="Actions for {called({ path, note })}" title="Actions" aria-haspopup="dialog"
+          onclick={menu}><Icon name="more" /></button>{/if}
+      </li>
+    {/each}
+  </ul>
+</nav>
+
+<style>
+  nav { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-block: 0.25rem 1rem; }
+  ul { list-style: none; }
+  li { height: var(--control); position: relative; }
+  /* A step to the right for each folder, with a thin line below its arrow. */
+  .row { display: flex; align-items: center; height: 100%; padding-inline: calc(2rem + var(--depth) * 0.75rem) calc(var(--control) + 0.25rem); position: relative; }
+  .row::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1.125rem; width: calc(var(--depth) * 0.75rem); background: linear-gradient(90deg, var(--line) 1px, transparent 0) 0 0 / 0.75rem 100%; }
+  .folder { padding-inline-start: calc(0.75rem + var(--depth) * 0.75rem); }
+  svg { flex: none; width: 0.75rem; height: 0.75rem; margin-inline-end: 0.5rem; color: var(--secondary); }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder .name { font-weight: 560; color: var(--heading); }
+  .row[aria-current] .name, .holds .name { color: var(--accent); }
+  .row[aria-current] .name { font-weight: 560; }
+  /* The open note is in there. */
+  .holds { border-inline-start-color: var(--accent); }
+  .flag, .dot, .empty { flex: none; }
+  .empty { margin-inline-start: 0.5rem; font-size: 0.75rem; color: var(--secondary); }
+  .more { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
+  .into { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--tint); }
+  @media (pointer: coarse) { .name { font-size: 1rem; } }
+</style>

@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { blocks, paint, tasks } from '../src/lib/markdown.ts'
+import { newNote } from '../src/lib/model.ts'
+import { render } from '../src/lib/preview.ts'
+import { relinker } from '../src/lib/rename.ts'
+import { linked } from '../src/lib/text.ts'
+
+const notes = [
+  newNote('1', 'Plans/Crew.md', '---\ntags: [x]\n---\n# Crew\n![[Harbor]] Sam[^1]\n\n## Names\n\n- [ ] Ines\n\n### More\n\nBo\n\n## Boats\n\nThree\n\n[^1]: Keeps the books', 1),
+  newNote('2', 'Plans/Harbor.md', 'The harbor', 1),
+  newNote('3', 'v1.2.beta.md', 'x', 1),
+]
+const around = {
+  find: (target: string, from: string) => linked(target.startsWith('#') ? from : target, from, notes),
+  address: (name: string, from: string) => `/file/${name}?${from}`,
+  frames: true,
+}
+const show = (text: string, frames = true) => render(text, 'Plans/Harbor.md', { ...around, frames }).trim()
+/** The words that are left, and nothing of how they look. */
+const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+
+test('pictures', () => {
+  const picture = (name: string, alt: string, width = '') =>
+    `<p><a href="/file/${name}?Plans/Harbor.md" target="_blank" rel="noopener"><img src="/file/${name}?Plans/Harbor.md" data-name="${name}" alt="${alt}"${width} loading="lazy"></a></p>`
+  assert.equal(show('![[photo.png]]'), picture('photo.png', 'photo.png'))
+  assert.equal(show('![[img/Photo.JPG|300]]'), picture('img/Photo.JPG', 'Photo.JPG', ' width="300"'))
+  assert.equal(show('![[photo.png|The pier|300x200]]'), picture('photo.png', 'The pier', ' width="300"'))
+  // A line of its own is enough. In a sentence, in a list and in code it is what it was.
+  assert.equal(show('[[photo.png]]'), picture('photo.png', 'photo.png'))
+  assert.equal(show('one\n[[photo.png|300]] \ntwo').match(/<img [^>]*width="300"/g)!.length, 1)
+  assert.match(show('> [[photo.png]]'), /<blockquote>\s*<p><a [^>]*><img/)
+  for (const text of ['see [[photo.png]]', '[[photo.png]] is it', '- [[photo.png]]', '```\n[[photo.png]]\n```', '`a\n[[photo.png]]\n`', '[[Crew]]', '[[photo.zip]]']) {
+    assert.doesNotMatch(show(text), /<img|!/, text)
+  }
+  assert.equal(show('![a "b"](../img/a%20b.png)'), picture('../img/a b.png', 'a &quot;b&quot;'))
+  assert.equal(show('![2024](photo.png)'), picture('photo.png', '2024'))
+  assert.equal(show('![100%](100%.png)'), picture('100%.png', '100%'))
+  assert.match(show('[![x](a.png)](https://x.example)'), /^<p><a href="https:\/\/x\.example"[^>]*><img [^>]*><\/a><\/p>$/)
+  // An address can break after a slash, and its words cannot.
+  assert.match(show('https://x.example/a/b and [c/d](https://x.example/a/b)'), />https:\/\/x\.example\/<wbr>a\/<wbr>b<\/a> and <a href="https:\/\/x\.example\/a\/b"[^>]*>c\/d<\/a>/)
+  assert.match(show('[https://x.example/a ![[pics/a.png]]](https://x.example)'), /src="\/file\/pics\/a\.png/)
+  assert.doesNotMatch(show('![map](https://x.example/a.png) ![b](data:image/png;base64,AA) ![c](javascript:a.png)'), /<img/)
+})
+
+test('other files', () => {
+  const link = '<a href="/file/plan.pdf?Plans/Harbor.md#page=3" target="_blank" rel="noopener">'
+  assert.equal(show('![[plan.pdf#page=3]]'), `<p><span class="pdf">${link}plan.pdf</a><iframe title="plan.pdf" loading="lazy"></iframe></span></p>`)
+  assert.equal(show('![[plan.pdf#page=3]]', false), `<p><span class="pdf">${link}plan.pdf</a></span></p>`)
+  assert.equal(show('See [[plan.pdf#page=3|The plan]]'), `<p>See ${link}The plan</a></p>`)
+  assert.equal(show('[The **plan**](plan.pdf#page=3)'), `<p>${link}The <strong>plan</strong></a></p>`)
+  for (const text of ['![[horn.mp3]]', '[[horn.mp3]]', '[horn.mp3](horn.mp3)']) {
+    assert.equal(show(text), '<p><a href="/file/horn.mp3?Plans/Harbor.md" download="horn.mp3">horn.mp3</a></p>')
+  }
+  assert.match(show('[[v1.2.beta]] [[2026.12.23]] [[v1.2]]'), /^<p>(?:<a href="\/" data-note="[^"]*">[^<]*<\/a> ?){3}<\/p>$/)
+})
+
+test('embedded notes', () => {
+  const whole = show('before\n![[Crew]]\nafter')
+  assert.match(whole, /^<p>before<\/p>\s*<section class="embed" data-from="Plans\/Crew.md"><a href="\/" data-note="Crew">Crew<\/a><h1>/)
+  assert.equal(words(whole), 'before Crew Crew Harbor Sam 1 Names Ines More Bo Boats Three Keeps the books ↩︎ after')
+  assert.equal(whole.match(/<section/g)!.length, 1) // the note in it is only a link
+  assert.match(whole, /<input type="checkbox" disabled/)
+  assert.equal(words(show('![[Crew#names]]')), 'Crew &gt; names Names Ines More Bo')
+  assert.equal(words(show('![[Crew#Nothing]]')), 'Crew &gt; Nothing')
+  assert.equal(show('![[Nobody]]'), '<p><span class="missing">Nobody</span></p>')
+  assert.doesNotMatch(show('- [ ] see ![[Crew]] here'), /<section/)
+  assert.equal(show('![[Harbor]]').match(/<section/g)!.length, 1)
+})
+
+test('callouts', () => {
+  assert.equal(show('> [!note] The **title**\n> text'), '<div class="callout "><p class="title">The <strong>title</strong></p><p>text</p></div>')
+  assert.equal(show('> [!tip]\n> - a'), '<div class="callout good"><p class="title">Tip</p><ul>\n<li>a</li>\n</ul>\n</div>')
+  assert.match(show('> [!WARNING]- Fog\n> text'), /^<details class="callout warning"><summary>Fog<\/summary>/)
+  assert.match(show('> [!bug]+\n> text'), /^<details class="callout danger" open><summary>Bug<\/summary>/)
+  assert.match(show('> [!a"b] x'), /^<div class="callout "><p class="title">x</)
+  assert.match(show('> [!a"b]'), /<p class="title">A&quot;b</)
+  assert.match(show('> [!note] a\n> > [!danger] b\n> > c'), /callout ".*callout danger"/s)
+  assert.match(show('> [x] y'), /^<blockquote>/)
+})
+
+test('highlights, comments and block marks', () => {
+  assert.equal(show('a ==b **c**== d'), '<p>a <mark>b <strong>c</strong></mark> d</p>')
+  assert.equal(show('if a == b or c == d'), '<p>if a == b or c == d</p>')
+  assert.equal(show('a %%b%% c'), '<p>a  c</p>')
+  assert.equal(words(show('a\n%%\nb\n\n- c\n\n```\nd\n```\n%%\ne %%f\n\ng%% h')), 'a e h')
+  assert.equal(show('100%% sure'), '<p>100%% sure</p>')
+  assert.equal(show('a **b** ^abc-1\nc ^d'), '<p>a <strong>b</strong><br>c</p>')
+  assert.equal(show('- a ^abc'), '<ul>\n<li>a</li>\n</ul>')
+  assert.equal(show('2 ^3 is 8'), '<p>2 ^3 is 8</p>')
+})
+
+test('tags', () => {
+  const tag = (name: string) => `<a href="/" data-tag="${name}">#${name}</a>`
+  assert.equal(show('#sea, **#Sea/fish** (#नमस्ते) &amp; <b>\n#12 a#no it\'s'), `<p>${tag('sea')}, <strong>${tag('Sea/fish')}</strong> (${tag('नमस्ते')}) &amp; &lt;b&gt;<br>#12 a#no it&#39;s</p>`)
+  assert.doesNotMatch(show('`#a` [x #b](https://a.example/#c) [[Crew#d]] https://a.example/#e #A7C489\n\n    #f'), /data-tag/)
+  assert.match(show('- [ ] #sea'), /data-at="0".*data-tag="sea"/)
+})
+
+test('footnotes', () => {
+  const html = show('a[^1] b^[in *it*] c[^1] d[^x]\n[^1]: one\n[^2]: never used\n\nend')
+  assert.equal(words(html), 'a 1 b 2 c 1 d[^x] end one ↩︎ in it ↩︎')
+  assert.match(html, /<a href="#foot-0-1" id="foot-0-1-from">1<\/a>/)
+  assert.match(html, /<a href="#foot-0-1-from" id="foot-0-1"/)
+  assert.equal(html.match(/id="foot-0-1-from"/g)!.length, 1)
+  assert.equal(words(show('a[^1]\n\n[^1]: one\n    two\n\n    three[^1]\n\nend')), 'a 1 end one two three 1 ↩︎')
+})
+
+test('nothing of this inside code', () => {
+  const text = '==a== %%b%% [^1] ^[c] [[d]] ![[e.png]] ^f'
+  assert.equal(show('`' + text + '`'), `<p><code>${text}</code></p>`)
+  assert.equal(show('``` \n' + text + '\n```'), `<pre><code>${text}\n</code></pre>`)
+  assert.equal(show('> ~~~\n> ' + text + '\n> ~~~'), `<blockquote>\n<pre><code>${text}\n</code></pre>\n</blockquote>`)
+  assert.equal(show('x\n\n    ' + text), `<p>x</p>\n<pre><code>${text}\n</code></pre>`)
+})
+
+test('each box knows its own line', () => {
+  const text = '---\n- [ ] no\n---\n- [ ] one\n- [ ]\n%%\n- [ ] hidden\n%%\n> [!todo]\n> - [x] two\n\na[^1]\n[^1]: note\n\n    - [ ] three\n\n![[Crew]]\n\n```\n- [ ] code\n```\n> ```\n> - [ ] quoted code\n> ```\n\n- [ ] four'
+  const html = show(text)
+  const at = [...html.matchAll(/data-at="(\d+)"/g)].map(one => Number(one[1]))
+  assert.deepEqual(at.map(place => text.slice(place).split('\n')[0]), ['- [ ] one', '- [ ]', '> - [x] two', '- [ ] four', '    - [ ] three'])
+  assert.ok(at.every(place => tasks(text).includes(place)))
+  assert.equal(html.match(/<input/g)!.length, 6) // and the one in the embedded note
+  assert.match(html, /<code>- \[ \] quoted code\n/)
+  assert.doesNotMatch(html, /[\ufdd0\ufdd1]/)
+})
+
+test('a note cannot bring its own HTML', () => {
+  const bad = '"><script>x</script><img src=x onerror=y>'
+  for (const text of [bad, `![[${bad}.png|${bad}]]`, `[[${bad}]]`, `![[${bad}.pdf#${bad}]]`, `==${bad}==`, `^[${bad}]`, `[^1]\n\n[^1]: ${bad}`, `> [!${bad}]- ${bad}`,
+    `![${bad}](<${bad}.png>)`, `[a](<${bad}.zip>)`, `![[${bad}]]`, `<div>\n${bad}\n</div>`, `[a](<#${bad}>)`, 'a <kbd> <img src=x onerror=y ']) {
+    const html = show(text)
+    for (const [tag] of html.matchAll(/<[^>]*>/g)) {
+      const bare = tag.replace(/"[^"]*"/g, '""')
+      assert.match(bare, /^<\/?(?:p|a|img|span|iframe|mark|sup|ol|li|div|blockquote|details|summary)(?: (?:href|src|target|rel|class|id|title|alt|loading|width|open|download|data-note|data-name|aria-label)(?:="")?)*>$/, text)
+    }
+  }
+})
+
+test('a note cannot stop the app', () => {
+  assert.match(show('>'.repeat(9000)), /^<pre>&gt;/) // too deep to be shown as it is meant
+  const start = performance.now()
+  for (const part of ['[', '![', '[[', '[[a|', '[a](', '<', '` ``', '[[a.png#', '[[a.png']) {
+    for (const { text, inside } of blocks(part.repeat(500_000 / part.length))) paint(text, inside)
+    show(part.repeat(100_000 / part.length))
+    relinker(notes, 'v1.2.beta.md', 'v2.md')(part.repeat(500_000 / part.length), 'a.md')
+  }
+  assert.ok(performance.now() - start < 15_000) // it took many minutes
+})

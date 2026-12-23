@@ -1,0 +1,286 @@
+// What a note is on this device, and every way it may change. All of it is
+// plain data in and plain data out. store.ts saves the result and sync.ts
+// talks to the server.
+import { freePath, fromEditor, isBlank, toEditor, within } from './text.ts'
+
+/** One version of a note on the server. */
+export interface Version { hash: string; text: string; modified: number }
+
+export interface Note {
+  /** Only for this device. A path can change, this cannot. */
+  id: string
+  path: string
+  /** The hash of the server's version that this one started from. Null if the
+   *  server has none yet. */
+  base: string | null
+  /** The exact text of that version. */
+  raw: string
+  /** What the editor has. Null only if the server has it for certain, see withDraft. */
+  draft: string | null
+  /** Goes up when the text changes, but not when the server accepts it. Also when it
+   *  is only a guess where the note went. */
+  rev: number
+  modified: number
+  /** Hashes that went to the server without an answer. If the server turns out
+   *  to have one of them, that is this device's own work and not a conflict. */
+  sent?: string[]
+  /** Another version that came up while this one has a draft, or 'gone' if the
+   *  note was removed. Nothing is sent until the owner has chosen. */
+  conflict?: Version | 'gone'
+  /** Where a removed note may be now: a new one has the text it had. */
+  place?: string
+  /** When it was put in the trash here. The server hears of it a little later. */
+  trashed?: number
+  /** Why the server will never take this draft as it is. */
+  refused?: 'text' | 'path'
+}
+
+export const textOf = (note: Note) => note.draft ?? toEditor(note.raw)
+export const bytesOf = (note: Note) => note.draft === null ? note.raw : fromEditor(note.raw, note.draft)
+
+/** Whether the server does not have everything yet. */
+export const isWaiting = (note: Note) => note.draft !== null || note.trashed !== undefined
+
+/** Whether the server cannot know of it, so that its path is this device's own business. */
+export const isLocal = (note: Note) => note.base === null && (!note.sent || note.refused === 'path')
+
+/** Nothing is on it, and the server never heard of it. */
+export const isEmpty = (note: Note) => isLocal(note) && isBlank(textOf(note))
+
+/** How long a trashed note stays here only, so that Undo is instant. */
+export const TRASH_DELAY = 10_000
+
+/** Whether there is something to send now. An emptied note is not sent, so
+ *  what was in it can still go to the trash. */
+export function isDue(note: Note, now: number): boolean {
+  if (note.conflict || note.refused) return false
+  if (note.trashed !== undefined) return now - note.trashed >= TRASH_DELAY
+  return note.draft !== null && !isBlank(note.draft)
+}
+
+export function newNote(id: string, path: string, text: string, now: number): Note {
+  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now }
+}
+
+function clean(note: Note): Note {
+  const { sent: _sent, conflict: _conflict, place: _place, trashed: _trashed, refused: _refused, ...rest } = note
+  return rest
+}
+
+/** The note with this text. That it is the one the note started from says nothing while
+ *  the server may have another: a save has no answer yet, or the owner has to choose. */
+function withDraft(note: Note, text: string): Note {
+  const known = note.base !== null && !note.sent && !note.conflict
+  return { ...note, draft: known && fromEditor(note.raw, text) === note.raw ? null : text }
+}
+
+/** The server has the version that this note started from, so there is nothing to choose any more. */
+export function settled(note: Note): Note {
+  const { conflict: _conflict, place: _place, ...rest } = note
+  return withDraft(rest, textOf(note))
+}
+
+export interface Edit { text: string; at: number; /** The note as it was when the edit began. */ from: Note }
+
+/** Puts an edit into the note as it is stored now, which can be newer than the
+ *  one the edit was made in. The second note is a copy that keeps both. */
+export function edited(stored: Note | undefined, edit: Edit, newId: () => string, taken: () => Iterable<string>): Note[] {
+  const { text, at, from } = edit
+  const gone = (more: Partial<Note>): Note => ({ ...clean(from), draft: text, rev: from.rev + 1, modified: at, conflict: 'gone', ...more })
+  if (!stored) {
+    if (from.base === null) return [{ ...from, draft: text, rev: from.rev + 1, modified: at }]
+    // It was removed on the server while the owner was writing in it.
+    return [gone({})]
+  }
+  if (stored.rev === from.rev || textOf(stored) === text) {
+    const { refused: _refused, ...rest } = stored
+    const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, text)
+    if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === text) return [adopted(next, next.conflict)]
+    return [next]
+  }
+  // The edit was made where the note was before, and this may be another one.
+  if (from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
+  if (stored.draft === null && !stored.trashed) {
+    // The server's new version came in while the owner was writing.
+    return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, modified: at,
+      conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified } }]
+  }
+  // Another window of this device wrote in it at the same time.
+  return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
+}
+
+/** The note after its draft turned out to be what the server has. */
+function adopted(note: Note, version: Version): Note {
+  return { ...clean(note), base: version.hash, raw: version.text, draft: null }
+}
+
+/** The note as a new one, for a file that is gone. */
+export const asNew = (note: Note): Note => ({ ...clean(note), base: null, draft: textOf(note), rev: note.rev + 1 })
+
+/** A text goes to the server. This is written down first, as the answer may never arrive. */
+export const sending = (note: Note, hash: string): Note =>
+  ({ ...note, draft: textOf(note), sent: [...(note.sent ?? []).filter(old => old !== hash), hash].slice(-50) })
+
+/** The server took this text. The owner may have written more since. The note
+ *  keeps the time it was written, so the list does not change its order. */
+export function accepted(note: Note, hash: string, text: string): Note {
+  const { sent: _sent, ...rest } = note
+  return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
+}
+
+/** The server has this version now, whoever wrote it. */
+export function received(note: Note, version: Version): Note {
+  if (note.base === version.hash) return note.conflict ? settled(note) : note
+  if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text)
+  if (note.draft === null) {
+    // Something else changed it after it was put in the trash here: keep it.
+    return { ...clean(note), base: version.hash, raw: version.text, rev: note.rev + 1, modified: version.modified }
+  }
+  if (toEditor(version.text) === note.draft) return adopted(note, version)
+  const { trashed: _trashed, sent: _sent, ...rest } = note
+  return { ...rest, conflict: version }
+}
+
+/** The server has no file here any more, whoever removed it. Null: nothing is
+ *  lost by forgetting it. Words that it never got stay, also those written since
+ *  it was asked. Place is where the note may be now. */
+export function removed(note: Note, place = note.conflict === 'gone' ? note.place : undefined): Note | null {
+  if (note.base === null) return note // it was taken back meanwhile
+  if (note.draft === null || isBlank(note.draft)) return null
+  return { ...clean(note), conflict: 'gone', place }
+}
+
+/** The file with the text of this note is at another path now. If it is not sure
+ *  that it was moved there, it may be another note with the same text, such as
+ *  one from a template. Words that were never sent do not go there then, nor what
+ *  is written in a window that did not hear of it: see edited. */
+export function followed(note: Note, { path, sure }: Moved): Note | null {
+  if (sure) return settled({ ...note, path })
+  return note.draft === null ? { ...note, path, rev: note.rev + 1 } : removed(note, path)
+}
+
+/** The note on its way to the trash. Null: nothing was ever on it, so it is only forgotten. */
+export function discarded(note: Note, now: number): Note | null {
+  // The words in a note that is gone from the server go to the trash as a new one.
+  const from = note.conflict === 'gone' ? asNew(note) : note
+  if (isEmpty(from)) return null
+  // The trash gets what was there before the note was emptied. While a save has no
+  // answer, nobody knows what that is, so the note stays empty here.
+  const { conflict: _conflict, refused: _refused, ...rest } = from.sent ? from : filled(from)
+  return { ...rest, trashed: now, rev: note.rev + 1 }
+}
+
+/** An emptied note with the text that it had before, as far as this device knows. */
+const filled = (note: Note): Note => note.base !== null && isBlank(textOf(note)) ? withDraft(note, toEditor(note.raw)) : note
+
+/** The note after Undo of the trash. The server may have been asked by then, and
+ *  nobody knows what it did. So the note is like a new one that was sent already. */
+export function untrashed(note: Note, now: number): Note {
+  const { trashed, ...rest } = filled(note)
+  if (trashed === undefined || note.base === null || now - trashed < TRASH_DELAY) return { ...rest, rev: note.rev + 1 }
+  return { ...asNew(rest), sent: [...note.sent ?? [], note.base] }
+}
+
+/** The server will never take the note like this. The owner has to see it, also if it was
+ *  on its way to the trash. If it is about the path, that has something else on it now, so
+ *  this is a new note, which can have another name. */
+export function refuse(note: Note, why: 'text' | 'path'): Note {
+  const { trashed: _trashed, ...rest } = why === 'path' && note.base !== null ? asNew(note) : note
+  return { ...rest, refused: why }
+}
+
+export type Choice = 'both' | 'mine' | 'theirs' | 'there'
+
+/** Whether a note is still what the owner saw when they chose. */
+export function seen(note: Note, page: Note): boolean {
+  const other = ({ conflict }: Note) => conflict === 'gone' ? conflict : conflict?.hash
+  return note.path === page.path && textOf(note) === textOf(page) && other(note) === other(page)
+}
+
+/** Whether a removed note may be this one now: it has the text that one had, and nothing is being done with it here. */
+export const isPlace = (there: Note, note: Note) => note.conflict === 'gone' && there.path === note.place && there.base === note.base &&
+  there.draft === null && there.trashed === undefined && !there.conflict
+
+/** The owner says that a removed note is now the one that is there. Null: not any more. */
+export const joined = (note: Note, there: Note): Note | null => isPlace(there, note) ? settled({ ...note, path: there.path }) : null
+
+/** Settles a conflict. Null: forget the note. For 'both', the draft moves to
+ *  the second note. */
+export function resolved(note: Note, choice: Choice, newId: () => string, taken: () => Iterable<string>, now: number): [Note | null, Note?] {
+  const { conflict, ...rest } = note
+  if (!conflict) return [note]
+  if (conflict === 'gone') return [choice === 'theirs' ? null : { ...asNew(note), modified: now }]
+  if (choice === 'mine') {
+    return [withDraft({ ...rest, base: conflict.hash, raw: conflict.text, rev: note.rev + 1, modified: now }, textOf(note))]
+  }
+  const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, draft: null, rev: note.rev + 1, modified: conflict.modified }
+  if (choice === 'theirs') return [theirs]
+  return [theirs, newNote(newId(), freePath(note.path, taken()), textOf(note), now)]
+}
+
+/** Of a note or a folder. */
+export interface Move { from: string; to: string }
+/** Sure: this device asked for that move. */
+export interface Moved { path: string; sure: boolean }
+
+export interface Listed { path: string; hash: string; modified: number }
+
+export interface Plan {
+  /** Notes whose text has to be fetched. */
+  fetch: string[]
+  /** Notes the server no longer has, by ID. */
+  gone: string[]
+  /** Notes that were moved by another device or program. */
+  moved: (Moved & { id: string })[]
+  /** New notes here whose name was taken there, by ID. */
+  clash: string[]
+  /** Conflicts that are over, because the file was put back as it was, by ID. */
+  over: string[]
+}
+
+/** The one of some paths with the most folders and the name in common, from the end. Undefined: it could be more than one. */
+function likest(paths: Listed[], path: string): Listed | undefined {
+  if (paths.length < 2) return paths[0]
+  const way = path.split('/').reverse()
+  const common = (one: Listed) => { const other = one.path.split('/').reverse(); const at = way.findIndex((part, i) => part !== other[i]); return at < 0 ? way.length : at }
+  const [first, second] = paths.map(one => ({ one, common: common(one) })).sort((a, b) => b.common - a.common)
+  return first.common > second.common ? first.one : undefined
+}
+
+/** Compares the server's list with the notes on this device. Moving is a move that
+ *  it asked for without an answer. */
+export function compare(listed: Listed[], skipped: Iterable<string>, notes: Iterable<Note>, moving?: Move): Plan {
+  const plan: Plan = { fetch: [], gone: [], moved: [], clash: [], over: [] }
+  const known = new Map<string, Note>()
+  const fresh = new Map<string, Note>()
+  for (const note of notes) (note.base === null ? fresh : known).set(note.path, note)
+  const unknown = new Map<string, Listed[]>()
+  const there = new Set<string>(skipped)
+  for (const one of listed) {
+    there.add(one.path)
+    const note = known.get(one.path)
+    if (note) {
+      if (note.base !== one.hash) plan.fetch.push(one.path)
+      else if (note.conflict) plan.over.push(note.id)
+      continue
+    }
+    const mine = fresh.get(one.path)
+    if (mine && !mine.sent?.includes(one.hash)) plan.clash.push(mine.id)
+    const same = unknown.get(one.hash)
+    if (same) same.push(one)
+    else unknown.set(one.hash, [one])
+  }
+  for (const note of known.values()) {
+    if (there.has(note.path)) continue
+    const same = unknown.get(note.base!) ?? []
+    const asked = moving && within(note.path, moving.from) && same.find(one => one.path === moving.to + note.path.slice(moving.from.length))
+    const now = asked || likest(same, note.path)
+    // A note in the trash is only followed for the words in it that were never sent.
+    if (now && (asked || note.trashed === undefined || note.draft !== null) && !fresh.has(now.path)) {
+      plan.moved.push({ id: note.id, path: now.path, sure: Boolean(asked) })
+      same.splice(same.indexOf(now), 1)
+    } else plan.gone.push(note.id)
+  }
+  for (const same of unknown.values()) for (const one of same) plan.fetch.push(one.path)
+  return plan
+}

@@ -1,0 +1,251 @@
+// A note as it reads, the way Obsidian shows it too. HTML in a note is shown
+// as text, never run, and only links the reader presses lead anywhere.
+import { Marked, Renderer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
+import { esc, tasks } from './markdown.ts'
+import { textOf, type Note } from './model.ts'
+import { decoded, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
+
+/** What a note needs from the world around it to be shown. */
+export interface Around {
+  /** The note that a link in the note at from means. */
+  find: (target: string, from: string) => Note | undefined
+  /** Where the browser gets the file that the note at from names. */
+  address: (name: string, from: string) => string
+  /** Whether a PDF can be shown inside the page. */
+  frames: boolean
+}
+
+/** A note with more than this in it, in embedded notes, gets links to the others. */
+const MOST = 8 << 20
+
+const plain = new Renderer()
+
+const WEB = /^(?:https?:\/\/|mailto:)/i
+const ENDING = /\.(?!(?:md|markdown)$)(?=\d*[a-z])[a-z\d]{1,8}$/i
+
+const WIKI = /^(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/
+const EMBED = /^ {0,3}!\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\][ \t]*(?:\n|$)/
+const CODE = [
+  /^(?:[ \t>]|[-*+] |\d+[.)] )*(?<fence>`{3,}(?!.*`)|~{3,}).*(?:\n(?![ \t>]*\k<fence>[`~]*[ \t]*$).*)*(?:\n.*)?/,
+  /(?<=\n\n)(?:(?: {4}|\t).*\n?)+/,
+  /(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)/,
+].map(one => one.source).join('|')
+// A comment can hold several blocks, so it goes before they are told apart, and
+// with it the line that it had for itself. A picture or a PDF that has the line
+// for itself is shown, with or without the ! that Obsidian wants.
+const BEFORE = new RegExp(`(?<code>${CODE})|^[ \\t]*%%(?:(?!%%)[^])*%%[ \\t]*\\n|%%[^]*?%%|` +
+  '^(?<alone>[ \\t>]*)(?=\\[\\[[^\\]|#\\n]+\\.(?:png|jpe?g|gif|webp|avif|svg|pdf)(?:[#|][^\\]\\n]*)?\\]\\][ \\t]*$)', 'gim')
+const HIGHLIGHT = /^==(?![\s=])((?:`[^`\n]*`|[^`\n])+?)(?<!\s)==/
+const FOOTNOTE = /^\[\^([^\]\s]+)\]/
+const INLINE_FOOTNOTE = /^\^\[((?:\[+[^[\]]*\]+|[^[\]])+)\]/
+/** The text of a footnote goes on in the lines that are indented. */
+const FOOTNOTE_TEXT = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n(?:[ \t]*\n)*(?: {2,}|\t).*)*)(?:\n|$)/
+const BLOCK_MARK = /(?:^|\s)\^[\w-]+\s*$/
+const CALLOUT = /^\[!([^\]|\n]+)[^\]\n]*\]([-+]?)[ \t]*/
+
+// Where the text before one of these ends. Both stop at the end of the line or
+// the paragraph, and in a long line at a space, so that a long note is not
+// searched again and again.
+const inlineStart = (text: string) => {
+  const at = text.slice(0, 300).search(/!?\[\[|==|\[\^|\^\[|\n/)
+  return at < 0 && text.length > 300 ? text.slice(0, 290).lastIndexOf(' ') : at
+}
+const blockStart = (text: string) => {
+  const found = /\n(?:[ \t]*\n| {0,3}(?:!\[\[|\[\^[^\]\s]+\]:))/.exec(text)
+  return found && found[0].trim() ? found.index : undefined
+}
+
+const TONES: [string, RegExp][] = [
+  ['good', /^(?:tip|hint|important|success|check|done)$/],
+  ['warning', /^(?:warning|caution|attention|question|help|faq)$/],
+  ['danger', /^(?:danger|error|bug|failure|fail|missing)$/],
+]
+
+/** Headings are the same if their letters and numbers are. */
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim()
+const isHeading = (text: string, target: string) => letters(text) === letters(target.slice(target.lastIndexOf('#') + 1))
+
+export const heading = (page: Element, target: string) =>
+  [...page.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && isHeading(one.textContent, target))
+
+/** Something that marked does not know: how it looks, and what it becomes. */
+const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
+  name, level,
+  start: level === 'block' ? blockStart : inlineStart,
+  tokenizer(text) {
+    const found = look.exec(level === 'inline' ? text.slice(0, 5000) : text) // or a long line takes minutes
+    return found ? { type: name, raw: found[0], found } : undefined
+  },
+  renderer: token => show(token.found),
+})
+
+/** A note, or one of its sections. An embedded note has a number, and its own
+ *  embedded notes are only links, so there is never a circle. */
+function read(text: string, path: string, around: Around, number = 0, section = ''): string {
+  let embeds = 0
+  let embedded = 0
+  let inLink = false
+  const footnotes = new Map<string, string>()
+  const used: string[] = []
+
+  const note = (target: string, inner: string) => `<a href="/" data-note="${esc(target)}">${inner}</a>`
+  const isFile = (name: string) => PICTURE.test(name) || PDF.test(name) || ENDING.test(name) && !around.find(name, path)
+
+  function file(name: string, part: string | undefined, inner: string): string {
+    const to = esc(around.address(name, path) + (part ? '#' + part : ''))
+    return `<a href="${to}" ${PICTURE.test(name) || PDF.test(name) ? 'target="_blank" rel="noopener"' : `download="${esc(name.slice(name.lastIndexOf('/') + 1))}"`}>${inner}</a>`
+  }
+
+  /** A file in the page itself, if it is one that can be shown. The label can end in a width. */
+  function shown(name: string, part: string | undefined, label: string): string {
+    const [, words, width] = /^(.*?)(?:\|\s*(\d{1,4})(?:x\d+)?\s*)?$/.exec(label)!
+    const title = esc(words.replace(/^\|/, '').trim() || name.slice(name.lastIndexOf('/') + 1))
+    if (PICTURE.test(name)) {
+      const picture = `<img src="${esc(around.address(name, path))}" data-name="${esc(name)}" alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`
+      return inLink ? picture : file(name, '', picture)
+    }
+    if (inLink) return title
+    const link = file(name, part, title)
+    return PDF.test(name) ? `<span class="pdf">${link}${around.frames ? `<iframe title="${title}" loading="lazy"></iframe>` : ''}</span>` : link
+  }
+
+  function wiki(embed: string, target: string, label?: string): string {
+    target = target.trim()
+    const [name, part] = target.split('#')
+    if (isFile(name)) return embed ? shown(name, part, '|' + (label ?? '')) : file(name, part, esc(label ?? target))
+    const inner = esc(label?.trim() ?? target.replace(/^#/, '').replaceAll('#', ' > '))
+    return embed && !around.find(target, path) ? `<span class="missing">${inner}</span>` : note(target, inner)
+  }
+
+  // An address can break after each / and leaves no hole in the line before it.
+  const web = (href: string, inner: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${WEB.test(inner) && !inner.includes('<') ? inner.replace(/(?<=[^/]\/)(?=[^/])/g, '<wbr>') : inner}</a>`
+
+  /** The file that an ordinary link means. */
+  function local(href: string): [name: string, part?: string] | undefined {
+    const [name, part] = href.split('#')
+    return !href.includes(':') && isFile(decoded(name)) ? [decoded(name), part] : undefined
+  }
+
+  function footnote(text: string): string {
+    const known = used.indexOf(text) + 1
+    const n = known || used.push(text)
+    const id = `foot-${number}-${n}`
+    return `<sup><a href="#${id}"${known ? '' : ` id="${id}-from"`}>${n}</a></sup>`
+  }
+
+  const markdown: Marked = new Marked({
+    gfm: true,
+    breaks: true, // a new line in a note is a new line to its writer
+    renderer: {
+      html: ({ text }) => esc(text),
+      // After a tag such as <kbd> marked would leave the text as it is.
+      text(token) {
+        if ('escaped' in token) token.escaped = false
+        if (inLink || 'tokens' in token && token.tokens || !token.text.includes('#')) return false
+        return plain.text(token).replace(TAG, (all, tag) => `<a href="/" data-tag="${tag}">${all}</a>`)
+      },
+      link({ href, tokens }) {
+        inLink = true
+        const inner = this.parser.parseInline(tokens)
+        inLink = false
+        if (WEB.test(href)) return web(href, inner)
+        if (/^(?:[^:]+\.md)?(?:#.+)?$/i.test(href)) return note(decoded(href), inner)
+        const found = local(href)
+        return found ? file(found[0], found[1], inner) : inner
+      },
+      // A picture on another website is a link, because Logbook asks no other server for anything.
+      image({ href, text }) {
+        const found = local(href)
+        if (found) return shown(found[0], found[1], text)
+        const name = `[${esc(text || href)}]`
+        return WEB.test(href) && !inLink ? web(href, name) : name
+      },
+      checkbox: ({ checked }) => `<input type="checkbox"${checked ? ' checked' : ''} disabled aria-label="Done"> `,
+      blockquote({ tokens: [first, ...rest] }) {
+        const start = first?.type === 'paragraph' && (first as Tokens.Paragraph).tokens[0]
+        const found = start && start.type === 'text' && CALLOUT.exec(start.text)
+        if (!found) return false
+        const type = found[1].trim().toLowerCase()
+        const line = [{ ...start, text: start.text.slice(found[0].length) }, ...(first as Tokens.Paragraph).tokens.slice(1)]
+        const end = line.findIndex(one => one.type === 'br')
+        const title = this.parser.parseInline(end < 0 ? line : line.slice(0, end)).trim() || esc(type[0].toUpperCase() + type.slice(1))
+        const body = (end < 0 ? '' : `<p>${this.parser.parseInline(line.slice(end + 1))}</p>`) + this.parser.parse(rest)
+        const tone = TONES.find(([, types]) => types.test(type))?.[0] ?? ''
+        return found[2]
+          ? `<details class="callout ${tone}"${found[2] === '+' ? ' open' : ''}><summary>${title}</summary>${body}</details>`
+          : `<div class="callout ${tone}"><p class="title">${title}</p>${body}</div>`
+      },
+    },
+    extensions: [
+      extra('wiki', 'inline', WIKI, ([, embed, target, label]) => wiki(embed, target, label)),
+      extra('highlight', 'inline', HIGHLIGHT, ([, inner]) => `<mark>${markdown.parseInline(inner)}</mark>`),
+      extra('footnote', 'inline', FOOTNOTE, ([raw, name]) => footnotes.has(name) ? footnote(footnotes.get(name)!) : esc(raw)),
+      extra('inline-footnote', 'inline', INLINE_FOOTNOTE, ([, inner]) => footnote(inner)),
+      extra('footnote-text', 'block', FOOTNOTE_TEXT, () => ''),
+      extra('embed', 'block', EMBED, ([, target, label]) => {
+        const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
+        const inner = found ? textOf(found) : ''
+        embedded += inner.length
+        if (!found || embedded > MOST) return `<p>${wiki('!', target, label)}</p>`
+        return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
+          read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')) + '</section>'
+      }),
+    ],
+  })
+
+  function parse(text: string, section = ''): string {
+    let tokens: Token[] = markdown.lexer(text)
+    markdown.walkTokens(tokens, token => {
+      if (token.type === 'footnote-text') footnotes.set(token.found[1], token.found[2].replace(/\n(?: {1,4}|\t)/g, '\n'))
+      else if ((token.type === 'paragraph' || token.type === 'text') && token.tokens) {
+        for (const [i, one] of token.tokens.entries()) {
+          const next = token.tokens[i + 1]
+          if (one.type === 'text' && (!next || next.type === 'br')) one.text = one.text.replace(BLOCK_MARK, '')
+        }
+      }
+    })
+    if (section) {
+      const from = tokens.findIndex(one => one.type === 'heading' && isHeading(one.text, section))
+      tokens = from < 0 ? [] : tokens.slice(from)
+      const end = tokens.findIndex((one, i) => i > 0 && one.type === 'heading' && one.depth <= (tokens[0] as Tokens.Heading).depth)
+      if (end > 0) tokens.length = end
+    }
+    return markdown.parser(tokens)
+  }
+
+  let html = parse(text.replace(BEFORE, (...found) => {
+    const { code, alone } = found.at(-1)
+    return code ?? (alone === undefined ? '' : alone + '!')
+  }), section)
+  if (used.length) html += '<ol class="footnotes">'
+  for (let i = 0; i < used.length; i++) { // a footnote can bring in another one
+    const id = `foot-${number}-${i + 1}`
+    html += `<li>${parse(used[i]).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">\u21a9\ufe0e</a>${end}`)}</li>`
+  }
+  return html + (used.length ? '</ol>' : '')
+}
+
+/** The note as HTML. Each box that can be ticked knows where its line starts.
+ *  Until the end that place stands behind the box, between two characters that
+ *  mean nothing in any text. */
+export function render(text: string, path: string, around: Around): string {
+  let placed = ''
+  let last = 0
+  text = text.replace(/[\ufdd0\ufdd1]/g, '\ufffd')
+  for (const at of tasks(text)) {
+    const end = text.indexOf(']', at) + 1
+    placed += `${text.slice(last, end)} \ufdd0${at}\ufdd1`
+    last = end
+  }
+  placed += text.slice(last)
+  const top = frontMatter(text)
+  const front = text.slice(0, top).split('\n').slice(1).join('\n').replace(/(?:---|\.\.\.)\s*$/, '').trim()
+  let page: string
+  try {
+    page = read(placed.slice(top), path, around)
+  } catch { // thousands of quotes in each other are too deep
+    page = `<pre>${esc(text.slice(top))}</pre>`
+  }
+  return (front ? `<pre class="front">${esc(front)}</pre>` : '') +
+    page.replace(/disabled aria-label="Done"> \ufdd0(\d+)\ufdd1/g, 'data-at="$1" aria-label="Done">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
+}

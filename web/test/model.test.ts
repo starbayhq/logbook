@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { accepted, bytesOf, compare, discarded, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, type Move, type Note } from '../src/lib/model.ts'
+
+let n = 0
+const id = () => `id-${++n}`
+const none = () => []
+const synced = (path: string, raw: string, more: Partial<Note> = {}): Note =>
+  ({ id: id(), path, base: `#${raw}`, raw, draft: null, rev: 3, modified: 1, ...more })
+const version = (text: string, modified = 9) => ({ hash: `#${text}`, text, modified })
+
+test('typing, saving and typing more', () => {
+  let note = newNote(id(), 'q/a.md', 'one', 1)
+  assert.equal(bytesOf(note), 'one\n')
+  note = edited(note, { text: 'one two', at: 2, from: note }, id, none)[0]
+  assert.equal(note.rev, 1)
+  // The server took the first text only after more was written.
+  note = accepted({ ...note, sent: ['x'] }, '#one\n', 'one\n')
+  assert.deepEqual([note.base, note.draft, note.sent, note.rev], ['#one\n', 'one two', undefined, 1])
+  note = accepted(note, '#one two\n', 'one two\n')
+  assert.deepEqual([note.draft, note.modified, textOf(note)], [null, 2, 'one two'])
+  // Writing something and taking it back needs no save.
+  note = edited(note, { text: 'one two!', at: 3, from: note }, id, none)[0]
+  note = edited(note, { text: 'one two', at: 4, from: note }, id, none)[0]
+  assert.equal(note.draft, null)
+})
+
+test('a change from elsewhere', () => {
+  const quiet = received(synced('a.md', 'a\n'), version('b\n'))
+  assert.deepEqual([quiet.raw, quiet.draft, quiet.conflict, quiet.rev], ['b\n', null, undefined, 4])
+
+  const busy = received(synced('a.md', 'a\n', { draft: 'mine' }), version('b\n'))
+  assert.deepEqual([busy.raw, busy.draft, busy.conflict], ['a\n', 'mine', version('b\n')])
+  assert.equal(isDue(busy, 1e9), false)
+  assert.equal(received(busy, version('c\n')).conflict !== 'gone' && (received(busy, version('c\n')).conflict as { text: string }).text, 'c\n')
+  assert.equal(received(busy, version('a\n')).conflict, undefined, 'put back as it was')
+  assert.equal(received(busy, version('mine\n')).draft, null, 'the same change was made twice')
+
+  // The answer to a save got lost, and more was written since.
+  const lost = received(synced('a.md', 'a\n', { draft: 'mine and more', sent: ['#mine\n', '#other\n'] }), version('mine\n'))
+  assert.deepEqual([lost.base, lost.draft, lost.conflict, lost.sent], ['#mine\n', 'mine and more', undefined, undefined])
+})
+
+test('writing while a change comes in', () => {
+  const before = synced('a.md', 'a\n')
+  const now = received(before, version('b\n'))
+  const [note, copy] = edited(now, { text: 'mine', at: 5, from: before }, id, none)
+  assert.equal(copy, undefined)
+  assert.deepEqual([note.base, note.raw, note.draft, note.conflict], ['#a\n', 'a\n', 'mine', { hash: '#b\n', text: 'b\n', modified: 9 }])
+  // The same, but the change was this device's own save.
+  const own = accepted({ ...before, draft: 'x', rev: 4 }, '#x\n', 'x\n')
+  assert.equal(edited(own, { text: 'x y', at: 5, from: { ...before, draft: 'x', rev: 4 } }, id, none)[0].conflict, undefined)
+})
+
+test('two windows of one device', () => {
+  const before = synced('a.md', 'a\n')
+  const other = edited(before, { text: 'other', at: 5, from: before }, id, none)[0]
+  const [kept, copy] = edited(other, { text: 'mine', at: 6, from: before }, id, () => ['a.md'])
+  assert.equal(textOf(kept), 'other')
+  assert.deepEqual([copy.path, copy.base, textOf(copy)], ['a-2.md', null, 'mine'])
+  // The note is at another place now, which this window did not hear of. Its words stay where they were written.
+  const first = newNote('new', 'Logs/a.md', 'one', 1)
+  const [, stays] = edited({ ...other, id: 'new', path: 'Projects/b.md' }, { text: 'mine', at: 6, from: { ...first, rev: 9 } }, id, () => ['Projects/b.md'])
+  assert.deepEqual([stays.path, textOf(stays)], ['Logs/a.md', 'mine'])
+})
+
+test('a note that is gone', () => {
+  assert.equal(removed(synced('a.md', 'a\n')), null)
+  assert.equal(removed(synced('a.md', 'a\n', { draft: 'mine' }))!.conflict, 'gone')
+  assert.equal(removed(synced('a.md', 'a\n', { draft: '  ' })), null)
+  assert.equal(removed(synced('a.md', 'a\n', { trashed: 5 })), null)
+  // Words that were never sent stay, and can be seen.
+  const kept = removed(synced('a.md', 'a\n', { trashed: 5, draft: 'mine' }))!
+  assert.deepEqual([kept.draft, kept.trashed, kept.conflict], ['mine', undefined, 'gone'])
+  const before = synced('a.md', 'a\n')
+  assert.equal(edited(undefined, { text: 'mine', at: 5, from: before }, id, none)[0].conflict, 'gone')
+  const [back] = resolved({ ...before, draft: 'mine', conflict: 'gone' }, 'mine', id, none, 7)
+  assert.deepEqual([back!.base, back!.draft, back!.conflict], [null, 'mine', undefined])
+  assert.deepEqual(resolved({ ...before, draft: 'mine', conflict: 'gone' }, 'theirs', id, none, 7), [null])
+})
+
+test('back to the old text while a save is under way', () => {
+  const start = synced('a.md', 'a\n')
+  const type = (note: Note, text: string) => edited(note, { text, at: 5, from: note }, id, none)[0]
+  const asked = sending(type(start, 'b'), '#b\n')
+  const back = type(asked, 'a')
+  assert.deepEqual([back.draft, isWaiting(back), isDue(back, 9)], ['a', true, true])
+  const stays = (note: Note) => assert.deepEqual([note.base, note.draft, note.conflict, note.sent], ['#b\n', 'a', undefined, undefined])
+  stays(accepted(back, '#b\n', 'b\n'))
+  stays(received(back, version('b\n'))) // the answer was lost, and the list tells of it
+  // It was taken back in the moment before the save went out.
+  stays(accepted(sending(type(type(start, 'b'), 'a'), '#b\n'), '#b\n', 'b\n'))
+  // The save never arrived. Sending the old text again settles it.
+  assert.equal(accepted(back, '#a\n', 'a\n').draft, null)
+})
+
+test('back to the old text while there is something to choose', () => {
+  for (const conflict of ['gone' as const, version('b\n')]) {
+    const asked = synced('a.md', 'a\n', { draft: 'mine', conflict })
+    const [back] = edited(asked, { text: 'a', at: 5, from: asked }, id, none)
+    assert.deepEqual([back.draft, back.conflict, isWaiting(back)], ['a', conflict, true])
+    // The next list changes nothing about it.
+    assert.equal(removed(back)!.draft, 'a')
+    assert.deepEqual([received(back, version('c\n')).draft, received(back, version('c\n')).conflict], ['a', version('c\n')])
+    // It goes to the trash with these words, and nobody has chosen yet.
+    assert.equal(discarded(back, 9)!.draft, 'a')
+    // The server has just this text again, so there is nothing left to choose.
+    for (const over of [received(back, version('a\n')), settled(back)]) assert.deepEqual([over.draft, over.conflict], [null, undefined])
+  }
+  const asked = synced('a.md', 'a\n', { draft: 'mine', conflict: version('b\n') })
+  const [same] = edited(asked, { text: 'b', at: 5, from: asked }, id, none)
+  assert.deepEqual([same.base, same.draft, same.conflict], ['#b\n', null, undefined])
+})
+
+test('emptied and put in the trash while a save is under way', () => {
+  const start = synced('a.md', 'a\n')
+  assert.equal(discarded({ ...start, draft: ' ' }, 5)!.draft, null)
+  const asked = sending({ ...start, draft: 'b' }, '#b\n')
+  const [empty] = edited(asked, { text: '', at: 5, from: asked }, id, none)
+  const kept = discarded(empty, 5)!
+  // The trash gets the last words, not the ones before them.
+  for (const note of [accepted(kept, '#b\n', 'b\n'), received(kept, version('b\n'))]) {
+    assert.deepEqual([note.base, note.raw, note.draft, note.trashed], ['#b\n', 'b\n', '', 5])
+    const back = untrashed(note, 6)
+    assert.deepEqual([back.base, textOf(back), back.draft, back.trashed], ['#b\n', 'b', null, undefined])
+  }
+  // What Undo shows stays, whatever the late answer says.
+  const stays = (note: Note) => assert.deepEqual([note.base, textOf(note), note.draft, note.trashed], ['#b\n', 'a', 'a', undefined])
+  stays(accepted(untrashed(kept, 6), '#b\n', 'b\n'))
+  stays(received(untrashed(kept, 6), version('b\n'))) // the answer was lost, and the list tells of it
+  stays(received(untrashed(kept, 5 + TRASH_DELAY), version('b\n')))
+})
+
+test('a draft that the server will never take', () => {
+  // Something else has its name now, so it is a new note, and the owner can give it another.
+  const note = refuse(synced('a.md', 'a\n', { draft: 'mine', trashed: 5, sent: ['x'] }), 'path')
+  assert.deepEqual([note.trashed, note.draft, note.base, note.refused, isDue(note, 1e9)], [undefined, 'mine', null, 'path', false])
+  // It can be made shorter, and then it is still the same note.
+  const long = refuse(synced('a.md', 'a\n', { draft: 'mine', trashed: 5 }), 'text')
+  assert.deepEqual([long.trashed, long.draft, long.base, long.refused], [undefined, 'mine', '#a\n', 'text'])
+})
+
+test('taken back while nobody knows whether the server has it in the trash', () => {
+  const note = synced('a.md', 'a\r\n', { trashed: 1000 })
+  const soon = untrashed(note, 1001)
+  assert.deepEqual([soon.base, soon.draft, soon.trashed], [note.base, null, undefined])
+  const late = untrashed(note, 1000 + TRASH_DELAY)
+  assert.deepEqual([late.base, bytesOf(late), late.trashed, isDue(late, 0)], [null, 'a\r\n', undefined, true])
+  assert.equal(removed(late), late, 'the answer comes after all')
+  const [listed] = [{ path: 'a.md', hash: note.base!, modified: 1 }]
+  assert.deepEqual(compare([listed], [], [late]).clash, [])
+  const there = received(late, version('a\r\n'))
+  assert.deepEqual([there.base, there.draft, there.sent, there.conflict], [note.base, null, undefined, undefined])
+})
+
+test('a choice is only for what was seen', () => {
+  const note = synced('a.md', 'a\n', { draft: 'mine', conflict: version('b\n') })
+  assert.equal(seen(structuredClone(note), note), true)
+  assert.equal(seen({ ...note, draft: 'more' }, note), false)
+  assert.equal(seen({ ...note, conflict: version('c\n') }, note), false)
+  assert.equal(seen({ ...note, conflict: 'gone' }, note), false)
+  assert.equal(seen({ ...note, path: 'b.md' }, note), false)
+})
+
+test('the owner says where a removed note is now', () => {
+  const note = removed(synced('a.md', 'a\n', { draft: 'mine' }), 'b.md')!
+  assert.deepEqual([note.path, note.place], ['a.md', 'b.md'])
+  assert.equal(removed(note)!.place, 'b.md', 'the next list does not tell it again')
+  const there = joined(note, synced('b.md', 'a\n'))!
+  assert.deepEqual([there.id, there.path, there.base, there.draft, there.conflict, there.place], [note.id, 'b.md', '#a\n', 'mine', undefined, undefined])
+  assert.equal(joined({ ...note, draft: 'a' }, synced('b.md', 'a\n'))!.draft, null)
+  // It was changed there since, or it is another one.
+  assert.equal(joined(note, synced('b.md', 'c\n')), null)
+  assert.equal(joined(note, synced('c.md', 'a\n')), null)
+  // Something is being done with that one here.
+  for (const more of [{ draft: 'x' }, { trashed: 5 }, { conflict: 'gone' as const }]) assert.equal(joined(note, synced('b.md', 'a\n', more)), null)
+})
+
+test('choosing a version', () => {
+  const note = synced('a.md', 'a\r\n', { draft: 'mine', conflict: version('b\r\n') })
+  const [mine] = resolved(note, 'mine', id, none, 7)
+  assert.deepEqual([mine!.base, bytesOf(mine!), mine!.conflict], ['#b\r\n', 'mine\r\n', undefined])
+  const [theirs, nothing] = resolved(note, 'theirs', id, none, 7)
+  assert.deepEqual([theirs!.draft, theirs!.raw, nothing], [null, 'b\r\n', undefined])
+  const [left, right] = resolved(note, 'both', id, () => ['a.md'], 7)
+  assert.deepEqual([left!.raw, right!.path, textOf(right!)], ['b\r\n', 'a-2.md', 'mine'])
+})
+
+test('the trash waits a little and an emptied note is not sent', () => {
+  const note = synced('a.md', 'a\n', { trashed: 1000 })
+  assert.equal(isDue(note, 1000 + TRASH_DELAY - 1), false)
+  assert.equal(isDue(note, 1000 + TRASH_DELAY), true)
+  assert.equal(isDue(synced('a.md', 'a\n', { draft: ' ' }), 0), false)
+  // Somebody changed it after it was put in the trash here.
+  assert.equal(received(note, version('b\n')).trashed, undefined)
+})
+
+test('comparing with the list', () => {
+  const same = synced('same.md', 'same')
+  const older = synced('older.md', 'older')
+  const gone = synced('gone.md', 'gone')
+  const moved = synced('from.md', 'moved')
+  const hidden = synced('hidden.md', 'hidden')
+  const clash = { ...newNote(id(), 'clash.md', 'x', 1) }
+  const own = { ...newNote(id(), 'own.md', 'x', 1), sent: ['#own'] }
+  const listed = [
+    { path: 'same.md', hash: '#same', modified: 1 }, { path: 'older.md', hash: '#newer', modified: 1 },
+    { path: 'to.md', hash: '#moved', modified: 1 }, { path: 'new.md', hash: '#new', modified: 1 },
+    { path: 'clash.md', hash: '#other', modified: 1 }, { path: 'own.md', hash: '#own', modified: 1 },
+  ]
+  const plan = compare(listed, ['hidden.md'], [same, older, gone, moved, hidden, clash, own])
+  assert.deepEqual(plan.fetch.sort(), ['clash.md', 'new.md', 'older.md', 'own.md'])
+  assert.deepEqual(plan.gone, [gone.id])
+  assert.deepEqual(plan.moved, [{ id: moved.id, path: 'to.md', sure: false }])
+  assert.deepEqual(plan.clash, [clash.id])
+  assert.deepEqual(plan.over, [])
+})
+
+test('a folder that was moved elsewhere, with notes that have the same text', () => {
+  const listed = ['New/a/index.md', 'New/b/index.md', 'New/x.md', 'New/y.md', 'New/z.md'].map(path => ({ path, hash: '#same', modified: 1 }))
+  const notes = ['Old/b/index.md', 'Old/a/index.md', 'Old/x.md', 'Old/y.md', 'Other/w.md'].map(path => synced(path, 'same'))
+  const plan = compare(listed, [], notes)
+  assert.deepEqual(plan.moved.map(one => one.path), ['New/b/index.md', 'New/a/index.md', 'New/x.md', 'New/y.md', 'New/z.md'])
+  const two = compare(listed.slice(2, 4), [], [synced('Old/q.md', 'same', { draft: 'mine' })])
+  assert.deepEqual([two.moved.length, two.gone.length], [0, 1]) // it could be either
+})
+
+test('a window that did not hear that a note may have moved', () => {
+  const before = synced('from.md', 'a\n')
+  const guessed = followed(before, { path: 'to.md', sure: false })!
+  assert.deepEqual([guessed.id, guessed.path, guessed.draft], [before.id, 'to.md', null])
+  const write = (stored: Note, from: Note) => edited(stored, { text: 'mine', at: 5, from }, id, none)
+  for (const stored of [guessed, received(guessed, version('b\n')), { ...write(guessed, guessed)[0], draft: 'other' }]) {
+    const [there, mine] = write(stored, before)
+    assert.equal(there, stored)
+    assert.notEqual(mine.id, before.id)
+    assert.deepEqual([mine.path, mine.base, mine.draft, mine.conflict, mine.place], ['from.md', '#a\n', 'mine', 'gone', 'to.md'])
+  }
+  // Who has seen where it is now writes there.
+  assert.deepEqual(write(guessed, guessed).map(note => [note.id, note.path, note.draft]), [[before.id, 'to.md', 'mine']])
+  // The owner did ask for this move, so the words go along.
+  assert.deepEqual(write(followed(before, { path: 'to.md', sure: true })!, before).map(note => [note.id, note.path, note.draft]), [[before.id, 'to.md', 'mine']])
+})
+
+test('words in a note only go to another place if this device moved it there', () => {
+  const listed = [{ path: 'to.md', hash: '#a', modified: 1 }]
+  const after = (more: Partial<Note>, moving?: Move) => {
+    const note = synced('from.md', 'a', more)
+    const { moved: [one], gone } = compare(listed, [], [note], moving)
+    const next = one ? followed(note, one) : removed(note)
+    return [gone.length, next && next.path, next?.conflict, next?.place]
+  }
+  const move = { from: 'from.md', to: 'to.md' }
+  assert.deepEqual(after({}), [0, 'to.md', undefined, undefined])
+  assert.deepEqual(after({ draft: 'mine' }), [0, 'from.md', 'gone', 'to.md'])
+  assert.deepEqual(after({ draft: 'mine' }, move), [0, 'to.md', undefined, undefined])
+  assert.deepEqual(after({ draft: 'mine' }, { from: 'from.md', to: 'other.md' }), [0, 'from.md', 'gone', 'to.md'])
+  assert.deepEqual(after({ draft: 'mine', trashed: 5 }), [0, 'from.md', 'gone', 'to.md'])
+  assert.deepEqual(after({ draft: 'mine', trashed: 5 }, move), [0, 'to.md', undefined, undefined])
+  assert.deepEqual(after({ trashed: 5 }), [1, null, undefined, undefined])
+  // In a folder, each note has its own place, also if they all have the same text.
+  const all = ['New/a.md', 'New/b/a.md', 'c.md'].map(path => ({ path, hash: '#a', modified: 1 }))
+  const notes = ['Old/b/a.md', 'Old/a.md'].map(path => synced(path, 'a', { draft: path }))
+  assert.deepEqual(compare(all, [], notes, { from: 'Old', to: 'New' }).moved,
+    [{ id: notes[0].id, path: 'New/b/a.md', sure: true }, { id: notes[1].id, path: 'New/a.md', sure: true }])
+})

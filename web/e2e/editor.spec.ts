@@ -1,0 +1,743 @@
+import { mkdirSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, field, newNote, safari, status, test } from './harbor.ts'
+import { writeSample } from './sample.ts'
+
+const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
+
+test('the calculator beside the text', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('2 + 12 * 3 =\n67 miles to km\n2026-09-03\nlast')
+  await expect(page.locator('.hint')).toHaveText(['38', '107.83 km'])
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(harbor.files()[0])).toBe('2 + 12 * 3 =\n67 miles to km\n2026-09-03\nlast\n')
+  await page.locator('.hint').nth(1).click()
+  await expect(field(page)).toHaveValue('2 + 12 * 3 =\n67 miles to km = 107.83 km\n2026-09-03\nlast')
+  await expect(page.locator('.md-answer')).toHaveText('107.83 km')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('2 + 12 * 3 =\n67 miles to km\n2026-09-03\nlast')
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toHaveValue('2 + 12 * 3 =\n67 miles to km\n2026-09-03\nlast') // not from the start of the line
+  await field(page).focus()
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toHaveValue('2 + 12 * 3 = 38\n67 miles to km\n2026-09-03\nlast')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Tab') // nothing more to take, so it leaves the field
+  await expect(field(page)).not.toBeFocused()
+})
+
+test('keys', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('- [ ] one\ntwo\n')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n- [ ] ')
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toHaveValue('- [ ] one\n  - [x] two\n')
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n')
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.press('Control+Shift+ArrowRight')
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('word')
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await page.keyboard.press('Control+b')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n**word**')
+  await page.keyboard.press('Control+b')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\nword')
+
+  await newNote(page)
+  await page.keyboard.type('second')
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(field(page)).toHaveValue(/^- \[ \] one/)
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect(field(page)).toHaveValue('second')
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.type('two')
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toBeFocused()
+  await expect(field(page)).toHaveValue(/^- \[ \] one/)
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.type('brand new')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(' idea')
+  await expect(field(page)).toHaveValue('brand new idea')
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('d')
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.row')).toHaveCount(2)
+  await page.keyboard.press('Control+\\')
+  await expect(page.locator('aside')).toBeHidden()
+  await page.keyboard.press('Control+Shift+f')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  expect(laptop.problems).toEqual([])
+})
+
+test('a quick box', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('[] milk')
+  await expect(field(page)).toHaveValue('- [ ] milk')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('[] ')
+  await expect(field(page)).toHaveValue('- [ ] milk\n- [ ] ')
+  await page.keyboard.press('Control+z') // Undo gives back what was typed
+  await expect(field(page)).toHaveValue('- [ ] milk\n[]')
+  await page.keyboard.type('!') // and the caret
+  await expect(field(page)).toHaveValue('- [ ] milk\n[]!')
+})
+
+test('names of notes after [[', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  harbor.write('Garden/Crew.md', 'Bees\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const note = page.getByLabel('Note', { exact: true })
+  const names = page.getByRole('option')
+  await newNote(page)
+  await page.keyboard.type('See [[')
+  await expect(names).toHaveText(['CrewGarden', 'Harbor', 'CrewProjects', 'Beans', 'नमस्तेहिन्दी नोट', 'Logbook', /^Harbor launch/])
+  await page.keyboard.type('ha')
+  await expect(names).toHaveText(['Harbor', /^Harbor launch/])
+  await expect(page.getByRole('combobox', { name: 'Note', expanded: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(names.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(note).toHaveAttribute('aria-activedescendant', (await names.nth(1).getAttribute('id'))!)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(note).toHaveValue('See [[Harbor]]')
+  await expect(names).toHaveCount(0)
+  await expect(note).not.toHaveAttribute('role')
+  await page.keyboard.press('Control+z') // Undo gives back what was typed, without the list
+  await expect(note).toHaveValue('See [[ha')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('r')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(', [[crew')
+  await names.nth(1).click()
+  await page.keyboard.type('.')
+  await expect(note).toHaveValue('See [[Harbor]], [[Projects/Crew]].')
+  await expect(note).toBeFocused()
+
+  // With no name that fits, and after Esc, Enter makes a line.
+  await page.keyboard.type('\n[[Nobody')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('\n[[H')
+  await expect(names.first()).toHaveText('Harbor')
+  await page.keyboard.press('Escape')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('a')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('\n[[Harbor')
+  await expect(names).toHaveCount(2)
+  await page.keyboard.type('#')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('\n`[[Harbor')
+  await expect(names).toHaveCount(0)
+  await page.keyboard.type('`\n```\n[[Harbor')
+  await expect(names).toHaveCount(0)
+  await expect(note).toHaveValue('See [[Harbor]], [[Projects/Crew]].\n[[Nobody\n[[Ha\n[[Harbor#\n`[[Harbor`\n```\n[[Harbor')
+  // Moving the caret away closes the list.
+  await page.keyboard.type('\n```\n[[Har')
+  await expect(names).toHaveCount(2)
+  await page.keyboard.press('Home')
+  await expect(names).toHaveCount(0)
+  await expect(status(page)).toHaveText('Synced')
+  expect(laptop.problems).toEqual([])
+})
+
+test('the menu', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const menu = page.getByRole('dialog', { name: 'Commands' })
+  await page.keyboard.type('first note')
+  await newNote(page)
+  await page.keyboard.type('- a space')
+  await page.keyboard.press('Control+k')
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('t')
+  await expect(menu).toBeHidden()
+  await expect(field(page)).toHaveValue('- [ ] a space')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('!')
+  await page.keyboard.press('Escape') // does nothing here, so the next letters are not lost
+  await page.keyboard.type('?')
+  await expect(field(page)).toHaveValue('- [ ] a space!?')
+
+  // The arrows walk through the menu, and through the list.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  await page.locator('.row').first().click()
+  await page.keyboard.press('ArrowDown')
+  await expect(field(page)).toHaveValue('first note')
+  await page.keyboard.press('?')
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+
+  await page.getByRole('button', { name: 'Commands' }).click()
+  await menu.getByRole('button', { name: 'New note' }).click()
+  await page.keyboard.type('just writing')
+  await expect(field(page)).toHaveValue('just writing')
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press(',')
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  await page.waitForTimeout(100)
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+})
+
+test('the browser finds words in the note only, and the search has a key of its own', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('the harbor')
+  const list = page.locator('aside')
+  await page.evaluate(() => addEventListener('keydown', event => { document.title = String(event.defaultPrevented) }))
+  await page.keyboard.press('Control+f')
+  await expect(page).toHaveTitle('false')
+  await expect(list).toHaveAttribute('inert')
+  await expect(page.locator('.paint')).toHaveAttribute('inert')
+  await page.evaluate(() => dispatchEvent(new Event('focus'))) // back from the bar of the browser
+  await expect(list).not.toHaveAttribute('inert')
+  await page.keyboard.press('Control+Shift+f')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+})
+
+test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  await laptop.context.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
+  const page = await laptop.signIn()
+  const menu = page.getByRole('dialog', { name: 'Commands' })
+  await page.keyboard.type('a word')
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeVisible()
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press('Meta+k')
+  await expect(menu.getByRole('button', { name: 'Search' })).toContainText('⌘⇧F')
+  await page.keyboard.press('Meta+k')
+  await page.keyboard.press('Meta+e')
+  await expect(page.locator('article')).toHaveText('a word')
+})
+
+test('the preview, also without a connection', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] lenses\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await page.getByRole('button', { name: 'Latest first' }).click()
+  await page.getByRole('button', { name: 'Settings' }).first().click()
+  await expect(page.getByText('Ready offline.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  harbor.wire = 'cut'
+  await page.reload()
+  await page.locator('.row', { hasText: 'Harbor' }).filter({ hasText: 'Projects' }).first().click()
+  const read = page.locator('article')
+  await expect(read.getByRole('heading', { name: 'Harbor' })).toBeVisible()
+  await expect(field(page)).toBeHidden()
+  await expect(read.locator('strong')).toHaveText('New')
+  await expect(read.locator('img, script')).toHaveCount(0)
+  await expect(read.locator('br')).toHaveCount(1)
+  await expect(read.locator('td')).toHaveText(['1', '2'])
+  await expect(read.locator('a')).toHaveText(['Crew', 'no one', '[map]'])
+
+  await read.getByRole('checkbox').first().click()
+  await expect(read.getByRole('checkbox').first()).toBeChecked()
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toBeFocused()
+  await expect(field(page)).toHaveValue(/- \[x\] lenses\n  - \[x\] relay\n\n```\n- \[ \] not/)
+
+  await page.keyboard.press('Control+e')
+  await read.getByRole('link', { name: 'no one' }).click()
+  await expect(page.getByText('There is no note called Nobody.')).toBeVisible()
+  await read.getByRole('link', { name: 'Crew' }).click()
+  await expect(read.getByRole('heading', { name: 'Crew' })).toBeVisible()
+  await newNote(page) // a new note is for writing
+  await page.keyboard.type('hello')
+  await expect(field(page)).toHaveValue('hello')
+  await page.keyboard.press('Control+e')
+  await expect(read).toHaveText('hello')
+  for (let left = 11; left >= 0; left--) {
+    await page.keyboard.press('Control+k')
+    await page.keyboard.press('d')
+    await expect(page.locator('.row')).toHaveCount(left)
+    if (left) await expect(page.locator('.row[aria-current]')).toHaveCount(1) // the next one is open
+  }
+  await expect(field(page)).toBeVisible() // with no note left, the page is for writing
+  expect(laptop.problems.filter(one => !/Failed to load|ERR_/.test(one))).toEqual([])
+})
+
+test('the painted copy lies exactly behind the text', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const { readdirSync, readFileSync, mkdtempSync } = await import('node:fs')
+  const dir = mkdtempSync(harbor.dir + '/sample-')
+  writeSample(dir)
+  const texts = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(one => one.isFile()).map(one => readFileSync(one.parentPath + '/' + one.name, 'utf8'))
+  texts.push('# ' + 'wide heading words '.repeat(30) + '\n\n**' + 'bold words that wrap '.repeat(20) + '**\n' + 'x'.repeat(400) + '\n\ttab\n\n\n')
+  texts.push('日本語のテキスト **太字の日本語** and 🙂 **🙂 bold** _नमस्ते_\n'.repeat(20))
+  for (const width of [360, 520, 1000]) {
+    await page.setViewportSize({ width, height: 700 })
+    for (const text of texts) {
+      const [copy, own] = await page.evaluate(async text => {
+        const field = document.querySelector('textarea')!
+        field.value = text
+        field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const paint = document.querySelector<HTMLElement>('.paint')!
+        // Take the height the copy asks for, not the one the page gives it.
+        paint.style.alignSelf = 'start'
+        const copy = paint.offsetHeight
+        paint.style.alignSelf = ''
+        field.style.height = '0'
+        const own = field.scrollHeight
+        field.style.height = ''
+        return [copy, own]
+      }, text)
+      expect(Math.abs(copy - own), `${width}: ${text.slice(0, 40)}`).toBeLessThanOrEqual(1)
+    }
+  }
+})
+
+test('composing Japanese, and the words an Android keyboard composes', async ({ harbor }) => {
+  test.skip(safari, 'only Chrome can compose for a test')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const devtools = await laptop.context.newCDPSession(page)
+  await field(page).focus()
+  await devtools.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 })
+  await expect(page.locator('.editor')).toHaveClass(/native/)
+  await devtools.send('Input.insertText', { text: '日本' })
+  await expect(page.locator('.editor')).not.toHaveClass(/native/)
+  await devtools.send('Input.imeSetComposition', { text: ' harb', selectionStart: 5, selectionEnd: 5 })
+  await expect(page.locator('.editor')).not.toHaveClass(/native/)
+  await expect(page.locator('.paint')).toHaveText('日本 harb')
+  await devtools.send('Input.insertText', { text: ' harbor' })
+  await expect(field(page)).toHaveValue('日本 harbor')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(harbor.files()[0])).toBe('日本 harbor\n')
+})
+
+test('a phone: list, page and Back', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await expect(field(page)).toHaveValue(/^Harbor launch/)
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await expect(page.locator('main > header')).toBeHidden()
+  await page.locator('.row', { hasText: 'Paint for the hull' }).tap()
+  await expect(field(page)).toHaveValue(/^Paint/)
+  await expect(page.locator('aside')).toBeHidden()
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await page.goBack()
+  await expect(field(page)).toBeVisible()
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Projects', exact: true }).tap()
+  await page.getByRole('button', { name: /^Crew/ }).tap()
+  await expect(field(page)).toHaveValue(/^# Crew/)
+  expect(page.url()).toContain('/note/Projects/Crew.md')
+  await page.goBack()
+  await expect(page.locator('aside')).toBeVisible()
+  await page.getByRole('button', { name: 'Latest first' }).tap()
+  await expect(page.locator('.row')).toHaveCount(11)
+  // Nothing is wider than the screen, and everything can be hit with a thumb.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
+  for (const button of await page.locator('button:visible').all()) {
+    const box = (await button.boundingBox())!
+    expect(Math.min(box.height, box.width + 8), await button.textContent() ?? '').toBeGreaterThanOrEqual(39)
+  }
+  expect(device.problems).toEqual([])
+})
+
+test('a phone: the result above the keyboard, and the buttons keep the focus', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await page.getByRole('button', { name: 'New note' }).last().tap()
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('67 miles to km')
+  await page.getByRole('button', { name: 'Insert 107.83 km' }).tap()
+  await expect(field(page)).toHaveValue('67 miles to km = 107.83 km')
+  await expect(field(page)).toBeFocused()
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await expect(field(page)).toHaveValue('67 miles to km')
+  await page.getByRole('button', { name: 'Task' }).tap()
+  await expect(field(page)).toHaveValue('- [ ] 67 miles to km')
+  await expect(field(page)).toBeFocused()
+})
+
+test('a phone: names of notes, with a keyboard that composes', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  const note = page.getByLabel('Note', { exact: true })
+  const names = page.getByRole('option')
+  await page.getByRole('button', { name: 'New note' }).last().tap()
+  await page.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
+  await page.keyboard.type('one\ntwo\nthree\nfour\n[[')
+  await expect(names).toHaveCount(7)
+  // Seen as a whole between the header and the buttons, and large enough for a thumb.
+  const list = (await page.getByRole('listbox').boundingBox())!
+  expect(list.y).toBeGreaterThan((await page.locator('main > header').boundingBox())!.y)
+  expect(list.y + list.height).toBeLessThanOrEqual((await page.locator('.tools').boundingBox())!.y)
+  expect(list.x + list.width).toBeLessThanOrEqual(393)
+  expect((await names.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (!safari) { // only Chrome can compose for a test
+    const devtools = await device.context.newCDPSession(page)
+    const same = await page.getByRole('listbox').elementHandle()
+    for (const text of ['c', 'cr', 'cre']) {
+      await devtools.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+      await expect(names.first()).toHaveText('Crew')
+    }
+    expect(await same!.isVisible()).toBe(true) // it was there all the time
+    await expect(names).toHaveCount(1)
+  } else await page.keyboard.type('cre')
+  await names.first().tap()
+  await expect(note).toHaveValue('one\ntwo\nthree\nfour\n[[Crew]]')
+  await expect(note).toBeFocused()
+  await page.keyboard.type('!')
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await expect(note).toHaveValue(/four\n\[\[(cre)?$/)
+  expect(device.problems).toEqual([])
+})
+
+test('ticking a task with a finger or a mouse', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', '2 + 2 =\n- [ ] one\n- [x] two\n')
+  const [handheld, laptop] = await Promise.all([harbor.device('phone', phone), harbor.device('laptop')])
+  const [page, other] = await Promise.all([handheld.signIn(), laptop.signIn()])
+  await page.locator('.md-box').first().tap()
+  await expect(field(page)).toHaveValue('2 + 2 =\n- [x] one\n- [x] two')
+  await expect(field(page)).not.toBeFocused() // no keyboard
+  await expect(status(page)).toHaveText('Synced')
+  await other.evaluate(() => dispatchEvent(new Event('focus')))
+  await expect(field(other)).toHaveValue('2 + 2 =\n- [x] one\n- [x] two')
+  await other.locator('.md-box').nth(1).click()
+  await other.keyboard.type('!') // the caret did not move
+  await expect(field(other)).toHaveValue('2 + 2 =\n- [x] one\n- [ ] two!')
+})
+
+test('unfolding in the middle of a sentence', async ({ harbor }) => {
+  const device = await harbor.device('fold', { ...phone, viewport: { width: 344, height: 800 } })
+  const page = await device.signIn()
+  await field(page).tap()
+  await page.keyboard.type('Half a sen')
+  await field(page).evaluate(node => { (node as HTMLElement & { same: boolean }).same = true })
+  await page.setViewportSize({ width: 768, height: 840 })
+  await expect(page.locator('aside')).toBeVisible()
+  await page.keyboard.type('tence')
+  await page.setViewportSize({ width: 344, height: 800 })
+  await page.keyboard.type(' and the rest')
+  await expect(field(page)).toHaveValue('Half a sentence and the rest')
+  expect(await field(page).evaluate(node => (node as HTMLElement & { same: boolean }).same)).toBe(true)
+  await expect(page.locator('aside')).toBeHidden()
+})
+
+test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n') + '\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await field(page).focus()
+  await page.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\nlast words')
+  await expect.poll(() => page.evaluate(() => {
+    const words = document.querySelector('.paint > :last-child')!
+    const range = document.createRange()
+    range.selectNodeContents(words)
+    const lines = range.getClientRects()
+    const last = lines[lines.length - 1]
+    return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
+  })).toBe(true)
+})
+
+test('nothing comes from another server, and the page allows nothing else', async ({ harbor }) => {
+  writeSample(harbor.notes)
+  const laptop = await harbor.device()
+  const asked: string[] = []
+  const refused: string[] = []
+  laptop.context.on('request', request => asked.push(request.url()))
+  laptop.page.on('console', message => { if (/Content Security Policy|Refused to/.test(message.text())) refused.push(message.text()) })
+  const page = await laptop.signIn('/')
+  await page.getByRole('button', { name: 'Settings' }).first().click()
+  await page.getByRole('radio', { name: 'Dawn' }).check()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Reading list/ }).click()
+  expect(asked.filter(url => !url.startsWith(harbor.url))).toEqual([])
+  expect(refused).toEqual([])
+})
+
+test('Esc sends the note and closes the small window, and no other', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  harbor.write('Pier 2.md', 'x\n')
+  const page = await laptop.signIn()
+  await page.keyboard.press('Escape')
+  // A page may close a window without a history: an app's own, or one that a page opened.
+  const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
+  await field(small).waitFor()
+  await small.keyboard.press('Control+k')
+  await small.keyboard.press('Escape') // only the menu
+  await expect(small.getByRole('dialog')).toHaveCount(0)
+  await small.keyboard.type('[[2')
+  await expect(small.getByRole('option')).toHaveCount(1)
+  await small.keyboard.press('Escape') // only the list
+  await expect(small.getByRole('option')).toHaveCount(0)
+  await small.keyboard.press('Control+a')
+  await small.keyboard.type('buy milk')
+  await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape')])
+  expect(harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
+  await expect(page.locator('.row')).toContainText('buy milk')
+  expect(laptop.problems).toEqual([])
+})
+
+test('the settings have a section for each thing, and Esc goes one step back', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const tab = (name: string) => page.getByRole('tab', { name })
+  await page.keyboard.press('Control+,')
+  await expect(tab('General')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Sign out…' })).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('tabpanel', { name: 'Files' })).toContainText('There are no files yet.')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('tabpanel', { name: 'Passkeys' })).toContainText('There is no passkey yet.')
+  await tab('Agents').click()
+  await page.getByRole('button', { name: 'Add an agent…' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Add an agent…' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // At once, the keys are for the note again, and a command can open one section.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('r')
+  await expect(page.getByRole('tabpanel', { name: 'Trash' })).toContainText('The trash is empty.')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('on in the note')
+  await expect(field(page)).toHaveValue('on in the note')
+  expect(laptop.problems).toEqual([])
+})
+
+test('Esc again and again while an agent is added leaves no key behind', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  let go = () => {}
+  const held = new Promise<void>(resolve => { go = resolve })
+  harbor.before = (path, body) => path === '/api/agents' && body ? held : undefined
+  await page.keyboard.press('Control+,')
+  await page.getByRole('tab', { name: 'Agents' }).click()
+  await page.getByRole('button', { name: 'Add an agent…' }).click()
+  await page.getByLabel('Name', { exact: true }).fill('pilot')
+  await page.getByRole('radio', { name: 'All notes' }).check()
+  await page.getByLabel('Your access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  const answer = page.waitForResponse(one => one.url().endsWith('/api/agents') && one.request().method() === 'POST')
+  go()
+  const { key } = await (await answer).json()
+  await page.keyboard.type('on in the note')
+  await expect(field(page)).toHaveValue('on in the note')
+  expect(await page.content()).not.toContain(key)
+  await page.keyboard.press('Control+,')
+  await expect(page.getByRole('tab', { name: 'General' })).toBeFocused()
+  expect(laptop.problems).toEqual([])
+})
+
+test('Quick Log writes only logs, and the notes can be read in it', async ({ harbor }) => {
+  harbor.write('Projects/Harbor.md', '# Harbor\n\n- [ ] Paint the pier\n')
+  harbor.write('Projects/Blank.md', '')
+  harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log?small')
+  const row = (name: string) => page.locator('.row').filter({ hasText: name })
+  const toast = page.locator('.toast')
+  const read = page.locator('article')
+  const logs = () => harbor.files().filter(path => path.startsWith('Logs/')).map(harbor.read, harbor).sort()
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await row('Projects').click()
+  await row('Harbor').click()
+
+  // Nothing that edits a note does it here.
+  for (const attempt of [
+    () => page.keyboard.press('Control+e'), () => page.keyboard.press('Enter'), () => read.getByText('Paint').dblclick(),
+    () => page.getByRole('button', { name: 'Edit', exact: true }).click(), () => read.getByRole('checkbox').click(),
+  ]) {
+    await attempt()
+    await expect(toast).toContainText('Notes can only be read in Quick Log.')
+    await expect(field(page)).toBeHidden()
+    await expect(read.getByRole('checkbox')).not.toBeChecked()
+  }
+  await page.keyboard.press('F2')
+  await row('Harbor').press('F2')
+  await row('Harbor').click({ button: 'right' })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('[draggable=true]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Actions for|^New folder/ })).toHaveCount(0)
+  // This is all there is. What is new stays out until it is added here on purpose.
+  await expect(page.locator('.app button:visible:not(.row)')).toHaveText(['', /^Logs/, /^Notes/, '', '', '', ''])
+  expect(await page.locator('.app button[aria-label]:visible:not(.row)').evaluateAll(all => all.map(one => one.ariaLabel))).toEqual(['New note', 'Latest first', 'Hide or show the list', 'Edit', 'Commands'])
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest notes first/, /Hide or show the list/])
+  await page.keyboard.press('Escape')
+  for (const key of ['Control+,', 'Control+Shift+s', 'Delete']) await page.keyboard.press(key)
+  await row('Harbor').press('Delete')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await row('Blank').click() // an entry without text would go to the trash when it is left
+
+  // A new one is a log, also after a look at a folder.
+  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.type('from a note')
+  await expect.poll(logs).toEqual(['an entry\n', 'from a note\n'])
+  await page.keyboard.press('Control+Shift+o')
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await row('Projects').click()
+  await row('Projects').click()
+  await expect(page.locator('.path')).toHaveText('New entry')
+  await field(page).fill('from a folder')
+  await expect.poll(logs).toEqual(['an entry\n', 'from a folder\n', 'from a note\n'])
+  // So is a file that is added while a note is open. A reload changes nothing.
+  await row('Harbor').click()
+  await page.reload()
+  await expect(read).toContainText('Paint the pier')
+  await page.locator('input[type=file]').setInputFiles({ name: 'pier.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  await expect.poll(() => logs().filter(text => text!.includes('pier'))).toHaveLength(1)
+  expect(harbor.read('Projects/Harbor.md')).toBe('# Harbor\n\n- [ ] Paint the pier\n')
+  expect(harbor.files().filter(path => /^Projects|^trash/.test(path))).toEqual(['Projects/Blank.md', 'Projects/Harbor.md'])
+
+  // The way to a window that can edit it.
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await row('Harbor').click()
+  await page.keyboard.press('Control+e')
+  const [full] = await Promise.all([laptop.context.waitForEvent('page'), toast.getByRole('button', { name: 'Open in a full window' }).click()])
+  await full.locator('article').waitFor()
+  await full.keyboard.press('Control+e')
+  await full.keyboard.press('Control+End')
+  await full.keyboard.type('and the lamp')
+  await expect.poll(() => harbor.read('Projects/Harbor.md')).toContain('and the lamp')
+  expect(laptop.problems).toEqual([])
+})
+
+test('Quick Log changes no folder and no note, also below Logs and while a file is added', async ({ harbor }) => {
+  harbor.write('Logs/Old/one.md', 'old\n')
+  harbor.write('Pier.md', 'the pier\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log?small')
+  await page.evaluate(() => { // a large file takes a moment
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () { await new Promise(resolve => setTimeout(resolve, 800)); return read.call(this) }
+  })
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  const row = (name: string) => page.locator('.row').filter({ hasText: name })
+  await row('Logs').click()
+  await row('Old').click({ button: 'right' })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+  await row('Pier').click()
+  await page.locator('input[type=file]').setInputFiles({ name: 'lamp.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  await page.waitForTimeout(100)
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await row('Pier').click()
+  await expect.poll(() => harbor.files().filter(path => /^Logs\/2/.test(path)).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
+  expect(harbor.read('Pier.md')).toBe('the pier\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a log that is moved while it is open in Quick Log can only be read there', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
+  harbor.write('Logs/2026-12-02-080000.md', 'another\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log?small')
+  const row = (name: string) => page.locator('.row').filter({ hasText: name })
+  const move = async (from: string, to: string) => {
+    mkdirSync(join(harbor.notes, 'Work'), { recursive: true })
+    renameSync(join(harbor.notes, from), join(harbor.notes, to))
+    await expect(page.locator('.path')).toHaveText(to)
+  }
+  await row('an entry').click()
+  await field(page).focus()
+  await move('Logs/2026-12-01-080000.md', 'Work/plan.md')
+  await expect(field(page)).toBeHidden()
+  await page.keyboard.type('more')
+
+  await row('another').click()
+  await page.evaluate(() => { // a large file takes a moment
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
+  })
+  await page.locator('input[type=file]').setInputFiles({ name: 'lamp.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
+  await move('Logs/2026-12-02-080000.md', 'Work/other.md')
+  await page.keyboard.press('Control+Shift+o')
+  await page.evaluate(() => dispatchEvent(new Event('read-it')))
+  await expect.poll(() => harbor.files().filter(path => path.startsWith('Logs/')).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
+  expect(harbor.read('Work/plan.md')).toBe('an entry\n')
+  expect(harbor.read('Work/other.md')).toBe('another\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('notes open to be read, and logs to be written', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
+  harbor.write('Pier.md', '# Pier\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn.\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
+  harbor.write('Boats.md', 'Two boats\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const read = page.locator('article')
+  await expect(field(page)).toBeFocused()
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.locator('.row', { hasText: 'Pier' }).click()
+  await expect(read.locator('h1')).toHaveText('Pier')
+  await expect(field(page)).toBeHidden()
+
+  // Its words are found in the text, whatever markup there is around them.
+  const caret = () => field(page).evaluate((one: HTMLTextAreaElement) => one.value.slice(0, one.selectionStart).split('\n').pop() + '|' + one.value.slice(one.selectionStart).split('\n')[0])
+  await read.locator('strong').dblclick({ position: { x: 1, y: 8 } })
+  await expect(field(page)).toBeFocused()
+  expect(await caret()).toBe('The [old pier](https://example.com/pier) and the **|pier** at dawn.')
+  await page.keyboard.press('Escape')
+  const last = read.getByText('The last pier')
+  await last.scrollIntoViewIfNeeded()
+  const { x, y, height } = (await last.boundingBox())!
+  await page.mouse.dblclick(x + 2, y + height / 2)
+  expect(await caret()).toBe('|The last pier has a lamp.')
+  const line = () => page.locator('.paint').evaluate(paint => {
+    const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)
+    while (!walk.nextNode()!.nodeValue!.includes('The last pier')) { /* on */ }
+    const range = document.createRange()
+    range.setStart(walk.currentNode, walk.currentNode.nodeValue!.indexOf('The last pier'))
+    range.setEnd(walk.currentNode, range.startOffset + 3)
+    const box = range.getBoundingClientRect()
+    return (box.top + box.bottom) / 2
+  })
+  expect(Math.abs(await line() - y - height / 2)).toBeLessThan(8) // it did not move on the screen
+  await page.keyboard.type('Now: ')
+  await expect(status(page)).toHaveText('Synced')
+
+  // Along the list every note is there to be read, and Enter edits it.
+  await page.locator('.row', { hasText: 'Pier' }).click()
+  await page.keyboard.press('ArrowUp')
+  await expect(read).toHaveText('Two boats')
+  await page.keyboard.press('Control+e')
+  await page.keyboard.type('Hull: ')
+  await expect(field(page)).toHaveValue('Hull: Two boats')
+  await page.keyboard.press('Control+e')
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toBeFocused()
+  await expect(field(page)).toHaveValue('Hull: Two boats')
+  await page.getByRole('button', { name: /^Logs/ }).first().click()
+  await page.locator('.row', { hasText: 'an entry' }).click()
+  await expect(field(page)).toBeVisible()
+  expect(laptop.problems).toEqual([])
+})

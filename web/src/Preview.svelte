@@ -1,0 +1,201 @@
+<!-- The note as it reads. Tasks can be ticked and links followed here too. -->
+<script lang="ts">
+  import { tick } from 'svelte'
+  import { fileAddress } from './lib/api.ts'
+  import type { App } from './lib/app.svelte.ts'
+  import { textOf, type Note } from './lib/model.ts'
+  import { shownAt } from './lib/text.ts'
+
+  let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
+  const text = $derived(textOf(note))
+  let html = $state.raw('')
+  let page: HTMLElement
+  /** What the page shows now. */
+  let shown = { id: '', path: '', text: '', complete: false }
+  /** The heading that a link asked for. */
+  let goal = ''
+
+  /** The addresses of files on this page that wait on this device, by name. */
+  let waiting = new Map<string, string>()
+
+  /** A file that was not sent yet is shown from this device. Only a picture that
+   *  cannot run anything keeps its type. Everything else can only be downloaded. */
+  function address(name: string, from: string): string {
+    const own = name.slice(name.lastIndexOf('/') + 1)
+    const data = app.store.waitingFile(own)
+    if (data && !waiting.has(own)) {
+      const type = /^image\/(?:png|jpeg|gif|webp|avif)$/.test(data.type) ? data.type : 'application/octet-stream'
+      waiting.set(own, URL.createObjectURL(new Blob([data], { type })))
+    }
+    return waiting.get(own) ?? fileAddress(name, from)
+  }
+
+  function forget(old: Map<string, string>) { for (const one of old.values()) URL.revokeObjectURL(one) }
+  $effect(() => () => forget(waiting))
+
+  const around = {
+    find: (target: string, from: string) => app.linked(target, from),
+    address,
+    // A phone may open a PDF and still show nothing in a frame.
+    frames: navigator.pdfViewerEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches,
+  }
+
+  $effect(() => {
+    // What it embeds may be here only at the end of the first sync.
+    const now = { id: note.id, path: note.path, text, complete: app.complete }
+    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete) return
+    void import('./lib/preview.ts').then(async ({ render }) => {
+      if (!page) return // it was closed meanwhile
+      const other = now.id !== shown.id
+      shown = now
+      const before = waiting
+      waiting = new Map()
+      html = render(now.text, now.path, around)
+      await tick()
+      forget(before)
+      if (!page) return
+      for (const frame of page.querySelectorAll('iframe')) void fill(frame)
+      if (other) page.scrollTop = 0
+      if (goal) void jump()
+    })
+  })
+
+  // The arrow keys scroll it, but not while they go through the list.
+  $effect(() => { if (!document.activeElement?.closest('.row, input')) page.focus({ preventScroll: true }) })
+
+  /** Without the file, the line above the frame is enough. */
+  async function fill(frame: HTMLIFrameElement) {
+    const { href } = frame.previousElementSibling as HTMLAnchorElement
+    const there = await fetch(href, { method: 'HEAD' }).then(answer => answer.ok, () => false)
+    if (there) frame.src = href
+    else frame.remove()
+  }
+
+  async function jump() {
+    const { heading } = await import('./lib/preview.ts')
+    heading(page, goal)?.scrollIntoView()
+    goal = ''
+  }
+
+  /** A picture that does not come leaves its name. */
+  function missing({ target }: Event) {
+    if (!(target instanceof HTMLImageElement)) return
+    const name = document.createElement('span')
+    name.className = 'missing'
+    name.textContent = target.dataset.name!
+    const link = target.closest('a')
+    ;(link?.target && link.href === target.src ? link : target).replaceWith(name)
+  }
+
+  /** The place in the text of the note for the letter at this point of the screen. */
+  function edit({ target, clientX: x, clientY: y }: MouseEvent) {
+    // What is embedded is the text of another note.
+    if ((target as Element).closest('a, input, summary, .embed')) return
+    const spot = document.caretPositionFromPoint?.(x, y), range = spot ? null : document.caretRangeFromPoint(x, y) // Safari
+    const end = spot?.offsetNode ?? range?.startContainer, offset = spot?.offset ?? range?.startOffset ?? 0
+    let before = ''
+    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
+    for (let one = walk.nextNode(); one && one !== end; one = walk.nextNode()) if (!one.parentElement!.closest('.embed')) before += one.nodeValue
+    const here = end instanceof Text ? end.data : ''
+    onedit(shownAt(text, before + here.slice(0, offset), here.slice(offset)), y)
+  }
+
+  function press(event: MouseEvent) {
+    const target = event.target as HTMLElement
+    const link = target.closest('a')
+    const href = link?.getAttribute('href')
+    if (link?.dataset.note) {
+      event.preventDefault()
+      const to = link.dataset.note
+      goal = to.includes('#') ? to : ''
+      app.follow(to, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path)
+      if (goal && note.id === shown.id) void jump()
+    } else if (link?.dataset.tag) {
+      event.preventDefault()
+      app.findTag(link.dataset.tag)
+    } else if (href?.startsWith('#')) {
+      event.preventDefault() // to a footnote, or back
+      const there = page.querySelector<HTMLElement>(href)
+      there?.scrollIntoView({ block: 'center' })
+      there?.focus({ preventScroll: true })
+    } else if (target instanceof HTMLInputElement) {
+      // The box is ticked already, so the page stays as it is, with its open callouts and PDFs.
+      if (!app.tick(Number(target.dataset.at))) return event.preventDefault()
+      shown.text = text
+      if (event.detail) page.focus({ preventScroll: true }) // after a click the keys are for the page again
+    }
+  }
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
+<article bind:this={page} tabindex="-1" onclick={press} ondblclick={edit} onerrorcapture={missing}>{@html html}</article>
+
+<style>
+  article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-wrap: break-word;
+    padding: 1.25rem var(--side) 30vh; font: 1.125rem/1.73 var(--reading); text-wrap: pretty; }
+  article :global {
+    :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
+    :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; }
+    h1 { font-size: 1.75em; line-height: 1.18; color: var(--accent); }
+    h2 { font-size: 1.5em; }
+    h3 { font-size: 1.25em; font-weight: 500; font-style: italic; }
+    :is(h5, h6) { font: 600 0.875em/1.5 var(--sans); letter-spacing: 0; color: var(--secondary); }
+    > :first-child, .front + * { margin-top: 0; }
+    strong { color: var(--heading); font-weight: 600; }
+    a { font-weight: 500; color: var(--sea); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
+    a:hover { color: var(--accent); }
+    a[data-tag] { text-decoration: none; }
+    :is(ul, ol) { padding-inline-start: 1.75em; }
+    li :is(ul, ol) { margin-bottom: 0; }
+    li + li, li > :is(ul, ol) { margin-top: 0.25em; }
+    li > pre { margin-top: 0.5em; }
+    li::marker { color: var(--accent); }
+    li:has(> input, > p > input) { list-style: none; }
+    li:has(> input:checked, > p > input:checked) { color: var(--secondary); }
+    input { appearance: none; position: relative; width: 1em; height: 1em; margin: 0 0.52em 0 -1.75em; vertical-align: -0.125em; border: 1px solid var(--accent); cursor: pointer; }
+    input:checked { background: linear-gradient(var(--accent) 0 0) content-box; padding: 0.1875em; }
+    input:disabled { cursor: default; opacity: 0.6; }
+    input::after { content: ""; position: absolute; inset: -0.5rem; }
+    blockquote { padding-inline-start: 1em; border-inline-start: 4px solid var(--rose); font-style: italic; }
+    :is(blockquote, h3) em { font-style: normal; }
+    blockquote > :last-child { margin-bottom: 0; }
+    :is(code, pre) { font: 0.875em/1.7 var(--mono); font-variant-ligatures: none; }
+    :not(pre) > code { padding: 0.125rem 0.25rem; font-weight: 600; background: var(--raised); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    pre { font-size: 0.8125em; tab-size: 4; padding: 0.75rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); }
+    pre code { font-size: inherit; }
+    .front { padding: 0; background: none; border: 0; color: var(--secondary); }
+    :is(.front, table) { font: 0.875em/1.6 var(--sans); font-variant-numeric: tabular-nums; }
+    table { display: block; overflow-x: auto; border-collapse: collapse; }
+    :is(th, td) { padding: 0.375rem 0.75rem; border: 1px solid var(--line); }
+    th:not([align]) { text-align: start; }
+    th { color: var(--heading); font-weight: 600; background: var(--surface); }
+    p:empty { display: none; }
+    mark { color: inherit; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+    img { max-width: 100%; height: auto; vertical-align: middle; border: 1px solid var(--line); }
+    .missing, .pdf a { font: 0.875em/1.5 var(--sans); }
+    .missing { padding: 0.125rem 0.5rem; color: var(--secondary); border: 1px dashed var(--border); }
+    .pdf { display: block; border: 1px solid var(--line); }
+    .pdf a { display: block; padding: 0.5rem 1rem; background: var(--surface); }
+    iframe { display: block; width: 100%; height: 70vh; border: 0; }
+    .callout { --tone: var(--sea); margin: 0 0 1.25em; padding: 0.75rem 1rem; border-inline-start: 4px solid var(--tone); background: color-mix(in srgb, var(--tone) 8%, transparent); }
+    .callout.good { --tone: var(--green); }
+    .callout.warning { --tone: var(--gold); }
+    .callout.danger { --tone: var(--red); }
+    .callout > :is(.title, summary) { margin: 0; font: 600 0.9375em/1.5 var(--sans); color: var(--tone); }
+    .callout > :is(.title, summary) + * { margin-top: 0.25em; }
+    .callout > :last-child { margin-bottom: 0; }
+    summary { cursor: pointer; }
+    .embed { margin: 0 0 1.25em; padding: 0.75rem 1rem; border: 1px solid var(--line); }
+    .embed > a { font: 500 0.875em/1.5 var(--sans); }
+    .embed > a + * { margin-top: 0.25em; }
+    .embed > :last-child { margin-bottom: 0; }
+    sup { font: 0.75em/0 var(--sans); }
+    sup a { padding: 0 0.125rem; text-decoration: none; }
+    .footnotes { padding-top: 0.75rem; border-top: 1px solid var(--line); color: var(--secondary); font-size: 0.875em; }
+    .footnotes ::marker { font-family: var(--sans); }
+    .footnotes p { margin-bottom: 0.25em; }
+    .footnotes a[id] { text-decoration: none; }
+    hr { border: 0; border-top: 1px solid var(--border); }
+  }
+  @media (max-width: 639px) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
+</style>

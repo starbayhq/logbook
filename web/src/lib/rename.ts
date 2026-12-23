@@ -1,0 +1,164 @@
+// What it takes to give a note or a folder another path: a name that can be had,
+// and links that still lead where they led.
+import type { Asset } from './api.ts'
+import { finder } from './files.ts'
+import { after, isListLine, type Inside } from './markdown.ts'
+import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, NOTE_LINK, same, TIME_NAME, within } from './text.ts'
+import { above } from './tree.ts'
+
+interface Named { path: string }
+
+/** Every folder that has something in it, also the ones around it. */
+export function folders(paths: Iterable<string>): string[] {
+  return [...new Set([...paths].flatMap(above))].sort((a, b) => a.localeCompare(b))
+}
+
+/** Where a path leads after the note or the folder at from went to to. */
+export const moved = (path: string, from: string, to: string) => within(path, from) ? to + path.slice(from.length) : path
+
+/** The path with its folders written as they are there already. With same, capitals may differ too. */
+export function spelled(path: string, every: string[], as = (path: string) => path.normalize()): string {
+  const near = every.filter(one => within(as(path), as(one))).sort((a, b) => b.length - a.length)[0]
+  return near === undefined ? path : [near, ...path.split('/').slice(near.split('/').length)].join('/')
+}
+
+const ending = (path: string) => /\.(?:md|markdown)$/i.exec(path)?.[0] ?? ''
+
+/** What to offer as the new name: the old one, or the title if the note is
+ *  only named after the moment it was made. Without .md. */
+export function suggested(path: string, raw: string, others: string[]): string {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - ending(name).length))
+  const next = timed ? freePath(path.slice(0, -name.length) + exportName(raw, path), others) : path
+  return next.slice(0, next.length - ending(next).length)
+}
+
+/** The path for what was written in the field. It keeps the ending the file has. A folder has none, and old is ''. */
+export const pathFor = (written: string, old: string) =>
+  written.trim().replace(/\.md$/i, '').replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + ending(old)
+
+/** Why a note or a folder cannot have this path, in words. Null: it can. Every is
+ *  all folders, and old is '' for a new one. The server has the same rules in vault.go. */
+export function pathProblem(path: string, old: string, others: string[], logs: string, every = folders([...others, old]), kind: 'note' | 'folder' = 'note'): string | null {
+  const parts = path.split('/')
+  const stem = path.slice(0, path.length - ending(path).length)
+  if (!stem || stem.endsWith('/')) return `Give the ${kind} a name.`
+  if (parts.includes('')) return 'There is a / too many.'
+  if (parts.some(part => part.startsWith('.'))) return 'A name cannot start with a dot.'
+  if (/[\u0000-\u001f\u007f]/.test(path)) return 'There is a character in this name that a file cannot have.'
+  const size = (text: string) => new TextEncoder().encode(text).length
+  if (parts.some(part => size(part) > 255) || size(path) > 3000 || parts.length > (kind === 'note' ? 32 : 31)) return 'This name is too long.'
+  const low = same(path)
+  if ([logs && logs + '/', ''].some(top => within(low, same(`${top}trash`)))) return 'This folder is the trash. Choose another one.'
+  if (kind === 'folder') {
+    if ([old, path].some(one => one && within(same(logs), same(one)))) return `New entries go to the folder ${logs}, so it keeps its name and place.`
+    if (old && path !== old && within(path, old)) return 'A folder cannot go into itself.'
+    const taken = every.find(one => one !== old && same(one) === low)
+    if (taken) return `There is a folder called ${taken} already.`
+  } else if (others.some(other => same(other) === low)) return 'Another note has this name already.'
+  const near = every.find(one => low.startsWith(same(one) + '/') && !path.startsWith(one + '/'))
+  return near ? `There is a folder called ${near} already. Write it with the same capitals.` : null
+}
+
+/** Code, [[a wiki link|with a label]] or [a link](to/a.md). Code has a limit, or a
+ *  long line of backticks takes minutes. */
+const LINK = /(?<!`)(`+)(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\((<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
+
+/** [name]: to/a.md on a line of its own says where [x][name] leads. */
+const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]:[ \t]*(<[^<>]+>|[^\s<]\S*)(?=\s*$|\s+["'(])/
+
+/** A link to a file that is not a note. */
+const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
+
+/** The text with every link to a note or a file changed. Code stays as it is. */
+export function changeLinks(text: string, change: (target: string, plain: boolean) => string): string {
+  if (!/\[\[|\][(:]/.test(text)) return text
+  const lead = (all: string, url: string) => {
+    const angle = url.startsWith('<')
+    const target = angle ? url.slice(1, -1) : url
+    const next = NOTE_LINK.test(target) || FILE_LINK.test(target) ? change(target, true) : target
+    if (next === target) return all
+    const [name, part] = cut(next)
+    return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s()<>]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0')) + part)
+  }
+  let inside: Inside = frontMatter(text) ? 'top' : null
+  let blank = true, code = false, list = false
+  return text.split('\n').map(line => {
+    const before = inside
+    inside = after(line, inside)
+    // Four spaces are code too, but not in a list or in the middle of a paragraph.
+    code = !before && /^(?: {4}|\t)/.test(line) && (blank || code) && !list
+    if (/^ {0,3}\S/.test(line)) list = isListLine(line, 0) || (list && !blank)
+    blank = line.trim() === ''
+    if (before || inside || code) return line
+    return line.replace(DEFINITION, lead).replace(LINK, (all, _code, wiki?: string, url?: string) =>
+      wiki ? '[[' + change(wiki.replace(/\\$/, ''), false) + (wiki.endsWith('\\') ? '\\' : '') // \| in a table
+        : url ? lead(all, url) : all)
+  }).join('\n')
+}
+
+/** What a link says about the note, and about the place in it. */
+function cut(target: string): [name: string, part: string] {
+  const at = target.indexOf('#')
+  return at < 0 ? [target, ''] : [target.slice(0, at), target.slice(at)]
+}
+
+/** The name that a link says. In a [[wiki link]] a % is only a %, as in preview.ts. */
+const named = (said: string, plain: boolean) => plain ? decoded(said) : said
+
+const last = (path: string) => bare(path).split('/').pop()!.trim()
+
+/** Whether a link in this text leads to the note at this path. */
+export function leadsTo(text: string, from: string, path: string, notes: Named[]): boolean {
+  let found = false
+  changeLinks(text, (target, plain) => {
+    const name = named(cut(target)[0], plain)
+    found ||= last(name) === last(path) && linked(name, from, notes)?.path === path
+    return target
+  })
+  return found
+}
+
+/** The way from one note to another: ../Crew.md */
+function between(from: string, to: string): string {
+  const here = folder(from).split('/').filter(Boolean)
+  const there = to.split('/')
+  let same = 0
+  while (same < here.length && here[same] === there[same]) same++
+  return '../'.repeat(here.length - same) + there.slice(same).join('/')
+}
+
+/** The shortest [[name]] that leads from one note to the other. Undefined: no link can say it. */
+export function shortest(path: string, from: string, notes: Named[], end = ''): string | undefined {
+  const way = path.replace(/\.md$/i, '').split('/')
+  return way.map((_, i) => way.slice(-1 - i).join('/') + end)
+    .find(name => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path)
+}
+
+/** Keeps links working when the note or the folder at from goes to to. Notes and
+ *  files are all of them as they were before. The result takes a text and the path
+ *  it was at, and gives back the text with new links where the old ones would lead
+ *  somewhere else. */
+export function relinker(notes: Named[], from: string, to: string, files: Asset[] = []): (text: string, path: string) => string {
+  const now = (path: string) => moved(path, from, to)
+  // Only a note that is called the same can be what a link means, or be in its way.
+  const before = Map.groupBy(notes, note => last(note.path))
+  const after = Map.groupBy(notes.map(({ path }) => ({ path: now(path) })), note => last(note.path))
+  const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
+  const find = finder(files), findNow = finder(files.map(file => ({ ...file, path: now(file.path) })))
+  return (text, path) => changeLinks(text, (target, plain) => {
+    const [said, part] = cut(target)
+    const write = (to: string) => (plain ? to.replace(/[%#]/g, encodeURIComponent) : to) + part
+    const name = named(said, plain)
+    const note = within(path, from) || names.has(last(name)) ? linked(name, path, before.get(last(name)) ?? [])?.path : undefined
+    const goal = note ?? find(name, path)?.path
+    if (!goal) return target
+    // A link that every app can follow stays one.
+    if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
+    const called = after.get(last(name)) ?? []
+    if ((note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
+    if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
+    const short = shortest(now(goal), now(path), after.get(last(now(goal)))!, plain ? '.md' : '')
+    return short ? write(short) : target
+  })
+}

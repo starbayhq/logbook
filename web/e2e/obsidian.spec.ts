@@ -1,0 +1,189 @@
+// A made-up Obsidian vault, read in Logbook.
+import type { Page } from '@playwright/test'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
+import { expect, safari, field, status, test, type Harbor } from './harbor.ts'
+
+/** A picture of one color. */
+function png(width: number, height: number): Buffer {
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2], 8)
+  const line = Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 3).fill(Buffer.from([22, 108, 96]))])
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head),
+    chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(height).fill(line)))), chunk('IEND', Buffer.alloc(0))])
+}
+
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
+4 0 obj<</Length 44>>stream
+BT /F 24 Tf 40 100 Td (Pier plan) Tj ET     
+endstream endobj
+trailer<</Root 1 0 R>>
+`
+
+const HARBOR = `---
+tags: [harbor]
+---
+# Harbor
+
+The pier opens in ==spring==.[^1] %%not before Sam agrees%% The crane is new^[It came by boat.]. ^intro
+
+![[pier.png|320]]
+
+![Missing](img/nowhere.png)
+
+> [!warning] Fog
+> Wait for the **horn**.
+> - [ ] test the horn
+
+> [!tip]- Later
+> - [ ] paint the rail
+
+%%
+- [ ] hidden
+
+not for guests
+%%
+
+![[Crew#Names]]
+
+- [ ] order the lenses
+
+See [[#Lights]], [[Crew#Boats]], [[plan.pdf]] and [[horn.mp3]].
+
+![[plan.pdf]]
+
+${'Words about the sea.\n\n'.repeat(40)}
+## Lights
+
+Red to port.
+
+[^1]: If the ice is gone.
+`
+
+function vault(harbor: Harbor): Record<string, Buffer> {
+  const files: Record<string, Buffer> = {
+    'Plans/Harbor.md': Buffer.from(HARBOR.replaceAll('\n', '\r\n')),
+    'People/Crew.md': Buffer.from(`# Crew\n\nEveryone.\n\n## Names\n\nSam and Ines.\n\n- [ ] ask Bo\n\n${'More.\n\n'.repeat(60)}## Boats\n\nThree.\n`),
+    'Attachments/pier.png': png(640, 240),
+    'Attachments/plan.pdf': Buffer.from(PDF),
+    'Attachments/horn.mp3': Buffer.from('not really music'),
+    '.obsidian/app.json': Buffer.from('{}'),
+  }
+  for (const [path, data] of Object.entries(files)) {
+    mkdirSync(join(harbor.notes, path, '..'), { recursive: true })
+    writeFileSync(join(harbor.notes, path), data)
+  }
+  return files
+}
+
+async function readHarbor(page: Page) {
+  await page.goto('/note/Plans/Harbor.md')
+  await expect(field(page)).toHaveValue(/# Harbor/)
+  return page.locator('article')
+}
+
+test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor }) => {
+  const files = vault(harbor)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  const read = await readHarbor(page)
+
+  const picture = read.getByAltText('pier.png')
+  await expect(picture).toHaveJSProperty('naturalWidth', 640)
+  expect((await picture.boundingBox())!.width).toBe(320)
+  await expect(read.locator('.missing')).toHaveText('img/nowhere.png')
+  await expect(read.locator('mark')).toHaveText('spring')
+  await expect(read).not.toContainText(/%%|\^intro|hidden|guests|not before/)
+  await expect(read.locator('.callout').first()).toHaveText(/^Fog\s*Wait for the horn\.\s*test the horn\s*$/)
+  await expect(read.locator('.embed')).toContainText('Sam and Ines.')
+  await expect(read.locator('.embed')).not.toContainText('Everyone.')
+
+  // Links go to their places.
+  await read.locator('sup a').first().click()
+  await expect(read.locator('.footnotes li').first()).toBeInViewport()
+  await read.locator('.footnotes li a').first().click()
+  await expect(read.locator('mark')).toBeInViewport()
+  await read.getByRole('link', { name: 'Lights' }).click()
+  await expect(read.getByRole('heading', { name: 'Lights' })).toBeInViewport()
+  await read.getByRole('link', { name: 'Crew > Boats' }).click()
+  await expect(read.getByRole('heading', { name: 'Boats' })).toBeInViewport()
+  await readHarbor(page)
+
+  // Files.
+  const [tab] = await Promise.all([laptop.context.waitForEvent('page'), picture.click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toMatch(/\/api\/file\/[0-9a-f]{32}\?name=pier.png/)
+  await tab.close()
+  const [saved] = await Promise.all([page.waitForEvent('download'), read.getByRole('link', { name: 'horn.mp3' }).click()])
+  expect(saved.suggestedFilename()).toBe('horn.mp3')
+  expect(readFileSync(await saved.path())).toEqual(files['Attachments/horn.mp3'])
+  await expect(read.getByRole('link', { name: 'plan.pdf' })).toHaveCount(2)
+  if (!safari) await expect.poll(() => page.frames().some(frame => frame.url().startsWith('chrome-extension:'))).toBe(true) // Chrome's PDF viewer
+
+  for (const [path, data] of Object.entries(files)) expect(readFileSync(join(harbor.notes, path)).equals(data), path).toBe(true)
+  expect(harbor.files()).toEqual(Object.keys(files).sort())
+  expect(harbor.saves).toEqual([])
+
+  // A box in the note works. One in the other note does not.
+  await expect(read.locator('.embed input')).toBeDisabled()
+  await read.getByText('Later').click()
+  await read.getByRole('listitem').filter({ hasText: 'paint the rail' }).getByRole('checkbox').click()
+  await expect(read.getByRole('listitem').filter({ hasText: 'paint the rail' }).getByRole('checkbox')).toBeChecked()
+  await read.getByRole('listitem').filter({ hasText: 'order the lenses' }).getByRole('checkbox').click()
+  await expect(status(page)).toHaveText('Synced')
+  const ticked = HARBOR.replace('[ ] paint', '[x] paint').replace('[ ] order', '[x] order').replaceAll('\n', '\r\n')
+  expect(harbor.read('Plans/Harbor.md')).toBe(ticked)
+  expect(harbor.read('People/Crew.md')).toBe(files['People/Crew.md'].toString())
+  await expect(read.getByText('paint the rail')).toBeVisible() // it is still open
+  expect(laptop.problems).toEqual([])
+})
+
+test('the same note without a connection, and pictures after signing out', async ({ harbor }) => {
+  vault(harbor)
+  const asked: string[] = []
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  await laptop.readyOffline()
+  page.on('response', answer => { if (answer.url().includes('pier.png')) asked.push(`${answer.status()} ${answer.fromServiceWorker()}`) })
+  const src = await page.evaluate(() => JSON.parse(localStorage.getItem('logbook.session')!).files + '?name=pier.png&from=Plans%2FHarbor.md')
+  const kept = () => page.evaluate(src => fetch(src, { cache: 'only-if-cached', mode: 'same-origin' }).then(answer => answer.ok, () => false), src)
+
+  const read = await readHarbor(page)
+  await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('Control+e')
+    await expect(read).toHaveCount(0)
+    await page.keyboard.press('Control+e')
+    await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
+  }
+  expect(asked).toEqual(['200 false'])
+  expect(await kept()).toBe(true)
+
+  harbor.wire = 'cut'
+  await readHarbor(page)
+  await expect(read.locator('.missing')).toHaveText(['pier.png', 'img/nowhere.png'])
+  await expect(read.locator('img, iframe')).toHaveCount(0)
+  await expect(read.locator('.embed')).toContainText('Sam and Ines.')
+  await expect(read.locator('.footnotes')).toContainText('If the ice is gone.')
+
+  harbor.wire = 'fine'
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByLabel('Access key').waitFor()
+  expect(await kept()).toBe(false)
+})

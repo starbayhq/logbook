@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Note } from '../src/lib/model.ts'
+import { names, putName, typedName } from '../src/lib/names.ts'
+
+const note = (path: string, modified: number, raw = ''): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
+const notes = [
+  note('Projects/Harbor.md', 10), note('Old harbor.md', 90), note('Unharbored.md', 99), note('Harbor lights.md', 20),
+  note('Projects/Crew.md', 5), note('Letters/Crew.md', 6), note('Garden/x.md', 1, '# The harbor wall\n'),
+  note('Logs/2026-12-23-101530.md', 100, 'Harbor launch\n'), note('Logs/Tides.md', 2), note('C#.md', 3, '# Harbor music\n'),
+]
+const found = (typed: string, from = 'Logs/a.md', all = notes) => names(all, typed, from, 'Logs')
+
+test('the names that fit best come first, then the latest, and entries last', () => {
+  // C# cannot be said in a link.
+  assert.deepEqual(found('harb').map(one => one.link), ['Harbor lights', 'Harbor', 'Old harbor', 'x', 'Unharbored', '2026-12-23-101530'])
+  assert.deepEqual(found('').map(one => one.link), ['Unharbored', 'Old harbor', 'Harbor lights', 'Harbor', 'Crew', 'Projects/Crew', 'Tides'])
+  assert.deepEqual(found('', 'Unharbored.md')[0].link, 'Old harbor') // not the note itself
+  assert.deepEqual(found('2026').map(one => one.title), ['Harbor launch'])
+  assert.deepEqual(found('projects/').map(one => one.link), ['Harbor', 'Projects/Crew'])
+  assert.deepEqual(found('zzz'), [])
+})
+
+test('thousands of names that no link can say do not hold up a letter', () => {
+  for (const name of ['harbor#1', 'harbor ']) {
+    const many = Array.from({ length: 5000 }, (_, i) => note(`P${i}/${name}.md`, i))
+    const start = performance.now()
+    assert.deepEqual(found('harb', 'a.md', many), [])
+    assert.ok(performance.now() - start < 500) // it took 3 seconds
+  }
+})
+
+test('what tells two notes apart, and a name that is not the title', () => {
+  assert.deepEqual(found('crew').map(({ title, more, link }) => [title, more, link]), [['Crew', 'Letters', 'Crew'], ['Crew', 'Projects', 'Projects/Crew']])
+  assert.deepEqual(found('crew', 'Projects/Harbor.md').map(one => one.link), ['Letters/Crew', 'Crew']) // Crew is the one beside it
+  assert.deepEqual(found('wall').map(({ title, more }) => [title, more]), [['The harbor wall', 'x']])
+})
+
+test('where a name is being typed', () => {
+  const typed = (text: string) => typedName(text, text.length)
+  assert.equal(typed('see [['), '')
+  assert.equal(typed('`a` and ![[Old har'), 'Old har')
+  assert.equal(typed('- one\n\n    [[Har'), 'Har')
+  for (const text of ['', '[', '[[Har]]', '[[Har#', '[[Har|', '[[Har\n', '`[[Har', '``[[Har', '``a` [[Har', '```\n[[Har', '\n    [[Har']) {
+    assert.equal(typed(text), null, text)
+  }
+  assert.equal(typedName('---\nup: [[Har\n---\n', 13), null)
+  assert.equal(typedName('`[[Har`', 6), null)
+})
+
+test('the text that goes in', () => {
+  const put = (text: string) => {
+    const caret = text.indexOf('^')
+    const old = text.replace('^', '')
+    const { from, to, insert, select } = putName(old, old.lastIndexOf('[[', caret) + 2, caret, 'Crew')
+    const next = old.slice(0, from) + insert + old.slice(to)
+    assert.equal(select[0], select[1])
+    return next.slice(0, select[0]) + '^' + next.slice(select[0])
+  }
+  assert.equal(put('a [[cr^ b'), 'a [[Crew]]^ b')
+  assert.equal(put('[[^'), '[[Crew]]^')
+  assert.equal(put('[[^]] b'), '[[Crew]]^ b')
+  assert.equal(put('[[Ha^rbor|the place]] b'), '[[Crew|the place]]^ b')
+  assert.equal(put('[[cr^ and [[Harbor]]'), '[[Crew]]^ and [[Harbor]]')
+  assert.equal(put('[[cr^\n]]'), '[[Crew]]^\n]]')
+})

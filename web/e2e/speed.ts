@@ -1,0 +1,135 @@
+// Measures what Logbook promises to be fast at: pnpm speed
+import { execFileSync } from 'node:child_process'
+import { readFileSync, statSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { field, Harbor } from './harbor.ts'
+
+const NOTES = 5000
+const WORDS = 'harbor light tide rope anchor crew fog signal deck map wind chart buoy pier lamp storm quiet morning engine paint'.split(' ')
+let seed = 1
+const word = () => WORDS[(seed = (seed * 48271) % 2147483647) % WORDS.length]
+const lines = (n: number) => Array.from({ length: n }, (_, i) => (i % 7 ? '' : '- [ ] ') + Array.from({ length: 9 }, word).join(' ')).join('\n')
+
+const p95 = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length * 0.95)]
+const say = (what: string, value: number, unit: string, limit: number) =>
+  console.log(`${value <= limit ? 'ok  ' : 'OVER'} ${what.padEnd(46)} ${value.toFixed(value < 10 ? 1 : 0)} ${unit} (limit ${limit})`)
+
+const harbor = new Harbor()
+await harbor.start()
+try {
+  for (let i = 0; i < NOTES; i++) harbor.write(`Archive/${i % 40}/note ${i}.md`, `# ${word()} ${word()} ${i}\n\n${lines(25)}\n`)
+  harbor.write('Archive/7/rare.md', 'The zanzibar was lit at dusk.\n')
+  harbor.write('Logs/2026-12-01-080000.md', lines(900) + '\n')
+
+  const dist = join(import.meta.dirname, '../dist/assets')
+  const code = readdirSync(dist).filter(name => /\.(js|css)$/.test(name)).reduce((sum, name) => sum + gzipSync(readFileSync(join(dist, name))).length, 0)
+  say('App code to download', code / 1024, 'KB', 150)
+  say('The program', statSync(join(import.meta.dirname, '../../bin/logbook')).size / 1048576, 'MB', 30)
+
+  for (const [name, rate, slack] of [['laptop', 1, 1], ['slow phone', 4, 1.5]] as const) {
+    const firsts: number[] = []
+    for (let i = 0; i < 4; i++) {
+      const { context, page } = await harbor.device(`${name} ${i}`)
+      await page.addInitScript(() => addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return
+        const look = () => {
+          const field = document.querySelector('textarea')
+          if (field?.value && field === document.activeElement) Object.assign(window, { first: performance.now() - event.timeStamp })
+          else requestAnimationFrame(look)
+        }
+        look()
+      }))
+      await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate })
+      await page.goto('/log')
+      await page.getByLabel('Access key').fill(harbor.key)
+      await page.keyboard.press('Enter')
+      const first = await page.waitForFunction(() => (window as unknown as { first?: number }).first)
+      firsts.push((await first.jsonValue())!)
+      await context.close()
+    }
+    say(`Signing in to the first note, ${name}`, p95(firsts), 'ms', 300 * slack)
+  }
+
+  const key = harbor.agent('pilot')
+  const searches: number[] = []
+  for (let i = 0; i < 20; i++) {
+    const from = performance.now()
+    const answer = await fetch(harbor.url + '/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search', arguments: { query: 'zanzibar' } } }),
+    })
+    if (!(await answer.text()).includes('Archive/7/rare.md')) throw new Error('The search did not find the note')
+    searches.push(performance.now() - from)
+  }
+  say(`An agent looks for a rare word in ${NOTES} notes`, p95(searches), 'ms', 150)
+
+  const laptop = await harbor.device()
+  const page = laptop.page
+  let from = performance.now()
+  await page.goto('/log')
+  await page.getByLabel('Access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  await page.locator('.sync').filter({ hasText: 'Synced' }).waitFor()
+  say(`First sync of ${NOTES} notes`, performance.now() - from, 'ms', 10_000)
+  await laptop.readyOffline()
+  const pid = execFileSync('pgrep', ['-f', harbor.notes]).toString().trim().split('\n')[0]
+  say('Memory of the server', Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]) / 1024, 'MB', 64)
+
+  const devtools = await laptop.context.newCDPSession(page)
+  for (const [name, rate, slack] of [['laptop', 1, 1], ['slow phone', 4, 1.5]] as const) {
+    await devtools.send('Emulation.setCPUThrottlingRate', { rate })
+    const starts: number[] = []
+    for (let i = 0; i < 6; i++) {
+      await page.goto('/log')
+      await page.waitForFunction(() => document.querySelector('textarea')?.value)
+      starts.push(await page.evaluate(() => performance.now()))
+    }
+    say(`Start to text, ${name}`, p95(starts), 'ms', 500 * slack)
+    const work = await page.evaluate(() => { const from = performance.now(); let sum = 0; for (let i = 0; i < 3e7; i++) sum += i % 7; return performance.now() - from + sum * 0 })
+    console.log(`     (a fixed piece of work took ${work.toFixed(0)} ms)`)
+    await page.locator('.row').first().waitFor()
+    await page.waitForTimeout(800)
+
+    // From the key to the frame that shows it.
+    await field(page).click()
+    await page.evaluate(() => {
+      const times: number[] = []
+      Object.assign(window, { times })
+      addEventListener('keydown', event => requestAnimationFrame(() => {
+        const channel = new MessageChannel()
+        channel.port1.onmessage = () => times.push(performance.now() - event.timeStamp)
+        channel.port2.postMessage(0)
+      }), true)
+    })
+    for (let i = 0; i < 80; i++) { await page.keyboard.press('abcdefg hij'[i % 11]); await page.waitForTimeout(25) }
+    const times = () => page.evaluate(() => (window as unknown as { times: number[] }).times.splice(0))
+    say(`Typing in a 50 KB note, ${name}`, p95(await times()), 'ms', 50 * slack)
+
+    for (const part of ['\n[[', 'harbor', ' lig']) {
+      await page.keyboard.type(part, { delay: 60 })
+      await page.getByRole('option').first().waitFor()
+    }
+    say(`A letter of a name after [[, ${name}`, Math.max(...await times()), 'ms', 50 * slack)
+    await page.keyboard.press('Escape')
+
+    await page.keyboard.press('Control+k')
+    await page.keyboard.press('o')
+    await page.waitForTimeout(500)
+    await page.keyboard.press('Control+Shift+f')
+    await times()
+    for (const query of ['harbor', 'fog sig', 'zzz']) {
+      await page.keyboard.type(query, { delay: 60 })
+      for (let i = 0; i < query.length; i++) { await page.keyboard.press('Backspace'); await page.waitForTimeout(30) }
+    }
+    say(`A letter of a search in ${NOTES} notes, ${name}`, p95(await times()), 'ms', 150 * slack)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+k')
+    await page.keyboard.press('o')
+  }
+} finally {
+  await harbor.stop()
+}
+process.exit()

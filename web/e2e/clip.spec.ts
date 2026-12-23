@@ -1,0 +1,300 @@
+// Saving a page from another site: the bookmark, and the form it sends to /share.
+import type { Page } from '@playwright/test'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, field, newNote, status, test, type Device } from './harbor.ts'
+
+let site: Server
+let address = ''
+const POLICIES: Record<string, string> = {
+  '/strict': "default-src 'none'; form-action 'self'; require-trusted-types-for 'script'",
+  '/sandbox': 'sandbox allow-scripts',
+}
+test.beforeAll(async () => {
+  site = createServer((ask, answer) => {
+    const policy = POLICIES[ask.url!]
+    answer.writeHead(200, { 'content-type': 'text/html; charset=windows-1252', ...policy ? { 'content-security-policy': policy } : {} })
+    answer.end('<!doctype html><title>Whales [1] &amp; "ships" $&amp;</title><p>Blue whales &#8364; &#26972;</p><p>&lt;b&gt;&quot; $\' &amp;amp;</p>')
+  })
+  await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve))
+  address = `http://localhost:${(site.address() as AddressInfo).port}` // another site than 127.0.0.1
+})
+test.afterAll(() => { site.close() })
+
+const link = (path: string) => `[Whales \\[1\\] & "ships" $&](${address}${path})`
+const entry = (path = '/page') => link(path) + '\n\n> Blue whales € 楜\n>\n> <b>" $\' &amp;'
+const notice = (page: Page) => page.getByText('This page is not saved yet.')
+const button = (page: Page) => page.getByRole('button', { name: 'Save', exact: true })
+/** Save does nothing in the first second. */
+const save = async (page: Page) => { await notice(page).waitFor(); await page.waitForTimeout(1050); await button(page).click() }
+
+/** What the bookmark in Settings runs. */
+async function bookmark(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const href = await page.getByRole('link', { name: 'Save to Logbook' }).getAttribute('href')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  expect(href).toMatch(/^javascript:/)
+  return decodeURIComponent(href!.slice(11))
+}
+
+/** Selects all of a page and presses the bookmark there. */
+async function clip(device: Device, code: string, path = '/page') {
+  const other = await device.context.newPage()
+  await other.goto(address + path)
+  await other.evaluate(() => getSelection()!.selectAllChildren(document.body))
+  const opened = device.context.waitForEvent('page')
+  await other.evaluate(code)
+  const page = await opened
+  await page.locator('main').waitFor()
+  await expect(other.locator('form')).toHaveCount(0)
+  return page
+}
+
+test('a page is saved only when the owner says so', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  await first.keyboard.type('Still writing')
+  await expect(status(first)).toHaveText('Synced')
+  const code = await bookmark(first)
+
+  const page = await clip(laptop, code)
+  await expect(field(page)).toHaveValue(entry())
+  // A click and keys that were meant for the other site, which can open this window under them.
+  await button(page).click()
+  await page.keyboard.press('ControlOrMeta+s')
+  await page.keyboard.type('oh')
+  await expect(field(page)).toHaveValue(entry())
+  await expect(notice(page)).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/log')
+  await page.waitForTimeout(1500)
+  expect(harbor.files()).toHaveLength(1)
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.reload()
+  await expect(field(page)).toHaveValue(entry())
+  await page.close() // nothing is left
+  await first.reload()
+  await expect(field(first)).toHaveValue('Still writing')
+  await expect(first.locator('.row')).toHaveCount(1)
+
+  const again = await clip(laptop, code)
+  await save(again)
+  await expect(notice(again)).toHaveCount(0)
+  await expect(status(again)).toHaveText('Synced')
+  expect(harbor.files()).toHaveLength(2)
+  expect(harbor.files().map(file => harbor.read(file)).sort()).toEqual(['Still writing\n', entry() + '\n'].sort())
+  await again.reload()
+  await expect(field(again)).toHaveValue(entry())
+  await expect(notice(again)).toHaveCount(0)
+  await expect(again.locator('.row')).toHaveCount(2)
+  await expect(again.locator('.row').filter({ hasText: 'Whales [1] & "ships" $&' })).toHaveCount(1)
+  await expect(field(first)).toHaveValue('Still writing')
+  expect(laptop.problems).toEqual([])
+})
+
+test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const page = await clip(laptop, await bookmark(first))
+  await notice(page).waitFor()
+  const box = (await field(page).boundingBox())!
+  await page.keyboard.press('ArrowDown') // to the note below, which would offer to save this one
+  await page.mouse.click(box.x + 300, box.y + 200) // the second half of a double click
+  await page.keyboard.type('oh')
+  await page.keyboard.down('Control')
+  for (let i = 0; i < 26; i++) { await page.keyboard.down('s'); await page.waitForTimeout(50) }
+  await page.keyboard.up('s')
+  await page.keyboard.up('Control')
+  for (let i = 0; i < 8; i++) { await button(page).click(); await page.waitForTimeout(150) }
+  await expect(field(page)).toHaveValue(entry())
+  await expect(notice(page)).toBeVisible()
+  await save(page)
+  await expect(notice(page)).toHaveCount(0)
+})
+
+test('a shared page that comes to the front is not saved by the click that was on its way', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const page = await clip(laptop, await bookmark(first))
+  await notice(page).waitFor()
+  await page.waitForTimeout(1050)
+  await page.evaluate(() => dispatchEvent(new Event('focus'))) // the window in front of it closed. The tests have all windows in front
+  await button(page).click()
+  await expect(notice(page)).toBeVisible()
+  await save(page)
+  await expect(notice(page)).toHaveCount(0)
+})
+
+test('typing saves a shared page, and leaving it offers it once more', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const code = await bookmark(first)
+  const page = await clip(laptop, code)
+  await field(page).press('ControlOrMeta+End')
+  await page.keyboard.type('!')
+  await expect(status(page)).toHaveText('Synced')
+  await expect(notice(page)).toHaveCount(0)
+  expect(harbor.read(harbor.files()[0])).toBe(entry() + '!\n')
+  await page.close()
+
+  const other = await clip(laptop, code)
+  await notice(other).waitFor()
+  await other.waitForTimeout(1050)
+  await newNote(other)
+  await expect(notice(other)).toHaveCount(0)
+  await other.keyboard.type('Something else')
+  await other.getByRole('button', { name: 'Save it' }).click()
+  await expect(field(other)).toHaveValue(entry())
+  await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort()).toEqual([entry() + '!\n', entry() + '\n', 'Something else\n'].sort())
+  await other.close()
+
+  const emptied = await clip(laptop, code)
+  await field(emptied).fill('')
+  await expect(notice(emptied)).toHaveCount(0)
+  await emptied.reload()
+  await expect(notice(emptied)).toHaveCount(0)
+})
+
+test('sharing into the window of an entry that is being written', async ({ harbor }) => {
+  const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
+  const page = await phone.signIn()
+  await phone.readyOffline()
+  await field(page).focus()
+  await page.keyboard.type('Half a tho')
+  await expect(status(page)).toHaveText('Synced')
+  await page.goto(address + '/page')
+  await page.evaluate(to => { // as Android does, with the address in the text
+    const form = Object.assign(document.createElement('form'), { method: 'post', action: to })
+    for (const [name, value] of [['title', 'Whales'], ['text', 'https://example.com/whales'], ['url', '']]) {
+      form.append(Object.assign(document.createElement('input'), { name, value }))
+    }
+    document.body.append(form)
+    form.submit()
+  }, harbor.url + '/share')
+  await expect(notice(page)).toBeVisible()
+  await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')
+  await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['Half a tho\n'])
+  await save(page)
+  await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort()).toEqual(['Half a tho\n', '[Whales](https://example.com/whales)\n'])
+})
+
+test('without a connection, and a form with a file or too much text', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const code = await bookmark(first)
+  harbor.cut()
+  const page = await clip(laptop, code)
+  await save(page)
+  await expect(status(page)).toHaveText('Saved on device')
+  await page.reload()
+  await expect(field(page)).toHaveValue(entry())
+
+  const send = async (fill: string) => {
+    const other = await laptop.context.newPage()
+    await other.goto(address + '/page')
+    await other.evaluate(([to, fill]) => {
+      const form = Object.assign(document.createElement('form'), { method: 'post', action: to, enctype: 'multipart/form-data' })
+      const input = document.createElement('input')
+      input.name = 'text'
+      if (fill) input.value = fill
+      else {
+        input.type = 'file'
+        const files = new DataTransfer()
+        files.items.add(new File(['whale'], 'whale.txt'))
+        input.files = files.files
+      }
+      form.append(input)
+      document.body.append(form)
+      form.submit()
+    }, [harbor.url + '/share', fill])
+    await other.locator('main').waitFor()
+    return other
+  }
+  for (const [fill, says] of [['', 'Nothing arrived'], ['x'.repeat(600_000), 'too long']]) {
+    const other = await send(fill)
+    await expect(other.getByRole('status').filter({ hasText: says })).toBeVisible()
+    await expect(field(other)).toHaveValue('')
+    await expect(notice(other)).toHaveCount(0)
+  }
+  // The address can have as much, and nothing else limits it.
+  const other = await laptop.window('/share#text=' + 'x'.repeat(600_000))
+  await expect(other.getByRole('status').filter({ hasText: 'too long' })).toBeVisible()
+  await expect(field(other)).toHaveValue('')
+})
+
+test('signed out, and before the app is on the device', async ({ harbor }) => {
+  const asked: string[] = []
+  harbor.rewrite = (path, body) => { asked.push(path); return body }
+  const laptop = await harbor.device()
+  await laptop.page.goto('/log')
+  await laptop.page.getByLabel('Access key').waitFor()
+  await laptop.readyOffline()
+  const other = await harbor.device('other')
+  const made = await bookmark(await other.signIn())
+  const page = await clip(laptop, made)
+  await page.getByLabel('Access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toHaveValue(entry())
+  await expect(notice(page)).toBeVisible()
+  expect(harbor.files()).toEqual([])
+
+  const fresh = await harbor.device('fresh')
+  const lost = await clip(fresh, made)
+  await expect(lost.getByRole('status')).toContainText('Nothing arrived')
+  await lost.evaluate(() => navigator.serviceWorker.ready)
+  const found = await clip(fresh, made)
+  await found.getByLabel('Access key').fill(harbor.key)
+  await found.keyboard.press('Enter')
+  await expect(field(found)).toHaveValue(entry())
+  expect(asked.filter(path => path.includes('hale'))).toEqual([])
+})
+
+test('sites that let no form out', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const code = await bookmark(first)
+  const page = await clip(laptop, code, '/strict')
+  await expect(field(page)).toHaveValue(link('/strict'))
+  await expect(page.getByRole('status').filter({ hasText: 'only the title and the address' })).toBeVisible()
+  await expect(notice(page)).toBeVisible()
+  expect(page.url()).toBe(harbor.url + '/log')
+
+  const closed = await laptop.context.newPage()
+  await closed.goto(address + '/sandbox')
+  const before = laptop.context.pages().length
+  await closed.evaluate(code)
+  await closed.waitForTimeout(1000)
+  expect(laptop.context.pages()).toHaveLength(before) // nothing helps here
+})
+
+test('the bookmark does nothing inside Logbook', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const link = page.getByRole('link', { name: 'Save to Logbook' })
+  await link.click()
+  await link.click({ button: 'middle' })
+  await link.press('Enter')
+  await link.evaluate(link => { const plain = link.cloneNode() as HTMLElement; link.closest('dialog')!.append(plain); plain.click() }) // the policy stops it too
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => location.pathname)).toBe('/log')
+  await expect(link).toBeVisible()
+  expect(harbor.files()).toEqual([])
+  const dragged = await link.evaluate(link => {
+    const data = new DataTransfer()
+    return link.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: data })) && (link as HTMLElement).draggable
+  })
+  expect(dragged).toBe(true)
+
+  const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
+  const small = await phone.signIn()
+  await small.getByRole('button', { name: 'Show the list' }).click()
+  await small.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(small.getByRole('heading', { name: 'This device' })).toBeVisible()
+  await expect(small.getByRole('link', { name: 'Save to Logbook' })).toHaveCount(0)
+})

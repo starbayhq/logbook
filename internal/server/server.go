@@ -1,0 +1,729 @@
+// Package server is Logbook's HTTP side: the app's own files, sign-in, and a
+// small JSON API over the vault. It never logs a path, a note or a key.
+package server
+
+import (
+	"compress/gzip"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/starbayhq/logbook/internal/vault"
+)
+
+const (
+	// maxBody leaves room for a note of the largest size, escaped as JSON.
+	maxBody = 2*vault.MaxNote + 64<<10
+	// maxKey is for what anybody can send, without a session.
+	maxKey = 4 << 10
+	// maxFile is the largest picture or other file that can be added.
+	maxFile = 50 << 20
+	// A slow phone has this long to send one, but only while it keeps sending.
+	fileTime, filePause = 30 * time.Minute, time.Minute
+	// Everything the app needs is on this server, and it loads nothing else.
+	// An installed app keeps this until something in web/ changes too.
+	policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; " +
+		"connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	// A picture opened by itself runs nothing. A drawing may bring its own styles, letters and pictures.
+	picturePolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
+	// The browser's own viewer does not start in a sandbox. Chrome's needs nothing more, others may
+	// need the plugin or the styles. Only the app may show it in a note.
+	pdfPolicy = "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+)
+
+type Server struct {
+	vault *vault.Vault
+	state *State
+	log   *slog.Logger
+	now   func() time.Time
+
+	mu      sync.Mutex
+	guesses []time.Time
+	tickets map[string]ticket
+	used    map[string]int64 // challenges, until they end anyway
+	seal    string           // makes them, until the server stops
+
+	waiting waiting
+}
+
+// ticket is for one export by a session, until it ends.
+type ticket struct {
+	pass string
+	end  time.Time
+}
+
+// New serves the app in web and the notes in v.
+func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (http.Handler, error) {
+	return newServer(v, state, log).handler(web)
+}
+
+func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
+	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text()}
+}
+
+func (s *Server) handler(web fs.FS) (http.Handler, error) {
+	app, err := newAssets(web)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
+	mux.HandleFunc("POST /api/session", s.signIn)
+	mux.HandleFunc("DELETE /api/session", s.signOut)
+	mux.HandleFunc("GET /api/session/passkey", s.askPasskey)
+	mux.HandleFunc("POST /api/session/passkey", s.signInPasskey)
+	mux.HandleFunc("GET /api/notes", s.owner(s.list))
+	mux.HandleFunc("GET /api/wait", s.owner(s.wait))
+	mux.HandleFunc("POST /api/read", s.owner(s.read))
+	mux.HandleFunc("POST /api/save", s.owner(s.save))
+	mux.HandleFunc("POST /api/trash", s.owner(s.trash))
+	mux.HandleFunc("POST /api/move", s.owner(s.move))
+	mux.HandleFunc("POST /api/folder", s.owner(s.folder(s.vault.MakeFolder)))
+	mux.HandleFunc("POST /api/folder/remove", s.owner(s.folder(s.vault.RemoveFolder)))
+	mux.HandleFunc("POST /api/folder/trash", s.owner(s.trashFolder))
+	mux.HandleFunc("POST /api/folder/restore", s.owner(s.restoreFolder))
+	mux.HandleFunc("POST /api/file", s.owner(s.addFile))
+	mux.HandleFunc("GET /api/files", s.owner(s.files))
+	mux.HandleFunc("GET /api/trashed", s.owner(s.trashed))
+	mux.HandleFunc("POST /api/restore", s.owner(s.restore))
+	mux.HandleFunc("GET /api/agents", s.owner(s.agents))
+	mux.HandleFunc("POST /api/agents", s.owner(s.addAgent))
+	mux.HandleFunc("POST /api/agents/remove", s.owner(s.removeAgent))
+	mux.HandleFunc("GET /api/passkeys", s.owner(s.passkeys))
+	mux.HandleFunc("POST /api/passkeys", s.owner(s.addPasskey))
+	mux.HandleFunc("POST /api/passkeys/allow", s.owner(s.allowPasskey))
+	mux.HandleFunc("POST /api/passkeys/remove", s.owner(s.removePasskey))
+	mux.HandleFunc("GET /api/file/{place}", s.viewer(s.file))
+	mux.HandleFunc("POST /api/export", s.owner(s.ticket))
+	mux.HandleFunc("GET /api/export/{ticket}", s.export)
+	mux.HandleFunc("POST /mcp", s.mcp)
+	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusMethodNotAllowed, "method") })
+	// The app's service worker takes what another site or app shares. Where it is not
+	// there yet, the app opens without it.
+	mux.HandleFunc("POST /share", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/share", http.StatusSeeOther) })
+	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusNotFound, "unknown") })
+	mux.Handle("GET /", app)
+	// No other site may even try, nor another port of this host name.
+	guard := http.NewCrossOriginProtection()
+	guard.AddInsecureBypassPattern("POST /share") // it does nothing
+	guarded := guard.Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", policy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
+			h.Set("Cache-Control", "no-store")
+			limit := int64(maxBody)
+			switch r.URL.Path {
+			case "/api/file":
+				limit = maxFile
+			case "/api/session", "/api/session/passkey":
+				limit = maxKey
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
+		guarded.ServeHTTP(w, r)
+	}), nil
+}
+
+func fail(w http.ResponseWriter, status int, reason string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": reason})
+}
+
+// send writes JSON, compressed if it is long enough to matter on a phone.
+func send(w http.ResponseWriter, r *http.Request, status int, value any) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "server")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Add("Vary", "Accept-Encoding")
+	if len(data) < 1024 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.WriteHeader(status)
+		w.Write(data)
+		return
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	w.WriteHeader(status)
+	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z.Write(data)
+	z.Close()
+}
+
+func receive(w http.ResponseWriter, r *http.Request, into any) bool {
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if kind != "application/json" {
+		fail(w, http.StatusUnsupportedMediaType, "json")
+		return false
+	}
+	err := json.NewDecoder(r.Body).Decode(into)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		fail(w, http.StatusRequestEntityTooLarge, "text")
+		return false
+	}
+	if err != nil {
+		fail(w, http.StatusBadRequest, "json")
+		return false
+	}
+	return true
+}
+
+// problem turns an error from the vault into an answer the app understands.
+func (s *Server) problem(w http.ResponseWriter, r *http.Request, err error) {
+	var conflict *vault.Conflict
+	switch {
+	case errors.As(err, &conflict):
+		send(w, r, http.StatusConflict, map[string]any{"error": "conflict", "current": conflict.Current})
+	case errors.Is(err, vault.ErrName):
+		fail(w, http.StatusConflict, "name")
+	case errors.Is(err, vault.ErrPath):
+		fail(w, http.StatusUnprocessableEntity, "path")
+	case errors.Is(err, vault.ErrFolder):
+		fail(w, http.StatusUnprocessableEntity, "folder")
+	case errors.Is(err, vault.ErrFull):
+		fail(w, http.StatusConflict, "inside")
+	case errors.Is(err, vault.ErrText):
+		fail(w, http.StatusUnprocessableEntity, "text")
+	case errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT):
+		s.log.Error("the disk is full")
+		fail(w, http.StatusInsufficientStorage, "full")
+	default:
+		// The system's reason, without the path it was about.
+		var system syscall.Errno
+		errors.As(err, &system)
+		s.log.Error("a note could not be read or written", "reason", system.Error())
+		fail(w, http.StatusInternalServerError, "server")
+	}
+}
+
+func secure(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+}
+
+// A signed-in device has a secret, which the app keeps in the browser's storage
+// and sends by itself. It is not a cookie, because browsers send those to every
+// port of a host name. Any other app there could read the notes with it.
+func secret(r *http.Request) string {
+	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return key
+}
+
+// The browser itself asks for pictures and other files, and it can only send a
+// cookie. This one only reads a file, or a note, by its name. It does not tell the
+// secret, and goes to a path that no other app knows.
+const cookieName = "logbook_files"
+
+func pass(secret string) string  { return digest(secret) }
+func place(secret string) string { return "/api/file/" + digest("files " + secret)[:32] }
+
+func setCookie(w http.ResponseWriter, r *http.Request, secret string, life time.Duration) {
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: pass(secret), Path: place(secret), MaxAge: int(life.Seconds()),
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure(r),
+	})
+}
+
+// owner lets a request through if it has the secret of a good session.
+func (s *Server) owner(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.let(w, r, pass(secret(r)), next) }
+}
+
+// viewer does so if it has the cookie.
+func (s *Server) viewer(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(cookieName)
+		if err != nil {
+			cookie = &http.Cookie{}
+		}
+		s.let(w, r, cookie.Value, next)
+	}
+}
+
+// let checks the session. A request that changes something also names the vault
+// it is meant for, so notes written for one vault never land in another at the
+// same address.
+func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next func(http.ResponseWriter, *http.Request, string)) {
+	id, err := s.state.check(pass, s.now())
+	if err != nil {
+		s.log.Error("the state folder could not be read or written")
+		fail(w, http.StatusInternalServerError, "server")
+		return
+	}
+	if id == "" {
+		fail(w, http.StatusUnauthorized, "session")
+		return
+	}
+	if r.Method == http.MethodPost && r.Header.Get("X-Logbook-Vault") != id {
+		fail(w, http.StatusConflict, "vault")
+		return
+	}
+	next(w, r, id)
+}
+
+// tooMany allows 20 wrong keys and passkeys a minute, from everyone together. The
+// key is far too long to guess. This only keeps a broken client from filling the
+// log. The right one always works, so nobody can keep the owner out.
+func (s *Server) tooMany() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	recent := s.guesses[:0]
+	for _, at := range s.guesses {
+		if now.Sub(at) < time.Minute {
+			recent = append(recent, at)
+		}
+	}
+	s.guesses = recent
+	if len(recent) >= 20 {
+		return true
+	}
+	s.guesses = append(recent, now)
+	return false
+}
+
+// refuse says no to a wrong key or passkey.
+func (s *Server) refuse(w http.ResponseWriter, what string) {
+	if s.tooMany() {
+		w.Header().Set("Retry-After", "60")
+		fail(w, http.StatusTooManyRequests, "wait")
+		return
+	}
+	s.log.Warn("a wrong " + what + " was refused")
+	fail(w, http.StatusForbidden, what)
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Key string }
+	if !receive(w, r, &body) {
+		return
+	}
+	session, err := s.state.signIn(body.Key, s.now())
+	s.begin(w, r, session, err, "key")
+}
+
+// begin gives a new session to the device, or refuses what it tried to sign in with.
+func (s *Server) begin(w http.ResponseWriter, r *http.Request, session string, err error, with string) {
+	if err != nil {
+		s.stateFailed(w)
+		return
+	}
+	if session == "" {
+		s.refuse(w, with)
+		return
+	}
+	s.log.Info("a device signed in")
+	setCookie(w, r, session, sessionLife)
+	send(w, r, http.StatusOK, map[string]string{"secret": session, "files": place(session)})
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	if err := s.state.signOut(pass(secret(r))); err != nil {
+		fail(w, http.StatusInternalServerError, "server")
+		return
+	}
+	setCookie(w, r, secret(r), -time.Second)
+	w.Header().Set("Clear-Site-Data", `"cache"`) // it has pictures from the notes
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
+	now, err := s.look(0)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	setCookie(w, r, secret(r), sessionLife) // so that it never gets too old, and comes back if it was lost
+	tag := now.tag(id)
+	w.Header().Set("ETag", tag)
+	if has(r, tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]any{"vault": id, "folder": s.vault.Dir(), "logs": s.vault.Logs(), "notes": now.notes, "skipped": now.skipped, "empty": now.empty})
+}
+
+func (s *Server) read(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Paths []string }
+	if !receive(w, r, &body) {
+		return
+	}
+	notes, done, err := s.vault.Read(body.Paths)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]any{"notes": notes, "done": done})
+}
+
+func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Path, Base, Text string }
+	if !receive(w, r, &body) {
+		return
+	}
+	note, err := s.vault.Save(body.Path, body.Base, body.Text)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, note)
+}
+
+func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Path, Base string }
+	if !receive(w, r, &body) {
+		return
+	}
+	where, err := s.vault.Trash(body.Path, body.Base)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]string{"path": where})
+}
+
+func (s *Server) relocate(from, to string) error {
+	if err := s.vault.Move(from, to); err != nil {
+		return err
+	}
+	return s.state.moved(from, to)
+}
+
+func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ From, To string }
+	if !receive(w, r, &body) {
+		return
+	}
+	if err := s.relocate(body.From, body.To); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]string{"path": body.To})
+}
+
+// folder makes an empty folder or removes one.
+func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, _ string) {
+		var body struct{ Path string }
+		if !receive(w, r, &body) {
+			return
+		}
+		if err := change(body.Path); err != nil {
+			s.problem(w, r, err)
+			return
+		}
+		send(w, r, http.StatusOK, map[string]string{"path": body.Path})
+	}
+}
+
+func (s *Server) trashFolder(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Path string }
+	if !receive(w, r, &body) {
+		return
+	}
+	gone, err := s.bin(body.Path, func(vault.Folder) bool { return true })
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, gone)
+}
+
+func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ From, To string }
+	if !receive(w, r, &body) {
+		return
+	}
+	where, err := s.unbin(body.From, body.To)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]string{"path": where})
+}
+
+// bin moves a folder to the trash. The limits of agents go along, so that another one
+// with its name is not for them.
+func (s *Server) bin(p string, sure func(vault.Folder) bool) (vault.Folder, error) {
+	gone, err := s.vault.TrashFolder(p, sure)
+	if err == nil && gone.Path != "" {
+		err = s.state.moved(p, gone.Path)
+	}
+	return gone, err
+}
+
+// unbin takes it back.
+func (s *Server) unbin(from, to string) (string, error) {
+	where, err := s.vault.RestoreFolder(from, to)
+	if err == nil {
+		err = s.state.moved(from, where)
+	}
+	return where, err
+}
+
+// addFile takes the bytes of one file as they are. The app gives it a name that
+// nothing else has.
+func (s *Server) addFile(w http.ResponseWriter, r *http.Request, _ string) {
+	if r.ContentLength > maxFile {
+		fail(w, http.StatusRequestEntityTooLarge, "large")
+		return
+	}
+	body := &slowly{body: r.Body, wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
+	body.wire.SetWriteDeadline(body.end.Add(filePause))
+	size, err := s.vault.AddFile(r.URL.Query().Get("path"), body)
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		fail(w, http.StatusRequestEntityTooLarge, "large")
+	case body.broken:
+		fail(w, http.StatusBadRequest, "body") // most likely nobody is there to read this
+	case err != nil:
+		s.problem(w, r, err)
+	default:
+		send(w, r, http.StatusOK, map[string]int64{"size": size})
+	}
+}
+
+// slowly reads a body that may take longer than the server allows for others.
+// It gives up at the end, and earlier if nothing comes for the length of pause.
+type slowly struct {
+	body   io.Reader
+	wire   *http.ResponseController
+	end    time.Time
+	pause  time.Duration
+	broken bool
+}
+
+func (s *slowly) Read(p []byte) (int, error) {
+	next := time.Now().Add(s.pause)
+	if next.After(s.end) {
+		next = s.end
+	}
+	s.wire.SetReadDeadline(next)
+	n, err := s.body.Read(p)
+	s.broken = err != nil && err != io.EOF
+	return n, err
+}
+
+func (s *Server) files(w http.ResponseWriter, r *http.Request, _ string) {
+	files, err := s.vault.Files()
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]any{"files": files})
+}
+
+func (s *Server) trashed(w http.ResponseWriter, r *http.Request, _ string) {
+	notes, err := s.vault.Trashed(true)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	folders, err := s.vault.TrashedFolders()
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	type trashed struct {
+		Path     string `json:"path"`
+		From     string `json:"from"`
+		Modified int64  `json:"modified"`
+	}
+	all := make([]trashed, len(notes))
+	for i, n := range notes {
+		all[i] = trashed{n.Path, s.vault.Origin(n.Path), n.Modified}
+	}
+	send(w, r, http.StatusOK, map[string]any{"notes": all, "folders": folders})
+}
+
+func (s *Server) restore(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ From, To string }
+	if !receive(w, r, &body) {
+		return
+	}
+	note, err := s.vault.Restore(body.From, body.To)
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, note)
+}
+
+// The files that the browser may show. Any other could be a page that runs in
+// the name of Logbook, so it is only ever downloaded.
+var shown = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+}
+
+// file sends a file that a note names, such as a picture.
+func (s *Server) file(w http.ResponseWriter, r *http.Request, _ string) {
+	asked := r.URL.Query()
+	p, err := s.vault.Find(asked.Get("name"), asked.Get("from"), func(string) bool { return true })
+	var file *os.File
+	var info fs.FileInfo
+	if err == nil {
+		file, info, err = s.vault.Open(p)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, "This file is not in the notebook.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	defer file.Close()
+	h := w.Header()
+	h.Set("Content-Security-Policy", picturePolicy)
+	kind := shown[strings.ToLower(path.Ext(info.Name()))]
+	if kind == "application/pdf" {
+		h.Set("Content-Security-Policy", pdfPolicy)
+	}
+	if kind != "" {
+		// The browser keeps it, and asks each time whether it is still the same.
+		h.Set("Cache-Control", "private, no-cache")
+		h.Set("ETag", `"`+vault.Tag(info)+`"`)
+	} else {
+		kind = "application/octet-stream"
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}))
+	}
+	h.Set("Content-Type", kind)
+	// A film takes longer than the other answers.
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Hour))
+	http.ServeContent(w, r, "", info.ModTime(), file)
+}
+
+// ticket gives out an address that works once and only for a minute. The browser
+// saves the export from there by itself, however large it is, and it cannot
+// send the secret of the session.
+func (s *Server) ticket(w http.ResponseWriter, r *http.Request, _ string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for one, old := range s.tickets {
+		if s.now().After(old.end) {
+			delete(s.tickets, one)
+		}
+	}
+	one := rand.Text()
+	s.tickets[one] = ticket{pass(secret(r)), s.now().Add(time.Minute)}
+	send(w, r, http.StatusOK, map[string]string{"address": "/api/export/" + one})
+}
+
+func (s *Server) export(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	one := s.tickets[r.PathValue("ticket")]
+	delete(s.tickets, r.PathValue("ticket"))
+	s.mu.Unlock()
+	if !s.now().Before(one.end) {
+		http.Error(w, "This address worked only once. Export again in Settings.", http.StatusNotFound)
+		return
+	}
+	s.let(w, r, one.pass, s.pack) // it may have signed out since
+}
+
+func (s *Server) pack(w http.ResponseWriter, _ *http.Request, _ string) {
+	s.log.Info("a device exports the notes")
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", "attachment") // the app names it, by the clock of the device
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Hour))
+	if err := s.vault.Export(w); err != nil {
+		var system syscall.Errno
+		errors.As(err, &system)
+		s.log.Warn("an export stopped", "reason", system.Error())
+		panic(http.ErrAbortHandler) // the browser says that it failed
+	}
+}
+
+// assets serves the built app from memory. The app has one page, which the
+// addresses in appRoutes share.
+type assets struct{ files map[string]asset }
+
+type asset struct {
+	kind, cache string
+	data, small []byte
+}
+
+func appRoute(p string) bool {
+	return p == "/" || p == "/log" || p == "/log/new" || p == "/share" || strings.HasPrefix(p, "/note/")
+}
+
+func newAssets(web fs.FS) (*assets, error) {
+	a := &assets{map[string]asset{}}
+	err := fs.WalkDir(web, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+			return err
+		}
+		data, err := fs.ReadFile(web, p)
+		if err != nil {
+			return err
+		}
+		one := asset{kind: kinds[path.Ext(p)], cache: "no-cache", data: data}
+		if one.kind == "" {
+			one.kind = "application/octet-stream"
+		}
+		if strings.HasPrefix(p, "assets/") { // the name changes with the contents
+			one.cache = "public, max-age=31536000, immutable"
+		}
+		if strings.HasPrefix(one.kind, "text/") || strings.Contains(one.kind, "json") || strings.Contains(one.kind, "svg") {
+			var b strings.Builder
+			z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
+			z.Write(data)
+			z.Close()
+			if b.Len() < len(data) {
+				one.small = []byte(b.String())
+			}
+		}
+		a.files["/"+p] = one
+		return nil
+	})
+	return a, err
+}
+
+var kinds = map[string]string{
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+	".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
+	".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8",
+}
+
+func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Path
+	if appRoute(name) {
+		name = "/index.html"
+	}
+	one, ok := a.files[name]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", one.kind)
+	h.Set("Cache-Control", one.cache)
+	data := one.data
+	if one.small != nil {
+		h.Add("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			h.Set("Content-Encoding", "gzip")
+			data = one.small
+		}
+	}
+	w.Write(data)
+}

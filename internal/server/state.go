@@ -1,0 +1,361 @@
+package server
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode"
+)
+
+// sessionLife is how long a device stays signed in without being used. It is
+// also the longest a browser keeps a cookie.
+const (
+	sessionLife  = 400 * 24 * time.Hour
+	sessionRenew = 7 * 24 * time.Hour
+)
+
+// State is the little that Logbook keeps outside the notes: an ID for the
+// vault, the hash of the access key and of each session, and the public half of each
+// passkey. Beside that is the record of what agents changed. Losing it loses no notes.
+// Sign in again with a new key, and add the agents and passkeys again.
+type State struct {
+	dir       string
+	recording sync.Mutex
+}
+
+type stateFile struct {
+	Vault    string    `json:"vault"`
+	Key      string    `json:"key,omitempty"`
+	Sessions []session `json:"sessions"`
+	Agents   []Agent   `json:"agents,omitempty"`
+	Passkeys []Passkey `json:"passkeys,omitempty"`
+}
+
+type session struct {
+	Hash string    `json:"hash"`
+	Used time.Time `json:"used"`
+}
+
+// Agent is a program that may use the notes, with a key of its own.
+type Agent struct {
+	Name     string    `json:"name"`
+	Hash     string    `json:"hash,omitempty"`
+	Added    time.Time `json:"added"`
+	Used     time.Time `json:"used,omitzero"` // to the hour
+	ReadOnly bool      `json:"readOnly,omitempty"`
+	Only     []string  `json:"only,omitempty"` // the folders it may use, or all if empty
+}
+
+func OpenState(dir string) (*State, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	s := &State{dir: dir}
+	return s, s.update(func(f *stateFile) error {
+		if f.Vault == "" {
+			f.Vault = rand.Text()
+		}
+		return nil
+	})
+}
+
+func (s *State) path() string { return filepath.Join(s.dir, "state.json") }
+
+func (s *State) load() (f stateFile, err error) {
+	err = readJSON(s.path(), &f)
+	return f, err
+}
+
+func readJSON(path string, into any) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, into); err != nil {
+		return fmt.Errorf("%s is damaged: %w", path, err)
+	}
+	return nil
+}
+
+// write replaces a file in one step.
+func (s *State) write(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(s.dir, "state-*.tmp") // mode 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	_, err = temp.Write(append(data, '\n'))
+	if err = errors.Join(err, s.own(temp), temp.Sync(), temp.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(temp.Name(), path); err != nil {
+		return err
+	}
+	dir, err := os.Open(s.dir) // a crash must not bring the old file back
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+// update changes the file under a lock, because `logbook key` can run while
+// the server does.
+func (s *State) update(change func(*stateFile) error) error {
+	// No link is followed, because root gives the file away below.
+	lock, err := os.OpenFile(filepath.Join(s.dir, "lock"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := s.own(lock); err != nil {
+		return err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	f, err := s.load()
+	if err != nil {
+		return err
+	}
+	before, _ := json.Marshal(f)
+	if err := change(&f); err != nil {
+		return err
+	}
+	if after, _ := json.Marshal(f); string(after) == string(before) {
+		return nil
+	}
+	return s.write(s.path(), f)
+}
+
+// own gives a file to the owner of the folder. Otherwise a key made with sudo
+// would leave a file that the server cannot read.
+func (s *State) own(file *os.File) error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	info, err := os.Stat(s.dir)
+	if err != nil {
+		return err
+	}
+	owner := info.Sys().(*syscall.Stat_t)
+	return file.Chown(int(owner.Uid), int(owner.Gid))
+}
+
+func digest(secret string) string {
+	sum := sha256.Sum256([]byte(secret))
+	return hex.EncodeToString(sum[:])
+}
+
+// The key has no letters that look like digits, so it can be read out loud.
+const keyLetters = "0123456789abcdefghjkmnpqrstvwxyz"
+
+// NewKey replaces the access key, signs every device out and removes every passkey.
+// It is what the owner does when somebody else may have got in.
+func (s *State) NewKey() (string, error) {
+	random := make([]byte, 20)
+	rand.Read(random)
+	var b strings.Builder
+	for i, r := range random {
+		if i > 0 && i%5 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(keyLetters[r%32])
+	}
+	key := b.String()
+	return key, s.update(func(f *stateFile) error {
+		f.Key, f.Sessions, f.Passkeys = digest(plainKey(key)), nil, nil
+		return nil
+	})
+}
+
+func (s *State) HasKey() (bool, error) {
+	f, err := s.load()
+	return f.Key != "", err
+}
+
+// plainKey forgives how a key was typed.
+func plainKey(key string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == 'o':
+			return '0'
+		case r == 'i' || r == 'l':
+			return '1'
+		case strings.ContainsRune(keyLetters, r):
+			return r
+		}
+		return -1
+	}, strings.ToLower(key))
+}
+
+func (f *stateFile) isKey(key string) bool {
+	return f.Key != "" && subtle.ConstantTimeCompare([]byte(f.Key), []byte(digest(plainKey(key)))) == 1
+}
+
+func (s *State) isKey(key string) (bool, error) {
+	f, err := s.load()
+	return f.isKey(key), err
+}
+
+// signIn returns the secret of a new session if key is right, and "" if it is not.
+func (s *State) signIn(key string, now time.Time) (secret string, err error) {
+	err = s.update(func(f *stateFile) error {
+		if !f.isKey(key) {
+			return nil
+		}
+		secret = f.begin(now)
+		return nil
+	})
+	return secret, err
+}
+
+// begin adds a session and returns its secret.
+func (f *stateFile) begin(now time.Time) string {
+	secret := rand.Text() + rand.Text()
+	kept := []session{{digest(pass(secret)), now}}
+	for _, old := range f.Sessions {
+		if now.Sub(old.Used) < sessionLife {
+			kept = append(kept, old)
+		}
+	}
+	f.Sessions = kept
+	return secret
+}
+
+// check returns the vault's ID if the session is good, and "" if it is not.
+func (s *State) check(pass string, now time.Time) (vault string, err error) {
+	f, err := s.load()
+	if err != nil {
+		return "", err
+	}
+	hash := digest(pass)
+	for _, one := range f.Sessions {
+		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) != 1 {
+			continue
+		}
+		age := now.Sub(one.Used)
+		if age >= sessionLife {
+			return "", nil
+		}
+		if age < sessionRenew {
+			return f.Vault, nil
+		}
+		return f.Vault, s.update(func(f *stateFile) error {
+			for i := range f.Sessions {
+				if f.Sessions[i].Hash == hash {
+					f.Sessions[i].Used = now
+				}
+			}
+			return nil
+		})
+	}
+	return "", nil
+}
+
+func (s *State) signOut(pass string) error {
+	hash := digest(pass)
+	return s.update(func(f *stateFile) error {
+		kept := []session{}
+		for _, one := range f.Sessions {
+			if one.Hash != hash {
+				kept = append(kept, one)
+			}
+		}
+		f.Sessions = kept
+		return nil
+	})
+}
+
+func (s *State) Agents() ([]Agent, error) {
+	f, err := s.load()
+	return f.Agents, err
+}
+
+var (
+	errAgent   = errors.New("an agent needs a name of up to 64 letters that does not start with -, and at least one folder if it is limited")
+	errNoAgent = errors.New("there is no agent")
+)
+
+// AddAgent returns the agent's key. Adding a name again replaces it.
+func (s *State) AddAgent(a Agent) (string, error) {
+	strange := func(r rune) bool { return !unicode.IsPrint(r) }
+	if a.Name == "" || len([]rune(a.Name)) > 64 || a.Name[0] == '-' || strings.ContainsFunc(a.Name, strange) ||
+		a.Only != nil && (len(a.Only) == 0 || slices.Contains(a.Only, "")) { // no folders must not come to mean all of them
+		return "", errAgent
+	}
+	key := "logbook_" + rand.Text()
+	a.Hash = digest(key)
+	return key, s.update(func(f *stateFile) error {
+		f.Agents = append(slices.DeleteFunc(f.Agents, func(old Agent) bool { return old.Name == a.Name }), a)
+		return nil
+	})
+}
+
+func (s *State) RemoveAgent(name string) error {
+	return s.update(func(f *stateFile) error {
+		before := len(f.Agents)
+		f.Agents = slices.DeleteFunc(f.Agents, func(a Agent) bool { return a.Name == name })
+		if len(f.Agents) == before {
+			return fmt.Errorf("%w %q", errNoAgent, name)
+		}
+		return nil
+	})
+}
+
+// moved lets the limits of agents go along with a folder. Another one may get its
+// name now, and that is not theirs.
+func (s *State) moved(from, to string) error {
+	return s.update(func(f *stateFile) error {
+		for _, a := range f.Agents {
+			for i, dir := range a.Only {
+				if within(dir, from) {
+					a.Only[i] = to + dir[len(from):]
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// agent returns nil if key belongs to no agent.
+func (s *State) agent(key string, now time.Time) (*Agent, error) {
+	f, err := s.load()
+	hash := digest(key)
+	for _, one := range f.Agents {
+		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) != 1 {
+			continue
+		}
+		if now.Sub(one.Used) >= time.Hour {
+			s.update(func(f *stateFile) error { // a full disk must not keep the agent out
+				for i := range f.Agents {
+					if f.Agents[i].Hash == hash {
+						f.Agents[i].Used = now.UTC().Truncate(time.Second)
+					}
+				}
+				return nil
+			})
+		}
+		return &one, err
+	}
+	return nil, err
+}

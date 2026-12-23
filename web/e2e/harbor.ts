@@ -1,0 +1,202 @@
+// The place the tests run in: a real server with its own notes, a wire in
+// front of it that can be cut, and as many devices as a test needs.
+import { test as base, chromium, expect, webkit, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, request, type IncomingMessage, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+/** BROWSER=webkit runs the tests in the engine of Safari. */
+export const safari = process.env.BROWSER === 'webkit'
+export const NO_ROUTE = 'WebKit does not show the tests what a service worker asks for'
+const [browser, channel] = safari ? [webkit, undefined] : [chromium, 'chrome']
+const BIN = join(import.meta.dirname, '../../bin/logbook')
+
+export class Harbor {
+  readonly dir = mkdtempSync(join(tmpdir(), 'logbook-test-'))
+  readonly notes = join(this.dir, 'notes')
+  readonly state = join(this.dir, 'state')
+  key = ''
+  url = ''
+  /** What the wire does with a request. */
+  wire: 'fine' | 'cut' | 'lose answers' = 'fine'
+  /** Every save that reached the server. */
+  saves: { path: string; base: string; text: string }[] = []
+  /** Windows that wait for a change now. */
+  waits = 0
+  /** Changes what the server sends for a file. */
+  rewrite: (path: string, body: string) => string = (_, body) => body
+  /** Hears of every request, and can hold it up. */
+  before: (path: string, body: string) => unknown = () => {}
+  #server: ChildProcess | undefined
+  #port = 0
+  #wire: Server | undefined
+  #open: BrowserContext[] = []
+
+  async start() {
+    mkdirSync(this.notes, { recursive: true })
+    this.newKey()
+    await this.#serve()
+    this.#wire = createServer((ask, answer) => {
+      if (this.wire === 'cut') return void ask.socket.destroy()
+      const chunks: Buffer[] = []
+      ask.on('data', chunk => chunks.push(chunk))
+      ask.on('end', async () => {
+        const body = Buffer.concat(chunks)
+        await this.before(ask.url!, body.toString())
+        if (ask.socket.destroyed) return
+        if (ask.url === '/api/save') this.saves.push(JSON.parse(body.toString()))
+        const lose = this.wire === 'lose answers' && ask.method === 'POST'
+        const plain = !ask.url!.startsWith('/api/')
+        const pass = request({ port: this.#port, method: ask.method, path: ask.url, headers: plain ? { ...ask.headers, 'accept-encoding': '' } : ask.headers }, (back: IncomingMessage) => {
+          const parts: Buffer[] = []
+          back.on('data', part => parts.push(part))
+          back.on('end', () => {
+            if (lose) return void ask.socket.destroy()
+            let data = Buffer.concat(parts)
+            if (/javascript|html/.test(back.headers['content-type'] ?? '')) data = Buffer.from(this.rewrite(ask.url!, data.toString()))
+            const { 'content-length': _length, 'transfer-encoding': _encoding, ...headers } = back.headers
+            answer.writeHead(back.statusCode!, headers).end(data)
+          })
+        })
+        pass.on('error', () => ask.socket.destroy())
+        if (ask.url === '/api/wait') {
+          this.waits++
+          answer.on('close', () => { this.waits--; pass.destroy() })
+        }
+        pass.end(body)
+      })
+    })
+    await new Promise<void>(resolve => this.#wire!.listen(0, '127.0.0.1', resolve))
+    this.url = `http://127.0.0.1:${(this.#wire.address() as AddressInfo).port}`
+  }
+
+  async #serve() {
+    this.#server = spawn(BIN, ['serve', '--vault', this.notes, '--state', this.state, '--listen', '127.0.0.1:0'], { stdio: ['ignore', 'ignore', 'pipe'] })
+    this.#port = await new Promise<number>((resolve, reject) => {
+      let log = ''
+      this.#server!.stderr!.on('data', data => {
+        log += data
+        const port = /127\.0\.0\.1:(\d+)/.exec(log)?.[1]
+        if (port) resolve(Number(port))
+      })
+      this.#server!.on('exit', () => reject(new Error('The server stopped: ' + log)))
+    })
+  }
+
+  /** Also cuts the connections that are open. */
+  cut() {
+    this.wire = 'cut'
+    this.#wire!.closeAllConnections()
+  }
+
+  /** Stops the server as a service manager does, and starts it again. */
+  async restart() {
+    this.#server!.removeAllListeners('exit')
+    const gone = new Promise(resolve => this.#server!.on('exit', resolve))
+    this.#server!.kill('SIGTERM')
+    await gone
+    await this.#serve()
+  }
+
+  /** Lets an agent in that can change notes, and gives back its key. */
+  agent(name: string) { return /logbook_\S+/.exec(execFileSync(BIN, ['agent', 'add', name, '--write', '--state', this.state], { stdio: ['ignore', 'pipe', 'ignore'] }).toString())![0] }
+  newKey() { this.key = execFileSync(BIN, ['key', '--state', this.state]).toString().trim() }
+
+  write(path: string, text: string) {
+    const file = join(this.notes, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, text)
+  }
+  read(path: string) { return existsSync(join(this.notes, path)) ? readFileSync(join(this.notes, path), 'utf8') : null }
+  files() {
+    return readdirSync(this.notes, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+      .map(entry => join(entry.parentPath, entry.name).slice(this.notes.length + 1)).sort()
+  }
+
+  /** A browser with its own storage. The same name is the same device. */
+  async device(name = 'laptop', options: BrowserContextOptions = {}): Promise<Device> {
+    const profile = join(this.dir, 'device-' + name)
+    const context = await browser.launchPersistentContext(profile, { channel, baseURL: this.url, viewport: { width: 1000, height: 700 }, ...options })
+    this.#open.push(context)
+    return new Device(this, context, profile)
+  }
+
+  async stop() {
+    await Promise.all(this.#open.map(context => context.close().catch(() => {})))
+    this.#wire?.closeAllConnections()
+    this.#wire?.close()
+    this.#server?.removeAllListeners('exit')
+    this.#server?.kill('SIGKILL')
+    rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+}
+
+export class Device {
+  readonly harbor: Harbor
+  readonly context: BrowserContext
+  readonly profile: string
+  page: Page
+  problems: string[] = []
+
+  constructor(harbor: Harbor, context: BrowserContext, profile: string) {
+    this.harbor = harbor
+    this.context = context
+    this.profile = profile
+    this.page = context.pages()[0]
+    this.#listen(this.page)
+  }
+  #listen(page: Page) {
+    // Safari's engine calls it an error when a page is left while it loads a part of the app.
+    page.on('pageerror', error => { if (!error.message.endsWith('Importing a module script failed.')) this.problems.push(error.message) })
+  }
+
+  async window(path = '/log'): Promise<Page> {
+    const page = await this.context.newPage()
+    this.#listen(page)
+    await page.goto(path)
+    await page.locator('main').waitFor()
+    return page
+  }
+
+  async signIn(path = '/log') {
+    await this.page.goto(path)
+    await this.page.getByLabel('Access key').fill(this.harbor.key)
+    await this.page.keyboard.press('Enter')
+    await this.page.locator('main').waitFor()
+    await expect(this.page.locator('.sync')).toHaveText('Synced')
+    return this.page
+  }
+
+  /** Waits until this device would start without a connection. */
+  async readyOffline() {
+    await this.page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      while (!navigator.serviceWorker.controller) await new Promise(resolve => setTimeout(resolve, 20))
+    })
+  }
+
+  /** As if Android had closed the app: nothing gets to say goodbye. */
+  async killed() {
+    const gone = new Promise(resolve => this.context.once('close', resolve))
+    try { execFileSync('pkill', ['-9', '-f', `user-data-dir=${this.profile}`]) } catch { /* the helpers may be gone first */ }
+    await gone
+  }
+}
+
+/** The editor. It has the text of the note also while the preview is there. */
+export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true, includeHidden: true })
+export const status = (page: Page) => page.locator('main > header .status')
+export const newNote = async (page: Page) => { await page.keyboard.press('Control+Shift+o'); await expect(field(page)).toHaveValue('') }
+
+export const test = base.extend<{ harbor: Harbor }>({
+  harbor: async ({}, use) => {
+    const harbor = new Harbor()
+    await harbor.start()
+    await use(harbor)
+    await harbor.stop()
+  },
+})
+export { expect }

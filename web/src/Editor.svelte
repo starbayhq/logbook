@@ -1,0 +1,369 @@
+<!-- A plain text field with a painted copy of its text behind it. The field does
+     the typing, the keyboard, the selection and the undo, and its own letters are
+     transparent. The copy has the same letters in the same places, in color.
+     Based on the notes editor in Starbay Pilot. MIT License. -->
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { blocks, continueList, insertLinks, isListLine, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
+  import { putName, ROWS, typedName, type Name } from './lib/names.ts'
+  import { commitEdit, lineAnswer } from './vendor/calc.js'
+
+  interface Props {
+    /** The open note. Null is the blank page. */
+    id: string | null
+    text: string
+    atEnd: boolean
+    hidden: boolean
+    /** The browser looks for words, and should find them in the field only. */
+    finding: boolean
+    oninput: (text: string) => void
+    onfiles: (files: File[]) => void
+    /** The names that fit what was typed after [[. */
+    suggest: (typed: string) => Name[]
+    /** What the line with the caret works out to. */
+    answer?: string | null
+  }
+  let { id, text, atEnd, hidden, finding, oninput, onfiles, suggest, answer = $bindable(null) }: Props = $props()
+
+  let field: HTMLTextAreaElement
+  let scroller: HTMLDivElement
+  let paper: HTMLDivElement
+  let value = $state.raw('')
+  let native = $state(false)
+  let painted: Block[] = []
+  let shown: string | null | undefined // the note the field has now
+  const places = new Map<string, { start: number; end: number; top: number }>()
+
+  let names = $state.raw<Name[]>([])
+  let picked = $state(0)
+  let begin = -1, caret = -1 // what was typed after [[ for these names
+  let closed = -1 // where that began for the list that Esc closed
+
+  const parts = $derived.by(() => painted = blocks(value, painted))
+
+  // Puts text into the field that did not come from it: another note, or a
+  // change to this one from another device.
+  $effect(() => {
+    const [nextId, nextText, end] = [id, text, atEnd]
+    untrack(() => put(nextId, nextText, end))
+  })
+
+  function put(nextId: string | null, next: string, end: boolean) {
+    const other = nextId !== shown
+    if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
+    if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: scroller.scrollTop })
+    const old = field.value
+    let { selectionStart: from, selectionEnd: to } = field
+    let top = scroller.scrollTop
+    field.value = value = next
+    if (other) {
+      const place = nextId ? places.get(nextId) : undefined
+      from = Math.min(place?.start ?? (end ? next.length : 0), next.length)
+      to = Math.min(place?.end ?? from, next.length)
+      top = place?.top ?? (end ? Infinity : 0)
+    } else {
+      // Keep the caret at the same words.
+      let head = 0
+      while (head < old.length && head < next.length && old[head] === next[head]) head++
+      let tail = 0
+      while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++
+      const move = (at: number) => at <= head ? at : at >= old.length - tail ? at + next.length - old.length : head
+      from = move(from)
+      to = move(to)
+    }
+    shown = nextId
+    names = []
+    field.setSelectionRange(from, to)
+    requestAnimationFrame(() => { scroller.scrollTop = Math.min(top, scroller.scrollHeight) })
+    look()
+  }
+
+  export function focus(end = false) {
+    field.focus({ preventScroll: true })
+    if (end) field.setSelectionRange(field.value.length, field.value.length)
+  }
+
+  /** Puts the caret at this place of the text, and the text at this height of the screen. */
+  export function edit(place: number, y: number) {
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(place, place)
+    const range = document.createRange()
+    // The letters around it, because the caret alone may have no height.
+    range.setStart(...spot(Math.max(0, place - 1)))
+    range.setEnd(...spot(Math.min(place + 1, field.value.length)))
+    scroller.scrollTop += range.getBoundingClientRect().bottom - y - 12
+  }
+
+  /** The text before the last change, and where the caret was in it. */
+  let undone: readonly [string, number, number] = ['', 0, 0]
+
+  /** Changes the text as if it was typed, so that Undo takes it back. */
+  export function apply(change: Change | null) {
+    if (!change) return
+    field.focus({ preventScroll: true })
+    undone = at()
+    const old = field.value
+    const expected = old.slice(0, change.from) + change.insert + old.slice(change.to)
+    if (expected !== old) {
+      field.setSelectionRange(change.from, change.to)
+      const done = change.insert ? document.execCommand('insertText', false, change.insert) : document.execCommand('delete')
+      if (!done || field.value !== expected) {
+        field.value = expected
+        typed()
+      }
+    }
+    field.setSelectionRange(...change.select)
+    look()
+  }
+
+  const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
+  export const task = () => { const [v, s] = at(); apply(toggleTask(v, s)) }
+  export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
+  export const mark = (marker: string) => { const [v, s, e] = at(); apply(toggleMarker(v, s, e, marker)) }
+  export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
+  export const undo = () => { field.focus({ preventScroll: true }); document.execCommand('undo') }
+
+  /** Writes the result of this line into it. False if there is none. */
+  export function insertAnswer(position = field.selectionStart): boolean {
+    const edit = commitEdit(field.value, position)
+    if (!edit) return false
+    const end = edit.start + edit.text.length
+    apply({ from: edit.start, to: edit.end, insert: edit.text, select: [end, end] })
+    return true
+  }
+
+  function typed(offer = false) {
+    value = field.value
+    oninput(value)
+    look(offer)
+  }
+
+  /** Works out the line that has the caret. */
+  export function look(offer = false): boolean {
+    if (offer || (names.length && !offered())) offerNames()
+    const { value: v, selectionStart: s } = field
+    const start = s === 0 ? 0 : v.lastIndexOf('\n', s - 1) + 1
+    const end = v.indexOf('\n', s)
+    const line = v.slice(start, end < 0 ? v.length : end)
+    const found = line.length < 2000 ? lineAnswer(line) : null
+    answer = found && line.slice(found.head.length).trimEnd() !== found.tail ? found.answer : null
+    return answer !== null
+  }
+
+  /** Whether the list is there and still belongs to the caret. */
+  const offered = () => names.length > 0 && field.selectionStart === caret && field.selectionEnd === caret
+
+  function offerNames() {
+    const [v, s, e] = at()
+    const name = s === e ? typedName(v, s) : null
+    begin = name === null ? -1 : s - name.length
+    caret = s
+    if (begin !== closed) closed = -1
+    names = name === null || begin === closed ? [] : suggest(name)
+    picked = 0
+  }
+
+  function choose(name: Name) {
+    if (offered()) apply(putName(field.value, begin, caret, name.link))
+  }
+
+  /** Puts the list of names below what was typed, or above it where there is more room. */
+  function place(list: HTMLElement) {
+    $effect(() => {
+      if (!names.length) return
+      const range = document.createRange()
+      range.setStart(...spot(begin - 2))
+      range.setEnd(...spot(caret))
+      const line = range.getBoundingClientRect(), page = paper.getBoundingClientRect(), view = scroller.getBoundingClientRect()
+      // The keyboard of an iPhone lies over the page.
+      const { offsetTop, height } = window.visualViewport!
+      const above = line.top - Math.max(view.top, offsetTop), below = Math.min(view.bottom, offsetTop + height) - line.bottom
+      const under = below >= Math.min(above, ROWS * list.firstElementChild!.clientHeight)
+      list.style.maxHeight = `${(under ? below : above) - 8}px`
+      list.style.left = `${Math.max(8, Math.min(line.left - page.left, page.width - list.offsetWidth - 8))}px`
+      list.style.top = `${(under ? line.bottom + 4 : line.top - 4 - list.offsetHeight) - page.top}px`
+    })
+    $effect(() => { list.children[picked]?.scrollIntoView({ block: 'nearest' }) })
+  }
+
+  /** The place in the painted copy for one in the text. */
+  function spot(place: number): [Node, number] {
+    let i = 0
+    while (place > painted[i].text.length) place -= painted[i++].text.length
+    // Results are not part of the text.
+    const walk = document.createTreeWalker(paper.children[i], NodeFilter.SHOW_TEXT, node => node.parentElement!.closest('.hint') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    let node = walk.nextNode()!
+    while (place > (node as Text).length) { place -= (node as Text).length; node = walk.nextNode()! }
+    return [node, place]
+  }
+
+  // Phones do not always say which key was pressed, but they do say what is
+  // coming. Where that cannot be stopped, the change is made after it.
+  let pending: Change | null = null
+  function before(event: InputEvent) {
+    const [v, s, e] = at()
+    const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
+    const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked].link) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
+    if (!change) return
+    if (event.cancelable && !event.isComposing) {
+      event.preventDefault()
+      apply(change)
+    } else pending = change
+  }
+
+  function input(event: Event) {
+    const history = (event as InputEvent).inputType?.startsWith('history')
+    // Undo would select what the change replaced, and the next letter would take its place.
+    if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
+    typed(!history) // it does not open the list again
+    if (!pending) return
+    const change = pending
+    pending = null
+    // The line break or the space is there already, just after where the caret was.
+    if (change.insert.startsWith('\n')) apply({ from: field.selectionStart, to: field.selectionStart, insert: change.insert.slice(1), select: [change.select[0], change.select[0]] })
+    else apply({ ...change, to: change.to + 1 })
+  }
+
+  function keys(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
+    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (offered() && !event.shiftKey && (by || event.key === 'Tab' || event.key === 'Escape')) {
+      event.preventDefault()
+      if (by) picked = (picked + by + names.length) % names.length
+      else if (event.key === 'Tab') choose(names[picked])
+      else { closed = begin; names = [] }
+      return
+    }
+    if (event.key !== 'Tab') return
+    const [v, s, e] = at()
+    // At the end of a line it takes the result that is shown there, like any suggestion.
+    if (!event.shiftKey && s === e && /^[ \t]*(\n|$)/.test(v.slice(s)) && look() && insertAnswer()) return event.preventDefault()
+    // Outside a list, Tab leaves the field, as it does everywhere.
+    if (!isListLine(v, s) && !v.slice(s, e).includes('\n')) return
+    event.preventDefault()
+    apply(shiftLines(v, s, e, event.shiftKey))
+  }
+
+  /** A picture was pasted. Text goes in as ever, also if a picture of it came along. */
+  function paste(event: ClipboardEvent) {
+    const files = [...event.clipboardData?.files ?? []]
+    if (!files.length || event.clipboardData!.getData('text/plain')) return
+    event.preventDefault()
+    onfiles(files)
+  }
+
+  // Letters that are being composed in Chinese, Japanese or Korean are shown by
+  // the field itself, with the marks the keyboard puts on them. An Android
+  // keyboard composes every word, and those stay in color.
+  function composing(event: CompositionEvent) { native = /[^\u0000-\u024f]/.test(event.data) }
+
+  /** Two things in the painted copy can be pressed: a result, which then goes
+   *  into the text, and the box of a task. */
+  function press(event: MouseEvent) {
+    const part = (event.target as HTMLElement).closest('.hint, .md-box')
+    if (!part) return
+    const range = document.createRange()
+    range.selectNodeContents(part.closest('.paint')!)
+    range.setEndBefore(part)
+    // Results before this one are not part of the text.
+    const copy = range.cloneContents()
+    copy.querySelectorAll('.hint').forEach(one => one.remove())
+    const place = copy.textContent!.length
+    if (part.matches('.hint')) return insertAnswer(place)
+    const tick = toggleTask(field.value, place)
+    if (document.activeElement === field) return apply({ ...tick, select: [field.selectionStart, field.selectionEnd] })
+    // Ticking a task while reading does not open the keyboard of a phone.
+    field.setRangeText(tick.insert, tick.from, tick.to)
+    typed()
+  }
+
+  /** Hides the hints that have no room beside their line. */
+  function fit(node: HTMLElement) {
+    const check = () => {
+      const right = node.getBoundingClientRect().right
+      for (const hint of node.querySelectorAll<HTMLElement>('.hint')) {
+        hint.classList.remove('tight')
+        hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
+      }
+    }
+    const watch = new ResizeObserver(check)
+    watch.observe(node)
+    return () => watch.disconnect()
+  }
+</script>
+
+<div class="scroll" {hidden} bind:this={scroller}>
+  <div class={['editor', { native }]}>
+    <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
+      {#each parts as part (part)}
+        <div {@attach fit}>{@html paint(part.text, part.inside)}</div>
+      {/each}
+    </div>
+    <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
+      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onselectionchange={() => look()} onblur={() => names = []}
+      {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
+      oncompositionupdate={composing} oncompositionend={() => native = false}></textarea>
+    {#if names.length}
+      <!-- The field keeps the focus, or the keyboard of a phone would close. -->
+      <div class="names" id="names" role="listbox" tabindex="-1" aria-label="Notes" onmousedown={event => event.preventDefault()} {@attach place}>
+        {#each names as name, i (name.id)}
+          <button id={'name-' + name.id} role="option" tabindex="-1" aria-selected={i === picked} onclick={() => choose(name)}><span>{name.title}</span>{#if name.more}<small>{name.more}</small>{/if}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .editor { position: relative; min-height: 100%; display: grid; }
+  textarea, .paint {
+    grid-area: 1 / 1; min-width: 0; margin: 0; border: 0;
+    padding: 1.25rem var(--side) 40vh;
+    /* Phones zoom in on a field with smaller text than 16px. */
+    font: 400 max(1rem, 16px)/1.65 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+    font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; font-synthesis: style;
+  }
+  .paint { pointer-events: none; }
+  .paint > :global(:last-child::after) { content: " "; } /* room for the caret after a last line break */
+  textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0;
+    color: transparent; background: none; caret-color: var(--accent); }
+  textarea::selection { color: #fff1d8; background: #486356; }
+  textarea::placeholder { color: var(--secondary); opacity: 1; }
+  .native textarea { color: var(--text); }
+  .native .paint { visibility: hidden; }
+
+  .paint :global(.md-heading), .paint :global(.md-bold) { color: var(--heading); font-weight: 600; }
+  .paint :global(.md-wide) { font-weight: 400; }
+  .paint :global(.md-mark), .paint :global(.md-url), .paint :global(.md-rule) { color: var(--secondary); font-weight: 400; }
+  .paint :global(.md-italic) { font-style: italic; }
+  .paint :global(.md-code), .paint :global(.md-codeblock) { color: var(--green); }
+  .paint :global(.md-bullet), .paint :global(.md-box) { color: var(--accent); }
+  .paint :global(.md-box) { position: relative; z-index: 1; pointer-events: auto; cursor: pointer; }
+  .paint :global(.md-tag) { color: var(--sea); }
+  .paint :global(.md-link) { color: var(--sea); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+  .paint :global(.md-strike), .paint :global(.md-done) { color: var(--secondary); text-decoration: line-through; }
+  .paint :global(.md-front) { color: var(--sea); }
+  .paint :global(.md-answer) { color: var(--sea); }
+  .paint :global(.hint) { position: absolute; z-index: 1; margin-inline-start: 2ch; padding: 0 0.5ch; pointer-events: auto; white-space: nowrap;
+    font: inherit; color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
+  .paint :global(.hint:hover) { background: color-mix(in srgb, var(--sea) 22%, transparent); }
+  .paint :global(.hint.tight) { visibility: hidden; }
+
+  .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.375rem; border: 1px solid transparent;
+    background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
+  .names button { display: flex; align-items: center; gap: 0.75rem; width: 100%; height: var(--control); padding: 0 0.625rem; white-space: nowrap; }
+  .names button:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  .names [aria-selected="true"], .names [aria-selected="true"]:hover { background: var(--tint); color: var(--heading); }
+  .names span, .names small { overflow: hidden; text-overflow: ellipsis; }
+  .names small { flex: 0 1 auto; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); }
+
+  @media (max-width: 639px) { textarea, .paint { padding-top: 0.75rem; } }
+  @media (pointer: coarse) {
+    .paint :global(.md-box)::after { content: ""; position: absolute; inset: -0.5rem -0.75rem; }
+  }
+  @media (forced-colors: active) {
+    .paint { visibility: hidden; }
+    textarea { color: CanvasText; caret-color: auto; }
+  }
+</style>

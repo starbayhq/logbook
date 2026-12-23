@@ -1,0 +1,373 @@
+// The notes on this device. What is typed goes to memory at once and to the
+// disk within a moment. Other windows hear about every change.
+import { ask, Db } from './db.ts'
+import { discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, type Edit, type Move, type Note } from './model.ts'
+import { isBlank } from './text.ts'
+
+export interface Skipped { path: string; reason: string }
+
+/** A picture or another file that the server does not have yet. */
+export interface Waiting {
+  name: string
+  data: Blob
+  /** Why the server did not take it. */
+  refused?: string
+}
+
+/** What this device knows about the server. */
+export interface Server {
+  vault?: string
+  /** Where the notes are on the server. */
+  folder?: string
+  /** The folder for entries. */
+  logs: string
+  skipped: Skipped[]
+  /** Folders with nothing in them. */
+  empty?: string[]
+  /** Set once a whole list has been taken over. */
+  etag?: string
+  /** A move that was asked for. It stays here until the next list, or until the server says no. */
+  moving?: Move
+  pulled?: number
+}
+
+/** The longest a keystroke waits in memory before it is written. */
+const PAUSE = 200
+
+/** Where a window that closes leaves what is only in memory. Each has its own place. */
+const LEFT = 'logbook.left.'
+const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
+
+interface Typed extends Edit { view?: Note; over?: Note }
+/** Before is the text that was being written at that moment. */
+interface Left extends Edit { id: string; before?: string }
+
+export class Store {
+  readonly notes = new Map<string, Note>()
+  /** During the first sync: the notes that did not arrive yet, by path. They have
+   *  no text, so they are never kept, and nothing may be made from them. */
+  readonly missing = new Map<string, Note>()
+  /** By name. */
+  files = new Map<string, Waiting>()
+  server: Server = { logs: 'Logs', skipped: [] }
+  /** The device did not take the last write. The text is only in memory. */
+  failed = false
+  onchange: (ids: string[]) => void = () => {}
+  /** What the owner is writing continues in another note. */
+  onsplit: (from: string, to: string) => void = () => {}
+  onstale = () => {}
+  /** Another window signed out. */
+  onerased = () => {}
+
+  #db = new Db()
+  #typed = new Map<string, Typed>()
+  #timer: ReturnType<typeof setTimeout> | undefined
+  #wrote = 0
+  #writing: Promise<boolean> | null = null
+  #batch: [string, Typed][] = []
+  #left = LEFT + crypto.randomUUID()
+  /** The device was signed out, so nothing of the notes may stay. */
+  #erased = false
+  #channel = new BroadcastChannel('logbook')
+
+  constructor() {
+    this.#db.onstale = () => this.onstale()
+    this.#db.onerased = () => { this.#erased = true; this.onerased() }
+    this.#channel.onmessage = async ({ data }: MessageEvent<{ ids: string[]; server?: boolean; files?: boolean }>) => {
+      if (data.files) return void await this.loadFiles()
+      const found = await this.#db.run('readonly', async (notes, device) => {
+        if (data.server) this.#know(await ask(device.get('server')) ?? this.server)
+        return Promise.all(data.ids.map(id => ask<Note | undefined>(notes.get(id))))
+      })
+      data.ids.forEach((id, i) => found[i] ? this.#have(found[i]) : this.notes.delete(id))
+      this.onchange(data.ids)
+    }
+  }
+
+  /** Reads what is known about the server and the note that was open last, so
+   *  that it can be shown before all the others are here. */
+  async start(): Promise<Note | undefined> {
+    // One that cannot be read stays there, but Logbook has to start.
+    for (const key of left()) await this.#takeOver(key).catch(error => console.error('Logbook could not read what a window left', error))
+    const { server, note } = await this.#db.run('readonly', async (notes, device) => {
+      const server = await ask<Server | undefined>(device.get('server'))
+      const id = await ask<string | undefined>(device.get('open'))
+      return { server, note: id ? await ask<Note | undefined>(notes.get(id)) : undefined }
+    })
+    if (server) this.server = server
+    if (note) this.notes.set(note.id, note)
+    return note
+  }
+
+  #have(note: Note) {
+    this.notes.set(note.id, note)
+    this.missing.delete(note.path)
+  }
+
+  #know(server: Server) {
+    this.server = server
+    if (server.etag) this.missing.clear()
+  }
+
+  /** Reads everything that is on this device. */
+  async reload(): Promise<void> {
+    const { server, all } = await this.#db.run('readonly', async (notes, device) =>
+      ({ server: await ask<Server | undefined>(device.get('server')), all: await ask<Note[]>(notes.getAll()) }))
+    if (server) this.#know(server)
+    for (const one of all) this.#have(one)
+  }
+
+  async load(): Promise<void> {
+    await this.reload()
+    await this.loadFiles()
+    // The app was closed on a page with nothing on it.
+    const empty = [...this.notes.values()].filter(isEmpty).map(note => note.id)
+    if (empty.length) await this.change(empty, notes => notes.map(note => note && isEmpty(note) ? null : undefined))
+  }
+
+  /** The note with whatever is still being typed in it. */
+  note(id: string): Note | undefined {
+    const note = this.notes.get(id)
+    const typed = this.#typed.get(id)
+    if (!typed) return note
+    const over = note ?? typed.from
+    if (!typed.view || typed.over !== over) {
+      typed.over = over
+      typed.view = { ...over, draft: typed.text, modified: typed.at }
+    }
+    return typed.view
+  }
+
+  /** Every note, also the ones that are only in memory so far. */
+  all(): Note[] {
+    const out: Note[] = []
+    for (const id of this.notes.keys()) out.push(this.note(id)!)
+    for (const id of this.#typed.keys()) if (!this.notes.has(id)) out.push(this.note(id)!)
+    return out
+  }
+
+  /** The notes with words that the server does not have, also those in the trash here. */
+  unsent = () => this.all().filter(note => note.draft !== null && !isBlank(note.draft))
+
+  isTyped = (id: string) => this.#typed.has(id)
+
+  /** Paths that a new note cannot have. */
+  paths(): string[] {
+    return this.all().map(note => note.path).concat([...this.missing.keys()], this.server.skipped.map(one => one.path))
+  }
+
+  edit(id: string, text: string) { this.editAll([[id, text]]) }
+
+  /** Changes many notes, and shows it once. */
+  editAll(texts: [id: string, text: string][]) {
+    const ids: string[] = []
+    for (const [id, text] of texts) {
+      const typed = this.#typed.get(id)
+      const from = typed?.from ?? this.notes.get(id)
+      if (!from || (!typed && textOf(from) === text)) continue
+      this.#typed.set(id, { text, from, at: Date.now() })
+      ids.push(id)
+    }
+    if (!ids.length) return
+    this.#schedule()
+    this.onchange(ids)
+  }
+
+  create(path: string, text: string): string {
+    const id = crypto.randomUUID()
+    const at = Date.now()
+    this.#typed.set(id, { text, at, from: newNote(id, path, text, at) })
+    this.#schedule()
+    this.onchange([id])
+    return id
+  }
+
+  #schedule() {
+    this.#timer ??= setTimeout(() => {
+      this.#timer = undefined
+      void this.#write()
+    }, Math.max(0, this.#wrote + PAUSE - Date.now()))
+  }
+
+  /** Writes everything that is only in memory. False: the device refused. */
+  async flush(): Promise<boolean> {
+    while (this.#typed.size) if (!await this.#write()) return false
+    return true
+  }
+
+  /** The window may be gone in a moment. A write reads the note first, and that takes too
+   *  long then, but this is done at once. */
+  async leave(): Promise<void> {
+    if (this.#erased || !this.#typed.size) return
+    const before = new Map(this.#writing ? this.#batch : [])
+    const typed: Left[] = [...this.#typed].map(([id, { text, at, from }]) => ({ id, text, at, from, before: before.get(id)?.text }))
+    try { localStorage.setItem(this.#left, JSON.stringify(typed)) } catch { /* it is full, so the write has to make it */ }
+    await this.flush()
+  }
+
+  async #takeOver(key: string) {
+    const typed: Left[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (!typed.every(one => one.from.path)) return
+    const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
+      && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
+    if (!stored) return localStorage.removeItem(key) // signed out
+    typed.forEach(({ id, text, at, from, before }, i) => {
+      const note = stored[i]
+      if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, from: note && textOf(note) === before ? note : from })
+    })
+    if (await this.flush()) localStorage.removeItem(key)
+  }
+
+  #write(): Promise<boolean> {
+    this.#writing ??= this.#writeNow().finally(() => {
+      this.#writing = null
+      this.#wrote = Date.now()
+      if (!this.#typed.size) localStorage.removeItem(this.#left) // or it would come back over what is newer
+      if (this.#typed.size && !this.failed) this.#schedule()
+    })
+    return this.#writing
+  }
+
+  async #writeNow(): Promise<boolean> {
+    const batch = this.#batch = [...this.#typed]
+    if (!batch.length) return true
+    let written: { id: string; typed: Typed; next: Note[] }[]
+    try {
+      written = await this.#db.run('readwrite', async notes => {
+        const out = []
+        for (const [id, typed] of batch) {
+          const stored = await ask<Note | undefined>(notes.get(id))
+          const next = edited(stored, typed, () => crypto.randomUUID(), () => this.paths())
+          for (const note of next) if (note !== stored) notes.put(note)
+          out.push({ id, typed, next })
+        }
+        return out
+      })
+    } catch (error) {
+      console.error('Logbook could not write to this device', error)
+      this.failed = true
+      clearTimeout(this.#timer)
+      this.#timer = setTimeout(() => { this.#timer = undefined; void this.#write() }, 5000)
+      this.onchange(batch.map(([id]) => id))
+      return false
+    }
+    this.failed = false
+    const ids: string[] = []
+    for (const { id, typed, next } of written) {
+      for (const note of next) { this.notes.set(note.id, note); ids.push(note.id) }
+      const now = next[next.length - 1]
+      const latest = this.#typed.get(id)!
+      this.#typed.delete(id)
+      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: now })
+      if (now.id !== id) this.onsplit(id, now.id)
+    }
+    this.#tell(ids)
+    return true
+  }
+
+  #tell(ids: string[], server = false) {
+    this.#channel.postMessage({ ids, server })
+    this.onchange(ids)
+  }
+
+  /** Changes notes in one transaction. work gets the notes as they are stored,
+   *  and gives back what they should be: null removes one, and a note that is
+   *  not in the list is added. */
+  async change(ids: string[], work: (stored: (Note | undefined)[]) => (Note | null | undefined)[]): Promise<(Note | null | undefined)[]> {
+    const changed: string[] = []
+    const next = await this.#db.run('readwrite', async notes => {
+      const stored = await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
+      const next = work(stored)
+      next.forEach((note, i) => {
+        if (note === stored[i] || note === undefined) return
+        if (note) notes.put(note)
+        else notes.delete(ids[i])
+        changed.push(note ? note.id : ids[i])
+      })
+      return next
+    })
+    for (const note of next) if (note && changed.includes(note.id)) this.#have(note)
+    next.forEach((note, i) => { if (note === null) this.notes.delete(ids[i]) }) // but not what is being typed in it
+    if (changed.length) this.#tell(changed)
+    return next
+  }
+
+  async setServer(server: Server): Promise<void> {
+    await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') })
+    this.#know(server)
+    this.#tell([], true)
+  }
+
+  /** The note to show at the next start. */
+  async setOpen(id: string | null): Promise<void> {
+    await this.#db.run('readwrite', async (_, device) => { id ? device.put(id, 'open') : device.delete('open') }).catch(() => {})
+  }
+
+  /** Puts a note in the trash. A note that never had anything in it is only
+   *  forgotten, and then this is false. */
+  async trash(id: string): Promise<boolean> {
+    await this.flush()
+    const [kept] = await this.change([id], ([note]) => [note && discarded(note, Date.now())])
+    return Boolean(kept)
+  }
+
+  async untrash(id: string): Promise<boolean> {
+    const [note] = await this.change([id], ([note]) => [note && untrashed(note, Date.now())])
+    return Boolean(note)
+  }
+
+  /** Gives a note another path, if the server never heard of it. False: it did. */
+  async rename(id: string, path: string): Promise<boolean> {
+    if (!await this.flush()) throw new Error('The device is full')
+    const [note] = await this.change([id], ([note]) => [note && isLocal(note) ? { ...note, path, refused: undefined } : undefined])
+    return Boolean(note)
+  }
+
+  /** Reads the waiting files again. Another window may have added one. */
+  async loadFiles(): Promise<Waiting[]> {
+    const all = await this.#db.files('readonly', files => ask<Waiting[]>(files.getAll()))
+    this.files = new Map(all.map(file => [file.name, file]))
+    this.onchange([])
+    return all
+  }
+
+  /** Keeps a file here until the server has it. Fails if there is no room, or
+   *  if a file with this name waits already. */
+  async addFile(name: string, data: Blob): Promise<void> {
+    await this.#changeFiles(files => files.add({ name, data } satisfies Waiting))
+  }
+
+  /** The server has it. */
+  async forgetFile(name: string): Promise<void> {
+    await this.#changeFiles(files => files.delete(name))
+  }
+
+  /** The server will not take it as it is. Without a reason, it is sent again. */
+  async refuseFile({ name, data }: Waiting, refused?: string): Promise<void> {
+    await this.#changeFiles(files => files.put({ name, data, refused } satisfies Waiting))
+  }
+
+  async #changeFiles(work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
+    await this.#db.files('readwrite', async files => { await ask(work(files)) })
+    await this.loadFiles()
+    this.#channel.postMessage({ ids: [], files: true })
+  }
+
+  /** A file that was not sent yet, by its name, so that it can be shown. */
+  waitingFile(name: string): Blob | undefined { return this.files.get(name)?.data }
+
+  /** What to send now, oldest first, so that the files keep that order too. */
+  due(now: number): Note[] {
+    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => a.modified - b.modified)
+  }
+
+  async erase(): Promise<void> {
+    clearTimeout(this.#timer)
+    this.#erased = true
+    this.#typed.clear()
+    const forget = () => left().forEach(key => localStorage.removeItem(key))
+    forget()
+    await this.#db.erase()
+    forget() // another window may have closed meanwhile
+  }
+}

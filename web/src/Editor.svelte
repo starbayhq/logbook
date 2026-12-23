@@ -18,12 +18,14 @@
     finding: boolean
     oninput: (text: string) => void
     onfiles: (files: File[]) => void
-    /** The names that fit what was typed after [[. */
-    suggest: (typed: string) => Name[]
+    /** The names that fit what was typed after [[, or after ![[ to show it. */
+    suggest: (typed: string, shown: boolean) => Name[]
+    /** When this changes, there may be more names. */
+    known: unknown
     /** What the line with the caret works out to. */
     answer?: string | null
   }
-  let { id, text, atEnd, hidden, finding, oninput, onfiles, suggest, answer = $bindable(null) }: Props = $props()
+  let { id, text, atEnd, hidden, finding, oninput, onfiles, suggest, known, answer = $bindable(null) }: Props = $props()
 
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
@@ -159,9 +161,14 @@
     begin = name === null ? -1 : s - name.length
     caret = s
     if (begin !== closed) closed = -1
-    names = name === null || begin === closed ? [] : suggest(name)
+    names = name === null || begin === closed ? [] : suggest(name, v[begin - 3] === '!')
     picked = 0
   }
+
+  $effect(() => {
+    void known
+    untrack(() => { if (begin >= 0 && field.selectionStart === caret && document.activeElement === field) offerNames() })
+  })
 
   function choose(name: Name) {
     if (offered()) apply(putName(field.value, begin, caret, name.link))
@@ -305,7 +312,7 @@
       oncompositionupdate={composing} oncompositionend={() => native = false}></textarea>
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->
-      <div class="names" id="names" role="listbox" tabindex="-1" aria-label="Notes" onmousedown={event => event.preventDefault()} {@attach place}>
+      <div class="names" id="names" role="listbox" tabindex="-1" aria-label="Notes and files" onmousedown={event => event.preventDefault()} {@attach place}>
         {#each names as name, i (name.id)}
           <button id={'name-' + name.id} role="option" tabindex="-1" aria-selected={i === picked} onclick={() => choose(name)}><span>{name.title}</span>{#if name.more}<small>{name.more}</small>{/if}</button>
         {/each}

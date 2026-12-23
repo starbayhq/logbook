@@ -1,8 +1,10 @@
-// The names of notes to choose from while a [[link]] is being typed.
+// The names of notes and files to choose from while a [[link]] is being typed.
+import type { Asset } from './api.ts'
+import { finder } from './files.ts'
 import type { Change } from './markdown.ts'
 import { bytesOf, type Note } from './model.ts'
 import { changeLinks, shortest } from './rename.ts'
-import { bare, fileName, folder, frontMatter, isTimed, summary } from './text.ts'
+import { bare, ENDING, fileName, folder, frontMatter, isTimed, summary } from './text.ts'
 
 export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string }
 
@@ -44,9 +46,46 @@ function rank(name: string, want: string): number {
   return 2
 }
 
+/** The files on the server, and what finds one by the name that a link says. */
+export class Files {
+  readonly all: Asset[]
+  readonly find: ReturnType<typeof finder>
+  constructor(all: Asset[]) {
+    this.find = finder(all)
+    this.all = all.filter(file => ENDING.test(file.path)).sort((a, b) => b.modified - a.modified) // no link can say the others
+  }
+
+  /** The shortest name that leads to a file from the note at from. */
+  link(path: string, from: string): string | undefined {
+    const way = path.split('/')
+    return /[|[\]#]/.test(path) ? undefined : way.map((_, i) => way.slice(-1 - i).join('/')).find(name => this.find(name, from)?.path === path)
+  }
+}
+
 /** The names that fit best, for a link in the note at from. Entries only take
- *  the room that notes with a name of their own leave. */
-export function names(notes: Note[], typed: string, from: string, logs: string): Name[] {
+ *  the room that notes with a name of their own leave, and files what is left then.
+ *  After ![[ the files come first. */
+export function names(notes: Note[], typed: string, from: string, logs: string, files?: Files, shown = false): Name[] {
+  const of = files ? fileNames(files, typed, from) : []
+  const rest = shown ? ROWS - of.length : ROWS
+  const some = noteNames(notes, typed, from, logs, rest)
+  return shown ? [...of, ...some] : [...some, ...of.slice(0, ROWS - some.length)]
+}
+
+function fileNames(files: Files, typed: string, from: string): Name[] {
+  const want = typed.trimStart().toLowerCase()
+  const found = files.all.map(({ path }) => ({ path, order: want ? rank((want.includes('/') ? path : fileName(path)).toLowerCase(), want) : 0 }))
+    .filter(one => one.order < 3).sort((a, b) => a.order - b.order)
+  const out: Name[] = []
+  for (const { path } of found) {
+    if (out.length === ROWS) break
+    const link = files.link(path, from)
+    if (link) out.push({ id: 'file-' + out.length, title: fileName(path), more: folder(path), link })
+  }
+  return out
+}
+
+function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number): Name[] {
   const want = typed.trimStart().toLowerCase()
   const found: { note: Note; order: number; called: Note[] }[] = []
   for (const [name, called] of Map.groupBy(notes, note => bare(fileName(note.path)))) for (const note of called) {
@@ -57,7 +96,7 @@ export function names(notes: Note[], typed: string, from: string, logs: string):
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
   const out: (Name & { path: string })[] = []
   for (const { note, called } of found) {
-    if (out.length === ROWS) break
+    if (out.length >= most) break
     const { id, path } = note
     const link = shortest(path, from, called) // only a note that is called the same can be in its way
     if (link) out.push({ id, path, title: titleOf(note), more: '', link })

@@ -6,12 +6,13 @@ must not make an earlier one slower.
 ## 0.1, now
 
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
-calculator, tasks, names to choose from after `[[`, search, entries, folders,
-making, renaming and moving them, trash, the offline app, sync, changes from
-elsewhere that appear at once, keeping both versions when two devices change one note,
-pictures, PDFs and other files, a list of them that shows which ones no note
-uses, passkeys, saving pages from the browser and from Android's share menu, and
-agents over MCP.
+calculator, tasks, names of notes and files to choose from after `[[`, search,
+entries, folders, making, renaming and moving them, trash, the offline app,
+sync, changes from elsewhere that appear at once, keeping both versions when two
+devices change one note and showing the words that differ, pictures, PDFs and
+other files, a list of them that shows which ones no note uses, passkeys, saving
+pages from the browser and from Android's share menu, and agents over MCP, which
+also look at pictures, read PDFs and add files.
 
 Still to do:
 
@@ -19,12 +20,10 @@ Still to do:
 
 ## 0.2, faster and easier
 
-- Names of pictures and other files to choose from after `[[`, as for notes. The
-  app has to keep the list of files on the device for that.
-- Agents that read PDFs and add files. They can look at pictures already.
+- Names of files after `[[` without a connection too. The app has to keep the list
+  of files on the device for that.
 - Sync that asks only for what changed. Today every device asks for the whole
   list, which is fine for 5,000 notes.
-- Showing the exact lines that differ when two versions meet.
 - Pinned notes.
 
 ## 0.3, a longer memory

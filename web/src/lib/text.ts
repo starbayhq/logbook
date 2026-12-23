@@ -66,6 +66,8 @@ export const isNote = (path: string) => /\.(?:md|markdown)$/i.test(path)
 
 export const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i
 export const PDF = /\.pdf$/i
+/** What a name ends in that means a file, unless a note has it. */
+export const ENDING = /\.(?!(?:md|markdown)$)(?=\d*[a-z])[a-z\d]{1,8}$/i
 
 /** A # and then this is no tag: only a number, or a color such as #a7c489. */
 export const NO_TAG = /(?!(?:\d+|(?=[a-f]*\d)[\da-f]{6}(?:[\da-f]{2})?)(?![\p{L}\p{M}\p{N}_/-]))/iu.source

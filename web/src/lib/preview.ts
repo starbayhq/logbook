@@ -3,7 +3,7 @@
 import { Marked, Renderer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
-import { decoded, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
+import { decoded, ENDING, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
 export interface Around {
@@ -21,7 +21,6 @@ const MOST = 8 << 20
 const plain = new Renderer()
 
 const WEB = /^(?:https?:\/\/|mailto:)/i
-const ENDING = /\.(?!(?:md|markdown)$)(?=\d*[a-z])[a-z\d]{1,8}$/i
 
 const WIKI = /^(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/
 const EMBED = /^ {0,3}!\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\][ \t]*(?:\n|$)/

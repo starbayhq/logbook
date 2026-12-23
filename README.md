@@ -87,7 +87,8 @@ word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
 Notes are Markdown, and two things are quicker to write:
 
 - `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
-  After `[[`, the names of notes that fit are there to choose from.
+  After `[[`, the names of notes and files that fit are there to choose from.
+  After `![[`, which shows a picture or a note in place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
 

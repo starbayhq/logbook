@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Note } from '../src/lib/model.ts'
-import { names, putName, typedName } from '../src/lib/names.ts'
+import { Files, names, putName, typedName } from '../src/lib/names.ts'
 
 const note = (path: string, modified: number, raw = ''): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
 const notes = [
@@ -34,6 +34,23 @@ test('what tells two notes apart, and a name that is not the title', () => {
   assert.deepEqual(found('crew').map(({ title, more, link }) => [title, more, link]), [['Crew', 'Letters', 'Crew'], ['Crew', 'Projects', 'Projects/Crew']])
   assert.deepEqual(found('crew', 'Projects/Harbor.md').map(one => one.link), ['Letters/Crew', 'Crew']) // Crew is the one beside it
   assert.deepEqual(found('wall').map(({ title, more }) => [title, more]), [['The harbor wall', 'x']])
+})
+
+test('files come after the notes, and first after ![[', () => {
+  const files = new Files([
+    { path: 'Projects/pier.png', size: 1, modified: 9 }, { path: 'assets/Harbor plan.pdf', size: 1, modified: 5 }, { path: 'assets/pier.png', size: 1, modified: 7 },
+    { path: 'assets/a#b.png', size: 1, modified: 8 }, { path: 'assets/Makefile', size: 1, modified: 8 },
+  ])
+  const some = (typed: string, shown = false, from = 'Logs/a.md') => names(notes, typed, from, 'Logs', files, shown).map(one => one.link)
+  assert.deepEqual(some('harbor p'), ['Harbor plan.pdf'])
+  assert.deepEqual(some('harb'), ['Harbor lights', 'Harbor', 'Old harbor', 'x', 'Unharbored', '2026-12-23-101530', 'Harbor plan.pdf'])
+  assert.deepEqual(some('harb', true), ['Harbor plan.pdf', 'Harbor lights', 'Harbor', 'Old harbor', 'x', 'Unharbored', '2026-12-23-101530'])
+  assert.deepEqual(some('', true).slice(0, 4), ['Projects/pier.png', 'pier.png', 'Harbor plan.pdf', 'Unharbored']) // no link can say a#b, and Makefile would be a note
+  assert.equal(some('').length, 7)
+  assert.deepEqual(some('pier'), ['Projects/pier.png', 'pier.png'])
+  assert.deepEqual(some('pier', false, 'Projects/Harbor.md'), ['pier.png', 'assets/pier.png']) // the one beside the note is the short one
+  assert.deepEqual(some('assets/'), ['pier.png', 'Harbor plan.pdf'])
+  assert.deepEqual(names(notes, 'pier', 'a.md', 'Logs', files).map(({ title, more }) => [title, more]), [['pier.png', 'Projects'], ['pier.png', 'assets']])
 })
 
 test('where a name is being typed', () => {

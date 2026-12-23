@@ -4,7 +4,7 @@ import { received } from './clip.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
 import { bytesOf, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
-import { names } from './names.ts'
+import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { folders, moved, pathProblem, relinker, spelled } from './rename.ts'
 import { search, tags } from './search.ts'
@@ -86,6 +86,9 @@ export class App {
   /** Files that the server did not take. */
   refused = $state.raw<Waiting[]>([])
   toast = $state.raw<Toast | null>(null)
+  /** The files on the server, since a link was typed in this window. */
+  known = $state.raw<Files | undefined>()
+  #asked = 0
 
   sync = $state<State>('idle')
   progress = $state.raw<{ done: number; all: number } | null>(null)
@@ -394,8 +397,15 @@ export class App {
   }
 
   /** The names to offer for what was typed after [[ in the open note. The shortest
-   *  link can only be told when every name is known. */
-  names = (typed: string) => !this.store.server.etag && !this.store.missing.size ? [] : names(this.#all(), typed, this.page?.path ?? '', this.store.server.logs)
+   *  link can only be told when every name is known. Quick Log offers only notes. */
+  names = (typed: string, shown: boolean) => {
+    if (!this.store.server.etag && !this.store.missing.size) return []
+    if (!this.quick && this.sync !== 'offline' && Date.now() - this.#asked > 60_000) {
+      this.#asked = Date.now()
+      void files().then(all => { this.known = new Files(all) }, () => {}) // without a connection, those from before
+    }
+    return names(this.#all(), typed, this.page?.path ?? '', this.store.server.logs, this.known, shown)
+  }
 
   /** Opens that note. */
   follow(target: string, from: string) {

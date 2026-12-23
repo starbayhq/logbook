@@ -481,6 +481,48 @@ test('nothing comes from another server, and the page allows nothing else', asyn
   expect(refused).toEqual([])
 })
 
+test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
+  harbor.write('Pier.md', 'x\n')
+  harbor.write('assets/pier at dawn.png', 'x')
+  harbor.write('assets/old/pier plan.pdf', 'x')
+  let go = () => {}
+  const held = new Promise<void>(resolve => { go = resolve })
+  harbor.before = path => path === '/api/files' ? held : undefined
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const names = page.getByRole('option')
+  await newNote(page)
+  await page.keyboard.type('![[pier')
+  await expect(names).toHaveText(['Pier'])
+  go() // the files arrive while the list is there
+  await expect(names).toHaveText([/^pier (at dawn.png|plan.pdf)assets/, /^pier (at dawn.png|plan.pdf)assets/, 'Pier'])
+  await page.keyboard.type(' at')
+  await expect(names).toHaveText(['pier at dawn.pngassets'])
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('\n[[pier')
+  await expect(names.first()).toHaveText('Pier')
+  await expect(names).toHaveCount(3)
+  harbor.wire = 'cut' // they stay for this window
+  await page.keyboard.type(' plan')
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toHaveValue('![[pier at dawn.png]]\n[[pier plan.pdf]]')
+  harbor.wire = 'fine'
+
+  await page.evaluate(() => sessionStorage.setItem('logbook.small', '1'))
+  await page.reload()
+  await page.locator('main').waitFor()
+  let asked = 0
+  harbor.before = path => { if (path === '/api/files') asked++ }
+  await newNote(page)
+  await page.keyboard.type('![[pier')
+  const notes = ['Pier', /^!\[\[pier at dawn/] // the log from before has it in its first line
+  await expect(names).toHaveText(notes)
+  await page.waitForTimeout(300)
+  await expect(names).toHaveText(notes)
+  expect(asked).toBe(0)
+  expect(laptop.problems).toEqual([])
+})
+
 test('Esc sends the note and closes the small window, and no other', async ({ harbor }) => {
   const laptop = await harbor.device()
   harbor.write('Pier 2.md', 'x\n')

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -670,5 +671,86 @@ func TestFoldersInAFolderComeBackWithoutNotes(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(dir, "Work/empty/sub")); err != nil || !info.IsDir() {
 		t.Fatal(err)
+	}
+}
+
+// Another program puts links in the place of a file and of a folder all the time. What
+// is behind them has other limits.
+func TestLinksThatComeAndGo(t *testing.T) {
+	v, dir := open(t, map[string]string{"P/x.md": "public", "P/d/y.md": "public", "Private/x.md": "secret", "Private/y.md": "secret", "Private/assets/z": "z"})
+	at := func(p string) string { return filepath.Join(dir, p) }
+	stop, stopped := make(chan bool), make(chan bool)
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			os.Symlink("../Private/x.md", at("P/.link"))
+			os.Rename(at("P/.link"), at("P/x.md"))
+			os.WriteFile(at("P/.file"), []byte("public"), 0o600)
+			os.Rename(at("P/.file"), at("P/x.md"))
+			os.Rename(at("P/d"), at("P/.d"))
+			os.Symlink("../Private", at("P/d"))
+			os.Remove(at("P/d"))
+			os.Rename(at("P/.d"), at("P/d"))
+			os.Rename(at("P/assets"), at("P/.assets"))
+			os.Symlink("../Private/assets", at("P/assets"))
+			os.Remove(at("P/assets"))
+			os.Rename(at("P/.assets"), at("P/assets"))
+		}
+	}()
+	good := 0
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		for _, p := range []string{"P/x.md", "P/d/y.md"} {
+			if file, _, err := v.Open(p); err == nil {
+				if data, _ := io.ReadAll(file); string(data) == "secret" {
+					t.Fatal("a file from elsewhere: " + p)
+				}
+				file.Close()
+				good++
+			}
+			if note, _ := v.read(p); note != nil && note.Text == "secret" {
+				t.Fatal("a note from elsewhere: " + p)
+			}
+			v.Scan([]Note{{Path: p}}, func(_ int, text []byte) {
+				if string(text) == "secret" {
+					t.Error("found elsewhere: " + p)
+				}
+			})
+		}
+		v.AddFile("P", "P/assets/"+rand.Text(), strings.NewReader("x"), func(string) error { return nil })
+	}
+	close(stop)
+	<-stopped
+	if entries, _ := os.ReadDir(at("Private/assets")); good < 100 || len(entries) != 1 {
+		t.Fatal(good, entries)
+	}
+}
+
+// The folder for files is replaced while a file comes in.
+func TestAFolderThatChangesDuringAFile(t *testing.T) {
+	for name, put := range map[string]func(dir string){
+		"a link":         func(dir string) { os.Symlink("Private", filepath.Join(dir, "assets")) },
+		"another folder": func(dir string) { os.Mkdir(filepath.Join(dir, "assets"), 0o700) },
+		"nothing":        func(string) {},
+	} {
+		v, dir := open(t, map[string]string{"assets/old.png": "old", "Private/a.md": "a"})
+		_, err := v.AddFile("", "assets/new.png", strings.NewReader("new"), func(string) error {
+			os.Rename(filepath.Join(dir, "assets"), filepath.Join(dir, "was"))
+			put(dir)
+			return nil
+		})
+		was, _ := os.ReadDir(filepath.Join(dir, "was"))
+		private, _ := os.ReadDir(filepath.Join(dir, "Private"))
+		now, _ := os.ReadDir(filepath.Join(dir, "assets"))
+		if name == "a link" {
+			now = nil
+		}
+		if err == nil || len(was) != 1 || len(private) != 1 || len(now) != 0 {
+			t.Error(name, err, was, private, now)
+		}
 	}
 }

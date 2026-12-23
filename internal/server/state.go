@@ -339,8 +339,15 @@ func (s *State) moved(from, to string) error {
 
 // agent returns nil if key belongs to no agent.
 func (s *State) agent(key string, now time.Time) (*Agent, error) {
+	return s.agentWith(digest(key), now)
+}
+
+// agentWith is agent for the hash of a key.
+func (s *State) agentWith(hash string, now time.Time) (*Agent, error) {
 	f, err := s.load()
-	hash := digest(key)
+	if err != nil {
+		return nil, err
+	}
 	for _, one := range f.Agents {
 		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) != 1 {
 			continue
@@ -355,7 +362,7 @@ func (s *State) agent(key string, now time.Time) (*Agent, error) {
 				return nil
 			})
 		}
-		return &one, err
+		return &one, nil
 	}
-	return nil, err
+	return nil, nil
 }

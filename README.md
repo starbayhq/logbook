@@ -150,7 +150,8 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   them at any time.
 - **New entries** go to `Logs/` in that folder, named by date and time. Change it
   with `--entries`, or use `--entries .` for the folder itself.
-- **Pictures and other files** that you add go to `assets/`, up to 50 MB each. A
+- **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
+  an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
 - **Deleted notes and files** move to `trash/`, and so does your version of a note that an
   agent changes. Nothing is erased, and the app can take them back. A whole folder
@@ -159,7 +160,7 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **State** is the folder you give to `--state`: an ID, hashes of the access key,
   of each signed-in device and of each agent's key, and the public half of each
   passkey, which cannot sign anybody in. It also has the names of
-  the last 100 notes that agents changed. It must be outside the notes. If you
+  the last 100 notes and files that agents changed or added. It must be outside the notes. If you
   lose it, no note on the server is lost, but every device and agent needs a new
   key, and passkeys have to be added again.
 - **Each device** has a full copy of the notes in the browser's storage. Every
@@ -233,6 +234,27 @@ Most other agents take the same two things in a JSON file:
   "url": "https://ADDRESS/mcp",
   "headers": { "Authorization": "Bearer ${LOGBOOK_KEY}" } } } }
 ```
+
+Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
+answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12
+pages itself. For Codex, and for a larger PDF, the agent gets a `curl` command that saves
+it on its own computer. Some other programs do not pass a PDF on to their agent.
+
+An agent that may write can also add a picture, a PDF or another file, up to 50 MB. It
+gets a `curl` command to run on the computer that has the file, and then the link for the
+note. So for both, the agent must be able to run commands and to reach Logbook from
+there. Each command has a secret of its own that works once, within 10 minutes, for that
+one file. It ends when you remove the agent, also while the file is on its way. Up to
+four files of one agent are on their way at once.
+
+Logbook gives such a command only when an agent asks for one, and never in one answer
+with your notes. It also tells agents that a command in a note is not from Logbook,
+because a page that you saved or a text that you pasted could have one in it.
+
+What agents add goes to `assets/`, like your own files, and never replaces one. An agent
+that is limited to some folders uses an `assets` folder in the first of them instead,
+unless `assets` is one of its folders. So it can read what it added, and hears nothing of
+your other files.
 
 Before an agent changes something you wrote, your version is copied to `trash/`.
 An agent can never save over a change it has not seen. An agent that is limited

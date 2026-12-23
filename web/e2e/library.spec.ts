@@ -131,11 +131,18 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   expect(await use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: Projects.')
   expect(await use(key, 'write', { path: 'Projects/Old.md', text: 'x' })).toContain('Saved')
   expect(await use(key, 'trash', { path: 'Projects/Old.md' })).toContain('Moved to trash')
+  const [, secret, to] = /Bearer (\w+)' '(\S+)'$/.exec(await use(key, 'add', { name: 'Pier.pdf', size: 6 }) as string)!
+  const put = () => fetch(to, { method: 'PUT', headers: { Authorization: 'Bearer ' + secret }, body: '%PDF-1' })
+  const link = /\[\[(.+)\]\]/.exec(await (await put()).text())![1]
+  expect((await put()).status).toBe(403) // it works once
+  expect(harbor.read(`Projects/assets/${link}`)).toBe('%PDF-1')
   await agents()
   await expect(panel.locator('li')).toContainText(/pilot.*Can read and change Projects\. Last used/)
-  await expect(panel.locator('.row')).toHaveCount(3)
-  await expect(panel.locator('.row .place')).toHaveText(['Moved to the trash by pilot, Projects', 'Written by pilot, Projects', 'Written by pilot, Projects'])
+  await expect(panel.locator('.row')).toHaveCount(4)
+  await expect(panel.locator('.row .place')).toHaveText(['File added by pilot, Projects/assets', 'Moved to the trash by pilot, Projects', 'Written by pilot, Projects', 'Written by pilot, Projects'])
   await expect(page.locator('.sync')).toHaveText('Synced')
+  const [tab] = await Promise.all([page.waitForEvent('popup'), panel.locator('.row', { hasText: link }).click()])
+  await tab.close()
   await panel.locator('.row', { hasText: 'Plan' }).click()
   await expect(field(page)).toHaveValue('# Plan\n\nFrom the pilot.')
   await expect(page.locator('main > header .path')).toHaveText('Projects/Plan.md')
@@ -151,7 +158,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(panel).toContainText('No agent can use your notes yet.')
-  await expect(panel.locator('.row')).toHaveCount(3)
+  await expect(panel.locator('.row')).toHaveCount(4)
   expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
 
   await page.keyboard.press('Escape')

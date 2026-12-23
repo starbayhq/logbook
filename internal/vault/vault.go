@@ -357,14 +357,15 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 		known, file := v.hashes[p], stampOf(info)
 		if known.file != file {
 			started := time.Now()
-			data, err := v.root.ReadFile(p)
-			if errors.Is(err, fs.ErrNotExist) {
+			data, now, err := v.load(p)
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			known = hashed{file: file}
+			info = now
+			known = hashed{file: stampOf(info)}
 			if utf8.Valid(data) {
 				known.hash = hashOf(data)
 			}
@@ -433,19 +434,49 @@ func (v *Vault) stat(p string) (fs.FileInfo, error) {
 	return info, err
 }
 
+// open opens the ordinary file at p. Another program can put a link in its place at any
+// time, which could lead to what an agent may not see. So this opens first, and then
+// looks whether that is what is there.
+func (v *Vault) open(p string) (*os.File, fs.FileInfo, error) {
+	for range 10 {
+		file, failed := v.root.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // or a pipe holds it up
+		info, err := v.stat(p)
+		if failed == nil {
+			opened, bad := file.Stat()
+			if err == nil && bad == nil && os.SameFile(info, opened) {
+				return file, opened, nil
+			}
+			file.Close()
+			err = cmp.Or(err, bad)
+		} else if !errors.Is(failed, fs.ErrNotExist) {
+			err = cmp.Or(err, failed)
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		// It was replaced in between, as many programs do to save.
+	}
+	return nil, nil, errors.New("another program keeps replacing a file")
+}
+
+// load reads the whole file at p. One that is too large for a note is no note.
+func (v *Vault) load(p string) ([]byte, fs.FileInfo, error) {
+	file, info, err := v.open(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer file.Close()
+	if info.Size() > MaxNote {
+		return nil, nil, ErrPath
+	}
+	data := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
+	_, err = data.ReadFrom(file)
+	return data.Bytes(), info, err
+}
+
 // read returns nil without an error if there is no file at p.
 func (v *Vault) read(p string) (*Content, error) {
-	info, err := v.stat(p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if info.Size() > MaxNote {
-		return nil, ErrPath
-	}
-	data, err := v.root.ReadFile(p)
+	data, info, err := v.load(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -536,11 +567,13 @@ func (v *Vault) file(p string) (fs.FileInfo, error) {
 
 // Open opens the file at p, which Find returned.
 func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
-	info, err := v.file(p)
-	if err != nil {
+	if _, err := v.file(p); err != nil {
 		return nil, nil, err
 	}
-	file, err := v.root.Open(p)
+	file, info, err := v.open(p)
+	if errors.Is(err, ErrPath) {
+		err = fs.ErrNotExist
+	}
 	return file, info, err
 }
 
@@ -730,7 +763,7 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 		workers.Go(func() {
 			var data bytes.Buffer
 			for i := int(next.Add(1)) - 1; i < len(notes); i = int(next.Add(1)) - 1 {
-				file, err := v.root.Open(notes[i].Path)
+				file, _, err := v.open(notes[i].Path)
 				if err == nil {
 					data.Reset()
 					_, err = data.ReadFrom(file)
@@ -738,7 +771,7 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 				}
 				if err == nil {
 					look(i, data.Bytes())
-				} else if !errors.Is(err, fs.ErrNotExist) {
+				} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrPath) {
 					problems[worker] = err
 				}
 			}
@@ -947,51 +980,79 @@ func (v *Vault) syncDir(dir string) error {
 	return d.Sync()
 }
 
-// AddFile puts a file that is not a note, such as a picture, in the folder for
-// them, and returns its size. It never replaces a file. Adding the same bytes
-// again is a success, so a lost answer can be retried.
-func (v *Vault) AddFile(p string, data io.Reader) (size int64, err error) {
-	name, ok := strings.CutPrefix(p, assetsDir+"/")
-	if !ok || !validName(name) || isNote(name) || strings.ContainsFunc(name, unseen) {
-		return 0, ErrPath
+// AssetsIn is the folder for files that are not notes: the one for the whole vault,
+// or for one folder of it.
+func AssetsIn(folder string) string { return path.Join(folder, assetsDir) }
+
+// IsFileName tells whether AddFile takes a file with this name.
+func IsFileName(name string) bool {
+	return validName(name) && !isNote(name) && !strings.ContainsFunc(name, unseen)
+}
+
+// AddFile puts a file that is not a note, such as a picture, at p, which is in
+// AssetsIn(in). It returns where the file is, as that folder may have capitals. It
+// never replaces a file. Adding the same bytes again is a success, so a lost answer
+// can be retried. When all has come in, it asks sure with that path. After an error from
+// that, there is no file.
+func (v *Vault) AddFile(in, p string, data io.Reader, sure func(p string) error) (File, error) {
+	name, ok := strings.CutPrefix(p, AssetsIn(in)+"/")
+	if !ok || !IsFileName(name) || !validFolder(p) || v.inTrash(p) || isNote(in) {
+		return File{}, ErrPath
 	}
-	dir, err := v.assets()
+	dir, err := v.assets(in)
 	if err != nil {
-		return 0, err
+		return File{}, err
 	}
-	temp := hidden(dir, ".tmp")
-	file, err := v.root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// Everything goes through this one folder, also when another gets its name or a link does.
+	folder, err := v.root.OpenRoot(dir)
 	if err != nil {
-		return 0, err
+		return File{}, err
+	}
+	defer folder.Close()
+	temp := hidden("", ".tmp")
+	file, err := folder.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return File{}, err
 	}
 	defer func() {
 		file.Close()
-		v.root.Remove(temp)
+		folder.Remove(temp)
 	}()
 	// Nothing is locked while the bytes come in, which can take minutes.
 	sum := sha256.New()
-	if size, err = io.Copy(io.MultiWriter(file, sum), data); err != nil {
-		return 0, err
+	size, err := io.Copy(io.MultiWriter(file, sum), data)
+	if err != nil {
+		return File{}, err
 	}
 	if err := errors.Join(file.Sync(), file.Close()); err != nil {
-		return 0, err
+		return File{}, err
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	p = path.Join(dir, name)
-	if err := v.makeRoom(p, ""); err != nil {
-		return 0, err
+	if err := sure(p); err != nil {
+		return File{}, err
 	}
-	if err := link(v.root, temp, p); errors.Is(err, ErrName) {
+	there, err := v.lstat(dir)
+	if err != nil {
+		return File{}, err
+	}
+	if here, err := folder.Stat("."); err != nil || !os.SameFile(here, there) {
+		return File{}, cmp.Or(err, fs.ErrNotExist)
+	}
+	if err := v.makeRoom(p, ""); err != nil {
+		return File{}, err
+	}
+	if err := link(folder, temp, name); errors.Is(err, ErrName) {
 		if same, err := v.hasBytes(p, size, sum.Sum(nil)); err != nil {
-			return 0, err
+			return File{}, err
 		} else if !same {
-			return 0, ErrName
+			return File{}, ErrName
 		}
 	} else if err != nil {
-		return 0, err
+		return File{}, err
 	}
-	return size, v.syncDir(dir)
+	return File{Path: p, Size: size}, v.syncDir(dir)
 }
 
 // unseen finds what does not belong in the name of a file: a slash of either
@@ -1000,10 +1061,21 @@ func unseen(r rune) bool {
 	return r == '/' || r == '\\' || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp)
 }
 
-// assets returns the folder for files that are not notes, and makes it if there
-// is none. One with capitals is used as it is. Notes find a file by its name.
-func (v *Vault) assets() (string, error) {
-	entries, err := fs.ReadDir(v.root.FS(), ".")
+// assets returns the folder for files that are not notes in the folder in, or for the
+// whole vault if that is "", and makes it if there is none. One with capitals is used
+// as it is. Notes find a file by its name.
+func (v *Vault) assets(in string) (string, error) {
+	if in != "" {
+		// This makes the folder itself, and refuses one that is a symbolic link.
+		v.mu.Lock()
+		err := v.makeRoom(in+"/"+hidden("", ""), "")
+		v.mu.Unlock()
+		if err != nil {
+			return "", err
+		}
+	}
+	in = path.Clean(in)
+	entries, err := fs.ReadDir(v.root.FS(), in)
 	if err != nil {
 		return "", err
 	}
@@ -1017,25 +1089,28 @@ func (v *Vault) assets() (string, error) {
 		}
 	}
 	if dir != "" {
-		return dir, nil
+		return path.Join(in, dir), nil
 	}
-	if err := v.root.Mkdir(assetsDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	dir = path.Join(in, assetsDir)
+	if err := v.root.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", err
 	}
-	return assetsDir, v.syncDir(".")
+	return dir, v.syncDir(in)
 }
 
 // hasBytes tells whether there is an ordinary file at p with this content.
 func (v *Vault) hasBytes(p string, size int64, sum []byte) (bool, error) {
-	info, err := v.root.Lstat(p)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
-		return false, err
+	file, info, err := v.open(p)
+	if errors.Is(err, ErrPath) {
+		return false, nil
 	}
-	file, err := v.root.Open(p)
 	if err != nil {
 		return false, err
 	}
 	defer file.Close()
+	if info.Size() != size {
+		return false, nil
+	}
 	found := sha256.New()
 	_, err = io.Copy(found, file)
 	return bytes.Equal(found.Sum(nil), sum), err

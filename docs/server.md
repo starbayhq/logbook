@@ -116,8 +116,9 @@ restart. Give every agent the address where you open
 Logbook yourself, followed by `/mcp`, also an agent on the server itself. When it
 links to a note, it uses the address it is connected to. With
 `http://127.0.0.1:1248/mcp` everything else works too, but its links open only on
-the server. The [README](../README.md#ai-agents) shows the rest: limits, settings
-and taking a key away.
+the server. Files that agents add or save go through `/mcp/file`, so a proxy that lets
+only some paths through needs that one too. The [README](../README.md#ai-agents) shows
+the rest: limits, settings and taking a key away.
 
 ## Update, and go back
 
@@ -146,7 +147,7 @@ every day, and keep the copies on another machine. Logbook can keep running. Wit
 sudo sh -c 'umask 077; tar -C / -czf logbook-$(date +%F).tar.gz srv/notes var/lib/logbook'
 ```
 
-The state is only a few hashes, public keys and the names of notes that agents changed, but
+The state is only a few hashes, public keys and the names of notes and files that agents changed, but
 with it your devices stay signed in. Without it they see another notebook, and
 what they had not sent yet must be downloaded from each of them by hand.
 

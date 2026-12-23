@@ -15,7 +15,7 @@ import (
 // change is one thing that an agent did. It says which note, not what is in it.
 type change struct {
 	Agent string    `json:"agent"`
-	Did   string    `json:"did"` // wrote, edited, moved, trashed or restored, and only for folders made, removed or "trashed folder"
+	Did   string    `json:"did"` // wrote, edited, moved, trashed or restored, for other files added, and only for folders made, removed or "trashed folder"
 	Path  string    `json:"path"`
 	At    time.Time `json:"at"`
 }

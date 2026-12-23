@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -55,6 +56,10 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	if s.known(w, r) == nil {
 		return
 	}
+	if !plainHost.MatchString(r.Host) {
+		fail(w, http.StatusBadRequest, "host")
+		return
+	}
 	var req rpcRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		problem := &rpcError{Code: -32700, Message: "This is not one JSON-RPC request", status: http.StatusBadRequest}
@@ -83,7 +88,10 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	result, problem := s.answer(&desk{Server: s, agent: *agent, room: maxPictures, address: address(r)}, &req)
+	d := &desk{Server: s, agent: *agent, room: maxPictures, address: address(r)}
+	// Codex gives its model the letters of a PDF's base64, as many as fit.
+	d.noPDF = strings.HasPrefix(r.Header.Get("User-Agent"), "codex-mcp-client/")
+	result, problem := s.answer(d, &req)
 	if stateless && problem == nil {
 		result["resultType"] = "complete"
 		result["_meta"] = map[string]any{"io.modelcontextprotocol/serverInfo": about}
@@ -139,7 +147,7 @@ func (s *Server) answer(d *desk, req *rpcRequest) (map[string]any, *rpcError) {
 			if err != nil {
 				text = s.explain(err)
 			}
-			content := append([]any{map[string]string{"type": "text", "text": text}}, d.pictures...)
+			content := append([]any{map[string]string{"type": "text", "text": text}}, d.attached...)
 			return map[string]any{"content": content, "isError": err != nil}, nil
 		}
 		return nil, &rpcError{Code: -32602, Message: "There is no tool with this name"}
@@ -162,6 +170,10 @@ func reply(w http.ResponseWriter, id json.RawMessage, result map[string]any, pro
 	out.SetEscapeHTML(false)
 	out.Encode(answer)
 }
+
+// plainHost is a host with nothing that means more to a shell or to a model, because
+// answers have the address.
+var plainHost = regexp.MustCompile(`^[\w.:\[\]-]+$`)
 
 // address is where the owner opens Logbook, as this request reached it.
 func address(r *http.Request) string {

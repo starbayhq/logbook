@@ -2,7 +2,7 @@
      one is in this panel and nowhere else, until it closes. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { Agent, Agents, Change } from './lib/api.ts'
+  import { fileAddress, type Agent, type Agents, type Change } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { bytesOf } from './lib/model.ts'
@@ -12,7 +12,7 @@
   import Icon from './Icon.svelte'
 
   let { app, onclose, ontrash }: { app: App; onclose: () => void; ontrash: () => void } = $props()
-  const DID = { wrote: 'Written', edited: 'Edited', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
+  const DID = { wrote: 'Written', edited: 'Edited', added: 'File added', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
   const every = folders(untrack(() => app.store.paths()))
   let all = $state.raw<Agents | null>(null)
   let view = $state<'list' | 'add' | 'key'>('list')
@@ -86,7 +86,8 @@
   }
 
   function visit({ path, did }: Change) {
-    if (app.visit(path)) onclose()
+    if (did === 'added') open(fileAddress(path, ''), '_blank', 'noopener')
+    else if (app.visit(path)) onclose()
     else if (did.startsWith('trashed')) ontrash()
     else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
   }

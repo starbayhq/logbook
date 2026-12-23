@@ -54,6 +54,8 @@ type Server struct {
 	used    map[string]int64 // challenges, until they end anyway
 	seal    string           // makes them, until the server stops
 
+	handovers map[string]handover // by the hash of their secret
+
 	waiting waiting
 }
 
@@ -69,7 +71,7 @@ func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (http.Handle
 }
 
 func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
-	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text()}
+	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{}}
 }
 
 func (s *Server) handler(web fs.FS) (http.Handler, error) {
@@ -108,6 +110,8 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("POST /api/export", s.owner(s.ticket))
 	mux.HandleFunc("GET /api/export/{ticket}", s.export)
 	mux.HandleFunc("POST /mcp", s.mcp)
+	mux.HandleFunc("GET /mcp/file", s.give)
+	mux.HandleFunc("PUT /mcp/file", s.take)
 	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusMethodNotAllowed, "method") })
 	// The app's service worker takes what another site or app shares. Where it is not
 	// there yet, the app opens without it.
@@ -125,11 +129,11 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || r.URL.Path == "/mcp/file" {
 			h.Set("Cache-Control", "no-store")
 			limit := int64(maxBody)
 			switch r.URL.Path {
-			case "/api/file":
+			case "/api/file", "/mcp/file":
 				limit = maxFile
 			case "/api/session", "/api/session/passkey":
 				limit = maxKey
@@ -481,24 +485,40 @@ func (s *Server) unbin(from, to string) (string, error) {
 // addFile takes the bytes of one file as they are. The app gives it a name that
 // nothing else has.
 func (s *Server) addFile(w http.ResponseWriter, r *http.Request, _ string) {
-	if r.ContentLength > maxFile {
-		fail(w, http.StatusRequestEntityTooLarge, "large")
-		return
-	}
-	body := &slowly{body: r.Body, wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
-	body.wire.SetWriteDeadline(body.end.Add(filePause))
-	size, err := s.vault.AddFile(r.URL.Query().Get("path"), body)
-	var tooLarge *http.MaxBytesError
+	added, err := s.store(w, r, "", r.URL.Query().Get("path"), maxFile, func(string) error { return nil })
 	switch {
-	case errors.As(err, &tooLarge):
+	case errors.Is(err, errLarge):
 		fail(w, http.StatusRequestEntityTooLarge, "large")
-	case body.broken:
+	case errors.Is(err, errBroken):
 		fail(w, http.StatusBadRequest, "body") // most likely nobody is there to read this
 	case err != nil:
 		s.problem(w, r, err)
 	default:
-		send(w, r, http.StatusOK, map[string]int64{"size": size})
+		send(w, r, http.StatusOK, map[string]int64{"size": added.Size})
 	}
+}
+
+var (
+	errLarge  = errors.New("the file is too large")
+	errBroken = errors.New("the file did not come through")
+)
+
+// store adds the body as a file, if it has no more than size bytes. For sure, see AddFile.
+func (s *Server) store(w http.ResponseWriter, r *http.Request, in, p string, size int64, sure func(p string) error) (vault.File, error) {
+	if r.ContentLength > size {
+		return vault.File{}, errLarge
+	}
+	body := &slowly{body: http.MaxBytesReader(w, r.Body, size), wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
+	body.wire.SetWriteDeadline(body.end.Add(filePause))
+	added, err := s.vault.AddFile(in, p, body, sure)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return added, errLarge
+	}
+	if body.broken {
+		return added, errBroken
+	}
+	return added, err
 }
 
 // slowly reads a body that may take longer than the server allows for others.
@@ -594,7 +614,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, _ string) {
 	defer file.Close()
 	h := w.Header()
 	h.Set("Content-Security-Policy", picturePolicy)
-	kind := shown[strings.ToLower(path.Ext(info.Name()))]
+	kind := kindOf(info.Name())
 	if kind == "application/pdf" {
 		h.Set("Content-Security-Policy", pdfPolicy)
 	}

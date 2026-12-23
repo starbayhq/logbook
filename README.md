@@ -271,7 +271,8 @@ While Logbook is in view, a change from another device or an agent appears at
 once, and a file that another program changed within a few seconds.
 
 A save says which version it was made from. If the file has changed since, the
-server writes nothing, and the app shows both versions and asks which to keep.
+server writes nothing, and the app shows which lines and words differ and asks
+which version to keep.
 A note deleted on one device and changed on another is kept. If it may only have
 moved, the app asks before your changes go to the new place.
 
@@ -315,6 +316,7 @@ and cut the connection, kill the browser and fill the storage.
 | `web/src/lib/rename.ts` | Names a note or a folder can have, and links that go along |
 | `web/src/lib/passkeys.ts` | How the browser asks the device for a passkey |
 | `web/src/lib/names.ts` | Names to choose from after `[[` |
+| `web/src/lib/diff.ts` | What differs between two versions of a note |
 | `web/src/lib/clip.ts` | A page from another site or app as an entry, and the bookmark |
 | `web/src/lib/files.ts` | Which notes use a file |
 | `web/src/lib/preview.ts` | A note as a finished page |

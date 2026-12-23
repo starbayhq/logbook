@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { compare } from '../src/lib/diff.ts'
+
+/** Each line with its sign, and *stars* around the words that differ. */
+const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
+
+test('lines that only one version has', () => {
+  assert.deepEqual(said('a\nb\nc', 'a\nc'), [' a', '-b', ' c'])
+  assert.deepEqual(said('a\nc', 'a\nb\nc'), [' a', '+b', ' c'])
+  assert.deepEqual(said('one\ntwo', 'three\nfour'), ['-one', '-two', '+three', '+four'])
+  assert.deepEqual(said('', 'a'), ['-', '+a'])
+  assert.deepEqual(said('a\na', 'a'), [' a', '-a']) // a line that is there twice
+  assert.deepEqual(said('a\nb', 'b\na'), ['-a', ' b', '+a']) // another order
+})
+
+test('the words that differ in a line', () => {
+  assert.deepEqual(said('The launch is on Friday.', 'The launch is on Monday, at ten.'), ['-The launch is on *Friday*.', '+The launch is on *Monday, at ten*.'])
+  assert.deepEqual(said('- [ ] tell Sam', '- [x] tell Sam'), ['-- [* *] tell Sam', '+- [*x*] tell Sam'])
+  assert.deepEqual(said('Übung 🚢 eins', 'Übung 🚀 eins'), ['-Übung *🚢* eins', '+Übung *🚀* eins'])
+})
+
+test('what is the same is shown only around it', () => {
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`)
+  const mine = lines.join('\n'), other = lines.with(10, 'x').with(20, 'y').join('\n')
+  assert.deepEqual(said(mine, other), ['…8 lines are the same', ' line 8', ' line 9', '-line 10', '+x', ' line 11', ' line 12', '…5 lines are the same', ' line 18', ' line 19',
+    '-line 20', '+y', ' line 21', ' line 22', '…7 lines are the same'])
+  assert.deepEqual(said(lines.slice(0, 3).join('\n'), 'x\n' + lines.slice(0, 3).join('\n')), ['+x', ' line 0', ' line 1', ' line 2']) // one line is no less than what stands for it
+})
+
+test('nothing gets lost, and it is quick', () => {
+  let seed = 7
+  const some = (count: number, kinds: number) => Array.from({ length: count }, () => 'w' + (seed = seed * 48271 % 2147483647) % kinds)
+  for (let i = 0; i < 300; i++) {
+    const [a, b] = [some(i % 9, 3), some(i % 7, 3)]
+    const lines = compare(a.join('\n'), b.join('\n'))
+    if (lines.some(line => line.kind === '…')) continue
+    const of = (kind: string) => lines.filter(line => line.kind === ' ' || line.kind === kind).map(line => line.parts.map(([text]) => text).join('')).join('\n')
+    assert.deepEqual([of('-'), of('+')], [a.join('\n'), b.join('\n')])
+  }
+  for (const [a, b] of [[some(50_000, 1e9), some(50_000, 1e9)], [some(1400, 9), some(1400, 9)], [[some(1500, 1e9).join(' ')], [some(1500, 1e9).join(' ')]],
+    [some(300, 1e9).map(word => (word + ' ').repeat(60)), some(300, 1e9).map(word => (word + ' ').repeat(60))]]) {
+    const start = performance.now()
+    compare(a.join('\n'), b.join('\n'))
+    assert.ok(performance.now() - start < 500)
+  }
+})
+
+test('of very many changed lines, only the first', () => {
+  const lines = (sign: string) => Array.from({ length: 200_000 }, () => sign).join('\n')
+  const all = said('top\n' + lines('a'), 'top\n' + lines('b'))
+  assert.equal(all.length, 2003)
+  assert.deepEqual([all[0], all[1], all[1001], all[1002], all[2002]], [' top', '-a', '…199,000 more lines are not shown', '+b', '…199,000 more lines are not shown'])
+})

@@ -190,8 +190,9 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   await expect(status(won)).toHaveText('Synced')
   await expect(field(lost)).toHaveValue(mine)
   expect(harbor.read(path)).toBe(theirs + '\n')
-  await lost.getByRole('button', { name: 'Show the other version' }).click()
-  await expect(lost.locator('pre')).toContainText(theirs)
+  await lost.getByRole('button', { name: 'Show what differs' }).click()
+  await expect(lost.locator('pre')).toHaveText(`−\u00a0${mine}\n+\u00a0${theirs}\n`)
+  await expect(lost.locator('pre b')).toHaveText([mine, theirs].map(text => text.slice(6)))
   // Writing goes on, and still nothing is sent.
   await field(lost).press('Control+End')
   await lost.keyboard.type('!')
@@ -532,6 +533,21 @@ test('unsent words do not go into another note that begins with the same text', 
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read('Tuesday.md')).toBe('# Daily template\n')
   expect(harbor.read(ENTRY)).toBe('# Daily template\nNotes for Monday\n')
+})
+
+test('Quick Log asks which version to keep, and does not compare them', async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log?small')
+  await page.locator('.row').first().click()
+  await expect(field(page)).toHaveValue('one')
+  harbor.cut()
+  await field(page).fill('one two')
+  await expect(status(page)).toHaveText('Saved on device')
+  harbor.write(ENTRY, 'one three\n')
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect(review(page).getByRole('button')).toHaveText(['Keep both', 'Keep only mine', 'Keep only the other'])
 })
 
 test('Quick Log does not write to a note outside Logs that a log may have become', async ({ harbor }) => {

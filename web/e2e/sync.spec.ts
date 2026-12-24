@@ -74,6 +74,7 @@ test('the last letters are there when the page goes away while they are typed', 
   let all = ''
   // Before the first write, in the middle of one, and after it.
   for (const pause of [0, 1, 3, 8, 20, 60]) {
+    const back = page.waitForEvent('load') // Safari's engine goes on in the old page for a moment
     await field(page).evaluate(async (box: HTMLTextAreaElement, pause) => {
       const type = (letters: string) => { box.setRangeText(letters, box.value.length, box.value.length, 'end'); box.dispatchEvent(new InputEvent('input', { bubbles: true })) }
       type('H')
@@ -81,6 +82,7 @@ test('the last letters are there when the page goes away while they are typed', 
       for (const letter of 'alf a thought. ') type(letter)
       location.reload()
     }, pause).catch(() => {}) // the page went away
+    await back
     all += 'Half a thought. '
     await expect(field(page)).toHaveValue(all)
     await expect(page.locator('.row')).toHaveCount(1)

@@ -106,10 +106,12 @@ test('dragging a note and a folder', async ({ harbor }) => {
   await expect(rows(page)).toHaveText(['Garden', 'Beans', 'People', 'Crew', 'Peas', 'Projects', 'Top'])
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => harbor.files()).toContain('Garden/Peas.md')
+  await expect(rows(page)).toHaveText(['Garden', 'Beans', 'Peas', 'People', 'Crew', 'Projects', 'Top'])
   // Onto a note is into its folder.
   await row(page, 'Projects').dragTo(row(page, 'Beans'))
   await expect.poll(() => harbor.files()).toContain('Garden/Projects/Old/Plan.md')
   await expect(toast(page)).toContainText('Moved to Garden.')
+  await expect(rows(page)).toHaveText(['Garden', 'Projects', 'Beans', 'Peas', 'People', 'Crew', 'Top'])
   // Not into itself, and not where it is already.
   await row(page, 'Garden').dragTo(row(page, 'Projects'))
   await row(page, 'Projects').dragTo(row(page, 'Beans'))
@@ -238,7 +240,7 @@ test('folders that are refused', async ({ harbor }) => {
   // Neither do the keys do more, and they do not reach the note that is open.
   for (const key of ['Delete', 'F2']) await row(page, 'Logs').press(key)
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(harbor.files()).toHaveLength(Object.keys(NOTES).length + 2)
+  await expect.poll(() => harbor.files()).toHaveLength(Object.keys(NOTES).length + 2) // one more while a note is written
   expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('x\n')
 })
 
@@ -299,7 +301,10 @@ test('a new note in a folder that only the server knows says so, and does not tr
   const page = await laptop.signIn('/note/Old.md')
   harbor.cut()
   // Nothing is sent before it has the other name, or only the server could give it one.
-  await page.evaluate(() => { void navigator.locks.request('logbook.sync', () => new Promise(done => { Object.assign(window, { done }) })) })
+  await page.evaluate(() => new Promise<void>(held => { void navigator.locks.request('logbook.sync', () => {
+    held() // a sync that was under way is over
+    return new Promise(done => { Object.assign(window, { done }) })
+  }) }))
   await newNote(page)
   await page.keyboard.type('from the boat')
   await expect(status(page)).toHaveText('Saved on device')
@@ -686,6 +691,7 @@ test('a folder whose last note went to the trash a moment ago, and folders that 
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Trips/Tickets.md')
   await actions(page, 'Tickets', 'Move to trash')
+  await expect(row(page, 'Trips').getByText('Empty')).toBeVisible()
   await actions(page, 'Trips', 'Remove this folder')
   await expect(toast(page)).toHaveText(/^Empty folder removed\./)
   expect(harbor.files()).toContain('trash/Trips/Tickets.md')

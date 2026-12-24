@@ -158,6 +158,8 @@ export class Device {
     this.#listen(page)
     await page.goto(path)
     await page.locator('main').waitFor()
+    // Until the note is there, keys go to a blank page.
+    if (path.startsWith('/note/')) await expect(page.locator('main > header .path')).toHaveText(path.slice(6))
     return page
   }
 

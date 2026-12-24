@@ -689,6 +689,29 @@ func TestAgentSearchesTheTrash(t *testing.T) {
 	c.file("b.md", "x")
 }
 
+func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
+	long := strings.Repeat("## A heading with quite a few words in it\n", 100)
+	files := map[string]string{"a.md": "# A\n\n## Plan\n\nsail\n", "b.md": "# B\n\n## Crew\n\nSam\n", "c.md": "row\n", "d.md": "## Plan\n\nanchor\n", "e.md": "## Plan\n## Plan\n"}
+	paths := []string{"a.md", "b.md", "c.md", "gone.md", "d.md", "e.md"}
+	for i := range 40 {
+		p := fmt.Sprintf("long %d.md", i)
+		files[p] = long
+		paths = append(paths, p)
+	}
+	c := start(t, files).agent(Agent{})
+	text := c.do("read", m{"paths": paths[:6], "heading": "Plan"})
+	for _, want := range []string{"sail", "anchor", "=== b.md: There is no such heading. The headings are: B | Crew\n", "=== c.md: The note has no headings.\n", "no note at gone.md", "=== e.md: More than one heading has this name, at lines 1, 2."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q is not in %s", want, text)
+		}
+	}
+	// The headings of many notes must not fill the whole answer.
+	if text := c.do("read", m{"paths": paths, "heading": "Plan"}); len(text) > maxAnswer {
+		t.Error(len(text))
+	}
+	c.refused("The headings are: B | Crew", "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
+}
+
 func TestAgentSearchesForTags(t *testing.T) {
 	c := start(t, map[string]string{
 		"a.md": "Fuel #Sea/Fish, and #sea-\n", "b.md": "---\r\ntitle: x\r\ntags:\r\n  - land\r\n  - Sea\r\n---\r\ntext", "c.md": "---\ntags: [seaside, air]\n---\n#seaside https://a.example/#sea [[x#sea]] a#sea #12 (#A7C489)",
@@ -701,6 +724,27 @@ func TestAgentSearchesForTags(t *testing.T) {
 		if found := c.do("search", m{"query": query}); !strings.HasPrefix(found, want) {
 			t.Errorf("%q: %s", query, found)
 		}
+	}
+}
+
+// Code has no tags, as in the app: CODE in web/src/lib/search.ts.
+func TestTagsInCode(t *testing.T) {
+	for text, want := range map[string]bool{
+		"```\n#sea\n```": false, "```c\r\n#sea\r\n```\r\n": false, "~~~\n#sea\n~~~": false, "> ```\n> #sea\n> ```": false, "a `#sea` b": false, "` #sea `": false,
+		"```\n#sea": false, "````\n```\n#sea\n````": false, "```\n~~~\n#sea\n```": false, "x\n\t```\n #sea": false, "`a`#sea": false,
+		"```\nx\n```\n#sea": true, "````\n```\n````\n#sea": true, "`x` #sea": true, "` #sea": true, "`\n #sea `": true, "`` #sea ``": false, "`` #sea": true, "~~ #sea ~~": true,
+		"a ``` #sea": true, "``` \n``` #sea": true, "---\ntags: sea\n---\n`x`": true, "```\n#sea\n```\n#sea": true,
+	} {
+		if tagged([]byte(text), []string{"#sea"}) != want {
+			t.Errorf("%q: %v", text, !want)
+		}
+	}
+	c := start(t, map[string]string{"a.md": "```\n#sea\n```\n", "b.md": "in #sea"}).agent(Agent{})
+	if found := c.do("search", m{"query": "#sea"}); !strings.HasPrefix(found, "1 note.") || !strings.Contains(found, "b.md") {
+		t.Error(found)
+	}
+	if found := c.do("search", m{"query": `"#sea"`}); !strings.HasPrefix(found, "2 notes.") {
+		t.Error(found)
 	}
 }
 

@@ -481,6 +481,28 @@ test('nothing comes from another server, and the page allows nothing else', asyn
   expect(refused).toEqual([])
 })
 
+test('the name that was chosen stays when the files arrive', async ({ harbor }) => {
+  harbor.write('Pier.md', 'x\n')
+  harbor.write('Pier lamps.md', 'x\n')
+  harbor.write('assets/pier at dawn.png', 'x')
+  let go = () => {}
+  const held = new Promise<void>(resolve => { go = resolve })
+  harbor.before = path => path === '/api/files' ? held : undefined
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const names = page.getByRole('option')
+  await newNote(page)
+  await page.keyboard.type('![[pier')
+  await expect(names).toHaveCount(2)
+  const chosen = (await names.nth(1).textContent())!
+  await page.keyboard.press('ArrowDown')
+  go()
+  await expect(names).toHaveCount(3)
+  await expect(page.getByRole('option', { selected: true })).toHaveText(chosen)
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toHaveValue(`![[${chosen}]]`)
+})
+
 test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   harbor.write('Pier.md', 'x\n')
   harbor.write('assets/pier at dawn.png', 'x')

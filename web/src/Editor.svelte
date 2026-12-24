@@ -167,7 +167,12 @@
 
   $effect(() => {
     void known
-    untrack(() => { if (begin >= 0 && field.selectionStart === caret && document.activeElement === field) offerNames() })
+    untrack(() => {
+      if (begin < 0 || field.selectionStart !== caret || document.activeElement !== field) return
+      const chosen = picked ? names[picked]?.link : null // the first one is only an offer
+      offerNames()
+      picked = Math.max(0, names.findIndex(name => name.link === chosen))
+    })
   })
 
   function choose(name: Name) {

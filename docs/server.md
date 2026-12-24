@@ -120,6 +120,9 @@ the server. Files that agents add or save go through `/mcp/file`, so a proxy tha
 only some paths through needs that one too. The [README](../README.md#ai-agents) shows
 the rest: limits, settings and taking a key away.
 
+Logbook's log says when an agent has added as much as it may for now, and when agents
+can change nothing because the disk has only about 1 GB left.
+
 ## Update, and go back
 
 Build and copy the new program as above. Then keep the old one and swap them:

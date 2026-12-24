@@ -55,6 +55,8 @@ type Server struct {
 	seal    string           // makes them, until the server stops
 
 	handovers map[string]handover // by the hash of their secret
+	spent     map[string]spent    // by the hash of the agent's key, until the server stops
+	free      func() float64      // bytes on the disk
 
 	waiting waiting
 }
@@ -71,7 +73,8 @@ func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (http.Handle
 }
 
 func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
-	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{}}
+	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{},
+		spent: map[string]spent{}, free: v.Free}
 }
 
 func (s *Server) handler(web fs.FS) (http.Handler, error) {

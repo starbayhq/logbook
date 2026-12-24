@@ -257,6 +257,12 @@ that is limited to some folders uses an `assets` folder in the first of them ins
 unless `assets` is one of its folders. So it can read what it added, and hears nothing of
 your other files.
 
+An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
+slowly, all of it in a day. A file counts with its size, every save of a note with all of
+its text, and moving, deleting and restoring only a little. No agent changes anything
+while the disk has only about 1 GB left. They can still search and read then, and nothing
+of this holds you up.
+
 Before an agent changes something you wrote, your version is copied to `trash/`.
 An agent can never save over a change it has not seen. An agent that is limited
 to some folders is not told that others exist. When you or an

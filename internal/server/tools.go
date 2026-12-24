@@ -559,7 +559,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			}
 			base = found.Hash
 		}
-		saved, err := d.vault.SaveByAgent(in.Path, base, in.Text)
+		saved, err := d.save(in.Path, base, in.Text)
 		var conflict *vault.Conflict
 		if errors.As(err, &conflict) && base == "" {
 			if entry && i < 100 { // two entries in one second
@@ -615,7 +615,7 @@ func (d *desk) edit(in struct {
 		if windows {
 			text = strings.ReplaceAll(text, "\n", "\r\n")
 		}
-		saved, err := d.vault.SaveByAgent(in.Path, note.Hash, text)
+		saved, err := d.save(in.Path, note.Hash, text)
 		var conflict *vault.Conflict
 		if errors.As(err, &conflict) && try < 5 {
 			continue // someone saved in between, so look for the text again
@@ -636,6 +636,9 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 		return "", missing
 	}
 	if err := d.place(in.To); err != nil {
+		return "", err
+	}
+	if _, err := d.charge(in.To, 0); err != nil {
 		return "", err
 	}
 	err := d.relocate(in.From, in.To)
@@ -713,6 +716,9 @@ func (d *desk) folder(in struct{ Path string }) (string, error) {
 	if err := d.place(in.Path); err != nil {
 		return "", err
 	}
+	if _, err := d.charge(in.Path, 0); err != nil {
+		return "", err
+	}
 	if err := d.vault.MakeFolder(in.Path); err != nil {
 		return "", err
 	}
@@ -724,6 +730,9 @@ func (d *desk) trash(in struct {
 	Path  string
 	Notes *int
 }) (string, error) {
+	if _, err := d.charge(in.Path, 0); err != nil { // the trash gets the folders above a note too
+		return "", err
+	}
 	note, err := d.open(in.Path)
 	var missing advice
 	if errors.As(err, &missing) && d.may(in.Path) {
@@ -771,6 +780,9 @@ func amount(all vault.Folder) string {
 
 func (d *desk) restore(in struct{ Path string }) (string, error) {
 	to := d.vault.Origin(in.Path)
+	if _, err := d.charge(to, 0); err != nil {
+		return "", err
+	}
 	_, err := d.open(in.Path)
 	var missing advice
 	if errors.As(err, &missing) && d.may(in.Path) {

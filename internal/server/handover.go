@@ -157,6 +157,11 @@ func (s *Server) take(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer end()
+	back, err := d.charge(one.path, one.size)
+	if err != nil {
+		http.Error(w, s.explain(err), http.StatusInsufficientStorage)
+		return
+	}
 	added, err := s.store(w, r, one.in, one.path, one.size, func(p string) error {
 		one.path = p
 		if s.holder(one) == nil { // it was removed while the file came in
@@ -164,6 +169,9 @@ func (s *Server) take(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	if err != nil {
+		back(err)
+	}
 	s.log.Info("an agent adds a file", "agent", d.agent.Name, "worked", err == nil)
 	switch {
 	case errors.Is(err, errLarge):
@@ -203,6 +211,11 @@ func (d *desk) add(in struct {
 		one.in = d.agent.Only[at]
 		one.path = vault.AssetsIn(one.in) + "/" + name
 	}
+	back, err := d.charge(one.path, one.size) // it counts when it comes, but the agent hears it now
+	if err != nil {
+		return "", err
+	}
+	back(nil)
 	command, err := d.hand(http.MethodPut, one)
 	if err != nil {
 		return "", err

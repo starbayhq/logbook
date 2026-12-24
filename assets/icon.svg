@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img">
+  <title>Starbay Logbook</title>
+  <desc>A rising sun behind the pages of an open logbook on the water.</desc>
+  <style>.shape{fill:#11181a}.light{fill:#e1662d}.edge{fill:#d66382}.facet{fill:#23665c}.lamp{fill:#e1662d}.core{fill:none}@media (prefers-color-scheme:dark){.shape{fill:#fff1d8}.light{fill:#ffab73}.edge{fill:#e7a0af}.facet{fill:#80c1b2}.lamp{fill:#ffab73}.core{fill:#fff1d8}}</style>
+  <path class="light" d="M12 36A28 28 0 0 1 68 31Q54 36 45 45Q31 36 12 36Z"/>
+  <path class="shape" d="M6 42Q28 42 42 54V72Q24 62 6 66ZM48 54Q68 37 90 36V60Q70 62 48 72Z"/>
+  <path class="light" d="M19 80L68 78 77 81 37 84ZM36 89L61 87 47 94Z"/>
+</svg>

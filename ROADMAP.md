@@ -17,6 +17,8 @@ also look at pictures, read PDFs and add files.
 Still to do:
 
 - A security review of everything by somebody who did not write it.
+- A limit for all that agents write and add together. A note can have up to 2 MB and a
+  file up to 50 MB, but an agent that may write can still fill the disk.
 
 ## 0.2, faster and easier
 

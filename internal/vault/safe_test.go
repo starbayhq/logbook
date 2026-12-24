@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -752,5 +753,44 @@ func TestAFolderThatChangesDuringAFile(t *testing.T) {
 		if err == nil || len(was) != 1 || len(private) != 1 || len(now) != 0 {
 			t.Error(name, err, was, private, now)
 		}
+	}
+}
+
+// While a free name is looked for, nobody else can save. So a name that is taken has to
+// cost next to nothing, or an agent could hold the owner up with a thousand of them.
+func TestTakenNamesCostNothing(t *testing.T) {
+	const names = 900
+	start := map[string]string{"a.md": "mine", "trash/a.md": "0"}
+	for i := range 1000 {
+		start[fmt.Sprintf("trash/w (2026-05-04 09.30.00)/%d.md", i)] = "x"
+	}
+	for i := 2; i <= names; i++ {
+		start[fmt.Sprintf("trash/a-%d.md", i)] = fmt.Sprint(i)
+	}
+	v, dir := open(t, start)
+	for i := 1; i <= names; i++ {
+		os.Mkdir(filepath.Join(dir, map[bool]string{true: "w", false: fmt.Sprintf("w-%d", i)}[i == 1]), 0o755)
+	}
+	links, before := 0, link
+	t.Cleanup(func() { link = before })
+	link = func(root *os.Root, from, to string) error { links++; return before(root, from, to) }
+
+	if _, err := v.SaveByAgent("a.md", hashOf([]byte("mine")), "changed"); err != nil {
+		t.Fatal(err)
+	}
+	if kept := get(t, dir, fmt.Sprintf("trash/a-%d.md", names+1)); kept != "mine" || links != 1 {
+		t.Fatalf("%q was kept, after %d tries", kept, links)
+	}
+	links = 0
+	if to, err := v.Trash("a.md", hashOf([]byte("changed"))); err != nil || to != fmt.Sprintf("trash/a-%d.md", names+2) || links != 2 {
+		t.Fatal(to, err, links)
+	}
+	// It would look at 1000 notes for each of 900 names.
+	begin := time.Now()
+	if to, err := v.RestoreFolder("trash/w (2026-05-04 09.30.00)", "w"); err != nil || to != fmt.Sprintf("w-%d", names+1) {
+		t.Fatal(to, err)
+	}
+	if took := time.Since(begin); took > 2*time.Second {
+		t.Fatal("it took", took)
 	}
 }

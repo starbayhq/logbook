@@ -1250,6 +1250,9 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 	if within(logs, strings.ToLower(from)) || within(logs, strings.ToLower(to)) || from != to && within(to, from) || isNote(to) {
 		return ErrFolder
 	}
+	if v.taken(to, from) {
+		return ErrName
+	}
 	deeper, longer := strings.Count(to, "/") > strings.Count(from, "/") && !v.inTrash(to), len(to) > len(from)
 	err := fs.WalkDir(v.root.FS(), from, func(p string, _ fs.DirEntry, err error) error {
 		p = to + p[len(from):]
@@ -1408,6 +1411,9 @@ func (v *Vault) move(from, to, hash string) (string, error) {
 
 // rename moves a note that has this hash, or any file if hash is empty.
 func (v *Vault) rename(from, to, hash string) error {
+	if v.taken(to, from) {
+		return ErrName
+	}
 	defer v.tell()
 	// Another note may get this path now, even one with the same text.
 	delete(v.agents, from)
@@ -1451,6 +1457,14 @@ func (v *Vault) rename(from, to, hash string) error {
 	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
 }
 
+// taken tells whether something else than what is at from has the name p. Up to 1000 names
+// are tried for one note or folder, so this look comes before all that takes long. What
+// another program does after it is found later.
+func (v *Vault) taken(p, from string) bool {
+	_, err := v.root.Lstat(p)
+	return err == nil && (p == from || !v.same(p, from))
+}
+
 // same tells whether two names are of one file.
 func (v *Vault) same(a, b string) bool {
 	one, err := v.root.Lstat(a)
@@ -1465,6 +1479,9 @@ func (v *Vault) keep(note *Content) error {
 		return err
 	}
 	_, err = firstFree(to, path.Ext(note.Path), func(to string) error {
+		if v.taken(to, "") && !v.is(to, note.Hash) {
+			return ErrName
+		}
 		if err := v.makeRoom(to, ""); err != nil {
 			return err
 		}

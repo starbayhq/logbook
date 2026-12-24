@@ -448,6 +448,31 @@ func TestSessionsEnd(t *testing.T) {
 	}
 }
 
+func TestTheOwnerIsLetInWithAFullDisk(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	f := start(t, map[string]string{"A.md": "a"})
+	f.signIn()
+	later := time.Now().Add(sessionRenew + time.Hour)
+	f.inner.now = func() time.Time { return later }
+	dir := filepath.Dir(f.state.path())
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	if status, answer, _ := f.do("GET", "/api/notes", nil); status != 200 {
+		t.Fatal(status, answer)
+	}
+	if status, answer, _ := f.do("POST", "/api/read", m{"paths": []string{"A.md"}}); status != 200 {
+		t.Fatal(status, answer)
+	}
+	// Once there is room again, the next request makes the session last longer.
+	os.Chmod(dir, 0o700)
+	f.do("GET", "/api/notes", nil)
+	if state, err := f.state.load(); err != nil || !state.Sessions[0].Used.Equal(later) {
+		t.Fatal(state.Sessions, err)
+	}
+}
+
 func TestTooManyGuesses(t *testing.T) {
 	f := start(t, nil)
 	for range 20 {

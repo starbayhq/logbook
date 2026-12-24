@@ -260,7 +260,7 @@ func (s *State) check(pass string, now time.Time) (vault string, err error) {
 		if age < sessionRenew {
 			return f.Vault, nil
 		}
-		return f.Vault, s.update(func(f *stateFile) error {
+		s.update(func(f *stateFile) error { // a full disk must not keep the owner out
 			for i := range f.Sessions {
 				if f.Sessions[i].Hash == hash {
 					f.Sessions[i].Used = now
@@ -268,6 +268,7 @@ func (s *State) check(pass string, now time.Time) (vault string, err error) {
 			}
 			return nil
 		})
+		return f.Vault, nil
 	}
 	return "", nil
 }

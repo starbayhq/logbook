@@ -74,6 +74,7 @@ export class Store {
     this.#db.onstale = () => this.onstale()
     this.#db.onerased = () => { this.#erased = true; this.onerased() }
     this.#channel.onmessage = async ({ data }: MessageEvent<{ ids: string[]; server?: boolean; files?: boolean }>) => {
+      if (this.#erased) return
       if (data.files) return void await this.loadFiles()
       const found = await this.#db.run('readonly', async (notes, device) => {
         if (data.server) this.#know(await ask(device.get('server')) ?? this.server)

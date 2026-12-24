@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, field, newNote, safari, status, test } from './harbor.ts'
+import { expect, field, holdNotes, newNote, readAll, safari, status, test } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
@@ -542,6 +542,25 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   await page.waitForTimeout(300)
   await expect(names).toHaveText(notes)
   expect(asked).toBe(0)
+  expect(laptop.problems).toEqual([])
+})
+
+test('names after [[ that was typed before all notes were read', async ({ harbor }) => {
+  harbor.write('Pier.md', 'x\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('At the pier')
+  await expect(status(page)).toHaveText('Synced')
+  await holdNotes(page)
+  await page.reload()
+  await expect(field(page)).toHaveValue('At the pier')
+  await field(page).press('Control+End')
+  await page.keyboard.type(' [[pier')
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await readAll(page)
+  await expect(page.getByRole('option')).toHaveText(['Pier'])
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toHaveValue('At the pier [[Pier]]')
   expect(laptop.problems).toEqual([])
 })
 

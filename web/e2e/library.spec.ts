@@ -272,6 +272,14 @@ test('signing out in one window empties the other, also if the server does not a
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('private')
   await laptop.context.route(/api\/session/, () => {}) // nothing ever comes back
+  // The other window still tells of a change while this one erases everything.
+  await page.evaluate(() => {
+    const { deleteDatabase } = IDBFactory.prototype
+    IDBFactory.prototype.deleteDatabase = function (name) {
+      new BroadcastChannel('logbook').postMessage({ ids: ['x'] })
+      return deleteDatabase.call(this, name)
+    }
+  })
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()

@@ -94,6 +94,8 @@ export class App {
   progress = $state.raw<{ done: number; all: number } | null>(null)
   /** Every note has arrived at least once. */
   complete = $state(false)
+  /** Every note on this device was read. The one that was open last is shown before that. */
+  loaded = $state(false)
   failed = $state(false)
   /** Something was typed a moment ago. */
   typing = $state(false)
@@ -187,6 +189,7 @@ export class App {
       }
       else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) this.#begin(last.id)
       await this.store.load()
+      this.loaded = true
     } catch (error) {
       console.error(error)
       this.phase = 'broken'
@@ -399,7 +402,7 @@ export class App {
   /** The names to offer for what was typed after [[ in the open note. The shortest
    *  link can only be told when every name is known. Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
-    if (!this.store.server.etag && !this.store.missing.size) return []
+    if (!this.loaded || !this.store.server.etag && !this.store.missing.size) return []
     if (!this.quick && this.sync !== 'offline' && Date.now() - this.#asked > 60_000) {
       this.#asked = Date.now()
       void files().then(all => { this.known = new Files(all) }, () => {}) // without a connection, those from before

@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, newNote, NO_ROUTE, safari, status, test, type Harbor } from './harbor.ts'
+import { expect, field, holdNotes, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
 
 test('an entry becomes a file', async ({ harbor }) => {
   const laptop = await harbor.device()
@@ -91,6 +91,46 @@ test('the last letters are there when the page goes away while they are typed', 
   expect(laptop.problems).toEqual([])
 })
 
+test('words typed before all notes were read are there when the page goes away', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('One')
+  await expect(status(page)).toHaveText('Synced')
+  await holdNotes(page)
+  await page.reload()
+  await expect(field(page)).toHaveValue('One')
+  await field(page).press('Control+End')
+  await page.keyboard.type(' and two')
+  await page.reload()
+  await expect(field(page)).toHaveValue('One and two')
+  await readAll(page)
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
+  expect(laptop.problems).toEqual([])
+})
+
+test('words typed before all notes were read are sent when the window is hidden by then', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.keyboard.type('One')
+  await expect(status(page)).toHaveText('Synced')
+  await holdNotes(page)
+  await page.reload()
+  await expect(field(page)).toHaveValue('One')
+  await field(page).press('Control+End')
+  await page.keyboard.type(' and two')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await readAll(page, 'notes')
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([]) // they are in the note
+  expect(harbor.read(harbor.files()[0])).toBe('One\n')
+  await readAll(page)
+  await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
+  expect(laptop.problems).toEqual([])
+})
+
 test('what a window left does not come back over what was written later', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -134,6 +174,33 @@ test('a proxy that changes every tag does not keep a device asking', async ({ ha
   await expect(page.locator('.sync')).toHaveText('Synced')
   await page.waitForTimeout(4000)
   expect(asked).toBeLessThan(4)
+})
+
+test('a change that was undone before this device asked for it does not end the waiting', async ({ harbor }) => {
+  const key = harbor.agent('pilot')
+  const use = (name: string, path: string) => fetch(harbor.url + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: name === 'write' ? { path, text: 'x' } : { path } } }) })
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  const names = page.locator('.row .name')
+  await expect.poll(() => harbor.waits).toBe(1)
+  let go = () => {}
+  const undone = new Promise<void>(resolve => { go = resolve })
+  let asked = false
+  harbor.before = path => { if (path === '/api/notes') { asked = true; return undone } }
+  await use('write', 'Pier.md')
+  await expect.poll(() => asked).toBe(true)
+  await use('trash', 'Pier.md')
+  go()
+  await expect.poll(() => harbor.waits).toBe(1)
+  // The list becomes what it was once more, and the next change is still seen at once.
+  await use('write', 'Crew.md')
+  await expect(names).toHaveText(['Crew'])
+  await use('trash', 'Crew.md')
+  await expect(names).toHaveCount(0)
+  await use('write', 'Oak.md')
+  await expect(names).toHaveText(['Oak'])
+  expect(laptop.problems).toEqual([])
 })
 
 test('the server saves, but its answers get lost', async ({ harbor }) => {

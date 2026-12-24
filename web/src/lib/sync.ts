@@ -57,9 +57,18 @@ export class Sync {
   #old = ''
   #told = ''
 
-  constructor(store: Store) { this.#store = store }
+  /** All notes on this device were read. Before that, nothing is synced. */
+  #started = false
+
+  constructor(store: Store) {
+    this.#store = store
+    // From the beginning, as the note that was open last can be written in before the others are read.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.leave() })
+    addEventListener('pagehide', () => void this.leave())
+  }
 
   start() {
+    this.#started = true
     const now = () => {
       if (document.visibilityState !== 'visible') return
       this.#old = this.#told = ''
@@ -67,10 +76,10 @@ export class Sync {
     }
     addEventListener('online', () => { this.#filesAt = 0; now() })
     addEventListener('focus', now)
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' ? now() : void this.leave())
-    addEventListener('pagehide', () => void this.leave())
+    document.addEventListener('visibilitychange', now)
     setInterval(now, POLL)
-    now()
+    if (document.visibilityState === 'visible') now()
+    else void this.leave() // what was typed is sent, also if the owner has gone on already
   }
 
   /** The window may be closed at any moment now. */
@@ -100,7 +109,7 @@ export class Sync {
   }
 
   #plan(at: number, later = false) {
-    if (!later && this.#at <= at) return
+    if (!this.#started || !later && this.#at <= at) return
     clearTimeout(this.#timer)
     this.#at = at
     this.#timer = setTimeout(() => void this.#run(), Math.max(0, at - Date.now()))
@@ -154,6 +163,7 @@ export class Sync {
   async #listen() {
     const store = this.#store
     // A proxy may change tags, and then asking again would never end. The first time, a change may have been undone.
+    if (store.server.etag !== this.#told) this.#old = this.#told = '' // there was something new
     if (this.#waiting || this.state !== 'idle' || document.visibilityState !== 'visible' || store.server.etag === this.#old) return
     const { signal } = this.#waiting = new AbortController()
     let rest = REST

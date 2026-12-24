@@ -42,12 +42,14 @@
   // Only with a mouse. A finger that moves scrolls the list, and has the button with the dots.
   const mouse = matchMedia('(pointer: fine)').matches
   const KIND = 'application/x-logbook-row' // not text, or the note would take it in
+  let pressed: string | undefined
   let dragged: Row | undefined
   /** The folder that would get it. '' is none of them. */
   let into = $state<string | null>(null)
 
   function drag(event: DragEvent) {
     dragged = rowAt(event)
+    if (dragged?.path !== pressed) return event.preventDefault() // the list has moved below the mouse
     event.dataTransfer?.setData(KIND, '')
   }
 
@@ -78,8 +80,9 @@
   }
 </script>
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (only for a drag, and Safari has no pointerdown right after one) -->
 <nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={look} oncontextmenu={menu}
-  ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
+  onmousedown={event => { pressed = rowAt(event)?.path }} ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
   <ul style:height="calc({rows.length} * var(--control))" style:padding-top="calc({start} * var(--control))">
     {#each rows.slice(start, start + MOST) as { path, depth, note, open, review, empty }, i (note?.id ?? path)}
       <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path }}>

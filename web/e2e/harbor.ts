@@ -191,6 +191,26 @@ export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', e
 export const status = (page: Page) => page.locator('main > header .status')
 export const newNote = async (page: Page) => { await page.keyboard.press('Control+Shift+o'); await expect(field(page)).toHaveValue('') }
 
+/** From the next page on, reading all notes takes until readAll. The one that was open last is there before. */
+export const holdNotes = (page: Page) => page.addInitScript(() => {
+  const { get, getAll } = IDBObjectStore.prototype
+  IDBObjectStore.prototype.getAll = function () {
+    const all = {} as { result: unknown; onsuccess: () => void }
+    const turn = () => {
+      const go = (window as { go?: string }).go?.includes(this.name)
+      const request: IDBRequest = go ? getAll.call(this) : get.call(this, '-')
+      request.onsuccess = () => {
+        if (!go) return turn()
+        all.result = request.result
+        all.onsuccess()
+      }
+    }
+    turn()
+    return all as unknown as IDBRequest
+  }
+})
+export const readAll = (page: Page, go = 'notes files') => page.evaluate(go => { Object.assign(window, { go }) }, go)
+
 export const test = base.extend<{ harbor: Harbor }>({
   harbor: async ({}, use) => {
     const harbor = new Harbor()

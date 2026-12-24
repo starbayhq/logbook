@@ -64,6 +64,9 @@ export const isTimed = (path: string) => TIME_NAME.test(fileName(path))
 /** Any other file is a picture, a PDF or the like. */
 export const isNote = (path: string) => /\.(?:md|markdown)$/i.test(path)
 
+/** How the name of a note ends: .md or .markdown. '' if it does not say so. */
+export const noteEnd = (path: string) => /\.(?:md|markdown)$/i.exec(path)?.[0] ?? ''
+
 export const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i
 export const PDF = /\.pdf$/i
 /** What a name ends in that means a file, unless a note has it. */
@@ -75,14 +78,14 @@ export const NO_TAG = /(?!(?:\d+|(?=[a-f]*\d)[\da-f]{6}(?:[\da-f]{2})?)(?![\p{L}
 export const TAG = new RegExp(`(?<![^\\s(,;])#${NO_TAG}([\\p{L}\\p{M}\\p{N}_/-]*[\\p{L}\\p{M}\\p{N}_])`, 'giu')
 
 /** A link to a note that is not a [[wiki link]]. */
-export const NOTE_LINK = /^[^:]+\.md(?:#.*)?$/i
+export const NOTE_LINK = /^[^:]+\.(?:md|markdown)(?:#.*)?$/i
 
 /** What a link says, without %20 and the like. */
 export function decoded(target: string): string {
   try { return decodeURIComponent(target) } catch { return target } // it has a % of its own
 }
 
-export const bare = (path: string) => path.replace(/\.md$/i, '').toLowerCase()
+export const bare = (path: string) => path.slice(0, path.length - noteEnd(path).length).toLowerCase()
 
 /** Where ../Crew.md leads from a note, for every app. */
 export function beside(from: string, target: string): string {
@@ -95,12 +98,16 @@ export function beside(from: string, target: string): string {
 }
 
 /** The note a link means: [[Crew]], [[Projects/Crew#Names]] or ../Crew.md. Of
- *  several with the name, the one in the same folder comes first. */
+ *  several with the name, the one in the same folder comes first. Crew.markdown is
+ *  only meant if the link says so, or if no .md file has the name. */
 export function linked<N extends { path: string }>(target: string, from: string, notes: N[]): N | undefined {
   const name = target.replace(/#.*/, '').trim()
-  const exact = /^\.|\.md$/i.test(name) ? bare(beside(from, name)) : ''
+  const end = noteEnd(name).toLowerCase()
+  const exact = end || name.startsWith('.') ? bare(beside(from, name)) : ''
   const want = bare(name.replace(/^(?:\.{0,2}\/)+/, ''))
-  const found = notes.filter(note => `/${bare(note.path)}`.endsWith(`/${want}`))
+  const called = notes.filter(note => `/${bare(note.path)}`.endsWith(`/${want}`))
+  const some = called.filter(note => noteEnd(note.path).toLowerCase() === (end || '.md'))
+  const found = end || some.length ? some : called
   return found.find(note => bare(note.path) === exact) ?? found.find(note => bare(note.path) === want) ?? found.find(note => folder(note.path) === folder(from)) ??
     found.sort((a, b) => a.path.length - b.path.length)[0]
 }
@@ -144,9 +151,10 @@ export function freePath(path: string, taken: Iterable<string>): string {
   const used = new Set<string>()
   for (const one of taken) used.add(one.toLowerCase())
   if (!used.has(path.toLowerCase())) return path
-  const stem = path.replace(/\.md$/i, '')
+  const end = noteEnd(path)
+  const stem = path.slice(0, path.length - end.length)
   for (let n = 2; ; n++) {
-    const next = `${stem}-${n}.md`
+    const next = `${stem}-${n}${end}`
     if (!used.has(next.toLowerCase())) return next
   }
 }

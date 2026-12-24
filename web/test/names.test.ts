@@ -21,6 +21,11 @@ test('the names that fit best come first, then the latest, and entries last', ()
   assert.deepEqual(found('zzz'), [])
 })
 
+test('a .markdown file is offered by its name too', () => {
+  const some = [note('Harbor.markdown', 3), note('Pier.markdown', 2), note('Pier.md', 1)]
+  assert.deepEqual(found('', 'Logs/a.md', some).map(one => one.link), ['Harbor', 'Pier.markdown', 'Pier'])
+})
+
 test('thousands of names that no link can say do not hold up a letter', () => {
   for (const name of ['harbor#1', 'harbor ']) {
     const many = Array.from({ length: 5000 }, (_, i) => note(`P${i}/${name}.md`, i))

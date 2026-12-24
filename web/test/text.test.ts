@@ -83,6 +83,20 @@ test('what a link means', () => {
   assert.equal(to('rew'), undefined)
 })
 
+test('a .markdown file is a note like any other', () => {
+  const notes = ['Harbor.markdown', 'Plans/Crew.markdown', 'Crew.md', 'Pier.markdown', 'Pier.md', 'Logs/a.md'].map(path => ({ path }))
+  const to = (target: string, from = 'Logs/a.md') => linked(target, from, notes)?.path
+  for (const target of ['Harbor', 'harbor#Lights', 'Harbor.markdown', '../Harbor.markdown', '../Harbor']) assert.equal(to(target), 'Harbor.markdown', target)
+  assert.equal(to('Plans/Crew'), 'Plans/Crew.markdown')
+  // A link that says how the name ends means that file, and without an end .md comes first.
+  assert.equal(to('Pier'), 'Pier.md')
+  assert.equal(to('Pier.md'), 'Pier.md')
+  assert.equal(to('Pier.markdown'), 'Pier.markdown')
+  assert.equal(to('Crew', 'Plans/x.md'), 'Crew.md')
+  assert.equal(to('Harbor.md'), undefined)
+  assert.equal(freePath('q/a.markdown', ['q/A.markdown']), 'q/a-2.markdown')
+})
+
 test('the place of a word in the preview', () => {
   const text = '# Pier\n\nThe [old pier](pier.md) by [[pier|the lamp]] %%pier%% and **pier 7**.\n'
   const at = (before: string, after: string) => { const i = shownAt(text, before, after); return text.slice(0, i) + '|' + text.slice(i, i + 5) }

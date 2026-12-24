@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
-import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, NOTE_LINK, same, TIME_NAME, within } from './text.ts'
+import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, noteEnd, NOTE_LINK, same, TIME_NAME, within } from './text.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -22,26 +22,24 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
   return near === undefined ? path : [near, ...path.split('/').slice(near.split('/').length)].join('/')
 }
 
-const ending = (path: string) => /\.(?:md|markdown)$/i.exec(path)?.[0] ?? ''
-
 /** What to offer as the new name: the old one, or the title if the note is
  *  only named after the moment it was made. Without .md. */
 export function suggested(path: string, raw: string, others: string[]): string {
   const name = path.slice(path.lastIndexOf('/') + 1)
-  const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - ending(name).length))
+  const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
   const next = timed ? freePath(path.slice(0, -name.length) + exportName(raw, path), others) : path
-  return next.slice(0, next.length - ending(next).length)
+  return next.slice(0, next.length - noteEnd(next).length)
 }
 
 /** The path for what was written in the field. It keeps the ending the file has. A folder has none, and old is ''. */
 export const pathFor = (written: string, old: string) =>
-  written.trim().replace(/\.md$/i, '').replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + ending(old)
+  written.trim().replace(/\.(?:md|markdown)$/i, '').replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + noteEnd(old)
 
 /** Why a note or a folder cannot have this path, in words. Null: it can. Every is
  *  all folders, and old is '' for a new one. The server has the same rules in vault.go. */
 export function pathProblem(path: string, old: string, others: string[], logs: string, every = folders([...others, old]), kind: 'note' | 'folder' = 'note'): string | null {
   const parts = path.split('/')
-  const stem = path.slice(0, path.length - ending(path).length)
+  const stem = path.slice(0, path.length - noteEnd(path).length)
   if (!stem || stem.endsWith('/')) return `Give the ${kind} a name.`
   if (parts.includes('')) return 'There is a / too many.'
   if (parts.some(part => part.startsWith('.'))) return 'A name cannot start with a dot.'
@@ -128,10 +126,13 @@ function between(from: string, to: string): string {
   return '../'.repeat(here.length - same) + there.slice(same).join('/')
 }
 
-/** The shortest [[name]] that leads from one note to the other. Undefined: no link can say it. */
-export function shortest(path: string, from: string, notes: Named[], end = ''): string | undefined {
-  const way = path.replace(/\.md$/i, '').split('/')
-  return way.map((_, i) => way.slice(-1 - i).join('/') + end)
+/** The shortest [[name]] that leads from one note to the other, or name.md for a plain link.
+ *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
+export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
+  const end = noteEnd(path)
+  const way = path.slice(0, path.length - end.length).split('/')
+  const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
+  return ends.flatMap(end => way.map((_, i) => way.slice(-1 - i).join('/') + end))
     .find(name => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path)
 }
 
@@ -158,7 +159,7 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
     const called = after.get(last(name)) ?? []
     if ((note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
     if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
-    const short = shortest(now(goal), now(path), after.get(last(now(goal)))!, plain ? '.md' : '')
+    const short = shortest(now(goal), now(path), after.get(last(now(goal)))!, plain)
     return short ? write(short) : target
   })
 }

@@ -148,7 +148,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         const inner = this.parser.parseInline(tokens)
         inLink = false
         if (WEB.test(href)) return web(href, inner)
-        if (/^(?:[^:]+\.md)?(?:#.+)?$/i.test(href)) return note(decoded(href), inner)
+        if (/^(?:[^:]+\.(?:md|markdown))?(?:#.+)?$/i.test(href)) return note(decoded(href), inner)
         const found = local(href)
         return found ? file(found[0], found[1], inner) : inner
       },

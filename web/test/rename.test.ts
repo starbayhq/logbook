@@ -15,6 +15,7 @@ test('the path for what was written', () => {
   assert.equal(pathFor('Projects/Harbor', 'a.md'), 'Projects/Harbor.md')
   assert.equal(pathFor(' / Projects / New pier.md ', 'a.md'), 'Projects/New pier.md')
   assert.equal(pathFor('b', 'a.markdown'), 'b.markdown')
+  assert.equal(pathFor('b.markdown', 'a.markdown'), 'b.markdown')
   assert.equal(pathFor('v1.2', 'a.md'), 'v1.2.md')
 })
 
@@ -73,6 +74,17 @@ test('the shortest form that leads there', () => {
   // A name with # or ] cannot be said in a link.
   assert.equal(relinker(notes, 'Projects/Harbor.md', 'C#.md')('[[Harbor]]', 'Logs/a.md'), '[[Harbor]]')
   assert.equal(relinker(notes, 'Projects/Harbor.md', 'a]b.md')('[[Harbor]]', 'Logs/a.md'), '[[Harbor]]')
+})
+
+test('links to a .markdown file go along too', () => {
+  const some = ['Projects/Harbor.markdown', 'Letters/Crew.md', 'Logs/a.md'].map(path => ({ path }))
+  const to = relinker(some, 'Projects/Harbor.markdown', 'Garden/Pier.markdown')
+  assert.equal(to('[[Harbor]] [[Harbor.markdown#Top|x]] [a](../Projects/Harbor.markdown#Top) [b](Harbor.markdown)', 'Logs/a.md'),
+    '[[Pier]] [[Pier#Top|x]] [a](../Garden/Pier.markdown#Top) [b](Pier.markdown)')
+  assert.equal(leadsTo('[[Harbor]]', 'Logs/a.md', 'Projects/Harbor.markdown', some), true)
+  // Beside a .md file with the same name, only the whole name leads there.
+  assert.equal(relinker(some, 'Projects/Harbor.markdown', 'Letters/Crew.markdown')('[[Harbor]]', 'Logs/a.md'), '[[Crew.markdown]]')
+  assert.equal(relinker(some, 'Letters/Crew.md', 'Projects/Harbor.md')('[[Harbor]] [[Crew]]', 'Logs/a.md'), '[[Harbor.markdown]] [[Harbor]]')
 })
 
 test('links to other notes do not begin to mean this one, and its own still work', () => {

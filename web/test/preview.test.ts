@@ -55,6 +55,12 @@ test('other files', () => {
   assert.match(show('[[v1.2.beta]] [[2026.12.23]] [[v1.2]]'), /^<p>(?:<a href="\/" data-note="[^"]*">[^<]*<\/a> ?){3}<\/p>$/)
 })
 
+test('a .markdown file is a note, and no other file', () => {
+  for (const [text, target] of [['[a](Pier.markdown)', 'Pier.markdown'], ['[a](../Pier.markdown#Top)', '../Pier.markdown#Top'], ['[[Pier.markdown|a]]', 'Pier.markdown'], ['[a](Pier.md)', 'Pier.md']]) {
+    assert.equal(show(text), `<p><a href="/" data-note="${target}">a</a></p>`)
+  }
+})
+
 test('embedded notes', () => {
   const whole = show('before\n![[Crew]]\nafter')
   assert.match(whole, /^<p>before<\/p>\s*<section class="embed" data-from="Plans\/Crew.md"><a href="\/" data-note="Crew">Crew<\/a><h1>/)

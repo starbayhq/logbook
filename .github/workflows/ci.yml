@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: All checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Go, Node.js and pnpm in the versions of mise.toml.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+
+      # The browser tests use the Google Chrome that GitHub has on its machines.
+      - run: ./check.sh
+
+      # Some files in internal/vault are only for one system or processor.
+      - name: Go code for other systems
+        run: |
+          for target in linux/arm64 darwin/arm64 freebsd/amd64; do
+            echo "$target"
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go vet . ./internal/... ./web
+          done
+
+  safari:
+    name: Browser tests in Safari's engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Build
+        run: |
+          (cd web && pnpm install --frozen-lockfile && pnpm build)
+          CGO_ENABLED=0 go build -trimpath -o bin/logbook .
+
+      - run: pnpm exec playwright install --with-deps webkit
+        working-directory: web
+
+      - run: pnpm e2e
+        working-directory: web
+        env:
+          BROWSER: webkit

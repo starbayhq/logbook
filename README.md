@@ -311,7 +311,9 @@ where it can show a question of its own. Never give it your key.
 ```
 
 The browser tests need Google Chrome. They start real servers on made-up notes
-and cut the connection, kill the browser and fill the storage.
+and cut the connection, kill the browser and fill the storage. GitHub runs all of
+this for every change, and the browser tests once more in Safari's engine, with
+`BROWSER=webkit`.
 
 | Where | What |
 | --- | --- |

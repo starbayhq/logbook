@@ -5,6 +5,7 @@
   import { fileAddress, type Agent, type Agents, type Change } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
+  import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
   import { folders } from './lib/rename.ts'
   import { fileName, folder, isTimed, summary } from './lib/text.ts'
@@ -17,6 +18,8 @@
   let all = $state.raw<Agents | null>(null)
   let view = $state<'list' | 'add' | 'key'>('list')
   let leaving = $state<string | null>(null)
+  let list = $state<HTMLElement>()
+  const was = new Left()
   const work = new Work(untrack(() => app))
 
   let name = $state('')
@@ -30,13 +33,16 @@
   const taken = $derived(all?.agents.some(one => one.name === name.trim()))
   const within = (path: string, top: string) => path.startsWith(top + '/')
 
+  /** No agent has this name. */
+  const ADD = '/add'
   const load = () => work.ask(() => app.agents(), found => { all = found }, true)
   void load()
 
   export function back() {
     if (view === 'list') return false
-    if (work.busy && view === 'add') return true // the key is on its way
+    if (adding) return true // the key is on its way
     view = 'list'
+    was.leave(ADD)
     name = access = made = copied = work.problem = ''
     writes = false
     some = null
@@ -51,20 +57,25 @@
     only = only.includes(one) ? only.filter(old => old !== one) : [...only.filter(old => !within(old, one)), one].sort()
   }
 
-  function add(event: SubmitEvent) {
+  let adding = false
+  async function add(event: SubmitEvent) {
     event.preventDefault()
     if (some === null) return void (work.problem = 'Choose which notes it can use.')
     if (some && !only.length) return void (work.problem = 'Choose at least one folder.')
-    void work.ask(() => app.addAgent(access, { name: name.trim(), readOnly: !writes, only: some ? only : null }), key => {
+    adding = true
+    await work.ask(() => app.addAgent(access, { name: name.trim(), readOnly: !writes, only: some ? only : null }), key => {
       made = key
       access = ''
       view = 'key'
     })
+    adding = false
   }
 
   const remove = (one: string) => work.ask(() => app.removeAgent(one), left => {
+    const at = all!.agents.findIndex(agent => agent.name === one)
     all = left
     leaving = null
+    goOn(list, at)
   })
 
   const address = location.origin + '/mcp'
@@ -105,7 +116,7 @@
   {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
   <div class="actions">
     {#each [['Copy for Claude Code', forClaude()], ['Copy as JSON for others', forOthers()]] as [label, text]}
-      <button class="button" onclick={() => copy(text)}>{copied === text ? 'Copied' : label}</button>
+      <button class="button" {@attach label.endsWith('Code') && focus} onclick={() => copy(text)}>{copied === text ? 'Copied' : label}</button>
     {/each}
   </div>
   <p class="after">For Claude Code it is a command to run in a terminal. Most other agents take the JSON in their settings.</p>
@@ -146,22 +157,22 @@
 {:else}
   <p>Each has its own key. What an agent reads goes to the company that runs its model.</p>
   {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
-  <div class="list">
+  <div class="list" bind:this={list}>
     {#if all}
       <ul>
         {#each all.agents as one (one.name)}
           <li>
             <span class="title">{one.name}</span>
-            {#if leaving !== one.name}<button class="link" aria-label={`Remove ${one.name}`} onclick={() => leaving = one.name}>Remove…</button>{/if}
+            {#if leaving !== one.name}<button class="link" aria-label={`Remove ${one.name}`} {@attach was.back(one.name)} onclick={() => leaving = one.name}>Remove…</button>{/if}
             <span class="may">{may(one)}. {#if one.used}Last used <time datetime={one.used} title={fullDate(Date.parse(one.used))}>{shortDate(Date.parse(one.used), new Date())}</time>{:else}Not used yet{/if}</span>
             {#if leaving === one.name}
-              <p class="may">Its key stops working at once.</p>
-              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.name)}>Remove</button><button class="button" onclick={() => leaving = null}>Cancel</button></div>
+              <p class="may" id="may">Its key stops working at once.</p>
+              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.name)}>Remove</button><button class="button" aria-describedby="may" {@attach focus} onclick={() => { was.leave(one.name); leaving = null }}>Cancel</button></div>
             {/if}
           </li>
         {:else}<li class="may">No agent can use your notes yet.</li>{/each}
       </ul>
-      <div class="actions"><button class="button" disabled={work.busy} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button></div>
+      <div class="actions"><button class="button" {@attach was.back(ADD)} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button></div>
       <h2>What agents changed</h2>
       {#each all.changes as one}
         <button class="row" title={one.path} onclick={() => visit(one)}>
@@ -178,12 +189,6 @@
 <style>
   .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
   li { padding: 0.625rem 1.25rem; }
-
-  .folders { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.75rem; max-height: 8.5rem; overflow: hidden auto; }
-  .folders button { min-height: calc(var(--control) - 0.25rem); max-width: 100%; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sea); border: 1px solid var(--line); }
-  .folders button:hover { background: var(--tint); }
-  .folders button[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .folders button:focus-visible { outline-offset: -2px; }
 
   .key { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--line); background: var(--surface); font: 0.875rem/1.65 var(--mono); overflow-wrap: anywhere; user-select: all; }
   .after { margin-top: 0.75rem; }

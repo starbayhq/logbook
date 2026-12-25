@@ -5,7 +5,7 @@
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, bytesOf, compare, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
-import type { Store } from './store.ts'
+import type { Server, Store } from './store.ts'
 import { folder, freePath, isBlank, same, within } from './text.ts'
 
 export type State =
@@ -24,8 +24,13 @@ const REST = 500
 const BATCH = 500
 /** The newest notes come before the others, so that the list has something to show. */
 const NEWEST = 50
-/** A file that did not get through costs data every time, so the waits grow to ten minutes. */
-const fileWait = (failures: number) => Math.min(5000 * 2 ** failures, 600_000)
+/** A tag that no list has. This device made a change on the server that its last list does not have. If another
+ *  program takes that back, the list is the old one again, and with its tag this device would never hear of it. */
+const PAST = '"past"'
+/** What did not get through costs data every time, so the waits grow to ten minutes. */
+const longWait = (failures: number) => Math.min(5000 * 2 ** failures, 600_000)
+/** The clock for waits. The one of the device can be set back by an hour. */
+const clock = () => performance.now()
 
 async function hashOf(text: string): Promise<string> {
   const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -37,6 +42,8 @@ export class Sync {
   /** The first sync: how many notes are here, of how many. */
   progress: { done: number; all: number } | null = null
   onchange = () => {}
+  /** A new list is only taken over in part. The texts of some notes may be from before it. */
+  partly = false
   /** The path of the note that the owner waits for. It comes before all others. */
   wanted: () => string | undefined = () => undefined
 
@@ -50,6 +57,9 @@ export class Sync {
   #sending = false
   #filesAt = 0
   #fileFailures = 0
+  /** Notes that the server did not take, for a reason that Logbook does not know: one file has another
+   *  owner there, or a proxy does not like the text. The others go on. Rev is what was sent, and at is when to try again. */
+  #stuck = new Map<string, { error: Refused; rev: number; tries: number; at: number }>()
   /** While this window waits for the server to say that something changed. */
   #waiting: AbortController | undefined
   #waitFailures = 0
@@ -86,12 +96,23 @@ export class Sync {
   async leave() {
     this.#waiting?.abort()
     await this.#store.leave()
-    if (this.#store.due(Date.now()).length) this.soon(0)
+    if (this.due().length) this.soon(0)
   }
+
+  /** What to send now. */
+  due() { return this.#store.due(Date.now()).filter(note => !this.#waits(note)) }
+
+  #waits({ id, rev }: Note): boolean {
+    const stuck = this.#stuck.get(id)
+    return stuck !== undefined && stuck.rev === rev && clock() < stuck.at
+  }
+
+  /** The notes that the server did not take. */
+  stuck(): Note[] { return this.#stuck.size ? this.#store.due(Date.now()).filter(note => this.#stuck.has(note.id)) : [] }
 
   /** Something was typed. */
   typed() {
-    const now = Date.now()
+    const now = clock()
     this.#typing ||= now
     this.#plan(Math.min(now + AFTER_TYPING, this.#typing + WHILE_TYPING), true)
   }
@@ -99,12 +120,13 @@ export class Sync {
   soon(delay = 0, pull = false) {
     this.#pull ||= pull
     if (pull || delay === 0) this.#failures = Math.min(this.#failures, 1)
-    this.#plan(Date.now() + delay)
+    this.#plan(clock() + delay)
   }
 
   /** Tries everything again at once. */
   retry() {
     this.#filesAt = 0
+    for (const one of this.#stuck.values()) one.at = 0
     this.soon(0, true)
   }
 
@@ -112,7 +134,7 @@ export class Sync {
     if (!this.#started || !later && this.#at <= at) return
     clearTimeout(this.#timer)
     this.#at = at
-    this.#timer = setTimeout(() => void this.#run(), Math.max(0, at - Date.now()))
+    this.#timer = setTimeout(() => void this.#run(), Math.max(0, at - clock()))
   }
 
   #set(state: State) {
@@ -123,7 +145,7 @@ export class Sync {
 
   async #run() {
     this.#at = Infinity
-    if (this.#running) { this.#plan(Date.now() + 200); return }
+    if (this.#running) { this.#plan(clock() + 200); return }
     this.#running = true
     this.#typing = 0
     try {
@@ -136,12 +158,13 @@ export class Sync {
         // The first list says which vault this is, and nothing is sent before that.
         const first = !this.#store.server.etag
         if (first) await this.#take()
-        await this.#send()
+        let full = await this.#send()
         if (this.#pull && !first) {
           await this.#take()
-          await this.#send()
+          full = await this.#send()
         }
         this.#pull = false
+        if (full) throw full
       })
       this.#failures = 0
       if (this.state === 'offline' || this.state === 'signed-out') this.#filesAt = 0
@@ -153,7 +176,7 @@ export class Sync {
     } finally {
       this.#running = false
       const wait = this.#wait()
-      if (wait !== null) this.#plan(Date.now() + wait)
+      if (wait !== null) this.#plan(clock() + wait)
     }
   }
 
@@ -203,13 +226,13 @@ export class Sync {
   #wait(): number | null {
     if (this.state === 'signed-out' || this.state === 'other-vault') return null
     if (this.state === 'offline' || this.state === 'trouble') return WAITS[Math.min(this.#failures, WAITS.length) - 1] ?? WAITS[0]
-    const now = Date.now()
-    if (this.#store.due(now).length) return AFTER_TYPING
-    let next = this.#filesDue() ? this.#filesAt : Infinity
+    if (this.due().length) return AFTER_TYPING
+    let next = this.#filesDue() ? this.#filesAt - clock() : Infinity
+    for (const { id } of this.stuck()) next = Math.min(next, this.#stuck.get(id)!.at - clock())
     for (const note of this.#store.notes.values()) {
-      if (note.trashed !== undefined && !note.conflict && !note.refused) next = Math.min(next, note.trashed + TRASH_DELAY)
+      if (note.trashed !== undefined && !note.conflict && !note.refused && !this.#stuck.has(note.id)) next = Math.min(next, note.trashed + TRASH_DELAY - Date.now())
     }
-    return next === Infinity ? null : Math.max(100, next - now)
+    return next === Infinity ? null : Math.max(100, next)
   }
 
   /** Does one thing the owner waits for, while nothing else is synced. */
@@ -242,7 +265,7 @@ export class Sync {
     const know = (moving?: Move) => store.setServer({ ...store.server, moving })
     await know({ from, to })
     await move(vault, from, to).catch(async error => {
-      if (error instanceof Refused) await know()
+      if (error instanceof Refused && error.status < 500) await know()
       throw error
     })
   }
@@ -255,8 +278,10 @@ export class Sync {
       await this.#send()
       const inside = (dir: string) => [...store.notes.values()].filter(note => within(note.path, dir))
       const known = (dir: string) => inside(dir).some(note => note.base !== null) || store.server.empty?.some(one => within(one, dir))
-      if (known(from)) await this.#move(vault, from, to)
-      else if (!inside(from).length) { // an earlier try may have worked without an answer
+      if (known(from)) {
+        await this.#move(vault, from, to)
+        await this.#past()
+      } else if (!inside(from).length) { // an earlier try may have worked without an answer
         if (known(to)) return
         throw new Refused(409, 'conflict')
       }
@@ -284,7 +309,8 @@ export class Sync {
       const store = this.#store
       const inside = () => [...store.notes.values()].filter(note => within(note.path, path))
       await this.#take()
-      await this.#trashNow(inside())
+      const no = await this.#trashNow(inside()) ?? inside().map(note => this.#stuck.get(note.id)?.error).find(Boolean)
+      if (no) throw no // the trash would get an older text
       if (inside().some(note => note.conflict || note.refused)) throw new Refused(409, 'review')
       const gone = await trashFolder(vault, path).catch(async error => {
         if (!(error instanceof Unreachable)) throw error
@@ -308,17 +334,21 @@ export class Sync {
   }
 
   /** Sends everything, also what went to the trash here a moment ago. */
-  async #trashNow(notes: Iterable<Note>) {
+  async #trashNow(notes: Iterable<Note>): Promise<Refused | undefined> {
     const ids = [...notes].filter(note => note.trashed !== undefined).map(note => note.id)
     await this.#store.change(ids, notes => notes.map(note => note?.trashed === undefined ? note : { ...note, trashed: 1 }))
-    await this.#send()
+    return this.#send()
   }
 
-  /** A folder stays when the last note leaves it. The list says so too, but only later. */
-  async #leaves(path: string) {
+  /** The next list is asked for as if there was none before. This comes before the change here, so that a crash
+   *  in between cannot take it away. */
+  async #past(more: Partial<Server> = {}) {
     const { server } = this.#store
-    if (folder(path)) await this.#store.setServer({ ...server, empty: [...server.empty ?? [], folder(path)] })
+    await this.#store.setServer({ ...server, ...more, etag: server.etag && PAST })
   }
+
+  /** A note is not at this path any more. Its folder stays, also after the last one. The list says so too, but only later. */
+  #leaves = (path: string) => this.#past(folder(path) ? { empty: [...this.#store.server.empty ?? [], folder(path)] } : {})
 
   /** The files on the server. When they are here, every note that uses one is too. */
   files(): Promise<Asset[]> {
@@ -341,13 +371,26 @@ export class Sync {
   restore(from: string, to: string): Promise<{ id: string; path: string }> {
     return this.#alone(async vault => {
       const note = await restore(vault, from, to)
+      await this.#past()
       const [id] = await this.#keep([note])
       return { id, path: note.path }
     })
   }
 
-  async #send() {
-    for (const { id } of this.#store.due(Date.now())) await this.#sendOne(id)
+  /** Sends the notes, one after the other. A no to one is no reason to keep back the others, unless
+   *  the disk there is full. Then it gives that back. */
+  async #send(): Promise<Refused | undefined> {
+    for (const { id, rev } of this.due()) {
+      try {
+        await this.#sendOne(id)
+        this.#stuck.delete(id)
+      } catch (error) {
+        if (!(error instanceof Refused) || error.status === 401 || error.reason === 'vault') throw error
+        if (error.reason === 'full') return error
+        const tries = this.#stuck.get(id)?.tries ?? 0
+        this.#stuck.set(id, { error, rev, tries: tries + 1, at: clock() + longWait(tries) })
+      }
+    }
   }
 
   #filesDue() { return !this.#sending && [...this.#store.files.values()].some(file => !file.refused) }
@@ -356,12 +399,12 @@ export class Sync {
    *  next one its turn. */
   async #sendFiles() {
     const store = this.#store
-    if (!this.#filesDue() || Date.now() < this.#filesAt) return
+    if (!this.#filesDue() || clock() < this.#filesAt) return
     this.#sending = true
     const failed = new Set<string>()
     try {
       await navigator.locks.request('logbook.files', async () => {
-        while (!store.due(Date.now()).length) { // notes go before files
+        while (!this.due().length) { // notes go before files
           const [file] = (await store.loadFiles()).filter(file => !file.refused && !failed.has(file.name)).sort((a, b) => a.data.size - b.data.size)
           if (!file) break
           try {
@@ -382,9 +425,9 @@ export class Sync {
       return this.#fail(error)
     }
     this.#sending = false
-    if (failed.size) this.#filesAt = Date.now() + fileWait(this.#fileFailures++)
+    if (failed.size) this.#filesAt = clock() + longWait(this.#fileFailures++)
     if (this.#pull) this.soon()
-    else if (this.#filesDue()) this.#plan(Math.max(this.#filesAt, Date.now() + AFTER_TYPING))
+    else if (this.#filesDue()) this.#plan(Math.max(this.#filesAt, clock() + AFTER_TYPING))
   }
 
   async #one(id: string, work: (note: Note) => Note | null): Promise<Note | null | undefined> {
@@ -405,7 +448,8 @@ export class Sync {
           const saved = await save(vault, asked.path, note.base ?? '', text)
           note = await this.#one(id, now => accepted(now, saved.hash, text)) ?? undefined
           const { server } = this.#store
-          if (saved.step && server.etag) await this.#store.setServer({ ...server, etag: stepped(server.etag, saved.step) })
+          if (!saved.step) await this.#past() // it was there already
+          else if (server.etag) await this.#store.setServer({ ...server, etag: stepped(server.etag, saved.step) })
         }
         if (!note || note.trashed === undefined || !isDue(note, Date.now())) return
         if (note.draft !== null && !isBlank(note.draft)) continue // more was written meanwhile
@@ -478,6 +522,7 @@ export class Sync {
     const next = { vault: listed.vault, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
     if (!server.vault) await store.setServer(next)
     await store.flush()
+    this.partly = true
 
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), store.notes.values(), server.moving)
     const when = new Map(listed.notes.map(one => [one.path, one.modified]))
@@ -540,6 +585,7 @@ export class Sync {
     const isLost = (note?: Note) => note?.base === null && note.trashed !== undefined && isBlank(note.draft ?? '')
     const lost = [...store.notes.values()].filter(isLost)
     if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note))
+    this.partly = false
     await store.setServer({ ...next, etag: listed.etag, pulled: Date.now() })
   }
 

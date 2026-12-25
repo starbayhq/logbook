@@ -41,6 +41,8 @@ type stateFile struct {
 	Sessions []session `json:"sessions"`
 	Agents   []Agent   `json:"agents,omitempty"`
 	Passkeys []Passkey `json:"passkeys,omitempty"`
+
+	again bool // to be written also without a change
 }
 
 type session struct {
@@ -141,7 +143,7 @@ func (s *State) update(change func(*stateFile) error) error {
 	if err := change(&f); err != nil {
 		return err
 	}
-	if after, _ := json.Marshal(f); string(after) == string(before) {
+	if after, _ := json.Marshal(f); string(after) == string(before) && !f.again {
 		return nil
 	}
 	return s.write(s.path(), f)
@@ -319,6 +321,17 @@ func (s *State) RemoveAgent(name string) error {
 		if len(f.Agents) == before {
 			return fmt.Errorf("%w %q", errNoAgent, name)
 		}
+		return nil
+	})
+}
+
+// canMove makes sure that moved will work, before the folder goes. Otherwise a full disk
+// would leave the limits of agents behind, and another folder could get that name.
+func (s *State) canMove(from string) error {
+	return s.update(func(f *stateFile) error {
+		f.again = slices.ContainsFunc(f.Agents, func(a Agent) bool {
+			return slices.ContainsFunc(a.Only, func(dir string) bool { return within(dir, from) })
+		})
 		return nil
 	})
 }

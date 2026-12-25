@@ -22,7 +22,8 @@
   }
   function keys(event: KeyboardEvent) {
     const key = event.key.toLowerCase()
-    const step = { arrowdown: 2, arrowup: -2, arrowright: 1, arrowleft: -1 }[key]
+    const row = spot ? 1 : 2
+    const step = { arrowdown: row, arrowup: -row, arrowright: 1, arrowleft: -1 }[key]
     if (step) {
       event.preventDefault()
       const all = [...dialog.querySelectorAll('button')]
@@ -49,11 +50,12 @@
 
 <style>
   dialog { width: min(34rem, calc(100vw - 1rem)); margin: auto auto 1.25rem; padding: 0; border: 1px solid transparent; color: var(--text);
-    outline: 0; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box; box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
+    outline: 0; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
   dialog::backdrop { background: none; }
   .all { display: grid; grid-template-columns: 1fr 1fr; padding: 0.375rem; }
   button { display: flex; align-items: center; gap: 0.75rem; min-height: var(--control); padding: 0 0.625rem; }
-  button:hover, button:focus-visible { background: var(--tint); color: var(--heading); outline: 0; }
+  button:focus-visible { background: var(--tint); color: var(--heading); outline-offset: -2px; }
+  @media (hover: hover) { button:hover { background: var(--tint); color: var(--heading); } }
   kbd { width: 1.375rem; text-align: center; font: 600 0.875rem/1.375rem var(--mono); color: var(--accent); border: 1px solid var(--border); }
   span { margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); }
   p { padding: 0.5rem 1rem; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--secondary); }

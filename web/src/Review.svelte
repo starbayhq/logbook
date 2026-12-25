@@ -1,13 +1,21 @@
 <!-- Two versions of one note. Nothing is lost until the owner has chosen. -->
 <script lang="ts">
+  import { tick } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import { compare } from './lib/diff.ts'
-  import { textOf, type Note } from './lib/model.ts'
+  import { textOf, type Choice, type Note } from './lib/model.ts'
   import { fullDate } from './lib/dates.ts'
   import { toEditor } from './lib/text.ts'
 
   let { app, note }: { app: App; note: Note } = $props()
   let open = $state(false)
+
+  /** The buttons are gone afterwards, and the owner goes on in the note. */
+  async function choose(choice: Choice) {
+    await app.resolve(choice)
+    await tick()
+    if (document.activeElement === document.body && !matchMedia('(pointer: coarse)').matches) app.focusEditor()
+  }
   const other = $derived(note.conflict === 'gone' || !note.conflict ? null : note.conflict)
   const lines = $derived(open && other ? compare(textOf(note), toEditor(other.text)) : [])
 </script>
@@ -16,27 +24,30 @@
   {#if other}
     <p><strong>This note was also changed somewhere else.</strong> Below is what you wrote here. Nothing is synced until you choose.</p>
     <div class="actions">
-      <button class="button main" onclick={() => app.resolve('both')}>Keep both</button>
+      <button class="button main" onclick={() => choose('both')}>Keep both</button>
       {#if !app.quick}<button class="button" aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
-      <button class="button" onclick={() => app.resolve('mine')}>Keep only mine</button>
-      <button class="button" onclick={() => app.resolve('theirs')}>Keep only the other</button>
+      <button class="button" onclick={() => choose('mine')}>Keep only mine</button>
+      <button class="button" onclick={() => choose('theirs')}>Keep only the other</button>
     </div>
     {#if open}
       <p class="date">Changed {fullDate(other.modified)}. A minus marks what only yours has, a plus what only the other has.</p>
-      <pre tabindex="-1">{#each lines as { kind, parts }}<span class={{ mine: kind === '-', other: kind === '+', same: kind === '…' }}>{kind === '-' ? '−' : kind}&nbsp;{#each parts as [text, differs]}{#if differs}<b>{text}</b>{:else}{text}{/if}{/each}{'\n'}</span>{/each}</pre>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
+      <pre tabindex="0" role="region" aria-label="What differs">{#each lines as { kind, parts }}<span class={{ mine: kind === '-', other: kind === '+', same: kind === '…' }}>{kind === '-' ? '−' : kind}&nbsp;{#each parts as [text, differs]}{#if differs}<b>{text}</b>{:else}{text}{/if}{/each}{'\n'}</span>{/each}</pre>
     {/if}
   {:else}
-    <p><strong>This note was removed somewhere else</strong> while you had changes here.{#if app.place} <strong>{app.place.path}</strong> is new and has the text it had before.{/if}</p>
+    <p><strong>This note was removed somewhere else</strong> while you had changes here.{#if app.place}{' '}<strong>{app.place.path}</strong> is new and has the text it had before.{/if}</p>
     <div class="actions">
-      <button class="button main" onclick={() => app.resolve('mine')}>Keep it</button>
-      {#if app.place}<button class="button" onclick={() => app.resolve('there')}>It moved there</button>{/if}
-      <button class="button" onclick={() => app.resolve('theirs')}>Remove it here too</button>
+      <button class="button main" onclick={() => choose('mine')}>Keep it</button>
+      {#if app.place}<button class="button" onclick={() => choose('there')}>It moved there</button>{/if}
+      <button class="button" onclick={() => choose('theirs')}>Remove it here too</button>
     </div>
   {/if}
 </section>
 
 <style>
-  section { padding: 0.875rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }
+  section { padding: 0.875rem var(--side); overflow: hidden auto; border-block: 1px solid var(--line); background: var(--surface); }
+  /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
+  section ~ :global(:is(.scroll, article)) { min-height: 6rem; }
   strong { color: var(--heading); font-weight: 600; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
   .date { margin-top: 0.75rem; color: var(--secondary); }
@@ -46,5 +57,6 @@
   .mine { color: var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
   .other { color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
   .same { color: var(--secondary); }
-  b { font-weight: 700; background: color-mix(in srgb, currentcolor 18%, transparent); }
+  /* With more color behind them, the words would be hard to read. */
+  b { font-weight: 700; text-decoration: underline 1px; text-underline-offset: 0.2em; background: color-mix(in srgb, currentcolor 8%, transparent); }
 </style>

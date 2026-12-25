@@ -268,14 +268,8 @@ func (s *Server) viewer(next func(http.ResponseWriter, *http.Request, string)) h
 // it is meant for, so notes written for one vault never land in another at the
 // same address.
 func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next func(http.ResponseWriter, *http.Request, string)) {
-	id, err := s.state.check(pass, s.now())
-	if err != nil {
-		s.log.Error("the state folder could not be read or written")
-		fail(w, http.StatusInternalServerError, "server")
-		return
-	}
+	id := s.session(w, pass)
 	if id == "" {
-		fail(w, http.StatusUnauthorized, "session")
 		return
 	}
 	if r.Method == http.MethodPost && r.Header.Get("X-Logbook-Vault") != id {
@@ -283,6 +277,23 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 		return
 	}
 	next(w, r, id)
+}
+
+// session returns the vault of a good session, or says no.
+func (s *Server) session(w http.ResponseWriter, pass string) string {
+	id, err := s.state.check(pass, s.now())
+	if err != nil {
+		s.stateFailed(w)
+	} else if id == "" {
+		fail(w, http.StatusUnauthorized, "session")
+	}
+	return id
+}
+
+// receive is for the owner. A body can take minutes to come, and the owner may have
+// signed the device out meanwhile, so this checks the session again.
+func (s *Server) receive(w http.ResponseWriter, r *http.Request, into any) bool {
+	return receive(w, r, into) && s.session(w, pass(secret(r))) != ""
 }
 
 // tooMany allows 20 wrong keys and passkeys a minute, from everyone together. The
@@ -369,7 +380,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 
 func (s *Server) read(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Paths []string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	notes, done, err := s.vault.Read(body.Paths)
@@ -382,7 +393,7 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, _ string) {
 
 func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Path, Base, Text string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	note, err := s.vault.Save(body.Path, body.Base, body.Text)
@@ -395,7 +406,7 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 
 func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Path, Base string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	where, err := s.vault.Trash(body.Path, body.Base)
@@ -406,7 +417,11 @@ func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]string{"path": where})
 }
 
+// relocate moves a note or a folder, and the limits of agents with it.
 func (s *Server) relocate(from, to string) error {
+	if err := s.state.canMove(from); err != nil {
+		return err
+	}
 	if err := s.vault.Move(from, to); err != nil {
 		return err
 	}
@@ -415,7 +430,7 @@ func (s *Server) relocate(from, to string) error {
 
 func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ From, To string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	if err := s.relocate(body.From, body.To); err != nil {
@@ -429,7 +444,7 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
 func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *http.Request, string) {
 	return func(w http.ResponseWriter, r *http.Request, _ string) {
 		var body struct{ Path string }
-		if !receive(w, r, &body) {
+		if !s.receive(w, r, &body) {
 			return
 		}
 		if err := change(body.Path); err != nil {
@@ -442,7 +457,7 @@ func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *ht
 
 func (s *Server) trashFolder(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Path string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	gone, err := s.bin(body.Path, func(vault.Folder) bool { return true })
@@ -455,7 +470,7 @@ func (s *Server) trashFolder(w http.ResponseWriter, r *http.Request, _ string) {
 
 func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ From, To string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	where, err := s.unbin(body.From, body.To)
@@ -469,6 +484,9 @@ func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string)
 // bin moves a folder to the trash. The limits of agents go along, so that another one
 // with its name is not for them.
 func (s *Server) bin(p string, sure func(vault.Folder) bool) (vault.Folder, error) {
+	if err := s.state.canMove(p); err != nil {
+		return vault.Folder{}, err
+	}
 	gone, err := s.vault.TrashFolder(p, sure)
 	if err == nil && gone.Path != "" {
 		err = s.state.moved(p, gone.Path)
@@ -478,6 +496,9 @@ func (s *Server) bin(p string, sure func(vault.Folder) bool) (vault.Folder, erro
 
 // unbin takes it back.
 func (s *Server) unbin(from, to string) (string, error) {
+	if err := s.state.canMove(from); err != nil {
+		return "", err
+	}
 	where, err := s.vault.RestoreFolder(from, to)
 	if err == nil {
 		err = s.state.moved(from, where)
@@ -488,8 +509,16 @@ func (s *Server) unbin(from, to string) (string, error) {
 // addFile takes the bytes of one file as they are. The app gives it a name that
 // nothing else has.
 func (s *Server) addFile(w http.ResponseWriter, r *http.Request, _ string) {
-	added, err := s.store(w, r, "", r.URL.Query().Get("path"), maxFile, func(string) error { return nil })
+	added, err := s.store(w, r, "", r.URL.Query().Get("path"), maxFile, func(string) error {
+		id, err := s.state.check(pass(secret(r)), s.now()) // again, as in receive
+		if err == nil && id == "" {
+			err = errSession
+		}
+		return err
+	})
 	switch {
+	case errors.Is(err, errSession):
+		fail(w, http.StatusUnauthorized, "session")
 	case errors.Is(err, errLarge):
 		fail(w, http.StatusRequestEntityTooLarge, "large")
 	case errors.Is(err, errBroken):
@@ -502,8 +531,9 @@ func (s *Server) addFile(w http.ResponseWriter, r *http.Request, _ string) {
 }
 
 var (
-	errLarge  = errors.New("the file is too large")
-	errBroken = errors.New("the file did not come through")
+	errLarge   = errors.New("the file is too large")
+	errBroken  = errors.New("the file did not come through")
+	errSession = errors.New("the session has ended")
 )
 
 // store adds the body as a file, if it has no more than size bytes. For sure, see AddFile.
@@ -579,7 +609,7 @@ func (s *Server) trashed(w http.ResponseWriter, r *http.Request, _ string) {
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ From, To string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	note, err := s.vault.Restore(body.From, body.To)

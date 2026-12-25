@@ -12,7 +12,8 @@
   let { app, onmenu, onkey }: { app: App; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
   const PAGE = 80
-  let limit = $state(PAGE)
+  /** How many rows there are. Another search begins with few, before any of them changes. */
+  let limit = $derived.by(() => { void app.query; void app.scope; return PAGE })
   let box: HTMLElement
   const searching = $derived(!isBlank(app.query))
 
@@ -43,7 +44,7 @@
 
   const rowOf = (note: Note): Row => ({ path: note.path, depth: 0, note })
 
-  $effect(() => { void app.query; void app.scope; limit = PAGE; box.scrollTop = 0 })
+  $effect(() => { void app.query; void app.scope; box.scrollTop = 0 })
   // Keeps the open note in sight while the keys walk through the list.
   $effect(() => {
     const row = app.open && document.getElementById('note-' + app.open)
@@ -85,11 +86,13 @@
   {#if rows.length < app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
   {#if !app.list.length}
     <p class="empty">
-      {#if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.
+      {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
+      {:else if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.
       {:else if !app.complete}Getting your notes.
       {:else if app.scope === 'log'}Your entries will be here.
       {:else}Your notes will be here.{/if}
     </p>
+    {#if searching && app.complete && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
     {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onclick={() => app.setScope('all')}>Search all notes</button></p>{/if}
   {/if}
 </nav>
@@ -98,7 +101,7 @@
   nav { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-bottom: 1rem; }
   .tags { display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0.75rem 1rem 0.5rem; }
   .tags button { padding: 0.125rem 0.5rem; border: 1px solid var(--line); border-radius: 1rem; color: var(--sea); }
-  .tags button:hover { color: var(--heading); border-color: var(--border); }
+  @media (hover: hover) { .tags button:hover { color: var(--heading); border-color: var(--border); } }
   .tags span { font-size: 0.75rem; color: var(--secondary); }
   ul { list-style: none; }
   li { display: grid; grid-template-columns: minmax(0, 1fr); }

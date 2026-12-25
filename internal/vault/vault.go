@@ -93,8 +93,10 @@ var (
 	ErrPath = errors.New("not a note path")
 	// ErrLong is ErrPath for one that is too long, here or in the trash.
 	ErrLong = fmt.Errorf("too long: %w", ErrPath)
-	ErrText = errors.New("not a note text")
-	ErrName = errors.New("another file already has this name")
+	// errLarge is ErrPath for a file that is too large for a note.
+	errLarge = fmt.Errorf("too large: %w", ErrPath)
+	ErrText  = errors.New("not a note text")
+	ErrName  = errors.New("another file already has this name")
 	// errAbove is ErrName for a folder on the way, where another name for the file is no help.
 	errAbove = fmt.Errorf("a folder: %w", ErrName)
 	// ErrFolder is for a folder that has to stay where it is, or cannot go there.
@@ -140,7 +142,8 @@ type Folder struct {
 	Files    int    `json:"files"`
 }
 
-// Skipped is a Markdown file Logbook leaves alone, and why.
+// Skipped is a Markdown file Logbook leaves alone, or a folder that it may not
+// read, with a slash at the end, and why.
 type Skipped struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
@@ -241,7 +244,11 @@ func validFolder(dir string) bool {
 	if !fs.ValidPath(dir) || len(dir) > maxPath {
 		return false
 	}
-	for part := range strings.SplitSeq(dir, "/") {
+	return validNames(dir)
+}
+
+func validNames(p string) bool {
+	for part := range strings.SplitSeq(p, "/") {
 		if !validName(part) {
 			return false
 		}
@@ -298,31 +305,46 @@ func (v *Vault) Below(p string) string {
 	return offBin(from)
 }
 
+// tree is the vault for fs.WalkDir. The one that os.Root has refuses a name that is
+// not UTF-8, and then nothing at all could be listed.
+type tree struct{ *os.Root }
+
+func (t tree) Open(p string) (fs.File, error) { return t.Root.Open(p) }
+
+func (t tree) ReadDir(p string) ([]fs.DirEntry, error) {
+	dir, err := t.Root.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	all, err := dir.ReadDir(-1)
+	slices.SortFunc(all, func(a, b fs.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
+	return all, err
+}
+
 // each calls look for every folder and every ordinary file. Hidden ones, symbolic
-// links and the trash are left out.
-func (v *Vault) each(look func(p string, d fs.DirEntry) error) error {
-	return fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			// A file can go away while the folder is read. Anything else must
-			// not look like a note that was deleted.
-			if errors.Is(err, fs.ErrNotExist) && p != "." {
-				return nil
-			}
+// links and the trash are left out. Why is "name" if Logbook takes no such name, and
+// "read" for a folder that look knows already, when it turns out that nobody can read it.
+func (v *Vault) each(look func(p string, d fs.DirEntry, why string) error) error {
+	return fs.WalkDir(tree{v.root}, ".", func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case p == ".":
 			return err
-		}
-		if p == "." {
+		case errors.Is(err, fs.ErrNotExist): // it can go away while the folder above is read
 			return nil
-		}
-		if !validName(d.Name()) || v.inTrash(p) {
+		case err != nil: // this must not look like notes that were deleted
+			return look(p, d, "read")
+		case d.Name()[0] == '.' || v.inTrash(p):
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
-		}
-		if !d.IsDir() && !d.Type().IsRegular() {
+		case !d.IsDir() && !d.Type().IsRegular():
 			return nil
+		case !validNames(p):
+			return look(p, d, "name")
 		}
-		return look(p, d)
+		return look(p, d, "")
 	})
 }
 
@@ -335,34 +357,52 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 	notes, skipped := []Note{}, []Skipped{}
 	seen := make(map[string]hashed, len(v.hashes))
 	empty := map[string]bool{}
-	err := v.each(func(p string, d fs.DirEntry) error {
-		delete(empty, path.Dir(p))
-		if d.IsDir() && p != v.logs {
-			empty[p] = true
-		}
-		if d.IsDir() || !isNote(d.Name()) {
+	err := v.each(func(p string, d fs.DirEntry, why string) error {
+		leave := func(p, why string) error {
+			skipped = append(skipped, Skipped{p, why})
 			return nil
+		}
+		delete(empty, path.Dir(p))
+		if d.IsDir() {
+			if why == "read" {
+				delete(empty, p)
+				return leave(p+"/", why)
+			}
+			if why == "" && p != v.logs {
+				empty[p] = true
+			}
+			return nil
+		}
+		if !isNote(d.Name()) {
+			return nil
+		}
+		if why != "" {
+			return leave(p, why)
 		}
 		info, err := d.Info()
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		if err != nil {
-			return err
+			return leave(p, "read")
 		}
 		if info.Size() > MaxNote {
-			skipped = append(skipped, Skipped{p, "large"})
-			return nil
+			return leave(p, "large")
+		}
+		if len(p) > maxPath { // another program made it, and nothing here takes such a path
+			return leave(p, "path")
 		}
 		known, file := v.hashes[p], stampOf(info)
 		if known.file != file {
 			started := time.Now()
 			data, now, err := v.load(p)
-			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) {
+			switch {
+			case errors.Is(err, errLarge): // it grew since
+				return leave(p, "large")
+			case errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath):
 				return nil
-			}
-			if err != nil {
-				return err
+			case err != nil: // one bad file must not hold up all others
+				return leave(p, "read")
 			}
 			info = now
 			known = hashed{file: stampOf(info)}
@@ -376,8 +416,7 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 			seen[p] = known
 		}
 		if known.hash == "" {
-			skipped = append(skipped, Skipped{p, "encoding"})
-			return nil
+			return leave(p, "encoding")
 		}
 		notes = append(notes, Note{Path: p, Hash: known.hash, Modified: info.ModTime().UnixMilli()})
 		return nil
@@ -394,18 +433,14 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 // at them. It takes no lock either.
 func (v *Vault) Files() ([]File, error) {
 	files := []File{}
-	err := v.each(func(p string, d fs.DirEntry) error {
-		if d.IsDir() || isNote(d.Name()) {
+	err := v.each(func(p string, d fs.DirEntry, why string) error {
+		if d.IsDir() || isNote(d.Name()) || why != "" {
 			return nil
 		}
-		info, err := d.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err == nil {
+		if info, err := d.Info(); err == nil {
 			files = append(files, File{p, info.Size(), info.ModTime().UnixMilli()})
 		}
-		return err
+		return nil
 	})
 	return files, err
 }
@@ -434,29 +469,65 @@ func (v *Vault) stat(p string) (fs.FileInfo, error) {
 	return info, err
 }
 
-// open opens the ordinary file at p. Another program can put a link in its place at any
-// time, which could lead to what an agent may not see. So this opens first, and then
-// looks whether that is what is there.
+// open opens the ordinary file at p. Another program can put a link in its place, or in that
+// of a folder above, at any time, which could lead to what an agent may not see. So this goes
+// down one folder at a time, and each has to be the one that is there and not behind a link.
 func (v *Vault) open(p string) (*os.File, fs.FileInfo, error) {
 	for range 10 {
-		file, failed := v.root.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // or a pipe holds it up
-		info, err := v.stat(p)
-		if failed == nil {
-			opened, bad := file.Stat()
-			if err == nil && bad == nil && os.SameFile(info, opened) {
-				return file, opened, nil
-			}
-			file.Close()
-			err = cmp.Or(err, bad)
-		} else if !errors.Is(failed, fs.ErrNotExist) {
-			err = cmp.Or(err, failed)
+		file, info, err := v.down(p)
+		if err != errReplaced {
+			return file, info, err
 		}
-		if err != nil {
-			return nil, nil, err
-		}
-		// It was replaced in between, as many programs do to save.
 	}
-	return nil, nil, errors.New("another program keeps replacing a file")
+	return nil, nil, errReplaced
+}
+
+// errReplaced is for something that another program replaced in between, as many do to save.
+var errReplaced = errors.New("another program keeps replacing a file")
+
+// down is one try to open the file.
+func (v *Vault) down(p string) (*os.File, fs.FileInfo, error) {
+	dir := v.root
+	for {
+		name, rest, deeper := strings.Cut(p, "/")
+		info, err := dir.Lstat(name)
+		if err == nil && (deeper && !info.IsDir() || !deeper && !info.Mode().IsRegular()) {
+			err = ErrPath
+		}
+		var file *os.File
+		var below *os.Root
+		var opened fs.FileInfo
+		if err == nil && deeper {
+			below, err = dir.OpenRoot(name)
+			if err == nil {
+				opened, err = below.Stat(".")
+			}
+		} else if err == nil {
+			file, err = dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0) // or a pipe holds it up
+			if err == nil {
+				opened, err = file.Stat()
+			}
+		}
+		if dir != v.root {
+			dir.Close()
+		}
+		if info != nil && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || err == nil && !os.SameFile(info, opened)) {
+			err = errReplaced
+		}
+		switch {
+		case err != nil:
+			if file != nil {
+				file.Close()
+			}
+			if below != nil {
+				below.Close()
+			}
+			return nil, nil, err
+		case !deeper:
+			return file, opened, nil
+		}
+		dir, p = below, rest
+	}
 }
 
 // load reads the whole file at p. One that is too large for a note is no note.
@@ -467,10 +538,13 @@ func (v *Vault) load(p string) ([]byte, fs.FileInfo, error) {
 	}
 	defer file.Close()
 	if info.Size() > MaxNote {
-		return nil, nil, ErrPath
+		return nil, nil, errLarge
 	}
 	data := bytes.NewBuffer(make([]byte, 0, info.Size()+bytes.MinRead))
-	_, err = data.ReadFrom(file)
+	_, err = data.ReadFrom(io.LimitReader(file, MaxNote+1))
+	if data.Len() > MaxNote { // it grew since
+		return nil, nil, errLarge
+	}
 	return data.Bytes(), info, err
 }
 
@@ -527,30 +601,43 @@ func (v *Vault) there(p string) (*Content, error) {
 // the time this takes tells of it. It takes no lock, so a large vault never
 // holds up a save.
 func (v *Vault) Find(name, from string, may func(string) bool) (string, error) {
-	near := path.Join(path.Dir(from), name)
-	name = path.Clean("/" + name)[1:]
-	for _, p := range []string{near, name, path.Join(assetsDir, name)} {
-		if !may(p) {
-			continue
-		}
-		if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
-			return p, err
-		}
-	}
-	found := ""
-	err := v.each(func(p string, d fs.DirEntry) error {
-		if d.IsDir() {
+	return v.Finder(may)(name, from)
+}
+
+// Finder is Find for many names. It goes through the vault once at most.
+func (v *Vault) Finder(may func(string) bool) func(name, from string) (string, error) {
+	all := sync.OnceValues(func() (all []string, err error) {
+		err = v.each(func(p string, d fs.DirEntry, why string) error {
+			if !d.IsDir() && why == "" && may(p) {
+				all = append(all, p)
+			}
 			return nil
-		}
-		if at := len(p) - len(name); at >= 0 && strings.EqualFold(("/" + p)[at:], "/"+name) && (found == "" || len(p) < len(found)) && may(p) {
-			found = p
-		}
-		return nil
+		})
+		return all, err
 	})
-	if err == nil && found == "" {
-		err = fs.ErrNotExist
+	return func(name, from string) (string, error) {
+		near := path.Join(path.Dir(from), name)
+		name = path.Clean("/" + name)[1:]
+		for _, p := range []string{near, name, path.Join(assetsDir, name)} {
+			if !may(p) {
+				continue
+			}
+			if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
+				return p, err
+			}
+		}
+		there, err := all()
+		found := ""
+		for _, p := range there {
+			if at := len(p) - len(name); at >= 0 && strings.EqualFold(("/" + p)[at:], "/"+name) && (found == "" || len(p) < len(found)) {
+				found = p
+			}
+		}
+		if err == nil && found == "" {
+			err = fs.ErrNotExist
+		}
+		return found, err
 	}
-	return found, err
 }
 
 // file looks at a file that may be shown. Any other is one that is not there.
@@ -578,24 +665,44 @@ func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
 }
 
 // Export writes every folder, note and other file into one ZIP file, without the
-// trash. After an error it has no end, so nobody takes it for a whole one.
+// trash. What cannot be read is named in a file of its own there. After any other
+// error it has no end, so nobody takes it for a whole one.
 func (v *Vault) Export(to io.Writer) error {
 	out := zip.NewWriter(to)
 	// It takes no lock, and what moves meanwhile can get to where it has looked
 	// already. So it looks again until there is nothing new.
-	done := map[string]bool{}
+	done, closed := map[string]bool{}, map[string]bool{}
 	for before := -1; before < len(done); {
 		before = len(done)
-		if err := v.export(out, done); err != nil {
+		if err := v.export(out, done, closed); err != nil {
+			return err
+		}
+	}
+	maps.DeleteFunc(closed, func(p string, _ bool) bool { return done[p] }) // it could be read later
+	if len(closed) > 0 {
+		name := "NOT IN THIS EXPORT.txt"
+		for done[name] {
+			name = "_" + name
+		}
+		into, err := out.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(into, "Logbook could not read these, so they are missing here:\n\n%s\n", strings.Join(slices.Sorted(maps.Keys(closed)), "\n")); err != nil {
 			return err
 		}
 	}
 	return out.Close()
 }
 
-// export adds what is not done yet.
-func (v *Vault) export(out *zip.Writer, done map[string]bool) error {
-	return v.each(func(p string, d fs.DirEntry) error {
+// export adds what is not done yet, and notes what cannot be read. A name that Logbook
+// does not take stays as it is.
+func (v *Vault) export(out *zip.Writer, done, closed map[string]bool) error {
+	return v.each(func(p string, d fs.DirEntry, why string) error {
+		if why == "read" {
+			closed[p+"/"] = true
+			return nil
+		}
 		if done[p] {
 			return nil
 		}
@@ -607,12 +714,13 @@ func (v *Vault) export(out *zip.Writer, done map[string]bool) error {
 			_, err := out.Create(name + "/")
 			return err
 		}
-		file, info, err := v.Open(p)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+		file, info, err := v.open(p) // also one with a path that is too long for anything else
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) {
+			return nil // it is gone, or something else is there now
 		}
 		if err != nil {
-			return err
+			closed[p] = true
+			return nil
 		}
 		defer file.Close()
 		done[p] = true
@@ -634,8 +742,8 @@ func (v *Vault) export(out *zip.Writer, done map[string]bool) error {
 // set. Modified is when that was.
 func (v *Vault) Trashed(files bool) ([]Note, error) {
 	notes := []Note{}
-	err := fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
+	err := fs.WalkDir(tree{v.root}, ".", func(p string, d fs.DirEntry, err error) error {
+		if p != "." && closed(err) {
 			return nil
 		}
 		if err != nil {
@@ -651,7 +759,7 @@ func (v *Vault) Trashed(files bool) ([]Note, error) {
 			return nil
 		}
 		info, err := d.Info()
-		if errors.Is(err, fs.ErrNotExist) {
+		if closed(err) {
 			return nil
 		}
 		if err == nil && (info.Size() <= MaxNote || !isNote(p)) {
@@ -670,6 +778,12 @@ func (v *Vault) Trashed(files bool) ([]Note, error) {
 	return notes, nil
 }
 
+// closed tells of an error that is only about one file or folder: it is gone, or
+// Logbook may not read it.
+func closed(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)
+}
+
 // binnedAt is when the whole folder that p is in, or is, went to the trash.
 func binnedAt(p string) (at time.Time) {
 	if in := whole.FindStringSubmatch(p); in != nil {
@@ -682,14 +796,14 @@ func binnedAt(p string) (at time.Time) {
 // have something in them.
 func (v *Vault) TrashedFolders() ([]Folder, error) {
 	folders := []Folder{}
-	err := fs.WalkDir(v.root.FS(), trashDir, func(p string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
+	err := fs.WalkDir(tree{v.root}, trashDir, func(p string, d fs.DirEntry, err error) error {
+		if closed(err) {
 			return nil
 		}
 		if err != nil || !d.IsDir() || !validFolder(p) || !whole.MatchString(p) {
 			return err
 		}
-		if entries, err := fs.ReadDir(v.root.FS(), p); err != nil {
+		if entries, err := (tree{v.root}).ReadDir(p); err != nil && !closed(err) {
 			return err
 		} else if len(entries) > 0 {
 			one, err := v.inside(p)
@@ -706,8 +820,8 @@ func (v *Vault) TrashedFolders() ([]Folder, error) {
 // inside counts what is in a folder.
 func (v *Vault) inside(dir string) (Folder, error) {
 	all := Folder{Path: dir, From: v.Origin(dir), Modified: binnedAt(dir).UnixMilli()}
-	err := fs.WalkDir(v.root.FS(), dir, func(p string, d fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
+	err := fs.WalkDir(tree{v.root}, dir, func(p string, d fs.DirEntry, err error) error {
+		if closed(err) {
 			return nil
 		}
 		if err != nil || d.IsDir() {
@@ -744,6 +858,7 @@ func (v *Vault) Read(paths []string) (notes []Content, done int, err error) {
 			continue
 		}
 		if err != nil {
+			delete(v.hashes, p) // so that the next List reads it too, and leaves it out
 			return nil, 0, err
 		}
 		size += len(note.Text)
@@ -766,8 +881,11 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 				file, _, err := v.open(notes[i].Path)
 				if err == nil {
 					data.Reset()
-					_, err = data.ReadFrom(file)
+					_, err = data.ReadFrom(io.LimitReader(file, MaxNote+1))
 					file.Close()
+				}
+				if err == nil && data.Len() > MaxNote {
+					continue // it grew since, and is no note any more
 				}
 				if err == nil {
 					look(i, data.Bytes())
@@ -1254,7 +1372,7 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 		return ErrName
 	}
 	deeper, longer := strings.Count(to, "/") > strings.Count(from, "/") && !v.inTrash(to), len(to) > len(from)
-	err := fs.WalkDir(v.root.FS(), from, func(p string, _ fs.DirEntry, err error) error {
+	err := fs.WalkDir(tree{v.root}, from, func(p string, _ fs.DirEntry, err error) error {
 		p = to + p[len(from):]
 		if deeper && strings.Count(p, "/") >= maxDepth || longer && len(p) > maxPath {
 			return ErrFolder

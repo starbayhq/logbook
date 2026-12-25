@@ -20,12 +20,12 @@ test('a name means the file that the server finds', () => {
 test('every file that the preview shows is found', () => {
   for (const text of [
     '![[a.png]]', '[[a.png]]', 'see [[ img/a b.png |a pier]] and [[b.pdf#page=3]]', '![[a.png|300]]', '| x |\n| - |\n| ![[a.png\\|300]] |',
-    '![x](a.png)', '[x](<img/a b.png>)', '[x](a%20b.png "title")', '[![x](a.png)](b.pdf)', '[x](a(1).png)', '[x](a\\_b.png)', '[x](a%23b.png#top)',
+    '![x](a.png)', '[x](<img/a b.png>)', '[x](a%20b.png "title")', '[![x](a.png)](b.pdf)', '[x](a(1).png)', '![](a(b(c)).png)', '[x](a(b(c(d)e)f)g.zip)', '[x](a\\_b.png)', '[x](a%23b.png#top)',
     '[x][1]\n\n[1]: a.png', '![x][]\n\n[x]: <a b.png> "title"', '[x](\n  a.png\n)', '> [!tip] ![[a.png]]\n> ![[b.pdf]]', 'x[^1]\n\n[^1]: ![[a.png]]', 'x^[![[a.png]]]',
     '\\[[[a.png]]', '`[[a` ![[b.png]]', '[[a\n![[b.png]]', '[[a] [[b.png]]', '==![[a.png]]==', '[a%b](100%.png)', '- [ ] ![[a.png]]', '../[[../a.png]]', '[x]( a.zip )',
   ]) {
     const shown = new Set<string>()
-    render(text, here, { find: () => undefined, address: name => { shown.add(name); return '' }, frames: true })
+    render(text, here, { find: () => undefined, text: () => '', address: name => { shown.add(name); return '' }, frames: true })
     assert.ok(shown.size, text)
     for (const name of shown) assert.ok(named(text).includes(name), `${name} in ${text}: ${named(text)}`)
   }
@@ -35,9 +35,9 @@ test('every file that the preview shows is found', () => {
 })
 
 test('a hostile note takes no long time', () => {
-  const start = performance.now()
-  for (const part of ['[', '](', '](a', '[[a', '](\\', '](((', '](<', ']: ', 'src="']) named(part.repeat(2_000_000 / part.length))
-  assert.ok(performance.now() - start < 3000)
+  const start = process.cpuUsage() // another program may keep this one waiting
+  for (const part of ['[', '](', '](a', '[[a', '](\\', '](((', '](a(b(c(', '](<', ']: ', 'src="']) named(part.repeat(2_000_000 / part.length))
+  assert.ok(process.cpuUsage(start).user < 3_000_000)
 })
 
 test('the notes that use a file', () => {

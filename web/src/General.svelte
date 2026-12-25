@@ -1,17 +1,20 @@
 <script lang="ts">
   import type { App } from './lib/app.svelte.ts'
   import { bookmark } from './lib/clip.ts'
+  import { focus, Left } from './lib/focus.ts'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
   let theme = $state(window.logbookTheme())
   let leaving = $state(false)
   let kept = $state<boolean | null>(null)
+  let refused = $state(false)
+  const was = new Left()
 
   void navigator.storage?.persisted?.().then(yes => { kept = yes })
 
   async function protect() {
     kept = await navigator.storage.persist()
-    if (!kept) app.say('The browser said no. It says yes more easily once Logbook is installed as an app.')
+    refused = !kept
   }
 
   /** What the server does not have yet: 2 notes and 1 file. */
@@ -24,6 +27,7 @@
     'signed-out': 'Signed out', 'other-vault': 'This address has another notebook now',
   }
   const skipped = $derived(app.store.server.skipped)
+  const WHY: Record<string, string> = { large: 'over 2 MB', encoding: 'not in UTF-8', path: 'a very long path', name: 'a name with strange characters', read: 'cannot be opened' }
 </script>
 
 <section>
@@ -41,7 +45,7 @@
   <p>Export saves all notes and files as one ZIP file.</p>
   <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}</p>
   {#if skipped.length}
-    <p>{skipped.length} {skipped.length === 1 ? 'file is' : 'files are'} not shown, as over 2 MB or not in UTF-8: {skipped.slice(0, 5).map(one => one.path).join(', ')}{skipped.length > 5 ? ' and others' : ''}.</p>
+    <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>
   {/if}
 </section>
 
@@ -55,16 +59,17 @@
 
 <section>
   <h2>This device</h2>
-  {#if !leaving}<button class="button" onclick={() => leaving = true}>Sign out…</button>{/if}
-  <p>{#if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
+  {#if !leaving}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => leaving = true}>Sign out…</button>{/if}
+  <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
     {app.offlineReady ? 'Ready offline' : app.complete ? 'Getting the app ready for offline' : 'Not ready offline yet'}.</p>
-  {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button></p>{/if}
+  {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
+    <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
   {#if leaving}
-    <p class="warn">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : 'Every note is on the server.'} Signing out removes all notes from this device.</p>
+    <p class="warn" id="out">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : 'Every note is on the server.'} Signing out removes all notes from this device.</p>
     <div class="actions">
       <button class="button" onclick={() => app.signOut()}>Sign out</button>
       {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download {app.counts.waiting === 1 ? 'it' : 'them'}</button>{/if}
-      <button class="button" onclick={() => leaving = false}>Cancel</button>
+      <button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); leaving = false }}>Cancel</button>
     </div>
   {/if}
 </section>

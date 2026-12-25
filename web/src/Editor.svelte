@@ -4,7 +4,8 @@
      Based on the notes editor in Starbay Pilot. MIT License. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { blocks, continueList, insertLinks, isListLine, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
+  import { held } from './lib/keys.ts'
+  import { blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
@@ -18,6 +19,8 @@
     finding: boolean
     oninput: (text: string) => void
     onfiles: (files: File[]) => void
+    /** A link was pressed. The rest of its line comes along. */
+    onlink: (text: string) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
     /** When this changes, there may be more names. */
@@ -25,7 +28,7 @@
     /** What the line with the caret works out to. */
     answer?: string | null
   }
-  let { id, text, atEnd, hidden, finding, oninput, onfiles, suggest, known, answer = $bindable(null) }: Props = $props()
+  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, suggest, known, answer = $bindable(null) }: Props = $props()
 
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
@@ -41,6 +44,11 @@
   let begin = -1, caret = -1 // what was typed after [[ for these names
   let closed = -1 // where that began for the list that Esc closed
 
+  /** Chrome styles every line of a long note again when the field comes back, and each time it takes longer. So the
+   *  field stays while its note is read. For another note it goes, as each one that is opened would cost the same. */
+  let away = $state(false)
+  $effect(() => { if (!hidden) away = false })
+
   const parts = $derived.by(() => painted = blocks(value, painted))
 
   // Puts text into the field that did not come from it: another note, or a
@@ -52,6 +60,7 @@
 
   function put(nextId: string | null, next: string, end: boolean) {
     const other = nextId !== shown
+    if (other && hidden) away = true
     if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
     if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: scroller.scrollTop })
     const old = field.value
@@ -269,18 +278,33 @@
   // keyboard composes every word, and those stay in color.
   function composing(event: CompositionEvent) { native = /[^\u0000-\u024f]/.test(event.data) }
 
+  /** Where a part of the painted copy begins in the text. */
+  function placeOf(part: Element): number {
+    const range = document.createRange()
+    range.selectNodeContents(paper)
+    range.setEndBefore(part)
+    // Results before this one are not part of the text.
+    const copy = range.cloneContents()
+    copy.querySelectorAll('.hint').forEach(one => one.remove())
+    return copy.textContent!.length
+  }
+
+  /** With Ctrl, a click on a link follows it. The field lies over the painted copy, which knows what is a link. */
+  function follow(event: MouseEvent) {
+    if (!held(event)) return
+    const { clientX: x, clientY: y } = event
+    const part = [...paper.querySelectorAll('.md-link, .md-url')].find(one =>
+      [...one.getClientRects()].some(({ left, right, top, bottom }) => x >= left && x < right && y >= top - 2 && y < bottom + 2)) // also between two lines
+    const link = part && linkAt(field.value, placeOf(part))
+    if (link) onlink(link)
+  }
+
   /** Two things in the painted copy can be pressed: a result, which then goes
    *  into the text, and the box of a task. */
   function press(event: MouseEvent) {
     const part = (event.target as HTMLElement).closest('.hint, .md-box')
     if (!part) return
-    const range = document.createRange()
-    range.selectNodeContents(part.closest('.paint')!)
-    range.setEndBefore(part)
-    // Results before this one are not part of the text.
-    const copy = range.cloneContents()
-    copy.querySelectorAll('.hint').forEach(one => one.remove())
-    const place = copy.textContent!.length
+    const place = placeOf(part)
     if (part.matches('.hint')) return insertAnswer(place)
     const tick = toggleTask(field.value, place)
     if (document.activeElement === field) return apply({ ...tick, select: [field.selectionStart, field.selectionEnd] })
@@ -304,7 +328,7 @@
   }
 </script>
 
-<div class="scroll" {hidden} bind:this={scroller}>
+<div class={['scroll', { away }]} {hidden} bind:this={scroller}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
       {#each parts as part (part)}
@@ -312,7 +336,7 @@
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
-      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onselectionchange={() => look()} onblur={() => names = []}
+      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
       {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
       oncompositionupdate={composing} oncompositionend={() => native = false}></textarea>
     {#if names.length}
@@ -328,6 +352,7 @@
 
 <style>
   .scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  @supports (content-visibility: hidden) { .scroll[hidden]:not(.away) { display: block; content-visibility: hidden; position: absolute; inset: 0; z-index: -1; pointer-events: none; } }
   .editor { position: relative; min-height: 100%; display: grid; }
   textarea, .paint {
     grid-area: 1 / 1; min-width: 0; margin: 0; border: 0;
@@ -359,18 +384,24 @@
   .paint :global(.md-answer) { color: var(--sea); }
   .paint :global(.hint) { position: absolute; z-index: 1; margin-inline-start: 2ch; padding: 0 0.5ch; pointer-events: auto; white-space: nowrap;
     font: inherit; color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
-  .paint :global(.hint:hover) { background: color-mix(in srgb, var(--sea) 22%, transparent); }
+  @media (hover: hover) { .paint :global(.hint:hover) { background: color-mix(in srgb, var(--sea) 22%, transparent); } }
   .paint :global(.hint.tight) { visibility: hidden; }
 
   .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.375rem; border: 1px solid transparent;
-    background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
-  .names button { display: flex; align-items: center; gap: 0.75rem; width: 100%; height: var(--control); padding: 0 0.625rem; white-space: nowrap; }
-  .names button:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-  .names [aria-selected="true"], .names [aria-selected="true"]:hover { background: var(--tint); color: var(--heading); }
+    background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
+  .names button { display: flex; align-items: center; gap: 0.75rem; width: 100%; height: var(--control); padding: 0 0.625rem 0 0.5rem; white-space: nowrap; border-inline-start: 2px solid var(--unseen); }
+  @media (hover: hover) { .names button:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); } }
+  .names [aria-selected="true"], .names [aria-selected="true"]:hover { background: var(--tint); color: var(--heading); border-color: var(--accent); }
   .names span, .names small { overflow: hidden; text-overflow: ellipsis; }
   .names small { flex: 0 1 auto; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); }
 
   @media (max-width: 639px) { textarea, .paint { padding-top: 0.75rem; } }
+  /* The copy has the colors, and its lines can go on on the next page. */
+  @media print {
+    .scroll { overflow: visible; }
+    .scroll[hidden], textarea, .paint :global(.hint) { display: none; }
+    .paint { padding: 0; }
+  }
   @media (pointer: coarse) {
     .paint :global(.md-box)::after { content: ""; position: absolute; inset: -0.5rem -0.75rem; }
   }

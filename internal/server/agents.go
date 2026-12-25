@@ -75,7 +75,7 @@ func (s *Server) addAgent(w http.ResponseWriter, r *http.Request, _ string) {
 		ReadOnly  *bool
 		Only      json.RawMessage // null for all notes
 	}
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	good, err := s.state.isKey(body.Key)
@@ -113,7 +113,7 @@ func (s *Server) addAgent(w http.ResponseWriter, r *http.Request, _ string) {
 // removeAgent answers with those that are left.
 func (s *Server) removeAgent(w http.ResponseWriter, r *http.Request, id string) {
 	var body struct{ Name string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	err := s.state.RemoveAgent(body.Name)

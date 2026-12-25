@@ -106,15 +106,18 @@ const named = (said: string, plain: boolean) => plain ? decoded(said) : said
 
 const last = (path: string) => bare(path).split('/').pop()!.trim()
 
-/** Whether a link in this text leads to the note at this path. */
-export function leadsTo(text: string, from: string, path: string, notes: Named[]): boolean {
-  let found = false
-  changeLinks(text, (target, plain) => {
-    const name = named(cut(target)[0], plain)
-    found ||= last(name) === last(path) && linked(name, from, notes)?.path === path
-    return target
-  })
-  return found
+/** Tells whether a link in a text leads to the note at path. Notes are all of them. */
+export function leadsTo(path: string, notes: Named[]): (text: string, from: string) => boolean {
+  const called = notes.filter(note => last(note.path) === last(path)) // a link can mean only these
+  return (text, from) => {
+    let found = false
+    changeLinks(text, (target, plain) => {
+      const name = named(cut(target)[0], plain)
+      found ||= last(name) === last(path) && linked(name, from, called)?.path === path
+      return target
+    })
+    return found
+  }
 }
 
 /** The way from one note to another: ../Crew.md */
@@ -139,21 +142,22 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
 /** Keeps links working when the note or the folder at from goes to to. Notes and
  *  files are all of them as they were before. The result takes a text and the path
  *  it was at, and gives back the text with new links where the old ones would lead
- *  somewhere else. */
-export function relinker(notes: Named[], from: string, to: string, files: Asset[] = []): (text: string, path: string) => string {
+ *  somewhere else. If the text may be from after the move, a link that is not about
+ *  what moved can be right already, so it stays. */
+export function relinker(notes: Named[], from: string, to: string, files: Asset[] = []): (text: string, path: string, later?: boolean) => string {
   const now = (path: string) => moved(path, from, to)
   // Only a note that is called the same can be what a link means, or be in its way.
   const before = Map.groupBy(notes, note => last(note.path))
   const after = Map.groupBy(notes.map(({ path }) => ({ path: now(path) })), note => last(note.path))
   const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
   const find = finder(files), findNow = finder(files.map(file => ({ ...file, path: now(file.path) })))
-  return (text, path) => changeLinks(text, (target, plain) => {
+  return (text, path, later) => changeLinks(text, (target, plain) => {
     const [said, part] = cut(target)
     const write = (to: string) => (plain ? to.replace(/[%#]/g, encodeURIComponent) : to) + part
     const name = named(said, plain)
     const note = within(path, from) || names.has(last(name)) ? linked(name, path, before.get(last(name)) ?? [])?.path : undefined
     const goal = note ?? find(name, path)?.path
-    if (!goal) return target
+    if (!goal || later && !within(goal, from) && !within(path, from)) return target
     // A link that every app can follow stays one.
     if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
     const called = after.get(last(name)) ?? []

@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, field, holdNotes, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
@@ -391,6 +391,108 @@ test('signed out from the server while writing', async ({ harbor }) => {
   expect(harbor.read(harbor.files()[0])).toBe('one two three\n')
 })
 
+test('the clock goes back while the server takes long', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const save = hold(harbor, '/api/save')
+  await page.keyboard.type('One')
+  await save.asked
+  await page.evaluate(() => {
+    const now = Date.now
+    Date.now = () => now() - 3_600_000
+  })
+  await page.keyboard.type(' and two')
+  await expect(status(page)).toHaveText('Saved on device') // it does not wait for an hour
+  save.go()
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note that the server cannot write holds up no other', async ({ harbor }) => {
+  harbor.write('Shut/Plan.md', 'one\n')
+  harbor.write('Shut/Old.md', 'old\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Shut/Plan.md')
+  await page.keyboard.press('Control+e')
+  const shut = join(harbor.notes, 'Shut')
+  chmodSync(shut, 0o555) // somebody made it with sudo
+  let tries = 0
+  page.on('request', request => { if (request.url().endsWith('/api/save') && request.postData()?.includes('one two')) tries++ })
+  try {
+    await field(page).fill('one two')
+    await expect(page.getByText('The server did not take Shut/Plan.md. This device still has it')).toBeVisible()
+    await page.locator('.scopes').getByRole('button', { name: /^Logs/ }).click()
+    await newNote(page)
+    await page.keyboard.type('a new one')
+    await expect(status(page)).toHaveText('Synced')
+    await page.locator('.scopes').getByRole('button', { name: /^Notes/ }).click()
+    harbor.write('From elsewhere.md', 'x\n')
+    await expect(page.locator('.row', { hasText: 'From elsewhere' })).toBeVisible()
+    await expect(page.locator('.sync')).toHaveText('1 waiting to sync')
+    // The trash must not get the text from before.
+    await page.locator('.row[title="Shut"]').hover()
+    await page.locator('.row[title="Shut"]').click({ button: 'right' })
+    await page.getByRole('button', { name: 'Move to trash' }).click()
+    await expect(page.getByText('The server has a problem. Try again later.')).toBeVisible()
+    expect(harbor.read('Shut/Plan.md')).toBe('one\n')
+    await page.waitForTimeout(3000)
+    if (!safari) expect(tries).toBeLessThan(4) // the waits grow
+  } finally { chmodSync(shut, 0o755) }
+  await page.getByRole('button', { name: 'Try now' }).click()
+  await expect.poll(() => harbor.read('Shut/Plan.md')).toBe('one two\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect(page.getByText('The server did not take')).toBeHidden()
+  expect(laptop.problems).toEqual([])
+})
+
+test('a folder that the server cannot read holds up nothing, and its notes stay here', async ({ harbor }) => {
+  harbor.write('Dark/Deep/Plan.md', 'the plan\n')
+  harbor.write('Home.md', 'home\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Dark/Deep/Plan.md')
+  const dark = join(harbor.notes, 'Dark')
+  chmodSync(dark, 0)
+  try {
+    harbor.write('Late.md', 'late\n')
+    await expect(page.locator('.row', { hasText: 'Late' })).toBeVisible()
+    await expect(page.getByText('The server may not open the file of this note now, so Logbook cannot read it. This is the text it had before.')).toBeVisible()
+    await expect(page.locator('article')).toHaveText('the plan')
+    await page.reload()
+    await expect(page.locator('.sync')).toHaveText('Synced')
+    await expect(page.locator('article')).toHaveText('the plan')
+    await page.getByRole('button', { name: 'Settings' }).first().click()
+    await expect(page.getByText('Logbook leaves out Dark/ (cannot be opened).')).toBeVisible()
+    await page.keyboard.press('Escape')
+  } finally { chmodSync(dark, 0o755) }
+  await expect(page.getByText('The server may not open')).toBeHidden({ timeout: 25_000 })
+  expect(harbor.read('Dark/Deep/Plan.md')).toBe('the plan\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note went to the trash while the clock was a month ahead', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'one\n')
+  harbor.write('Logs/2026-12-01-090000.md', 'two\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.evaluate(() => {
+    const now = Date.now
+    Object.assign(window, { now })
+    Date.now = () => now() + 30 * 86_400_000
+  })
+  await page.keyboard.press('Control+k')
+  await page.keyboard.press('d')
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.evaluate(() => { Date.now = (window as unknown as { now: () => number }).now })
+  await page.evaluate(() => dispatchEvent(new Event('focus')))
+  await expect.poll(() => harbor.files().filter(file => !file.startsWith('trash/'))).toHaveLength(1)
+  let asked = 0
+  page.on('request', () => asked++)
+  await page.waitForTimeout(2000)
+  expect(asked).toBeLessThan(10)
+  expect(laptop.problems).toEqual([])
+})
+
 test('the trash, and taking it back', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'older\n')
   const laptop = await harbor.device()
@@ -767,6 +869,38 @@ test('a window that did not hear of it does not write into the note that another
   expect(laptop.problems).toEqual([])
 })
 
+test('a page that shows nothing does not take a note to the trash that nobody emptied', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-02-080000.md', 'other\n')
+  harbor.write(ENTRY, ' \n')
+  utimesSync(join(harbor.notes, 'Logs/2026-12-02-080000.md'), 1, 1)
+  const laptop = await harbor.device()
+  const a = await laptop.signIn()
+  const blank = a.locator('main > header .path')
+  await expect(blank).toHaveText(ENTRY)
+  await a.keyboard.press('Alt+ArrowDown')
+  await expect(field(a)).toHaveValue('other')
+  await a.keyboard.press('Alt+ArrowUp')
+  await expect(blank).toHaveText(ENTRY) // it was only looked at
+
+  // Another window has words in it by now, and this one did not hear of that.
+  const { b, busy } = await deaf(laptop)
+  await expect(b.locator('main > header .path')).toHaveText(ENTRY)
+  await expect(b.locator('.sync')).toHaveText('Synced')
+  await busy(true)
+  await a.bringToFront()
+  await field(a).fill('Important words')
+  await expect(status(a)).toHaveText('Synced')
+  await b.bringToFront()
+  await newNote(b)
+  await busy(false)
+  await expect(a.locator('.row')).toHaveCount(2)
+  await expect(b.locator('.row')).toHaveCount(2)
+  await expect(field(a)).toHaveValue('Important words')
+  await expect(b.getByText('moved to trash')).toHaveCount(0)
+  expect(harbor.read(ENTRY)).toBe('Important words\n')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a window that did not hear of a choice does not settle the next one', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const laptop = await harbor.device()
@@ -806,6 +940,47 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await expect(a.locator('.sync')).toHaveText('1 waiting to sync')
   await review(a).getByRole('button', { name: 'Keep only mine' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('second\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('another program takes a note out of the trash before this device looks', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write(ENTRY, 'one\n')
+  harbor.write('Logs/2026-12-02-080000.md', 'two\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.route('**/api/trash', async route => {
+    const answer = await route.fetch()
+    renameSync(join(harbor.notes, 'trash', ENTRY), join(harbor.notes, ENTRY)) // so the list is the one from before
+    await route.fulfill({ response: answer })
+  })
+  await page.locator('.row', { hasText: 'one' }).click()
+  await command(page, 'd')
+  await expect(page.locator('.row')).toHaveCount(1)
+  await expect(page.locator('.row')).toHaveCount(2, { timeout: 15_000 })
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(harbor.files()).toEqual([ENTRY, 'Logs/2026-12-02-080000.md'])
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await expect(field(page)).toHaveValue('one')
+  for (const [file, why] of [['x'.repeat(2_100_000), 'over 2 MB'], [Buffer.from([0xe9, 0x74, 0xe9]), 'not in UTF-8']] as const) {
+    writeFileSync(join(harbor.notes, ENTRY), file)
+    await wake(page)
+    await expect(status(page)).toHaveText('Not up to date')
+    await expect(page.getByRole('alert').filter({ hasText: why })).toBeVisible()
+    await expect(field(page)).toHaveValue('one')
+  }
+  await page.reload()
+  await expect(status(page)).toHaveText('Not up to date')
+  harbor.write(ENTRY, 'two\n')
+  await wake(page)
+  await expect(field(page)).toHaveValue('two')
+  await expect(status(page)).toHaveText('Synced')
   expect(laptop.problems).toEqual([])
 })
 

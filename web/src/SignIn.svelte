@@ -39,6 +39,7 @@
     <p id="problem" class="problem" role="alert">{problem}</p>
     <button class="button main" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button>
     {#if passkeys}<button type="button" class="button" disabled={busy} onclick={() => signIn()}>Sign in with a passkey</button>{/if}
+    {#if app.store.server.vault}<button type="button" class="button" onclick={() => { app.phase = 'ready' }}>Back to your notes</button>{/if}
   </form>
 </main>
 

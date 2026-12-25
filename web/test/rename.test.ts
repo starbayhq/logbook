@@ -76,12 +76,19 @@ test('the shortest form that leads there', () => {
   assert.equal(relinker(notes, 'Projects/Harbor.md', 'a]b.md')('[[Harbor]]', 'Logs/a.md'), '[[Harbor]]')
 })
 
+test('a text from after the move', () => {
+  const some = ['A/Crew.md', 'B/Harbor.md', 'A/Home.md'].map(path => ({ path }))
+  const to = relinker(some, 'A/Crew.md', 'A/Harbor.md')
+  assert.equal(to('[[Crew]] [[Harbor]]', 'A/Home.md'), '[[Harbor]] [[B/Harbor]]')
+  assert.equal(to('[[Crew]] [[Harbor]]', 'A/Home.md', true), '[[Harbor]] [[Harbor]]') // somebody corrected the second one by hand
+})
+
 test('links to a .markdown file go along too', () => {
   const some = ['Projects/Harbor.markdown', 'Letters/Crew.md', 'Logs/a.md'].map(path => ({ path }))
   const to = relinker(some, 'Projects/Harbor.markdown', 'Garden/Pier.markdown')
   assert.equal(to('[[Harbor]] [[Harbor.markdown#Top|x]] [a](../Projects/Harbor.markdown#Top) [b](Harbor.markdown)', 'Logs/a.md'),
     '[[Pier]] [[Pier#Top|x]] [a](../Garden/Pier.markdown#Top) [b](Pier.markdown)')
-  assert.equal(leadsTo('[[Harbor]]', 'Logs/a.md', 'Projects/Harbor.markdown', some), true)
+  assert.equal(leadsTo('Projects/Harbor.markdown', some)('[[Harbor]]', 'Logs/a.md'), true)
   // Beside a .md file with the same name, only the whole name leads there.
   assert.equal(relinker(some, 'Projects/Harbor.markdown', 'Letters/Crew.markdown')('[[Harbor]]', 'Logs/a.md'), '[[Crew.markdown]]')
   assert.equal(relinker(some, 'Letters/Crew.md', 'Projects/Harbor.md')('[[Harbor]] [[Crew]]', 'Logs/a.md'), '[[Harbor.markdown]] [[Harbor]]')
@@ -113,7 +120,7 @@ test('the lines that say where a [name] leads are links too', () => {
   const same = '[^1]: Projects/Harbor.md\n[p]: https://x.example/Harbor.md\n[p]: Harbor.md is ours\nsee [p]: Harbor.md\n\n    [p]: Harbor.md\n'
   assert.equal(to(same, 'Logs/a.md'), same)
   assert.equal(to('[p]: [[Harbor]]', 'Logs/a.md'), '[p]: [[New pier]]')
-  assert.equal(leadsTo('[p]: ../Projects/Harbor.md', 'Logs/a.md', 'Projects/Harbor.md', notes), true)
+  assert.equal(leadsTo('Projects/Harbor.md', notes)('[p]: ../Projects/Harbor.md', 'Logs/a.md'), true)
 })
 
 test('a % in a wiki link is a part of the name', () => {
@@ -121,7 +128,7 @@ test('a % in a wiki link is a part of the name', () => {
   const all = [{ path: 'A/a.md' }, { path: 'C/100%25.md' }, { path: 'C/100%.md' }]
   assert.equal(relinker(all, 'A/a.md', 'B/a.md', files)('![[map%20a.png]] ![](map%20a.png)', 'A/a.md'), '![[A/map%20a.png]] ![](../A/map%20a.png)')
   assert.equal(relinker(all, 'C/100%25.md', 'C/x.md')('[[100%25]] [[100%]] [a](100%25.md) [b](100%2525.md)', 'A/a.md'), '[[x]] [[100%]] [a](100%25.md) [b](x.md)')
-  assert.equal(leadsTo('[[100%25]]', 'A/a.md', 'C/100%.md', all), false)
+  assert.equal(leadsTo('C/100%.md', all)('[[100%25]]', 'A/a.md'), false)
 })
 
 test('code is left alone', () => {
@@ -134,12 +141,18 @@ test('code is left alone', () => {
 })
 
 test('which notes link here', () => {
-  const leads = (text: string, path = 'Projects/Harbor.md') => leadsTo(text, 'Logs/a.md', path, notes)
+  const leads = (text: string, path = 'Projects/Harbor.md') => leadsTo(path, notes)(text, 'Logs/a.md')
   assert.equal(leads('[[harbor#Top|x]]'), true)
   assert.equal(leads('[x](../Projects/Harbor.md)'), true)
   assert.equal(leads('`[[Harbor]]`'), false)
   assert.equal(leads('[[Crew]]', 'Projects/Crew.md'), false)
   assert.equal(leads('[[Crew]]', 'Crew.md'), true)
+  // However many link here, the other notes are looked through only once.
+  let looks = 0
+  const many = Array.from({ length: 1000 }, (_, i) => ({ get path() { looks++; return `Fleet/Boat ${i}.md` } }))
+  const here = leadsTo('Fleet/Boat 7.md', many)
+  for (let i = 0; i < 1000; i++) assert.equal(here(`[[Boat 7]] and [[Boat ${i}]]`, 'Logs/a.md'), true)
+  assert.ok(looks < 20_000, `${looks} looks`)
 })
 
 test('where a folder can go', () => {

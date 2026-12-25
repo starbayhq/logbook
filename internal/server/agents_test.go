@@ -271,6 +271,34 @@ func TestAChangeWorksWithoutTheRecord(t *testing.T) {
 	}
 }
 
+// Otherwise the folder is at its new place, and the next one with the old name is for the agent.
+func TestAFolderStaysIfTheLimitsCannotGoAlong(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	f := start(t, map[string]string{"Work/a.md": "a", "Other/b.md": "b"})
+	f.signIn()
+	c := f.agent(Agent{Only: []string{"Work"}})
+	dir := filepath.Dir(f.state.path())
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	for p, body := range map[string]m{"/api/move": {"from": "Work", "to": "New"}, "/api/folder/trash": {"path": "Work"}} {
+		if status, answer, _ := f.do("POST", p, body); status != 500 {
+			t.Fatal(p, status, answer)
+		}
+		c.do("read", m{"paths": []string{"Work/a.md"}})
+	}
+	// Nobody has a limit there, so this does not need the disk with the state.
+	if status, answer, _ := f.do("POST", "/api/move", m{"from": "Other", "to": "New"}); status != 200 {
+		t.Fatal(status, answer)
+	}
+	os.Chmod(dir, 0o700)
+	if status, answer, _ := f.do("POST", "/api/move", m{"from": "Work", "to": "Mine"}); status != 200 {
+		t.Fatal(status, answer)
+	}
+	c.do("read", m{"paths": []string{"Mine/a.md"}})
+}
+
 func TestAnAgentIsLetInWithAFullDisk(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write anywhere")

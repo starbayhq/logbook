@@ -1,4 +1,4 @@
-import { utimesSync } from 'node:fs'
+import { utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, field, test } from './harbor.ts'
@@ -78,7 +78,7 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
   await expect(files(page).locator('.row .place')).toHaveText(['Used in New · assets'])
   await files(page).getByRole('radio', { name: 'Not used' }).check()
   await expect(files(page)).toContainText('Every file is used in a note.')
-  await expect(sum(page)).toContainText('Logbook could not read one note, which may use some of them.')
+  await expect(sum(page)).toContainText('Logbook could not read one note or folder, which may use some of them.')
 })
 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {
@@ -109,4 +109,26 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   await expect(sum(page)).toContainText('299 files')
   expect(harbor.files().filter(file => file.startsWith('trash/'))).toEqual(['trash/assets/299.bin'])
   expect(device.problems).toEqual([])
+})
+
+test('a picture that did not come is there once the connection is back', async ({ harbor }) => {
+  harbor.write('Harbor.md', '![[pier.png]] and ![[never.png]]\n')
+  harbor.write('assets/pier.png', '')
+  writeFileSync(join(harbor.notes, 'assets/pier.png'), PIXEL)
+  harbor.write('Logs/2026-12-01-080000.md', 'one\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  harbor.wire = 'cut'
+  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect(page.locator('.sync')).toContainText('No connection')
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.locator('.row', { hasText: 'Harbor' }).click()
+  const missing = page.locator('article .missing')
+  await expect(missing).toHaveText(['pier.png', 'never.png'])
+  harbor.wire = 'fine'
+  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect(page.locator('article img[data-name="pier.png"]')).toBeVisible()
+  await expect(missing).toHaveText('never.png')
+  expect(laptop.problems).toEqual([])
 })

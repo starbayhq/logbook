@@ -235,7 +235,7 @@ func (s *Server) passkeys(w http.ResponseWriter, r *http.Request, _ string) {
 // become a way in that lasts. The challenge it gives works for this session only.
 func (s *Server) allowPasskey(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Key string }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	good, err := s.state.isKey(body.Key)
@@ -258,7 +258,7 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request, id string) {
 		Public []byte
 		Name   string
 	}
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	strange := func(r rune) bool { return !unicode.IsPrint(r) }
@@ -284,7 +284,7 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request, id string) {
 // removePasskey answers with those that are left.
 func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request, id string) {
 	var body struct{ ID []byte }
-	if !receive(w, r, &body) {
+	if !s.receive(w, r, &body) {
 		return
 	}
 	if err := s.state.removePasskey(body.ID); err != nil {

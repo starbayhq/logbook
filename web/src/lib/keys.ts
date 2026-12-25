@@ -11,5 +11,8 @@ export function pressed(event: KeyboardEvent): string {
   return MAC && all === 'mod+backspace' ? 'delete' : all
 }
 
+/** Whether the key was held that opens a link: Command on a Mac, where Ctrl and a click is the right button, and Ctrl elsewhere. */
+export const held = (event: MouseEvent) => MAC ? event.metaKey : event.ctrlKey
+
 /** As people write it on this system: ⌘⇧F or Ctrl+Shift+F. */
 export const label = (keys: string) => keys.split('+').map(one => NAMES[one] ?? one[0].toUpperCase() + one.slice(1)).join(MAC ? '' : '+')

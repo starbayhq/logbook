@@ -140,6 +140,19 @@ test('a draft that the server will never take', () => {
   assert.deepEqual([long.trashed, long.draft, long.base, long.refused], [undefined, 'mine', '#a\n', 'text'])
 })
 
+test('the clock was ahead when a note went to the trash', () => {
+  const note = synced('a.md', 'a', { trashed: 90_000_000 })
+  assert.equal(isDue(note, 1000), true) // or it would stay on the server until tomorrow
+  assert.equal(untrashed(note, 1000).base, null) // the server may have been asked
+  assert.equal(isDue({ ...note, trashed: 500 }, 1000), false)
+})
+
+test('nobody knows what is in a folder that the server cannot read', () => {
+  const [inside, beside, moved] = [synced('Dark/Deep/a.md', 'a'), synced('Darker.md', 'b'), synced('Dark/c.md', 'c')]
+  const plan = compare([{ path: 'New.md', hash: '#c', modified: 1 }], ['Dark/'], [inside, beside, moved])
+  assert.deepEqual([plan.gone, plan.moved, plan.fetch], [[beside.id], [], ['New.md']])
+})
+
 test('taken back while nobody knows whether the server has it in the trash', () => {
   const note = synced('a.md', 'a\r\n', { trashed: 1000 })
   const soon = untrashed(note, 1001)

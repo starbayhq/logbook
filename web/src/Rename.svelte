@@ -27,7 +27,8 @@
 
   const all = untrack(() => app.store.all()).filter(one => one.trashed === undefined)
   const complete = untrack(() => app.complete) // or the links cannot be counted
-  const leading = note && complete ? all.filter(one => one.id !== id && leadsTo(textOf(one), one.path, from, all)).length : 0
+  const leads = leadsTo(from, all)
+  const leading = note && complete ? all.filter(one => one.id !== id && leads(textOf(one), one.path)).length : 0
 
   const every = untrack(() => app.folders()).filter(one => note || make || !within(one, from))
   const here = $derived(folder(written))
@@ -101,22 +102,19 @@
 
 <style>
   dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid transparent; color: var(--text);
-    background: linear-gradient(var(--background) 0 0) padding-box, var(--dawn) border-box; box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25); }
+    background: linear-gradient(var(--background) 0 0) padding-box, var(--dawn) border-box var(--background); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25); }
   dialog::backdrop { background: rgb(17 24 26 / 0.45); }
   .body { padding: 0.75rem 1.25rem 1.25rem; }
   header { display: flex; align-items: center; justify-content: space-between; margin-inline-end: -0.5rem; }
   h1 { font-size: 1.125rem; }
-  .field { margin-top: 0.5rem; border: 1px solid var(--border); background: var(--raised); }
-  .field input { width: 100%; height: calc(var(--control) + 0.25rem); padding: 0 0.625rem; border: 0; outline: 0; background: none; font: 0.875rem var(--mono); }
+  .field { margin-top: 0.5rem; }
+  .field input { font: 0.875rem var(--mono); }
   p { margin-top: 0.375rem; font-size: 0.875rem; color: var(--secondary); }
   p.bad { color: var(--red); }
-  .folders { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.75rem; max-height: 8.5rem; overflow: hidden auto; }
-  .folders button { min-height: calc(var(--control) - 0.25rem); max-width: 100%; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; color: var(--sea); border: 1px solid var(--line); }
-  .folders button:hover { background: var(--tint); }
-  .folders button:focus-visible { outline-offset: -2px; }
   label { display: flex; align-items: center; gap: 0.625rem; margin-top: 0.75rem; min-height: var(--control); cursor: pointer; }
   label input { appearance: none; width: 1rem; height: 1rem; flex: none; border: 1px solid var(--accent); cursor: pointer; }
   label input:checked { padding: 0.1875rem; background: linear-gradient(var(--accent) 0 0) content-box; }
+  @media (forced-colors: active) { label input { appearance: auto; } }
   .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
   /* At the top of a phone, so that the keyboard never covers it. */
   @media (max-width: 639px) {

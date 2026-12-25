@@ -30,6 +30,11 @@ function session(): { secret?: string; files?: string } {
 /** Where the browser gets the file that the note at from names. */
 export const fileAddress = (name: string, from: string) => (session().files ?? '/api/file/none') + '?' + new URLSearchParams({ name, from })
 
+/** The address of a file that is only on this device. Just a picture that cannot run
+ *  anything keeps its type. Everything else can only be downloaded. */
+export const deviceAddress = (data: Blob) =>
+  URL.createObjectURL(new Blob([data], { type: /^image\/(?:png|jpeg|gif|webp|avif)$/.test(data.type) ? data.type : 'application/octet-stream' }))
+
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, stop?: AbortSignal): Promise<Response> {
   const text = body === undefined ? undefined : JSON.stringify(body)
   const late = AbortSignal.timeout(text && text.length > 500_000 ? 120_000 : 30_000)

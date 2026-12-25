@@ -37,7 +37,8 @@ find_window() {
   hyprctl clients | while read -r key value; do
     case $key in
       Window) address=${value%% *} ;;
-      class:) case $value in *"$class"*) echo "$address"; break ;; esac ;;
+      # A title with a line break can look like a window of its own, so this takes only what an address is made of.
+      class:) case $address in '' | *[!0-9a-f]*) continue ;; esac; case $value in *"$class"*) echo "$address"; break ;; esac ;;
     esac
   done
 }

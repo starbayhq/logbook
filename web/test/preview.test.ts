@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, paint, tasks } from '../src/lib/markdown.ts'
-import { newNote } from '../src/lib/model.ts'
+import { newNote, textOf } from '../src/lib/model.ts'
 import { render } from '../src/lib/preview.ts'
 import { relinker } from '../src/lib/rename.ts'
 import { linked } from '../src/lib/text.ts'
@@ -13,6 +13,7 @@ const notes = [
 ]
 const around = {
   find: (target: string, from: string) => linked(target.startsWith('#') ? from : target, from, notes),
+  text: textOf,
   address: (name: string, from: string) => `/file/${name}?${from}`,
   frames: true,
 }
@@ -131,6 +132,16 @@ test('each box knows its own line', () => {
   assert.doesNotMatch(html, /[\ufdd0\ufdd1]/)
 })
 
+test('each box is called what stands beside it', () => {
+  const names = (text: string) => [...show(text).matchAll(/<input [^>]*aria-label="([^"]*)"/g)].map(one => one[1])
+  assert.deepEqual(names('- [ ] Clean the **deck** with [[Crew|Sam]]\n  - [x] Polish `the <glass>`\n- [ ] Say "hi" & go https://x.example/a/b\n'),
+    ['Clean the deck with Sam', 'Polish the &lt;glass&gt;', 'Say &quot;hi&quot; &amp; go https://x.example/a/b'])
+  assert.deepEqual(names('- [ ] one\n\n  more of it\n\n- [x] two\n\n  - [ ] three $& $1\n'), ['one', 'two', 'three $&amp; $1'])
+  assert.deepEqual(names('- [ ] ![[pier.png]]\n- not a task\n- [ ] #tag\n'), ['Done', '#tag'])
+  assert.deepEqual(names('![[Crew]]'), ['Ines'])
+  assert.match(show('- [x] a\n- [ ] b'), /checked data-at="0" aria-label="a"> a<[^]* data-at="8" aria-label="b"> b</)
+})
+
 test('a note cannot bring its own HTML', () => {
   const bad = '"><script>x</script><img src=x onerror=y>'
   for (const text of [bad, `![[${bad}.png|${bad}]]`, `[[${bad}]]`, `![[${bad}.pdf#${bad}]]`, `==${bad}==`, `^[${bad}]`, `[^1]\n\n[^1]: ${bad}`, `> [!${bad}]- ${bad}`,
@@ -141,6 +152,13 @@ test('a note cannot bring its own HTML', () => {
       assert.match(bare, /^<\/?(?:p|a|img|span|iframe|mark|sup|ol|li|div|blockquote|details|summary)(?: (?:href|src|target|rel|class|id|title|alt|loading|width|open|download|data-note|data-name|aria-label)(?:="")?)*>$/, text)
     }
   }
+})
+
+test('a note that is shown in another one cannot pretend to have its tasks', () => {
+  const trick = newNote('t', 'Trick.md', '', 1)
+  const html = render('one\n\n![[Trick]]\n', 'a.md', { find: () => trick, text: () => '- [ ] \ufdd00\ufdd1 tick me', frames: false, address: String })
+  assert.match(html, /tick me/)
+  assert.doesNotMatch(html, /data-at/)
 })
 
 test('a note cannot stop the app', () => {

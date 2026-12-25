@@ -167,7 +167,7 @@ export class Device {
     await this.page.goto(path)
     await this.page.getByLabel('Access key').fill(this.harbor.key)
     await this.page.keyboard.press('Enter')
-    await this.page.locator('main').waitFor()
+    await this.page.locator('.app').waitFor() // a phone may show the list, and not main
     await expect(this.page.locator('.sync')).toHaveText('Synced')
     return this.page
   }

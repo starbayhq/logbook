@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blocks, continueList, insertLinks, paint, shiftLines, tasks, toggleBullet, toggleMarker, toggleTask, typedBox, type Change } from '../src/lib/markdown.ts'
+import { blocks, continueList, insertLinks, linkAt, paint, shiftLines, tasks, toggleBullet, toggleMarker, toggleTask, typedBox, type Change } from '../src/lib/markdown.ts'
 import { parts, search, snippet, tags } from '../src/lib/search.ts'
 import { toEditor } from '../src/lib/text.ts'
 import { newNote } from '../src/lib/model.ts'
@@ -172,4 +172,17 @@ test('a quick box', () => {
     return change && text.slice(0, change.from) + change.insert
   }
   for (const [text, want] of [['[]', '- [ ] '], ['one\n  - []', 'one\n  - [ ] '], ['a []', null], ['[] ', null], ['- [ ]', null], ['[] a', null]]) assert.equal(put(text!), want)
+})
+
+test('the link at a place, with the rest of its line', () => {
+  const link = (text: string) => linkAt(text.replace('^', ''), text.indexOf('^'))
+  assert.equal(link('one\nsee [[A^#b|c]] and [[D]]\ntwo'), '[[A#b|c]] and [[D]]')
+  assert.equal(link('see [[A]] and ^[[D]]'), '[[D]]')
+  assert.equal(link('![[pi^c.png]]'), '![[pic.png]]')
+  assert.equal(link('[a](b.m^d), c'), '[a](b.md), c')
+  assert.equal(link('at https://a.ex^ample/b_(c).'), 'https://a.example/b_(c).')
+  assert.equal(link('<https://a.ex^ample>, c'), '<https://a.example>, c')
+  assert.equal(link('| a | [[B\\|^b]] | c |'), '[[B|b]] ')
+  assert.equal(link('|https://a.ex^ample|c|'), 'https://a.example')
+  for (const none of ['^see [[A]]', 'see^ [[A]]', '[[A]]^', '[[A]] ^', 'one^\n[[A]]', '^', '\n^\n']) assert.equal(link(none), undefined, none)
 })

@@ -884,6 +884,151 @@ func TestAnExportHasWhatMovesMeanwhile(t *testing.T) {
 	}
 }
 
+// Other programs can make a path that is longer than any that Logbook makes.
+func TestALongPathIsNotLeftOutInSilence(t *testing.T) {
+	deep := strings.Repeat(strings.Repeat("d", 199)+"/", 15)
+	fits, long := deep[:maxPath-len("a.md")-1]+"/a.md", deep+"b.md"
+	v, dir := open(t, map[string]string{fits: "fits", long: "long", deep + "pier.png": "png"})
+	if len(fits) != maxPath || len(long) <= maxPath {
+		t.Fatal(len(fits), len(long))
+	}
+	notes, skipped, _, err := v.List()
+	if err != nil || len(notes) != 1 || notes[0].Path != fits || !slices.Equal(skipped, []Skipped{{long, "path"}}) {
+		t.Fatal(notes, skipped, err)
+	}
+	var out bytes.Buffer
+	if err := v.Export(&out); err != nil {
+		t.Fatal(err)
+	}
+	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range files(t, dir) {
+		file, err := packed.Open(p)
+		if err != nil {
+			t.Errorf("%d bytes: %v", len(p), err)
+			continue
+		}
+		if data, err := io.ReadAll(file); err != nil || string(data) != get(t, dir, p) {
+			t.Errorf("%d bytes: %q, %v", len(p), data, err)
+		}
+	}
+}
+
+func exported(t *testing.T, v *Vault) map[string]string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := v.Export(&out); err != nil {
+		t.Fatal(err)
+	}
+	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := map[string]string{}
+	for _, one := range packed.File {
+		file, err := one.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all[one.Name] = string(data)
+	}
+	return all
+}
+
+// An old archive has such names, and Linux takes them.
+func TestAStrangeNameIsNotLeftOutInSilence(t *testing.T) {
+	v, dir := open(t, map[string]string{"Home.md": "home", "R/a.md": "a"})
+	strange := map[string]string{"Caf\xe9.md": "1", "R\xe9sum\xe9s/b.md": "2", "R\xe9sum\xe9s/c.png": "3", "R/tab\tb.md": "4", "R/line\nb.md": "5", "Only\x7f/d.png": "6"}
+	for p, text := range strange {
+		full := filepath.Join(dir, p)
+		os.MkdirAll(filepath.Dir(full), 0o755)
+		if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+			t.Skip("this disk takes no such name: ", err)
+		}
+	}
+	notes, skipped, empty, err := v.List()
+	want := []Skipped{{"Caf\xe9.md", "name"}, {"R/line\nb.md", "name"}, {"R/tab\tb.md", "name"}, {"R\xe9sum\xe9s/b.md", "name"}}
+	if err != nil || len(notes) != 2 || !slices.Equal(skipped, want) || len(empty) > 0 {
+		t.Fatalf("%v %q %q %v", notes, skipped, empty, err)
+	}
+	if files, err := v.Files(); err != nil || len(files) > 0 {
+		t.Fatal(files, err)
+	}
+	all := exported(t, v)
+	for p, text := range strange {
+		if all[p] != text {
+			t.Errorf("%q is %q in the export", p, all[p])
+		}
+	}
+	// A folder with one in it can still go to the trash and back.
+	put(t, dir, "Old/x.md", "x")
+	put(t, dir, "Old/D\xe9/y.md", "y")
+	gone, err := v.TrashFolder("Old", func(Folder) bool { return true })
+	if err != nil || gone.Notes+gone.Files != 2 {
+		t.Fatal(gone, err)
+	}
+	if folders, err := v.TrashedFolders(); err != nil || len(folders) != 1 {
+		t.Fatal(folders, err)
+	}
+	if notes, err := v.Trashed(true); err != nil || len(notes) != 1 {
+		t.Fatal(notes, err)
+	}
+	if _, err := v.RestoreFolder(gone.Path, "Old"); err != nil || get(t, dir, "Old/D\xe9/y.md") != "y" {
+		t.Fatal(err)
+	}
+}
+
+// Such as one that was made with sudo.
+func TestWhatNobodyCanReadHoldsUpNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read everything")
+	}
+	v, dir := open(t, map[string]string{"A.md": "a", "Shut.md": "s", "Dark/Deep/b.md": "b", "Dark/pier.png": "p", "Names/c.md": "c", "trash/Old.md": "o", "trash/Shut/x.md": "x"})
+	shut := map[string]os.FileMode{"Shut.md": 0, "Dark": 0, "Names": 0o400, "trash/Shut": 0}
+	for p, mode := range shut {
+		os.Chmod(filepath.Join(dir, p), mode)
+	}
+	t.Cleanup(func() {
+		for p := range shut {
+			os.Chmod(filepath.Join(dir, p), 0o700)
+		}
+	})
+	notes, skipped, empty, err := v.List()
+	want := []Skipped{{"Dark/", "read"}, {"Names/", "read"}, {"Shut.md", "read"}}
+	if err != nil || len(notes) != 1 || !slices.Equal(skipped, want) || len(empty) > 0 {
+		t.Fatal(notes, skipped, empty, err)
+	}
+	if files, err := v.Files(); err != nil || len(files) > 0 {
+		t.Fatal(files, err)
+	}
+	if _, err := v.Find("pier.png", "A.md", func(string) bool { return true }); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if notes, err := v.Trashed(true); err != nil || len(notes) != 1 {
+		t.Fatal(notes, err)
+	}
+	all := exported(t, v)
+	if all["A.md"] != "a" || !strings.HasSuffix(all["NOT IN THIS EXPORT.txt"], "\n\nDark/\nNames/\nShut.md\n") {
+		t.Fatalf("%q", all)
+	}
+	// It is there again as soon as Logbook may read it.
+	for p := range shut {
+		os.Chmod(filepath.Join(dir, p), 0o700)
+	}
+	if got := paths(t, v); !slices.Equal(got, []string{"A.md", "Dark/Deep/b.md", "Names/c.md", "Shut.md"}) {
+		t.Fatal(got)
+	}
+	if all := exported(t, v); all["Shut.md"] != "s" || all["NOT IN THIS EXPORT.txt"] != "" {
+		t.Fatalf("%q", all)
+	}
+}
+
 func TestAFolderInTheWayIsSaidAtOnce(t *testing.T) {
 	v, _ := open(t, map[string]string{"trash/pier/A.md": "a", "Pier/B.md": "b"})
 	tries := 0

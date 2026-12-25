@@ -587,6 +587,119 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
+test('from Quick Log to a full window with the same page', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'an old entry\n')
+  harbor.write('Pier.md', 'the pier\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
+  const enlarge = async (small: Page, key: string) => {
+    const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.waitForEvent('close'), small.keyboard.down(key)]) // it is gone before the key is up
+    await full.locator('.app').waitFor()
+    return full
+  }
+  await field(small).waitFor()
+  await small.keyboard.press('Control+Shift+o')
+  await small.keyboard.type('buy milk')
+  await small.keyboard.down('Control')
+  const full = await enlarge(small, 'o') // before a pause would have saved it
+  await expect(field(full)).toHaveValue('buy milk')
+  await expect(field(full)).toBeFocused()
+  await full.keyboard.type(' and bread')
+  await expect.poll(() => harbor.files().map(harbor.read, harbor)).toContain('buy milk and bread\n')
+  await expect(full.getByRole('button', { name: 'Settings' }).first()).toBeVisible()
+  await full.keyboard.press('Control+k')
+  await expect(full.getByRole('dialog').getByRole('button', { name: 'Open in a full window' })).toHaveCount(0) // it is one
+
+  // An older log stays the open one, a note is open to be read there, and nothing at all is a blank page.
+  for (const [open, path] of [[async (small: Page) => { await small.locator('.row', { hasText: 'an old entry' }).click() }, 'Logs/2026-12-01-080000.md'],
+    [async (small: Page) => { await small.getByRole('button', { name: /^Notes/ }).click(); await small.locator('.row', { hasText: 'Pier' }).click() }, 'Pier.md'],
+    [async (small: Page) => { await small.keyboard.press('Control+Shift+o') }, 'New entry']] as const) {
+    const [again] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
+    await field(again).waitFor()
+    await open(again)
+    await again.keyboard.press('Control+k')
+    const other = await enlarge(again, 'w')
+    await expect(other.locator('main > header .path')).toHaveText(path)
+  }
+  expect(laptop.problems).toEqual([])
+})
+
+test('links open with Ctrl and a click', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n')
+  harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))
+  harbor.write('Pier.md', 'the pier\n')
+  harbor.write('plan.txt', 'x')
+  const laptop = await harbor.device()
+  await laptop.context.route('https://a.example/**', route => route.fulfill({ body: 'a website' }))
+  const page = await laptop.signIn()
+  const path = page.locator('main > header .path')
+  const read = page.locator('article')
+  /** The field lies over the painted copy, so this presses what is seen there. */
+  const press = async (words: string, options: { ctrl: boolean } = { ctrl: true }) => {
+    const { x, y } = await page.locator('.paint').evaluate((paint, words) => {
+      const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)
+      while (!walk.nextNode()!.nodeValue!.includes(words)) { /* on */ }
+      const range = document.createRange()
+      const from = walk.currentNode.nodeValue!.indexOf(words)
+      range.setStart(walk.currentNode, from)
+      range.setEnd(walk.currentNode, from + words.length)
+      const box = range.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    }, words)
+    if (options.ctrl) await page.keyboard.down('Control')
+    await page.mouse.click(x, y)
+    if (options.ctrl) await page.keyboard.up('Control')
+  }
+  const back = async () => { await page.goto('/log'); await page.locator('.row').first().click(); await expect(field(page)).toBeVisible() }
+
+  // A click alone, and one on what is no link, only move the caret.
+  await press('the crew', { ctrl: false })
+  await press('Ask')
+  await press('[[Crew]]')
+  await page.waitForTimeout(200)
+  await expect(field(page)).toBeFocused()
+
+  await press('the crew')
+  await expect(path).toHaveText('Crew.md')
+  await expect(read.getByRole('heading', { name: 'Night watch' })).toBeInViewport()
+  await back()
+  await press('the pier')
+  await expect(path).toHaveText('Pier.md')
+  await expect(read).toHaveText('the pier')
+  await back()
+  await press('Nobody')
+  await expect(page.getByText('There is no note called Nobody.')).toBeVisible()
+  const [site] = await Promise.all([laptop.context.waitForEvent('page'), press('a.example')])
+  await expect(site).toHaveURL('https://a.example/pier_(old)')
+  await site.close()
+  const [file] = await Promise.all([page.waitForEvent('download'), press('plan.txt')])
+  expect(file.suggestedFilename()).toBe('plan.txt')
+
+  // In the preview a click is enough. With Ctrl or the middle button, the note gets a window of its own.
+  await page.goto('/note/Pier.md')
+  await expect(read).toHaveText('the pier')
+  await page.goto('/note/Crew.md')
+  for (const how of [{ modifiers: ['Control' as const] }, { button: 'middle' as const }]) {
+    const [other] = await Promise.all([laptop.context.waitForEvent('page'), read.getByRole('link', { name: 'Pier' }).click(how)])
+    await expect(other.locator('main > header .path')).toHaveText('Pier.md')
+    await expect(path).toHaveText('Crew.md')
+    await other.close()
+  }
+  expect(laptop.problems).toEqual([])
+})
+
+test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
+  harbor.write('Home.md', 'See [[Crew#Night watch: 100%]]\n')
+  harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Home.md')
+  const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').click({ modifiers: ['Control'] })])
+  await expect(other.getByRole('heading', { name: 'Night watch' })).toBeInViewport()
+  expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
+  expect(laptop.problems).toEqual([])
+})
+
 test('the settings have a section for each thing, and Esc goes one step back', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -614,7 +727,7 @@ test('the settings have a section for each thing, and Esc goes one step back', a
   expect(laptop.problems).toEqual([])
 })
 
-test('Esc again and again while an agent is added leaves no key behind', async ({ harbor }) => {
+test('Esc waits for the key of a new agent, and closing the settings leaves none behind', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   let go = () => {}
@@ -627,7 +740,9 @@ test('Esc again and again while an agent is added leaves no key behind', async (
   await page.getByRole('radio', { name: 'All notes' }).check()
   await page.getByLabel('Your access key').fill(harbor.key)
   await page.keyboard.press('Enter')
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Escape')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Escape') // it is shown only once
+  await expect(page.getByRole('heading', { name: 'Add an agent' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('dialog')).toHaveCount(0)
   const answer = page.waitForResponse(one => one.url().endsWith('/api/agents') && one.request().method() === 'POST')
   go()
@@ -674,7 +789,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await expect(page.locator('.app button:visible:not(.row)')).toHaveText(['', /^Logs/, /^Notes/, '', '', '', ''])
   expect(await page.locator('.app button[aria-label]:visible:not(.row)').evaluateAll(all => all.map(one => one.ariaLabel))).toEqual(['New note', 'Latest first', 'Hide or show the list', 'Edit', 'Commands'])
   await page.keyboard.press('Control+k')
-  await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest notes first/, /Hide or show the list/])
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest notes first/, /Hide or show the list/, /Open in a full window/])
   await page.keyboard.press('Escape')
   for (const key of ['Control+,', 'Control+Shift+s', 'Delete']) await page.keyboard.press(key)
   await row('Harbor').press('Delete')

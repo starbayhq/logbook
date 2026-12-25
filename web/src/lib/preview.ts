@@ -2,13 +2,15 @@
 // as text, never run, and only links the reader presses lead anywhere.
 import { Marked, Renderer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
-import { textOf, type Note } from './model.ts'
+import type { Note } from './model.ts'
 import { decoded, ENDING, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
 export interface Around {
   /** The note that a link in the note at from means. */
   find: (target: string, from: string) => Note | undefined
+  /** The text of a note that is shown inside this one. */
+  text: (note: Note) => string
   /** Where the browser gets the file that the note at from names. */
   address: (name: string, from: string) => string
   /** Whether a PDF can be shown inside the page. */
@@ -77,6 +79,12 @@ const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (fou
   },
   renderer: token => show(token.found),
 })
+
+/** A box is called what stands beside it, without what is below that. */
+const called = (box: string, beside: string) => {
+  const words = beside.replace(/<[^>]*>|\ufdd0\d+\ufdd1/g, '').replace(/\s+/g, ' ').trim()
+  return words ? box.replace('Done', () => words) : box
+}
 
 /** A note, or one of its sections. An embedded note has a number, and its own
  *  embedded notes are only links, so there is never a circle. */
@@ -160,6 +168,10 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         return WEB.test(href) && !inLink ? web(href, name) : name
       },
       checkbox: ({ checked }) => `<input type="checkbox"${checked ? ' checked' : ''} disabled aria-label="Done"> `,
+      listitem({ tokens, task }) {
+        const inner = this.parser.parse(tokens)
+        return `<li>${task ? inner.replace(/aria-label="Done">([^]*?)(?=<(?:[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p)\b|$)/, called) : inner}</li>\n`
+      },
       blockquote({ tokens: [first, ...rest] }) {
         const start = first?.type === 'paragraph' && (first as Tokens.Paragraph).tokens[0]
         const found = start && start.type === 'text' && CALLOUT.exec(start.text)
@@ -183,7 +195,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       extra('footnote-text', 'block', FOOTNOTE_TEXT, () => ''),
       extra('embed', 'block', EMBED, ([, target, label]) => {
         const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
-        const inner = found ? textOf(found) : ''
+        const inner = found ? around.text(found).replace(PLACE, '\ufffd') : ''
         embedded += inner.length
         if (!found || embedded > MOST) return `<p>${wiki('!', target, label)}</p>`
         return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
@@ -224,13 +236,15 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   return html + (used.length ? '</ol>' : '')
 }
 
+const PLACE = /[\ufdd0\ufdd1]/g
+
 /** The note as HTML. Each box that can be ticked knows where its line starts.
  *  Until the end that place stands behind the box, between two characters that
  *  mean nothing in any text. */
 export function render(text: string, path: string, around: Around): string {
   let placed = ''
   let last = 0
-  text = text.replace(/[\ufdd0\ufdd1]/g, '\ufffd')
+  text = text.replace(PLACE, '\ufffd')
   for (const at of tasks(text)) {
     const end = text.indexOf(']', at) + 1
     placed += `${text.slice(last, end)} \ufdd0${at}\ufdd1`
@@ -246,5 +260,5 @@ export function render(text: string, path: string, around: Around): string {
     page = `<pre>${esc(text.slice(top))}</pre>`
   }
   return (front ? `<pre class="front">${esc(front)}</pre>` : '') +
-    page.replace(/disabled aria-label="Done"> \ufdd0(\d+)\ufdd1/g, 'data-at="$1" aria-label="Done">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
+    page.replace(/disabled aria-label="([^"]*)"> \ufdd0(\d+)\ufdd1/g, 'data-at="$2" aria-label="$1">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
 }

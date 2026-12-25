@@ -4,6 +4,7 @@
   import type { Trash, Trashed, TrashedFolder } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
+  import { focus, Left } from './lib/focus.ts'
   import { amount, folder, isNote, same, summary, toEditor, within } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
@@ -19,6 +20,8 @@
   let asked = $state(0)
   let before = 0
   let shown = $state.raw<Row | null>(null)
+  /** The row that was opened last. */
+  const was = new Left()
   const work = new Work(untrack(() => app))
   const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
@@ -68,6 +71,7 @@
   export function back() {
     if (!shown && !whole) return false
     work.problem = ''
+    was.leave((shown ?? whole)!.path)
     if (shown) shown = null
     else {
       whole = null
@@ -81,13 +85,14 @@
 
 {#if shown || whole}
   <header>
-    <button class="icon" aria-label={shown && whole ? 'Back to the folder' : 'Back to the trash'} onclick={back}><Icon name="back" /></button>
+    <button class="icon" aria-label={shown && whole ? 'Back to the folder' : 'Back to the trash'} onclick={back} {@attach focus}><Icon name="back" /></button>
     <h2>{shown?.title ?? name(whole!.from)}</h2>
   </header>
 {/if}
 {#if shown}
   <p>{shown.from}, in the trash since {fullDate(shown.modified)}.{#if taken}{' '}A note with this name is there now. It stays, and this one gets another name beside it.{/if}</p>
-  {#if isNote(shown.from)}<pre tabindex="-1">{toEditor(shown.text)}</pre>{/if}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
+  {#if isNote(shown.from)}<pre tabindex="0" role="region" aria-label="The note" {@attach focus}>{toEditor(shown.text)}</pre>{/if}
   {@render problem()}
   <div class="actions"><button class="button main" disabled={work.busy} onclick={takeBack}>Take it back</button></div>
 {:else}
@@ -99,7 +104,7 @@
   {@render problem()}
   <div class="list">
     {#each rows as row (row.path)}
-      <button class="row" onclick={() => { if ('notes' in row) look(row); else { shown = row; work.problem = '' } }}>
+      <button class="row" {@attach was.back(row.path)} onclick={() => { if ('notes' in row) look(row); else { shown = row; work.problem = '' } }}>
         <span class="title">{'notes' in row ? name(row.from) : row.title}</span>
         <time datetime={new Date(row.modified).toISOString()} title={fullDate(row.modified)}>{shortDate(row.modified, new Date())}</time>
         <span class="place">{#if 'notes' in row}Folder with {amount(row) || 'no notes'}{folder(row.from) && ` · ${folder(row.from)}`}{:else}{folder(row.from) || 'No folder'}{/if}</span>
@@ -112,6 +117,7 @@
 {/if}
 
 <style>
+  pre ~ .actions { margin-bottom: 1rem; }
   pre { flex: 1; min-height: 0; margin: 0.75rem 0 0; padding: 0.75rem; overflow: auto; border: 1px solid var(--line); background: var(--surface);
     font: 0.875rem/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

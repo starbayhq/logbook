@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +262,35 @@ func TestABrokenConnectionLeavesNothing(t *testing.T) {
 	}
 	if strings.Contains(f.logs.String(), "could not") {
 		t.Fatalf("a lost connection is not a problem of the disk:\n%s", f.logs)
+	}
+}
+
+// The owner makes a new key when somebody else may have got in. What that one began to send
+// before must not arrive after it.
+func TestABodyEndsWithTheSession(t *testing.T) {
+	f := start(t, map[string]string{"A.md": "a"})
+	f.signIn()
+	for _, start := range []string{"/api/save", "/api/move", "/api/file?path=assets/x.png"} {
+		body := map[string]string{
+			"/api/save": `{"path": "New.md", "base": "", "text": "x"}`, "/api/move": `{"from": "A.md", "to": "B.md"}`,
+		}[start]
+		body = cmp.Or(body, "0123456789")
+		kind := map[bool]string{true: "application/json", false: "image/png"}[body[0] == '{']
+		conn := f.dial("POST " + start + " HTTP/1.1\r\nContent-Type: " + kind + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n")
+		io.WriteString(conn, body[:5])
+		if body[0] != '{' {
+			wait(t, "the half file", func() bool { return len(f.all()) == 2 })
+		} else {
+			time.Sleep(100 * time.Millisecond) // let the first look at the session pass
+		}
+		f.key, _ = f.state.NewKey()
+		io.WriteString(conn, body[5:])
+		answer := make([]byte, len("HTTP/1.1 401"))
+		if !reads(conn, answer) || string(answer) != "HTTP/1.1 401" {
+			t.Errorf("%s: %q", start, answer)
+		}
+		wait(t, "nothing new", func() bool { return slices.Equal(f.all(), []string{"A.md"}) })
+		f.signIn()
 	}
 }
 

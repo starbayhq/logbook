@@ -1,8 +1,11 @@
-# Logbook as a system service. Put it in /etc/systemd/system/ and change three
-# things: the user, and the notes folder in ExecStart and in BindPaths.
+# Logbook as a system service. Put it in /etc/systemd/system/ and change four
+# things: the user, and the notes folder in RequiresMountsFor, ExecStart and BindPaths.
 [Unit]
 Description=Logbook
 Documentation=https://logbook.starbayhq.com
+# If the notes are on a disk of their own, it waits for that disk. Without this it could
+# start on the empty folder below, and every device would take the notes for deleted.
+RequiresMountsFor=/srv/notes
 
 [Service]
 User=you

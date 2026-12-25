@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, field, NO_ROUTE, safari, status, test } from './harbor.ts'
+import { expect, field, holdNotes, newNote, NO_ROUTE, readAll, safari, status, test } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
@@ -265,6 +265,37 @@ test('signing out without a connection still ends the session', async ({ harbor 
   expect(laptop.problems).toEqual([])
 })
 
+test('signing out always tells what would be lost', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  const start = page.getByRole('button', { name: 'Sign out…' }), sure = page.getByRole('button', { name: 'Sign out', exact: true })
+  harbor.cut()
+  await page.keyboard.type('Only here')
+  await expect(status(page)).toHaveText('Saved on device')
+  await newNote(page)
+  await holdNotes(page)
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  // It does not know yet what is here.
+  await expect(page.getByRole('dialog')).toContainText('Reading the notes on this device')
+  await expect(start).toBeDisabled()
+  await readAll(page)
+  await start.click()
+  await expect(page.getByRole('dialog')).toContainText('1 note is not on the server yet and would be lost.')
+
+  // Another window keeps one more, and this one does not hear of it.
+  const other = await laptop.window('/log/new')
+  await other.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
+  await field(other).fill('Also only here')
+  await expect(status(other)).toHaveText('Saved on device')
+  await sure.click()
+  await expect(page.getByRole('dialog')).toContainText('2 notes are not on the server yet and would be lost.')
+  await sure.click()
+  for (const one of [page, other]) await expect(one.getByLabel('Access key')).toBeVisible()
+  expect(laptop.problems).toEqual([])
+})
+
 test('signing out in one window empties the other, also if the server does not answer', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'private')
   const laptop = await harbor.device()
@@ -417,6 +448,41 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   expect(laptop.problems.filter(one => /path/.test(one))).toEqual([])
 })
 
+test('a note that is shown in another one changes there too', async ({ harbor }) => {
+  harbor.write('Home.md', '![[Gate]]\n\n> [!note]- More\n> inside\n')
+  harbor.write('Gate.md', 'Open at dawn\n')
+  harbor.write('Else.md', 'x\n')
+  const laptop = await harbor.device()
+  const a = await laptop.signIn('/note/Home.md')
+  const b = await laptop.window('/note/Gate.md')
+  const read = a.locator('article')
+  for (const page of [a, b]) if (await field(page).isVisible() === (page === a)) await page.keyboard.press('Control+e')
+  await expect(read.locator('.embed')).toContainText('Open at dawn')
+  await read.locator('summary').click()
+
+  // Another note leaves the page as it is, with what was unfolded.
+  harbor.write('Else.md', 'changed\n')
+  await expect(a.locator('.row', { hasText: 'Else' })).toBeVisible()
+  await a.evaluate(() => dispatchEvent(new Event('focus')))
+  await a.waitForTimeout(500)
+  await expect(read.getByText('inside')).toBeVisible()
+
+  await field(b).fill('Closed until noon')
+  await expect(read.locator('.embed')).toContainText('Closed until noon')
+  await expect(read.locator('.embed')).not.toContainText('Open at dawn')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note that is shown in another one appears when it is made', async ({ harbor }) => {
+  harbor.write('Home.md', '![[Gate]]\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Home.md')
+  await expect(page.locator('article .missing')).toHaveText('Gate')
+  harbor.write('Gate.md', 'Open at dawn\n')
+  await expect(page.locator('article .embed')).toContainText('Open at dawn')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a new note goes into the folder', async ({ harbor }) => {
   writeSample(harbor.notes)
   const laptop = await harbor.device()
@@ -475,6 +541,25 @@ test('the latest notes first', async ({ harbor }) => {
   await page.keyboard.press('l')
   await expect(latest).toHaveAttribute('aria-pressed', 'false')
   await expect(row(page, 'Projects')).toBeVisible()
+})
+
+test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
+  for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/')
+  await page.getByRole('button', { name: 'Latest first' }).click()
+  const list = page.locator('nav[aria-label="Notes"]')
+  await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBeGreaterThan(400)
+  await list.evaluate(node => {
+    const seen = new Set()
+    Object.assign(window, { seen })
+    new MutationObserver(all => { for (const { addedNodes } of all) for (const one of addedNodes) if (one instanceof Element && one.matches('mark')) seen.add(one.closest('li')) }).observe(node, { childList: true, subtree: true })
+  })
+  await page.getByRole('searchbox').fill('harbor')
+  await expect(page.locator('.found')).toHaveText('500 found')
+  await expect(page.locator('.row mark').first()).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { seen: Set<Element> }).seen.size)).toBeLessThanOrEqual(160)
+  expect(await list.evaluate(node => node.scrollTop)).toBe(0)
 })
 
 test('a closed folder shows that a note in it needs review', async ({ harbor }) => {

@@ -22,6 +22,12 @@
   $effect(() => { dialog.showModal() })
   $effect(() => { document.getElementById('section-' + open)!.focus() })
 
+  /** One step back, or out. */
+  function back(event: Event) {
+    event.preventDefault()
+    if (!inner?.back()) onclose()
+  }
+
   function keys(event: KeyboardEvent) {
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
     if (!by) return
@@ -30,8 +36,9 @@
   }
 </script>
 
-<!-- The browser closes it after a few Esc, whatever oncancel says. Then nothing of it may stay, such as a key. -->
-<dialog bind:this={dialog} {onclose} oncancel={event => { event.preventDefault(); if (!inner?.back()) onclose() }}
+<!-- After a few Esc the browser closes it, whatever oncancel says, so it never hears of them. Back on Android is
+     not a key. If it does close, nothing of it may stay, such as the key of an agent. -->
+<dialog bind:this={dialog} {onclose} oncancel={back} onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) back(event) }}
   onclick={event => { if (event.target === dialog) onclose() }} aria-labelledby="settings">
   <header><h1 id="settings">Settings</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
   <div class="sections" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
@@ -50,14 +57,14 @@
 
 <style>
   dialog { width: min(46rem, calc(100vw - 2rem)); height: min(36rem, calc(100dvh - 2rem)); padding: 0; border: 1px solid transparent; color: var(--text); overflow: hidden;
-    background: linear-gradient(var(--background) 0 0) padding-box, var(--dawn) border-box; box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25); }
+    background: linear-gradient(var(--background) 0 0) padding-box, var(--dawn) border-box var(--background); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25); }
   dialog[open] { display: grid; grid-template: auto minmax(0, 1fr) / 9rem minmax(0, 1fr); }
   dialog::backdrop { background: rgb(17 24 26 / 0.45); }
   dialog > header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem 0.5rem 1.25rem; border-bottom: 1px solid var(--line); }
   h1 { font-size: 1.125rem; }
   .sections { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; background: var(--surface); border-inline-end: 1px solid var(--line); }
-  .sections button { min-height: var(--control); padding-inline: 1.125rem; border: 0 solid transparent; border-inline-start-width: 2px; color: var(--secondary); }
-  .sections button:hover { color: var(--heading); }
+  .sections button { min-height: var(--control); padding-inline: 1.125rem; border: 0 solid var(--unseen); border-inline-start-width: 2px; color: var(--secondary); }
+  @media (hover: hover) { .sections button:hover { color: var(--heading); } }
   .sections [aria-selected="true"] { background: var(--tint); border-color: var(--accent); color: var(--heading); font-weight: 600; }
   .sections button:focus-visible { outline-offset: -2px; }
   @media (max-width: 639px) {

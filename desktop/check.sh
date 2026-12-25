@@ -33,4 +33,6 @@ export HYPRLAND_INSTANCE_SIGNATURE=x
 expect 'no window' '' 'Invalid' 'eval*window_rule*' "$url" "$here" "$center" "$focus"
 expect 'in front' "$entry" 'Window abc1 -> Buy milk:' "*window.move*0xabc1*workspace = 'special:logbook-entry'*"
 expect 'hidden, behind or elsewhere' "$entry" 'Window def2 -> Mail:' "$here" "$center" "$focus"
+expect 'a forged title' "Window x'})evil() -> Mail:
+	class: brave-notes.example.com__log-Default" 'Invalid' 'eval*window_rule*' "$url" "$here" "$center" "$focus"
 expect 'nothing in front' "$entry" 'Invalid' "$here" "$center" "$focus"

@@ -47,14 +47,20 @@ export const isLocal = (note: Note) => note.base === null && (!note.sent || note
 /** Nothing is on it, and the server never heard of it. */
 export const isEmpty = (note: Note) => isLocal(note) && isBlank(textOf(note))
 
+/** Whether somebody emptied it here. One that the server has like this is somebody's note as it is. */
+export const isEmptied = (note: Note) => note.draft !== null && isBlank(note.draft) && !note.conflict
+
 /** How long a trashed note stays here only, so that Undo is instant. */
 export const TRASH_DELAY = 10_000
+
+/** Whether it was put in the trash a moment ago. If that is still to come, the clock was wrong then, and nobody waits for it. */
+const justNow = (trashed: number, now: number) => trashed <= now && now - trashed < TRASH_DELAY
 
 /** Whether there is something to send now. An emptied note is not sent, so
  *  what was in it can still go to the trash. */
 export function isDue(note: Note, now: number): boolean {
   if (note.conflict || note.refused) return false
-  if (note.trashed !== undefined) return now - note.trashed >= TRASH_DELAY
+  if (note.trashed !== undefined) return !justNow(note.trashed, now)
   return note.draft !== null && !isBlank(note.draft)
 }
 
@@ -177,7 +183,7 @@ const filled = (note: Note): Note => note.base !== null && isBlank(textOf(note))
  *  nobody knows what it did. So the note is like a new one that was sent already. */
 export function untrashed(note: Note, now: number): Note {
   const { trashed, ...rest } = filled(note)
-  if (trashed === undefined || note.base === null || now - trashed < TRASH_DELAY) return { ...rest, rev: note.rev + 1 }
+  if (trashed === undefined || note.base === null || justNow(trashed, now)) return { ...rest, rev: note.rev + 1 }
   return { ...asNew(rest), sent: [...note.sent ?? [], note.base] }
 }
 
@@ -247,8 +253,9 @@ function likest(paths: Listed[], path: string): Listed | undefined {
   return first.common > second.common ? first.one : undefined
 }
 
-/** Compares the server's list with the notes on this device. Moving is a move that
- *  it asked for without an answer. */
+/** Compares the server's list with the notes on this device. Skipped is what the server
+ *  could not read. If that is a folder, it has a slash at the end, and nobody knows what
+ *  is in it now. Moving is a move that this device asked for without an answer. */
 export function compare(listed: Listed[], skipped: Iterable<string>, notes: Iterable<Note>, moving?: Move): Plan {
   const plan: Plan = { fetch: [], gone: [], moved: [], clash: [], over: [] }
   const known = new Map<string, Note>()
@@ -256,6 +263,7 @@ export function compare(listed: Listed[], skipped: Iterable<string>, notes: Iter
   for (const note of notes) (note.base === null ? fresh : known).set(note.path, note)
   const unknown = new Map<string, Listed[]>()
   const there = new Set<string>(skipped)
+  const closed = [...there].filter(path => path.endsWith('/'))
   for (const one of listed) {
     there.add(one.path)
     const note = known.get(one.path)
@@ -271,7 +279,7 @@ export function compare(listed: Listed[], skipped: Iterable<string>, notes: Iter
     else unknown.set(one.hash, [one])
   }
   for (const note of known.values()) {
-    if (there.has(note.path)) continue
+    if (there.has(note.path) || closed.some(dir => note.path.startsWith(dir))) continue
     const same = unknown.get(note.base!) ?? []
     const asked = moving && within(note.path, moving.from) && same.find(one => one.path === moving.to + note.path.slice(moving.from.length))
     const now = asked || likest(same, note.path)

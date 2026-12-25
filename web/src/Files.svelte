@@ -7,6 +7,7 @@
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate } from './lib/dates.ts'
   import { sizeName, uses } from './lib/files.ts'
+  import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf, type Note } from './lib/model.ts'
   import { folder, PDF, PICTURE, summary } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
@@ -19,6 +20,7 @@
   let unused = $state(false)
   let limit = $state(PAGE)
   let leaving = $state<string | null>(null)
+  const was = new Left()
   const work = new Work(untrack(() => app))
   const rows = $derived((all ?? []).filter(one => !unused || !used.has(one.path)))
   const skipped = $derived(app.store.server.skipped.length)
@@ -36,8 +38,10 @@
   }
 
   const trash = (path: string) => work.ask(() => app.trashFile(path), () => {
+    const at = rows.findIndex(one => one.path === path)
     all = all!.filter(one => one.path !== path)
     leaving = null
+    goOn(list, at)
   })
 
   const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -59,7 +63,7 @@
 
 {#if all}
   <p role="status">{rows.length.toLocaleString()} {rows.length === 1 ? 'file' : 'files'}{unused ? ' that no note uses' : ''}, {sizeName(rows.reduce((sum, one) => sum + one.size, 0))}.
-    {#if unused && skipped}Logbook could not read {skipped === 1 ? 'one note' : `${skipped} notes`}, which may use some of them.{/if}</p>
+    {#if unused && skipped}Logbook could not read {skipped === 1 ? 'one note or folder' : `${skipped} notes or folders`}, which may use some of them.{/if}</p>
   <div class="choices" role="radiogroup" aria-label="Which files">
     {#each [[false, 'All files'], [true, 'Not used']] as const as [value, label]}
       <label><input type="radio" name="unused" checked={unused === value} onchange={() => filter(value)}><span>{label}</span></label>
@@ -77,10 +81,10 @@
             <span class="title">{name(path)}</span><span>{sizeName(size)}</span>
             <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{folder(path) && ` · ${folder(path)}`}</span>
           </a>
-          {#if leaving !== path}<button class="link" aria-label={`Remove ${name(path)}`} onclick={() => leaving = path}>Remove…</button>
+          {#if leaving !== path}<button class="link" aria-label={`Remove ${name(path)}`} {@attach was.back(path)} onclick={() => leaving = path}>Remove…</button>
           {:else}
-            <p class="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
-            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button" onclick={() => leaving = null}>Cancel</button></div>
+            <p class="may" id="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
+            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button" aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>
           {/if}
         </li>
       {/each}

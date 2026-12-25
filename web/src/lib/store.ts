@@ -38,9 +38,10 @@ const PAUSE = 200
 const LEFT = 'logbook.left.'
 const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
 
-interface Typed extends Edit { view?: Note; over?: Note }
+/** Moved: this is one of the notes whose links were updated after a move. */
+interface Typed extends Edit { view?: Note; over?: Note; moved?: boolean }
 /** Before is the text that was being written at that moment. */
-interface Left extends Edit { id: string; before?: string }
+interface Left extends Edit { id: string; before?: string; moved?: boolean }
 
 export class Store {
   readonly notes = new Map<string, Note>()
@@ -62,6 +63,7 @@ export class Store {
   #db = new Db()
   #typed = new Map<string, Typed>()
   #timer: ReturnType<typeof setTimeout> | undefined
+  /** On a clock that only goes forward. The one of the device can be set back by an hour. */
   #wrote = 0
   #writing: Promise<boolean> | null = null
   #batch: [string, Typed][] = []
@@ -159,14 +161,15 @@ export class Store {
 
   edit(id: string, text: string) { this.editAll([[id, text]]) }
 
-  /** Changes many notes, and shows it once. */
-  editAll(texts: [id: string, text: string][]) {
+  /** Changes many notes, and shows it once. If that updates the links after a move, nothing is left
+   *  to do for it as soon as this is written. Doing it again could lead them to another note. */
+  editAll(texts: [id: string, text: string][], moved = false) {
     const ids: string[] = []
     for (const [id, text] of texts) {
       const typed = this.#typed.get(id)
       const from = typed?.from ?? this.notes.get(id)
       if (!from || (!typed && textOf(from) === text)) continue
-      this.#typed.set(id, { text, from, at: Date.now() })
+      this.#typed.set(id, { text, from, at: Date.now(), moved: moved || typed?.moved })
       ids.push(id)
     }
     if (!ids.length) return
@@ -187,7 +190,7 @@ export class Store {
     this.#timer ??= setTimeout(() => {
       this.#timer = undefined
       void this.#write()
-    }, Math.max(0, this.#wrote + PAUSE - Date.now()))
+    }, Math.max(0, this.#wrote + PAUSE - performance.now()))
   }
 
   /** Writes everything that is only in memory. False: the device refused. */
@@ -201,7 +204,7 @@ export class Store {
   async leave(): Promise<void> {
     if (this.#erased || !this.#typed.size) return
     const before = new Map(this.#writing ? this.#batch : [])
-    const typed: Left[] = [...this.#typed].map(([id, { text, at, from }]) => ({ id, text, at, from, before: before.get(id)?.text }))
+    const typed: Left[] = [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
     try { localStorage.setItem(this.#left, JSON.stringify(typed)) } catch { /* it is full, so the write has to make it */ }
     await this.flush()
   }
@@ -212,9 +215,9 @@ export class Store {
     const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
       && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
     if (!stored) return localStorage.removeItem(key) // signed out
-    typed.forEach(({ id, text, at, from, before }, i) => {
+    typed.forEach(({ id, text, at, from, moved, before }, i) => {
       const note = stored[i]
-      if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, from: note && textOf(note) === before ? note : from })
+      if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, moved, from: note && textOf(note) === before ? note : from })
     })
     if (await this.flush()) localStorage.removeItem(key)
   }
@@ -222,7 +225,7 @@ export class Store {
   #write(): Promise<boolean> {
     this.#writing ??= this.#writeNow().finally(() => {
       this.#writing = null
-      this.#wrote = Date.now()
+      this.#wrote = performance.now()
       if (!this.#typed.size) localStorage.removeItem(this.#left) // or it would come back over what is newer
       if (this.#typed.size && !this.failed) this.#schedule()
     })
@@ -234,7 +237,7 @@ export class Store {
     if (!batch.length) return true
     let written: { id: string; typed: Typed; next: Note[] }[]
     try {
-      written = await this.#db.run('readwrite', async notes => {
+      written = await this.#db.run('readwrite', async (notes, device) => {
         const out = []
         for (const [id, typed] of batch) {
           const stored = await ask<Note | undefined>(notes.get(id))
@@ -242,6 +245,7 @@ export class Store {
           for (const note of next) if (note !== stored) notes.put(note)
           out.push({ id, typed, next })
         }
+        if (batch.some(([, { moved }]) => moved)) device.delete('moving')
         return out
       })
     } catch (error) {
@@ -259,7 +263,7 @@ export class Store {
       const now = next[next.length - 1]
       const latest = this.#typed.get(id)!
       this.#typed.delete(id)
-      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: now })
+      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: now, moved: latest.moved })
       if (now.id !== id) this.onsplit(id, now.id)
     }
     this.#tell(ids)
@@ -304,11 +308,17 @@ export class Store {
     await this.#db.run('readwrite', async (_, device) => { id ? device.put(id, 'open') : device.delete('open') }).catch(() => {})
   }
 
-  /** Puts a note in the trash. A note that never had anything in it is only
-   *  forgotten, and then this is false. */
-  async trash(id: string): Promise<boolean> {
+  /** A move whose links are still to be updated. The app can be closed before that is done. */
+  async setMoving(moving: unknown): Promise<void> {
+    await this.#db.run('readwrite', async (_, device) => { moving ? device.put(moving, 'moving') : device.delete('moving') })
+  }
+  moving = <T>(): Promise<T | undefined> => this.#db.run('readonly', async (_, device) => ask<T | undefined>(device.get('moving')))
+
+  /** Puts a note in the trash, if may says yes to it as it is stored now. A note that
+   *  never had anything in it is only forgotten, and then this is false. */
+  async trash(id: string, may = (_: Note) => true): Promise<boolean> {
     await this.flush()
-    const [kept] = await this.change([id], ([note]) => [note && discarded(note, Date.now())])
+    const [kept] = await this.change([id], ([note]) => [note && may(note) ? discarded(note, Date.now()) : undefined])
     return Boolean(kept)
   }
 

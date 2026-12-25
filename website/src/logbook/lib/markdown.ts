@@ -21,9 +21,12 @@ const OTHER_FONT = /[^\u0000-\u024f\u2010-\u2026\u20ac]/
 
 const span = (cls: string, text: string) => text ? `<span class="md-${cls}">${esc(text)}</span>` : ''
 
+const LINK = /!?\[\[?[^[\]\n]*\]\([^)\s]*\)|!?\[\[(?:\[(?!\[)|[^[\]\n])+\]\]/.source
+const WEB = /https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"*_~]/.source
+
 // Inline marks, leftmost first: code, bold, italic, strikethrough, links, bare
 // addresses and tags. Each keeps its markers, dimmed.
-const INLINE = new RegExp(/(`[^`\n]+`)|(\*\*[^*\s](?:[^*\n]*[^*\s])?\*\*|__[^_\s](?:[^_\n]*[^_\s])?__)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(~~[^~\n]+~~)|(!?\[\[?[^[\]\n]*\]\([^)\s]*\)|!?\[\[(?:\[(?!\[)|[^[\]\n])+\]\])|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"*_~])|/.source + TAG.source, 'giu')
+const INLINE = new RegExp(/(`[^`\n]+`)|(\*\*[^*\s](?:[^*\n]*[^*\s])?\*\*|__[^_\s](?:[^_\n]*[^_\s])?__)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(~~[^~\n]+~~)|/.source + `(${LINK})|(${WEB})|${TAG.source}`, 'giu')
 const WORD = /[A-Za-z0-9]/
 
 function inline(text: string): string {
@@ -109,6 +112,16 @@ export function paint(text: string, inside: Inside = null): string {
     inside = after(line, inside)
     return paintLine(line, before, inside)
   }).join('\n')
+}
+
+/** The link at this place, and what follows it in the line. The preview knows where the link ends and where it leads. */
+export function linkAt(text: string, at: number): string | undefined {
+  const start = text.lastIndexOf('\n', at - 1) + 1
+  const line = text.slice(start).split('\n', 1)[0]
+  const found = [...line.matchAll(new RegExp(`${LINK}|${WEB}`, 'gi'))].find(one => one.index <= at - start && at - start < one.index + one[0].length)
+  if (!found) return
+  const rest = line.slice(line[found.index - 1] === '<' ? found.index - 1 : found.index) // <https://…> ends at the >
+  return /^\s*\|/.test(line) ? rest.replace(/(?<!\\)\|.*/, '').replaceAll('\\|', '|') : rest // a cell of a table
 }
 
 export interface Block { text: string; inside: Inside }

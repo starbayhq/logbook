@@ -7,10 +7,12 @@ also in a home folder.
 
 ## Start it
 
-Do the first two steps of [Try it](../README.md#try-it) on your computer. Then
-build the program for the server. Use `arm64` if it has an ARM processor.
+Get the code and the tools on your computer, as the first two steps of
+[Try it](../README.md#try-it) do. Then build the app, and the program that has it
+inside for the server. Use `arm64` if it has an ARM processor.
 
 ```sh
+(cd web && mise exec -- pnpm install && mise exec -- pnpm build)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o logbook .
 scp logbook deploy/logbook.service you@server:
 ```
@@ -24,7 +26,8 @@ sudoedit /etc/systemd/system/logbook.service
 ```
 
 In the editor, set `User` to the user who owns the notes, and the notes folder
-in `ExecStart` and in `BindPaths`. Then close the notes to other users of the
+in `ExecStart`, in `BindPaths` and in `RequiresMountsFor`. If the folder is on a
+disk of its own, the last one keeps Logbook from starting without it. Then close the notes to other users of the
 server, and start it:
 
 ```sh
@@ -194,8 +197,10 @@ If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
 Logbook leaves these alone and does not show them: hidden files and folders such
-as `.obsidian`, symbolic links, everything that is not Markdown, files over 2 MB
-and files that are not UTF-8. Settings lists the last two kinds.
+as `.obsidian`, symbolic links, everything that is not Markdown, files over 2 MB,
+files that are not UTF-8, those with a path of more than 3,000 bytes, names that
+are not UTF-8, and files and folders that Logbook may not open. Settings names
+five of the last five kinds, and why.
 
 When you are happy, stop the trial and give the real folder to `--vault`.
 
@@ -216,8 +221,9 @@ it puts it back and shows you both versions. A Mac and some network drives canno
 that. There, a save by another program in the last instant before Logbook's own is
 lost. On every system, Logbook puts a new file in the place of the old one, so what a
 program writes later into a file that it kept open is lost too. A move, the trash and
-a restore replace nothing on any system: if another program saves there meanwhile,
-both files stay.
+a restore replace nothing on any system: if another program puts a file there meanwhile,
+both stay. If it writes into the note itself, the note has the new text, as at any
+other time.
 
 **What may not.** A second Logbook, and the server or the sync of your old app,
 such as a ZenNotes server. They keep copies of their own and can put an old text

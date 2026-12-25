@@ -3,7 +3,7 @@ import { addAgent, agents, exported, files, leaving, MAX_FILE, read, Refused, re
 import { received } from './clip.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
-import { bytesOf, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
+import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { folders, moved, pathProblem, relinker, spelled } from './rename.ts'
@@ -11,7 +11,7 @@ import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rows, type Row } from './tree.ts'
-import { amount, assetName, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, same, within } from './text.ts'
+import { amount, assetName, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, same, toEditor, within } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -43,7 +43,11 @@ export function why(error: unknown): string {
 }
 
 /** A note or a folder on its way, and the notes whose links went along. Without links, those in other notes stay as they are. */
-interface Moving { id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving }
+interface Moving { id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving
+  /** Nobody heard how it went: the answer got lost, or it began before this start. */
+  old?: boolean
+  /** The notes with the new name in them, and what the server had of each. In one that changed since, that name may mean the moved note. */
+  named?: Record<string, string | null> }
 
 const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
@@ -53,8 +57,8 @@ const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'names', 'follow',
-  'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say']
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'names', 'follow', 'enlarge',
+  'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
   phase = $state<'start' | 'sign-in' | 'ready' | 'broken'>('start')
@@ -73,11 +77,11 @@ export class App {
   show = $state<'list' | 'page'>('page')
   /** The page shows the note as it reads, not the text field. */
   reading = $state(false)
-  rail = $state(localStorage.getItem('logbook.rail') !== 'hidden')
+  rail = $state(recalled('rail') !== 'hidden')
   /** The notes in the order they are seen. */
   list = $state.raw<Note[]>([])
   /** All notes in their folders. If not, the latest come first. */
-  tree = $state(localStorage.getItem('logbook.order') !== 'latest')
+  tree = $state(recalled('order') !== 'latest')
   /** The folders and notes to show. Null while the list is a flat one. */
   rows = $state.raw<Row[] | null>(null)
   /** The folder that was pressed last, for the next new note. Opening a note ends that. */
@@ -113,6 +117,13 @@ export class App {
   /** Set by the editor. */
   focusEditor: (end?: boolean) => void = () => {}
   focusSearch: () => void = () => {}
+  /** From Quick Log to a full window. Set by the page. */
+  enlarge: () => void = () => {}
+  /** The heading that a link asked for. The preview goes there. */
+  goal = ''
+  /** How far down the preview is, and where Back wants the next one. */
+  depth: () => number = () => 0
+  top = 0
 
   readonly store = new Store()
   readonly #sync = new Sync(this.store)
@@ -120,7 +131,7 @@ export class App {
   #typingTimer: ReturnType<typeof setTimeout> | undefined
   #listTimer: ReturnType<typeof setTimeout> | undefined
   /** The open folders. */
-  #folders = new Set(localStorage.getItem('logbook.folders')?.split('\n'))
+  #folders = new Set(recalled('folders')?.split('\n'))
   /** Another note was opened, and the folders above it may be closed. */
   #unseen = false
 
@@ -131,6 +142,7 @@ export class App {
     if (note.conflict) return { text: 'Needs review', bad: true }
     if (note.refused) return { text: note.refused === 'text' ? 'Too large to sync' : 'Cannot sync this name', bad: true }
     if (this.typing || this.typed) return { text: 'Saving' }
+    if (this.unreadable && !isWaiting(note)) return { text: 'Not up to date', bad: true }
     const waits = isWaiting(note) || this.counts.files && [...this.store.files.keys()].some(name => textOf(note).includes(name))
     return { text: waits ? 'Saved on device' : 'Synced' }
   })
@@ -142,12 +154,24 @@ export class App {
     return [...this.store.notes.values()].find(note => isPlace(note, page) && !this.fixed(note.path))
   })
 
+  /** Why Logbook cannot read the file of the open note any more. The note still has the text from before. */
+  unreadable = $derived.by((): string | undefined => {
+    const { page } = this
+    return page && this.counts.all ? this.store.server.skipped.find(({ path }) => path === page.path || path.endsWith('/') && page.path.startsWith(path))?.reason : undefined
+  })
+
+  /** The notes that the server did not take, by path. All others are synced. */
+  stuck = $state.raw<string[]>([])
+
   /** Whether Logbook would start and show every note without a connection. */
   offlineReady = $derived(this.shell && this.complete)
 
   constructor() {
-    if (new URLSearchParams(location.search).has('small')) sessionStorage.setItem('logbook.small', '1') // for a reload
-    this.quick = sessionStorage.getItem('logbook.small') !== null
+    this.quick = new URLSearchParams(location.search).has('small')
+    try {
+      if (this.quick) sessionStorage.setItem('logbook.small', '1') // for a reload
+      this.quick = sessionStorage.getItem('logbook.small') !== null
+    } catch { /* without storage, the page only says so */ }
     if (!this.quick) return
     const all = { ...Object.getOwnPropertyDescriptors(App.prototype), ...Object.getOwnPropertyDescriptors(this) }
     for (const [name, { value }] of Object.entries(all)) {
@@ -162,13 +186,13 @@ export class App {
 
   async start() {
     const sent = location.pathname === '/share'
-    const { text: shared, problem } = sent ? received() : { text: sessionStorage.getItem('logbook.shared') }
+    let shared: string | null = null, problem: string | undefined
+    if (sent) ({ text: shared, problem } = received())
+    else try { shared = sessionStorage.getItem('logbook.shared') } catch { /* then nothing was kept there */ }
     if (problem) this.say(problem)
     this.#read(sent || shared ? '/log' : location.pathname)
-    history.replaceState({ show: this.show }, '')
-    addEventListener('popstate', () => {
-      this.show = history.state?.show ?? (this.scope === 'log' ? 'page' : 'list')
-    })
+    history.replaceState({ show: this.show }, '', location.pathname + location.search)
+    addEventListener('popstate', () => this.#back())
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#show(to) }
     this.store.onstale = () => { this.stale = true }
@@ -190,11 +214,14 @@ export class App {
       else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) this.#begin(last.id)
       await this.store.load()
       this.loaded = true
+      const moving = this.quick ? undefined : await this.store.moving<Moving>()
+      if (moving) this.#moving ??= { ...moving, old: true }
     } catch (error) {
       console.error(error)
       this.phase = 'broken'
       return
     }
+    this.#relink()
     this.#refresh()
     // A note that is not here yet may come with the first sync.
     if (!this.open && !this.#blank && (this.#linked === undefined || this.store.paths().includes(this.#linked))) this.#showFirst()
@@ -209,7 +236,10 @@ export class App {
     this.show = this.scope === 'log' ? 'page' : 'list'
     if (!path.startsWith('/note/')) return
     this.show = 'page'
-    try { this.#linked = decodeURIComponent(path.slice(6)) } catch { /* not a link of ours */ }
+    try {
+      this.#linked = decodeURIComponent(path.slice(6))
+      this.goal = decodeURIComponent(location.hash)
+    } catch { /* not a link of ours */ }
   }
 
   #inScope(note: Note): boolean {
@@ -246,6 +276,7 @@ export class App {
     const all = this.#all()
     const entries = all.filter(note => folder(note.path) === this.store.server.logs)
     const files = this.store.files.size
+    this.stuck = this.#sync.stuck().map(note => note.path)
     this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent().length + files, files }
     this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.tags = tags(this.scope === 'log' ? entries : all, this.query)
@@ -282,6 +313,7 @@ export class App {
 
   #synced() {
     this.sync = this.#sync.state
+    this.stuck = this.#sync.stuck().map(note => note.path)
     this.progress = this.#sync.progress
     this.complete = Boolean(this.store.server.etag)
     if (this.phase !== 'ready') {
@@ -335,24 +367,54 @@ export class App {
     this.#blank = id === null
     if (!id) this.reading = false // a blank page is for writing
     this.into = null
+    this.top = 0
     if (this.shared) {
       const text = this.shared
       this.#share('')
       this.say('The shared page was not saved.', 'Save it', () => { this.setScope('log'); this.create(); this.type(text) })
     }
     void this.store.setOpen(id)
-    const path = this.scope === 'log' ? '/log' : this.page ? address(this.page.path) : '/'
-    if (location.pathname !== path) history.replaceState(history.state, '', path)
+    this.#mark()
     this.#unseen = this.scope === 'all'
     if (this.rows) this.#refresh()
+  }
+
+  /** Tells the browser what is shown, for the address and for Back. */
+  #mark() {
+    const path = this.scope === 'log' ? '/log' : this.page ? address(this.page.path) : '/'
+    if (location.pathname === path && history.state?.id === this.open) return
+    try { history.replaceState({ ...history.state, id: this.open }, '', path) } catch { /* Safari takes only so many in a short time, as when a key is held in the list */ }
+  }
+
+  /** This went back by itself, from a page to the list or the other way, and what is open stays open. */
+  #stays = false
+
+  /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. */
+  #back() {
+    const { show, id, top = 0 } = history.state ?? {}
+    this.show = show ?? (this.scope === 'log' ? 'page' : 'list')
+    const stays = this.#stays || narrow() && this.show === 'list'
+    this.#stays = false
+    const note = stays ? undefined : this.store.note(id)
+    if (note && note.trashed === undefined && note.id !== this.open) {
+      this.setScope(location.pathname.startsWith('/log') && folder(note.path) === this.store.server.logs ? 'log' : 'all')
+      this.select(note.id)
+      this.top = top
+    }
+    this.#mark()
   }
 
   /** Whether this can only be read here, as everything but the logs in Quick Log. */
   fixed(path = this.page?.path): boolean { return this.quick && path !== undefined && folder(path) !== this.store.server.logs }
 
   #refuse() {
-    const { path } = this.page!
-    this.say('Notes can only be read in Quick Log.', 'Open in a full window', () => window.open(address(path), '_blank', 'noopener'))
+    this.say('Notes can only be read in Quick Log.', 'Open in a full window', () => this.enlarge())
+  }
+
+  /** What this window shows, for another one. The last log is open there again, to go on writing. */
+  get here(): string {
+    const { page } = this
+    return !page ? '/log/new' : this.scope === 'log' && this.#inScope(page) ? '/log' : address(page.path)
   }
 
   /** Notes are mostly read, and logs mostly written. So that is how they open. */
@@ -368,8 +430,8 @@ export class App {
   /** An emptied note goes to the trash with the text it had before. */
   #left(id: string | null) {
     const note = id && this.store.note(id)
-    if (!note || !isBlank(textOf(note)) || note.conflict || this.fixed(note.path)) return
-    void this.store.trash(note.id).then(kept => {
+    if (!note || !isEmptied(note) || this.fixed(note.path)) return
+    void this.store.trash(note.id, isEmptied).then(kept => { // another window may have words in it by now
       if (!kept) return
       this.#offerUndo('Empty note moved to trash', note.id)
       this.#sync.soon(0)
@@ -410,11 +472,19 @@ export class App {
     return names(this.#all(), typed, this.page?.path ?? '', this.store.server.logs, this.known, shown)
   }
 
-  /** Opens that note. */
-  follow(target: string, from: string) {
+  /** Opens that note, here or apart in a window of its own. */
+  follow(target: string, from: string, apart = false) {
     const note = this.linked(target, from)
     if (!note) return this.say(`There is no note called ${target.replace(/#.*/, '')}.`)
+    const part = target.includes('#') ? target.slice(target.indexOf('#')) : ''
+    if (apart) return void window.open(address(note.path) + part.replace(/[^#]+/g, encodeURIComponent), '_blank', 'noopener')
+    if (note.id !== this.open && this.store.note(note.id)) {
+      const { state } = history
+      history.replaceState({ ...state, top: this.depth() }, '')
+      history.pushState({ show: 'page', steps: state?.steps && state.steps + 1 }, '')
+    }
     this.#visit(note)
+    this.goal = this.reading ? part : ''
   }
 
   #visit(note: Note) {
@@ -448,13 +518,16 @@ export class App {
     this.focusEditor()
   }
 
-  /** On a phone the list and the page are two screens, and Back leads from the second to the first. */
+  /** On a phone the list and the page are two screens, and Back leads from the second to the first.
+   *  Every link that was followed is one more step on the way back there. */
   #go(show: 'list' | 'page') {
     const home = this.scope === 'log' ? 'page' : 'list'
-    if (show === home && history.state?.second) history.back()
-    else {
+    if (show === home && history.state?.steps) {
+      this.#stays = true
+      history.go(-history.state.steps)
+    } else {
       this.show = show
-      history[show === home ? 'replaceState' : 'pushState']({ show, second: show !== home }, '')
+      history[show === home ? 'replaceState' : 'pushState']({ show, id: this.open, steps: show === home ? 0 : 1 }, '')
     }
   }
 
@@ -463,7 +536,7 @@ export class App {
   setScope(scope: Scope) {
     if (scope === this.scope) return
     this.scope = scope
-    history.replaceState({ show: this.show }, '', scope === 'log' ? '/log' : '/')
+    history.replaceState({ ...history.state, show: this.show }, '', scope === 'log' ? '/log' : '/')
     this.#refresh()
   }
 
@@ -488,7 +561,7 @@ export class App {
   /** Enter in the search: on to the note that is open, or to the first one that
    *  was found. If there is none, the words become a new note. */
   found() {
-    if (!this.list.length && !isBlank(this.query)) {
+    if (!this.list.length && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()
       this.create()
       this.type(text)
@@ -587,7 +660,8 @@ export class App {
   }
 
   /** A move whose links are still to be updated. It waits here for the notes
-   *  to arrive at their new path, as the server's answer can get lost. */
+   *  to arrive at their new path, as the server's answer can get lost. The device
+   *  has it too, for the next start. */
   #moving: Moving | null = null
 
   /** Gives a note another path, or a folder if there is no id. from is the one
@@ -598,12 +672,17 @@ export class App {
     const moving: Moving = { id, from, to, links, files: [], changed: [], undone }
     this.#moving = links || id !== undefined ? moving : null
     try {
+      if (!await this.store.flush()) throw new Error('The device is full') // links of the move before this one may be in it
       if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
+      const name = fileName(to).toLowerCase()
+      moving.named = Object.fromEntries(this.store.all().filter(note => textOf(note).toLowerCase().includes(name)).map(note => [note.id, note.base]))
+      await this.store.setMoving(this.#moving && { id, from, to, links, files: moving.files, changed: [], named: moving.named } satisfies Moving)
       if (id === undefined) await this.#sync.moveFolder(from, to)
       else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
       else this.#sync.soon(0) // the server may take it under this name
     } catch (error) {
-      if (error instanceof Refused) this.#moving = null
+      if (error instanceof Refused && error.status < 500) this.#moved()
+      else moving.old = true
       return why(error)
     }
     this.#relink()
@@ -635,23 +714,34 @@ export class App {
     if (problem) this.say(problem)
   }
 
+  /** Nothing is left to do for a move. */
+  #moved() {
+    this.#moving = null
+    void this.store.setMoving(null).catch(() => {}) // there was nothing to change, so doing it again does no harm
+  }
+
   #relink() {
     const moving = this.#moving
-    if (!moving || !this.store.server.etag) return // a note that is not here yet may have such a link
-    const { id, from, to, links, files, changed, undone } = moving
-    if (id !== undefined ? this.store.note(id)?.path !== to : !this.#arrived(from, to)) return
+    // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
+    if (!moving || !this.store.server.etag || this.#sync.partly) return
+    const { id, from, to, links, files, changed, undone, old, named } = moving
+    if (id !== undefined ? this.store.note(id)?.path !== to : !this.#arrived(from, to)) {
+      if (old && !this.store.server.moving) this.#moved() // the server never heard of it
+      return
+    }
     this.#moving = null
     const all = this.store.all().filter(note => note.trashed === undefined).map(note => ({ ...note, path: moved(note.path, to, from) }))
     const relink = relinker(all, from, to, files)
     for (const note of all) {
       if (!links && note.id !== id) continue
       const text = textOf(note)
-      const old = undone?.changed.find(one => one.id === note.id && one.after === text)
-      const after = old ? old.before : relink(text, note.path)
+      const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
+      const after = undo ? undo.before : relink(text, note.path, old && named?.[note.id] !== note.base)
       if (after !== text) changed.push({ id: note.id, before: text, after })
     }
-    if (!changed.length) return
-    this.store.editAll(changed.map(one => [one.id, one.after]))
+    if (!changed.length) return this.#moved()
+    this.store.editAll(changed.map(one => [one.id, one.after]), true)
+    void this.store.flush()
     this.say(updated(changed.length).trim())
     this.#sync.soon(0)
   }
@@ -769,15 +859,20 @@ export class App {
   }
 
   say(text: string, label?: string, act?: () => void) {
-    clearTimeout(this.#toastTimer)
     this.toast = { text, label, act: act && (() => { this.toast = null; act() }) }
-    this.#toastTimer = setTimeout(() => { this.toast = null }, 8000)
+    this.linger(false)
+  }
+
+  /** It stays while the mouse or the keys are on it. */
+  linger(on: boolean) {
+    clearTimeout(this.#toastTimer)
+    if (!on) this.#toastTimer = setTimeout(() => { this.toast = null }, 8000)
   }
 
   async resolve(choice: Choice) {
     const { page, place } = this
     if (!page?.conflict || this.fixed() || !await this.store.flush()) return
-    let next: Note | undefined
+    let next: Note | undefined, settled = false
     await this.store.change(choice === 'there' && place ? [page.id, place.id] : [page.id], ([note, there]) => {
       // Something changed at this moment, so the owner looks and chooses again.
       if (!note || !seen(note, page)) return [note, there]
@@ -789,10 +884,18 @@ export class App {
       }
       const [first, second] = resolved(note, choice, () => crypto.randomUUID(), () => this.store.paths(), Date.now())
       next = second
+      settled = true
       return second ? [first, second] : [first]
     })
     if (next) this.#show(next.id) // the owner goes on in their own text, and the address has its path
     if (next && choice === 'both') this.say(`Yours is now a note of its own.`)
+    // One press must not cost what somebody wrote.
+    const lost = choice === 'theirs' ? textOf(page) : choice === 'mine' && page.conflict !== 'gone' ? toEditor(page.conflict.text) : ''
+    if (settled && !isBlank(lost)) this.say(choice === 'mine' ? 'The other version was dropped.' : page.conflict === 'gone' ? 'Removed here too.' : 'Your version was dropped.', 'Undo', () => {
+      this.#visit(this.store.note(this.store.create(freePath(page.path, this.store.paths()), lost))!)
+      this.say('It is a note of its own now.')
+      this.#sync.soon(0)
+    })
     this.#sync.soon(0)
   }
 
@@ -823,15 +926,23 @@ export class App {
   async leave(): Promise<boolean> {
     if (!await this.store.flush()) return false
     this.#sync.soon()
-    for (let tries = 0; tries < 50 && this.sync !== 'offline' && this.store.due(Date.now()).length; tries++) {
+    for (let tries = 0; tries < 50 && this.sync !== 'offline' && this.#sync.due().length; tries++) {
       await new Promise(resolve => setTimeout(resolve, 20))
     }
     return true
   }
 
+  #unsent = () => [...this.store.unsent().map(note => note.id), ...this.store.files.keys()]
+
   /** The notes go first, however long the server takes. Without its answer, the
-   *  next start asks it again. */
+   *  next start asks it again. If there is more to lose than the owner was told,
+   *  nothing happens and they are told again. */
   async signOut() {
+    const told = this.#unsent()
+    await this.store.flush()
+    await this.store.load().catch(() => {}) // another window may have kept something a moment ago
+    this.#refresh()
+    if (this.#unsent().some(one => !told.includes(one))) return
     void signOut().catch(() => {})
     await this.store.erase()
     this.#share('')
@@ -865,6 +976,11 @@ export class App {
   downloadFiles(files: Waiting[]) { for (const file of files) save(file.name, file.data) }
 }
 
+/** A browser that keeps nothing for a site does not even let it look. */
+function recalled(name: string): string | null {
+  try { return localStorage.getItem('logbook.' + name) } catch { return null }
+}
+
 /** Keeps how the list looks for the next start. A full disk must not get in the way of writing. */
 function remember(name: string, value: string) {
   try { localStorage.setItem('logbook.' + name, value) } catch { /* it looks as before then */ }
@@ -885,7 +1001,7 @@ export async function serviceWorker(app: App) {
   let asked = false
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!had && !asked) return // the first version took over
-    if (!asked) { app.stale = true; return }
+    if (!asked) { app.stale = true; app.update = null; return }
     await app.store.flush()
     location.reload()
   })

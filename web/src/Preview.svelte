@@ -1,8 +1,9 @@
 <!-- The note as it reads. Tasks can be ticked and links followed here too. -->
 <script lang="ts">
-  import { tick } from 'svelte'
-  import { fileAddress } from './lib/api.ts'
+  import { tick, untrack } from 'svelte'
+  import { deviceAddress, fileAddress } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
+  import { held } from './lib/keys.ts'
   import { textOf, type Note } from './lib/model.ts'
   import { shownAt } from './lib/text.ts'
 
@@ -10,23 +11,26 @@
   const text = $derived(textOf(note))
   let html = $state.raw('')
   let page: HTMLElement
+  untrack(() => app).depth = () => page?.scrollTop ?? 0
   /** What the page shows now. */
-  let shown = { id: '', path: '', text: '', complete: false }
-  /** The heading that a link asked for. */
-  let goal = ''
+  let shown = { id: '', path: '', text: '', complete: false, round: 0 }
+  /** The notes that it embeds, as they are on the page. */
+  let embedded: Note[] = []
+  /** What was not there to be embedded. */
+  let missed: [target: string, from: string][] = []
+  /** A picture or a PDF did not come. */
+  let lost = false
+  /** How often the connection came back since then. Each time all of the page is new, or what is missing would stay. */
+  let round = $state(0)
 
   /** The addresses of files on this page that wait on this device, by name. */
   let waiting = new Map<string, string>()
 
-  /** A file that was not sent yet is shown from this device. Only a picture that
-   *  cannot run anything keeps its type. Everything else can only be downloaded. */
+  /** A file that was not sent yet is shown from this device. */
   function address(name: string, from: string): string {
     const own = name.slice(name.lastIndexOf('/') + 1)
     const data = app.store.waitingFile(own)
-    if (data && !waiting.has(own)) {
-      const type = /^image\/(?:png|jpeg|gif|webp|avif)$/.test(data.type) ? data.type : 'application/octet-stream'
-      waiting.set(own, URL.createObjectURL(new Blob([data], { type })))
-    }
+    if (data && !waiting.has(own)) waiting.set(own, deviceAddress(data))
     return waiting.get(own) ?? fileAddress(name, from)
   }
 
@@ -34,30 +38,54 @@
   $effect(() => () => forget(waiting))
 
   const around = {
-    find: (target: string, from: string) => app.linked(target, from),
+    find: (target: string, from: string) => {
+      const found = app.linked(target, from)
+      if (!found) missed.push([target, from])
+      return found
+    },
     address,
+    text: (note: Note) => { embedded.push(note); return textOf(note) },
     // A phone may open a PDF and still show nothing in a frame.
     frames: navigator.pdfViewerEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches,
   }
 
+  /** Whether an embedded note is still what the page shows. */
+  function same(old: Note) {
+    const now = app.store.note(old.id) ?? app.store.missing.get(old.path)
+    return now === old || now && now.path === old.path && now.trashed === old.trashed && textOf(now) === textOf(old)
+  }
+
   $effect(() => {
+    void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
-    const now = { id: note.id, path: note.path, text, complete: app.complete }
-    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete) return
+    const now = { id: note.id, path: note.path, text, complete: app.complete, round }
+    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && !missed.some(one => app.linked(...one))) return
     void import('./lib/preview.ts').then(async ({ render }) => {
       if (!page) return // it was closed meanwhile
       const other = now.id !== shown.id
       shown = now
       const before = waiting
       waiting = new Map()
+      embedded = []
+      missed = []
+      lost = false
       html = render(now.text, now.path, around)
       await tick()
       forget(before)
       if (!page) return
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
-      if (other) page.scrollTop = 0
-      if (goal) void jump()
+      if (other) page.scrollTop = app.top
+      if (app.goal) void jump()
     })
+  })
+
+  let offline = false
+  $effect(() => {
+    if (app.sync === 'offline') offline = true
+    else if (app.sync === 'idle' && offline) {
+      offline = false
+      if (lost) round++
+    }
   })
 
   // The arrow keys scroll it, but not while they go through the list.
@@ -68,18 +96,22 @@
     const { href } = frame.previousElementSibling as HTMLAnchorElement
     const there = await fetch(href, { method: 'HEAD' }).then(answer => answer.ok, () => false)
     if (there) frame.src = href
-    else frame.remove()
+    else {
+      lost = true
+      frame.remove()
+    }
   }
 
   async function jump() {
     const { heading } = await import('./lib/preview.ts')
-    heading(page, goal)?.scrollIntoView()
-    goal = ''
+    heading(page, app.goal)?.scrollIntoView()
+    app.goal = ''
   }
 
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {
     if (!(target instanceof HTMLImageElement)) return
+    lost = true
     const name = document.createElement('span')
     name.className = 'missing'
     name.textContent = target.dataset.name!
@@ -100,16 +132,15 @@
     onedit(shownAt(text, before + here.slice(0, offset), here.slice(offset)), y)
   }
 
+  /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */
   function press(event: MouseEvent) {
     const target = event.target as HTMLElement
     const link = target.closest('a')
     const href = link?.getAttribute('href')
     if (link?.dataset.note) {
       event.preventDefault()
-      const to = link.dataset.note
-      goal = to.includes('#') ? to : ''
-      app.follow(to, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path)
-      if (goal && note.id === shown.id) void jump()
+      app.follow(link.dataset.note, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path, held(event) || event.button === 1)
+      if (app.goal && note.id === shown.id) void jump()
     } else if (link?.dataset.tag) {
       event.preventDefault()
       app.findTag(link.dataset.tag)
@@ -128,7 +159,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} tabindex="-1" onclick={press} ondblclick={edit} onerrorcapture={missing}>{@html html}</article>
+<article bind:this={page} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>{#key round}{@html html}{/key}</article>
 
 <style>
   article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-wrap: break-word;
@@ -143,7 +174,7 @@
     > :first-child, .front + * { margin-top: 0; }
     strong { color: var(--heading); font-weight: 600; }
     a { font-weight: 500; color: var(--sea); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
-    a:hover { color: var(--accent); }
+    @media (hover: hover) { a:hover { color: var(--accent); } }
     a[data-tag] { text-decoration: none; }
     :is(ul, ol) { padding-inline-start: 1.75em; }
     li :is(ul, ol) { margin-bottom: 0; }
@@ -155,6 +186,7 @@
     input { appearance: none; position: relative; width: 1em; height: 1em; margin: 0 0.52em 0 -1.75em; vertical-align: -0.125em; border: 1px solid var(--accent); cursor: pointer; }
     input:checked { background: linear-gradient(var(--accent) 0 0) content-box; padding: 0.1875em; }
     input:disabled { cursor: default; opacity: 0.6; }
+    @media (forced-colors: active) { input { appearance: auto; } }
     input::after { content: ""; position: absolute; inset: -0.5rem; }
     blockquote { padding-inline-start: 1em; border-inline-start: 4px solid var(--rose); font-style: italic; }
     :is(blockquote, h3) em { font-style: normal; }
@@ -171,6 +203,7 @@
     th { color: var(--heading); font-weight: 600; background: var(--surface); }
     p:empty { display: none; }
     mark { color: inherit; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+    @media (forced-colors: active) { mark { forced-color-adjust: none; color: MarkText; background: Mark; } }
     img { max-width: 100%; height: auto; vertical-align: middle; border: 1px solid var(--line); }
     .missing, .pdf a { font: 0.875em/1.5 var(--sans); }
     .missing { padding: 0.125rem 0.5rem; color: var(--secondary); border: 1px dashed var(--border); }
@@ -182,12 +215,12 @@
     .callout.warning { --tone: var(--gold); }
     .callout.danger { --tone: var(--red); }
     .callout > :is(.title, summary) { margin: 0; font: 600 0.9375em/1.5 var(--sans); color: var(--tone); }
-    .callout > :is(.title, summary) + * { margin-top: 0.25em; }
+    .callout > :nth-child(2) { margin-top: 0.25em; }
     .callout > :last-child { margin-bottom: 0; }
     summary { cursor: pointer; }
     .embed { margin: 0 0 1.25em; padding: 0.75rem 1rem; border: 1px solid var(--line); }
     .embed > a { font: 500 0.875em/1.5 var(--sans); }
-    .embed > a + * { margin-top: 0.25em; }
+    .embed > :nth-child(2) { margin-top: 0.25em; }
     .embed > :last-child { margin-bottom: 0; }
     sup { font: 0.75em/0 var(--sans); }
     sup a { padding: 0 0.125rem; text-decoration: none; }
@@ -198,4 +231,5 @@
     hr { border: 0; border-top: 1px solid var(--border); }
   }
   @media (max-width: 639px) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
+  @media print { article { overflow: visible; padding: 0; } }
 </style>

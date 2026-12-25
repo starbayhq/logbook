@@ -166,6 +166,82 @@ test('the app is closed before it hears that a move worked, and there are unsent
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
+test('the app is closed before it hears that a move worked, and links lead to the note', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write(ENTRY, 'one\n')
+  harbor.write('Projects/Plan.md', 'See [[2026-12-01-080000]]\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  await rename(page, 'Projects/One')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await page.close()
+  harbor.wire = 'fine'
+  let next = await laptop.window()
+  await expect.poll(() => harbor.read('Projects/Plan.md')).toBe('See [[One]]\n')
+  await expect(next.locator('.sync')).toHaveText('Synced')
+  // That is done now. The same names later are another matter.
+  await next.close()
+  harbor.write('Projects/Plan.md', 'It was called [[2026-12-01-080000]]\n')
+  next = await laptop.window()
+  await expect(next.locator('.sync')).toHaveText('Synced')
+  await next.waitForTimeout(1500)
+  expect(harbor.read('Projects/Plan.md')).toBe('It was called [[2026-12-01-080000]]\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('the app is closed right after it wrote the new links, and they stay as they are', async ({ harbor }) => {
+  harbor.write('A/Crew.md', 'Sam\n')
+  harbor.write('B/Harbor.md', 'the pier\n')
+  harbor.write('A/Home.md', '[[Crew]]\n')
+  const laptop = await harbor.device()
+  // What the app does for the move after the texts were written never happens.
+  await laptop.context.addInitScript(() => {
+    const { put, delete: remove } = IDBObjectStore.prototype
+    const wrote = new WeakSet<IDBTransaction>()
+    IDBObjectStore.prototype.put = function (...all) { wrote.add(this.transaction); return put.apply(this, all) }
+    IDBObjectStore.prototype.delete = function (key) { return key === 'moving' && !wrote.has(this.transaction) ? this.get('-') as IDBRequest<undefined> : remove.call(this, key) }
+  })
+  const page = await laptop.signIn('/note/A/Crew.md')
+  await rename(page, 'A/Harbor')
+  await expect.poll(() => harbor.read('A/Home.md')).toBe('[[Harbor]]\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await page.close()
+  const next = await laptop.window('/note/A/Home.md')
+  await expect(next.locator('.sync')).toHaveText('Synced')
+  await next.waitForTimeout(1500)
+  expect(harbor.read('A/Home.md')).toBe('[[Harbor]]\n')
+  expect(laptop.problems).toEqual([])
+})
+
+for (const closed of [true, false]) {
+  test(`notes change elsewhere before ${closed ? 'the next start' : 'the open app'} hears that a move worked`, async ({ harbor }) => {
+    test.skip(safari, NO_ROUTE)
+    harbor.write('A/Crew.md', 'Sam\n')
+    harbor.write('B/Harbor.md', 'the pier\n')
+    harbor.write('A/Home.md', '[[Crew]]\n')
+    harbor.write('A/Corrected.md', '[[Crew]]\n')
+    harbor.write('A/Same.md', '[[Crew]] [[Harbor]]\n')
+    const laptop = await harbor.device()
+    let page = await laptop.signIn('/note/A/Crew.md')
+    await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+    await rename(page, 'A/Harbor')
+    await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+    if (closed) await page.close()
+    harbor.write('A/Home.md', '[[Crew]]\nand a line from the phone\n')
+    harbor.write('A/Corrected.md', '[[Harbor]]\n')
+    harbor.wire = 'fine'
+    if (closed) page = await laptop.window('/note/A/Home.md')
+    else await wake(page)
+    await expect.poll(() => harbor.read('A/Home.md')).toBe('[[Harbor]]\nand a line from the phone\n')
+    await expect.poll(() => harbor.read('A/Same.md')).toBe('[[Harbor]] [[B/Harbor]]\n')
+    await expect(page.locator('.sync')).toHaveText('Synced')
+    expect(harbor.read('A/Corrected.md')).toBe('[[Harbor]]\n')
+    await expect(page.getByText('Needs review')).toHaveCount(0)
+    expect(laptop.problems).toEqual([])
+  })
+}
+
 test('a move that never reached the server is forgotten', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')

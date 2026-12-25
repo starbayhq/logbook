@@ -1,8 +1,9 @@
 <script lang="ts">
   import { flushSync, untrack } from 'svelte'
+  import { deviceAddress, fileAddress } from './lib/api.ts'
   import { App, serviceWorker } from './lib/app.svelte.ts'
   import { label, pressed } from './lib/keys.ts'
-  import { bytesOf, textOf } from './lib/model.ts'
+  import { bytesOf, isWaiting, textOf } from './lib/model.ts'
   import { exportName, same, within } from './lib/text.ts'
   import type { Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
@@ -78,6 +79,7 @@
     { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => app.setScope(app.scope === 'log' ? 'all' : 'log'), quick: true },
     { key: 'l', name: app.tree ? 'Latest notes first' : 'Notes in folders', run: () => app.toggleTree(), quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
+    ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
     { key: 't', name: 'Task on this line', run: () => editor?.task(), keys: 'mod+enter', quick: true },
     { key: '=', name: 'Insert the result', run: () => editor?.insertAnswer(), keys: 'tab', quick: true },
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
@@ -103,8 +105,44 @@
     if (!app.reading) editor?.edit(place, y)
   }
 
+  /** A link that was pressed while writing leads where it leads in the preview. */
+  async function follow(text: string) {
+    const from = app.page?.path ?? ''
+    const { render } = await import('./lib/preview.ts')
+    const { content } = Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
+      find: (target, from) => app.linked(target, from), text: () => '', frames: false,
+      address: (name, from) => {
+        const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
+        return data ? deviceAddress(data) : fileAddress(name, from)
+      },
+    }) })
+    const link = content.querySelector('a')
+    if (link?.dataset.note) app.follow(link.dataset.note, from)
+    else if (link) document.adoptNode(link).click() // in a template it leads nowhere
+  }
+
+  /** The full window comes first, as the browser allows it only just after a key. */
+  app.enlarge = async () => {
+    if (!await app.store.flush()) return // it would not have the last words
+    window.open(app.here, '_blank', 'noopener')
+    await leave()
+  }
+
+  /** The small window closes, with everything kept and sent. */
+  async function leave() {
+    await adding
+    if (await app.leave()) close()
+  }
+
   /** In Quick Log the menu opens and nothing else. */
   function show(what: NonNullable<typeof panel>) { if (what === 'menu' || !app.quick) panel = what }
+  /** The last button that was pressed behind a dialog, so the one that opened it. Safari does not give it the focus. */
+  let opener: HTMLElement | null = null
+  function clicked(event: MouseEvent) {
+    early(event)
+    const at = event.target as Element
+    if (!at.closest('dialog')) opener = at.closest('button')
+  }
 
   function settings(at: Section = 'General') {
     section = at
@@ -159,8 +197,8 @@
   /** The keys go on in the note, or at a row in the list. */
   function closed(path?: string) {
     panel = null
-    if (touch) return
     flushSync()
+    if (touch) return opener?.focus() // in the note, the keyboard would open
     const at = path && (naming?.note ? document.getElementById('note-' + naming.note.id) : document.querySelector<HTMLElement>(`.row[title="${CSS.escape(path)}"]`))
     if (at) return at.focus()
     // When the browser itself has closed a dialog, Chrome gives the note the focus without a caret, and typing does nothing.
@@ -171,6 +209,18 @@
   function run(event: KeyboardEvent, act: () => unknown) {
     event.preventDefault()
     act()
+  }
+
+  /** What the button in the message does. The button is gone afterwards, so the keys go on in the note. */
+  function act() {
+    app.toast?.act?.()
+    goOn()
+  }
+
+  /** The keys go on in the note, if what had them is gone. On a touch screen that would open the keyboard. */
+  function goOn() {
+    flushSync()
+    if (!touch && document.activeElement === document.body) app.focusEditor()
   }
 
   /** The browser finds words in the note, and not also in the list. */
@@ -188,11 +238,12 @@
     else if (key === 'mod+s') run(event, () => app.shared ? app.type(app.shared) : app.retry()) // all else is saved already, so it only hurries
     else if (/^alt\+arrow(up|down)$/.test(key)) run(event, () => app.move(by))
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
-    else if (key === 'escape' && app.quick) run(event, async () => { await adding; if (await app.leave()) close() })
+    else if (key === 'escape' && app.quick) run(event, leave)
+    else if (key === 'mod+z' && app.toast?.label === 'Undo' && !at.closest('textarea, input')) run(event, act)
     else if (!at.closest('textarea, input, button:not(.row)')) {
       if (event.key === '?') run(event, () => show('menu'))
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
-      else if (/^arrow(up|down)$/.test(key) && !at.closest('article')) run(event, () => app.move(by))
+      else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, () => app.move(by))
     }
   }
 
@@ -232,8 +283,11 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onclickcapture={early} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }} />
+<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }} />
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
+
+<!-- Without room for all of it, the folders go before the name. -->
+{#snippet whole(path: string)}<span>{path.slice(0, path.lastIndexOf('/') + 1)}</span><span>{path.slice(path.lastIndexOf('/') + 1)}</span>{/snippet}
 
 {#if app.phase === 'sign-in'}
   <SignIn {app} />
@@ -282,8 +336,8 @@
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>
         </button>
-        {#if app.page && !app.quick}<button class="path" title="Rename or move (F2)" onclick={rename}>{app.page.path}</button>
-        {:else}<span class="path">{app.page ? app.page.path : app.scope === 'log' || app.quick ? 'New entry' : app.into ? `New note in ${app.into}` : 'New note'}</span>{/if}
+        {#if app.page && !app.quick}<button class="path" title="Rename or move (F2)" onclick={rename}>{@render whole(app.page.path)}</button>
+        {:else}<span class="path">{#if app.page}{@render whole(app.page.path)}{:else}<span>{app.scope === 'log' || app.quick ? 'New entry' : app.into ? `New note in ${app.into}` : 'New note'}</span>{/if}</span>{/if}
         <span class="words idle">{label('mod+k')} for commands</span>
         {#if words}<span class="words">{words} {words === 1 ? 'word' : 'words'}</span>{/if}
         <span class={['status', { bad: app.status.bad }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
@@ -303,15 +357,20 @@
           {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download what was not sent</button>{/if}</div>
       {:else if app.sync === 'trouble'}
         <div class="notice" role="alert"><p>The server has a problem, so your changes are only on this device. Logbook keeps trying.</p><button class="button" onclick={() => app.retry()}>Try now</button></div>
+      {:else if app.stuck.length}
+        <div class="notice bad" role="alert"><p>The server did not take {app.stuck[0]}{app.stuck.length > 1 ? ` and ${app.stuck.length - 1} more` : ''}. This device still has {app.stuck.length === 1 ? 'it' : 'them'}, and Logbook tries again later.</p>
+          <button class="button" onclick={() => app.retry()}>Try now</button></div>
       {:else if app.refused.length}
         <div class="notice bad" role="alert"><p>The server refused {app.refused.length === 1 ? app.refused[0].name : `${app.refused.length} files`}{app.refused.every(file => file.refused === 'large') ? ' as too large' : ''}. This device still has {app.refused.length === 1 ? 'it' : 'them'}.</p>
           <button class="button" onclick={() => app.retryFiles()}>Try again</button><button class="button" onclick={() => app.downloadFiles(app.refused)}>Download</button></div>
       {/if}
+      {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
+        {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => app.type(app.shared)}>Save</button></div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview {app} note={app.page} onedit={edit} />{/if}
-      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} suggest={app.names} known={app.loaded && app.known} />
+      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}
       <!-- Above the keyboard on a touch screen. The buttons must not take the focus, or the keyboard would close. -->
@@ -333,9 +392,14 @@
   {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,e'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
-{#if app.toast}
-  <div class="toast" role="status"><span>{app.toast.text}</span>{#if app.toast.act}<button class="link" onclick={app.toast.act}>{app.toast.label}</button>{/if}</div>
-{/if}
+<!-- The box is always there, or a screen reader would not say what comes into it. -->
+<div class="says" role="status">
+  {#if app.toast}
+    <!-- svelte-ignore a11y_no_static_element_interactions (it only waits) -->
+    <div class="toast" onpointerenter={() => app.linger(true)} onpointerleave={event => app.linger(event.currentTarget.contains(document.activeElement))}
+      onfocusin={() => app.linger(true)} onfocusout={() => app.linger(false)}><span>{app.toast.text}</span>{#if app.toast.act}<button class="link" onclick={() => act()}>{app.toast.label}</button>{/if}</div>
+  {/if}
+</div>
 
 <style>
   .app { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
@@ -345,14 +409,14 @@
   main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); padding-top: env(safe-area-inset-top); }
 
   .find { display: flex; gap: 0.25rem; padding: 0.5rem 0.5rem 0.25rem 0.75rem; }
-  .field { flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--raised); }
-  .field input { width: 100%; height: calc(var(--control) - 2px); padding: 0 0.625rem; border: 0; outline: 0; background: none; }
+  .field { flex: 1; min-width: 0; }
+  .field input { height: calc(var(--control) - 2px); }
   .field input::placeholder { color: var(--secondary); opacity: 1; }
   .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   .scopes { display: flex; gap: 1rem; min-height: calc(var(--control) + 0.5rem); padding: 0.25rem 0.5rem 0.25rem 1rem; border-bottom: 1px solid var(--line); }
-  .scopes button:not(.icon) { color: var(--secondary); border-bottom: 2px solid transparent; margin-bottom: -0.3125rem; }
+  .scopes button:not(.icon) { color: var(--secondary); border-bottom: 2px solid var(--unseen); margin-bottom: -0.3125rem; }
   .scopes button span { font: 0.75rem var(--mono); }
-  .scopes button:hover { color: var(--heading); }
+  @media (hover: hover) { .scopes button:not([aria-pressed="true"]):hover, button.path:hover { color: var(--heading); } }
   .scopes button[aria-pressed="true"]:not(.icon) { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
   .scopes .icon { margin-inline-start: auto; }
   .scopes .icon + .icon { margin-inline-start: -1rem; }
@@ -361,27 +425,35 @@
   .sync { flex: 1; font-size: 0.75rem; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   main > header { position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; min-height: calc(var(--control) + 0.5rem); }
-  .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem var(--mono); color: var(--secondary); }
+  .path { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem var(--mono); color: var(--secondary); }
+  .path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .path span:first-child:not(:last-child) { flex-shrink: 9999; }
   button.path { min-height: var(--control); }
-  button.path:hover { color: var(--heading); }
   .status, .words { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
   .words { margin-inline-end: 0.5rem; }
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
   [aria-pressed="true"].icon { color: var(--accent); }
   .status.bad { color: var(--red); font-weight: 600; }
+  @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }
   .notice p { flex: 1 1 16rem; }
   .notice.bad p { color: var(--red); }
 
-  .tools { display: none; align-items: center; padding: 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
-  .gap { flex: 1; min-width: 0; display: flex; justify-content: flex-end; padding-inline: 0.5rem; }
+  /* A long answer has a row of its own. The last button does not move for it. */
+  .tools { display: none; position: relative; flex-wrap: wrap; align-items: center; padding: 0.125rem calc(var(--control) + 0.25rem) 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
+  .tools .icon.main { position: absolute; inset-inline-end: 0.25rem; top: 0.125rem; }
+  .gap { flex: 1 1 auto; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; padding-inline: 0.5rem; }
   .answer { min-height: 2.25rem; max-width: 100%; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   .icon.main { background: var(--accent); color: var(--background); }
   @media (pointer: coarse) { .tools { display: flex; } .words.idle { display: none; } }
 
-  .toast { position: fixed; z-index: 2; inset-inline: 1rem; bottom: calc(4.5rem + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100vw - 2rem); margin-inline: auto; display: flex; gap: 1rem; align-items: center;
+  .says { position: fixed; z-index: 2; inset-inline: 1rem; bottom: calc(4.5rem + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100vw - 2rem); margin-inline: auto; }
+  .toast { display: flex; gap: 1rem; align-items: center;
     min-height: var(--control); padding: 0.375rem 1rem; background: var(--raised); color: var(--heading); border: 1px solid var(--border); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
+  .toast span { min-width: 0; overflow-wrap: anywhere; }
+  .toast .link { flex: none; align-self: stretch; margin: -0.375rem -1rem; padding-inline: 1rem; }
+  .toast .link:focus-visible { outline-offset: -2px; }
 
   .broken { height: 100%; display: grid; align-content: center; justify-items: start; gap: 1rem; max-width: 26rem; margin-inline: auto; padding: 1.5rem; }
   .broken h1 { font-size: 1.125rem; }
@@ -398,5 +470,10 @@
     [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }
     .tools { display: flex; }
     .notice p:has(+ button + button) { flex-basis: 100%; }
+  }
+  @media print {
+    .app { display: block; height: auto; }
+    .app :is(aside, main > header, .notice, .tools), .says { display: none; }
+    .app main { display: block; visibility: visible; }
   }
 </style>

@@ -61,7 +61,7 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | New note. A browser tab keeps that key for itself, so there it is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find in this note, with the browser's own search |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search all notes |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search the logs or all notes, whichever the list shows |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Between reading and editing |
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make this line a task, tick it or untick it |
@@ -69,9 +69,12 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
 | <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | When you are not writing, the **Undo** in the message at the bottom |
 | <kbd>Ctrl</kbd>+<kbd>\</kbd> | Hide or show the list |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Download this note |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+click | While you write, open the link under the pointer. In the preview, open a note in a window of its own |
+| <kbd>Ctrl</kbd>+<kbd>O</kbd> | In [Quick Log](docs/entry-window.md), go on in a full window |
 | <kbd>?</kbd> | The menu too, when you are not writing |
 
 There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
@@ -83,6 +86,7 @@ a small window for your logs.
 
 Notes open to be read, and logs to be written. To edit a note, double-click a
 word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
+After a link to another note, the browser's Back leads to the one you came from.
 
 Notes are Markdown, and two things are quicker to write:
 
@@ -96,7 +100,8 @@ Put `#tag` anywhere to tag a note. Click a tag in the preview, or type `#` in th
 search, to see the notes that have it. More words after it narrow them down.
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
-file** in the menu. It is kept on the device first, so this works offline too.
+file** in the menu. On a touch screen, that is the paperclip above the keyboard.
+It is kept on the device first, so this works offline too.
 
 The preview reads notes from Obsidian too: pictures and other notes with
 `![[name]]`, callouts, highlights, comments and footnotes. It never changes a
@@ -178,8 +183,12 @@ that a note names in any way counts as used, also in code or in a comment.
 **Export** in Settings saves all notes and files as one ZIP file, without the
 trash. It has the same files and folders as the server.
 
-Logbook leaves out hidden files, symbolic links, notes over 2 MB and notes that
-are not UTF-8. Settings lists the files it could not read.
+Logbook leaves out hidden files, symbolic links, notes over 2 MB, notes that are
+not UTF-8 and notes with a path of more than 3,000 bytes. It also leaves out names
+that are not UTF-8, and files and folders that it may not open. Settings names up to
+five of these, but no hidden files or links, and says why. If a note becomes one of
+them, a device that had it keeps the text from before and says so. What the export
+cannot read is in a list in it, `NOT IN THIS EXPORT.txt`.
 
 ## Passkeys
 

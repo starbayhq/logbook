@@ -591,6 +591,27 @@ func TestAMovedNoteNamesTheLinksThatLeadElsewhere(t *testing.T) {
 	}
 }
 
+// Each of them was a look through the whole vault.
+func TestAMovedNoteWithManyLinks(t *testing.T) {
+	text := "![](gate.png) "
+	files := map[string]string{"A/gate.png": "A", "B/gate.png": "B"}
+	for i := range 1200 {
+		text += fmt.Sprintf("![](%d.png) ", i)
+		files[fmt.Sprintf("A/%d.png", i)] = "A"
+		files[fmt.Sprintf("Many/%d.md", i)] = "x"
+	}
+	files["A/a.md"] = text
+	c := start(t, files).agent(Agent{})
+	began := time.Now()
+	got := c.do("move", m{"from": "A/a.md", "to": "B/a.md"})
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("this took %v", took)
+	}
+	if !strings.HasPrefix(got, "Moved to B/a.md. Only its first 1000 links to files were looked at. These links") || !strings.HasSuffix(got, ":\n\"gate.png\" to A/gate.png") {
+		t.Fatal(got)
+	}
+}
+
 func TestAMovedNoteNamesReferencesAndLiteralNames(t *testing.T) {
 	text := "![map][site] ![x][two] ![x][three]\n\n[site]: map.png \"The map\"\n> [two]: <the plan.png>\n[three]:\r\n   a%20b.png\n[^1]: note.png\n[web]: https://x.example/web.png\n" +
 		"![[a%20b.png]] ![[c%20d.png]]\n"

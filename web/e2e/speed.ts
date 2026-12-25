@@ -108,6 +108,14 @@ try {
     const times = () => page.evaluate(() => (window as unknown as { times: number[] }).times.splice(0))
     say(`Typing in a 50 KB note, ${name}`, p95(await times()), 'ms', 50 * slack)
 
+    // Chrome may style every line again, and take longer each time.
+    for (let i = 0; i < 8; i++) for (const key of ['Control+k', 'Escape', 'Control+,', 'Escape']) { await page.keyboard.press(key); await page.waitForTimeout(100) }
+    say(`The menu and the settings over it, ${name}`, Math.max(...await times()), 'ms', 100 * slack)
+    for (let i = 0; i < 8; i++) { await page.keyboard.press('Control+e'); await page.waitForTimeout(200) }
+    say(`Between writing and reading it, ${name}`, Math.max(...await times()), 'ms', 100 * slack)
+    await field(page).focus()
+    await page.keyboard.press('Control+End')
+
     for (const part of ['\n[[', 'harbor', ' lig']) {
       await page.keyboard.type(part, { delay: 60 })
       await page.getByRole('option').first().waitFor()

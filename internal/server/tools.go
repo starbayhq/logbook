@@ -524,6 +524,9 @@ func (d *desk) look(name string) (string, error) {
 // maxAnswer keeps one answer within what clients pass on to a model whole.
 const maxAnswer = 48 << 10
 
+// maxLinks is how many links to files a move looks at. Each may need a look at every path.
+const maxLinks = 1000
+
 func (d *desk) read(in struct {
 	Paths   []string
 	Heading string
@@ -731,6 +734,8 @@ func (d *desk) astray(from, to string) string {
 		return err == nil
 	}
 	var out strings.Builder
+	more := ""
+	find := d.vault.Finder(d.may)
 	done := map[[2]string]bool{}
 	for _, link := range aLink.FindAllStringSubmatch(note.Text, -1) {
 		said := strings.TrimSpace(strings.TrimSuffix(cmp.Or(link[1:]...), `\`)) // \| in a table
@@ -744,14 +749,18 @@ func (d *desk) astray(from, to string) string {
 		if done[[2]string{said, name}] {
 			continue
 		}
+		if len(done) == maxLinks {
+			more = fmt.Sprintf(" Only its first %d links to files were looked at.", maxLinks)
+			break
+		}
 		done[[2]string{said, name}] = true
 		// The folder of the note only matters for a file that is beside it.
 		old, next := path.Join(path.Dir(from), name), path.Join(path.Dir(to), name)
 		if old == next || !there(old) && !there(next) {
 			continue
 		}
-		was, _ := d.vault.Find(name, from, d.may)
-		now, _ := d.vault.Find(name, to, d.may)
+		was, _ := find(name, from)
+		now, _ := find(name, to)
 		// A limited agent cannot know what else has this name, so it is told to make sure.
 		if was == "" || was == next || was == now && (was != old || len(d.agent.Only) == 0) {
 			continue
@@ -763,9 +772,9 @@ func (d *desk) astray(from, to string) string {
 		fmt.Fprintf(&out, "\n%q to %s", said, was)
 	}
 	if out.Len() == 0 {
-		return ""
+		return more
 	}
-	return " These links in it may lead somewhere else now. Correct them with edit, so that they lead to these files again:" + out.String()
+	return more + " These links in it may lead somewhere else now. Correct them with edit, so that they lead to these files again:" + out.String()
 }
 
 func (d *desk) folder(in struct{ Path string }) (string, error) {

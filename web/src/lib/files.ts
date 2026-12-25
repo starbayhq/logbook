@@ -7,7 +7,9 @@ import { beside, decoded, same } from './text.ts'
 // and more: also in code, in comments and in HTML. A file only counts as unused
 // if there is no doubt.
 const WIKI = /(?<!\[)\[\[+((?:(?!\[\[)[^\]|\n])+)/g
-const LINK = /\](?:\(|:)\s*(?:<([^<>\n]+)>|((?:\\\S|\([^\s()]*\)|[^\s()\\])+))|\b(?:src|href)\s*=\s*["']([^"'\n]+)/gi
+// An address can have brackets in brackets. Nobody has more of them than this in a name.
+const BRACKETS = Array.from({ length: 4 }).reduce((inner: string) => `\\((?:[^\\s()]|${inner})*\\)`, '(?!)')
+const LINK = new RegExp(`\\](?:\\(|:)\\s*(?:<([^<>\\n]+)>|((?:\\\\\\S|${BRACKETS}|[^\\s()\\\\])+))|\\b(?:src|href)\\s*=\\s*["']([^"'\\n]+)`, 'gi')
 
 /** The names of files in a text, and other things that are none. */
 export function named(text: string): string[] {

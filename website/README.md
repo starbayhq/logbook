@@ -45,6 +45,8 @@ After changing any of the five files used by the sample log, run `pnpm run sync`
 
 The [Wrangler configuration](wrangler.jsonc) serves `dist/` at `logbook.starbayhq.com` on the `logbook-website` Worker.
 
+Automatic builds require the [Cloudflare Workers & Pages GitHub App](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/#repository-access) to have access to `starbayhq/logbook`. In the organization’s **Installed GitHub Apps**, choose **Configure** for that app. If **Repository access** is set to **Only select repositories**, include `logbook` in the list.
+
 In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/logbook`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include path](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*` so app-only changes can skip the build.
 
 After pushing a change under `website/` to `main`, open the build history for `logbook-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Type a line in the [sample log](https://logbook.starbayhq.com/#write).

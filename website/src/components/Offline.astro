@@ -1,0 +1,107 @@
+---
+/**
+ * One note on two devices, as a page of a log. Each device has a line: whole while it reaches the
+ * server, broken while it does not. What happens is in web/src/lib/sync.ts and model.ts of Logbook.
+ */
+import { Image } from 'astro:assets';
+import phoneDawn from '../assets/pictures/phone-dawn.webp';
+import phoneDay from '../assets/pictures/phone-day.webp';
+
+const alt = 'Logbook on a phone without a connection. Two new logs from this morning have a mark, and below the list it says: No connection, 2 waiting.';
+---
+<section id="offline" class="wrap pair" aria-labelledby="offline-title">
+  <div class="words">
+    <div>
+      <h2 id="offline-title">No connection? Keep writing.</h2>
+      <p>Every device keeps its own copy of your notes. What you write is saved there first, and sent when Logbook is open and has a connection.</p>
+      <p>Pictures and PDFs need a connection.</p>
+    </div>
+    {([['for-light', phoneDay], ['for-dark', phoneDawn]] as const).map(([theme, src]) => (
+      <Image class={theme} src={src} alt={alt} widths={[320, 640]} sizes="20rem" quality={85} />
+    ))}
+  </div>
+
+  <figure>
+    <figcaption>A Saturday on two devices</figcaption>
+    <div class="heads" aria-hidden="true"><span>Phone</span><span>Laptop</span></div>
+    <ol>
+      <li>
+        <time>09:10</time>
+        <div class="laptop"><p>At home, you change a note.</p><p class="slip"><b>Island weekend</b>Ask for cabin 9</p></div>
+      </li>
+      <li class="away">
+        <time>09:30</time>
+        <div class="phone"><p>The ferry leaves. <strong>No signal.</strong></p></div>
+      </li>
+      <li class="away">
+        <time>09:36</time>
+        <div class="phone"><p>You write a new log.</p><p class="slip">Two seals on the red buoy</p></div>
+      </li>
+      <li class="away">
+        <time>10:05</time>
+        <div class="phone"><p>The phone still has the old note. You change it.</p><p class="slip"><b>Island weekend</b>Ask for cabin 12</p></div>
+      </li>
+      <li>
+        <time>11:05</time>
+        <div class="phone"><p><strong>Signal again.</strong></p></div>
+        <div class="laptop"><p>The new log is here too.</p><p class="slip">Two seals on the red buoy</p></div>
+      </li>
+      <li class="end">
+        <p><strong>Two versions of one note.</strong> The phone shows you both and asks.</p>
+        <p class="slip"><b>Yours, on this phone</b>Ask for cabin 12</p>
+        <p class="slip"><b>The other version</b>Ask for cabin 9</p>
+        <p>Keep both, or only one. Until you choose, neither is overwritten.</p>
+      </li>
+    </ol>
+  </figure>
+</section>
+<style>
+  section { row-gap: 3rem; }
+  .words { display: flex; flex-wrap: wrap; gap: 2rem 3rem; align-content: start; min-width: 0; }
+  .words > div { flex: 1 1 20rem; min-width: 0; }
+  .words img { flex: 0 1 19rem; min-width: 0; height: auto; border: var(--line); border-radius: 6px; }
+
+  figure { --time: 3.75rem; --lane: 1.125rem; container-type: inline-size; margin: 0; align-self: start; border: var(--line); border-radius: 6px; background: var(--starbay-surface); overflow: hidden; }
+  figcaption { padding: 0.75rem 1.25rem; border-block-end: var(--line); font: 550 0.9375rem/1.4 var(--interface); }
+  ol { margin: 0; padding: 0; list-style: none; }
+  .heads, li { display: grid; grid-template-columns: var(--time) 1fr 1fr; padding-inline: 1.25rem; }
+  .heads { padding-block: 1.25rem 0.75rem; color: var(--starbay-heading); font: 600 1rem/1.4 var(--interface); }
+  .heads span:first-child { grid-column: 2; }
+  li { position: relative; }
+  time { padding-block-start: 0.5rem; color: var(--starbay-secondary); font: 450 0.875rem/1.5rem var(--interface); font-variant-numeric: tabular-nums; }
+  li > div { position: relative; min-width: 0; padding: 0.5rem 0.75rem 1rem var(--lane); }
+  li p { margin: 0; font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+  .phone { grid-column: 2; }
+  .laptop { grid-column: 3; }
+  li .slip { padding: 0.5rem 0.75rem; border: var(--line); background: var(--starbay-background); font: 400 0.875rem/1.55 var(--code); }
+  .slip b { display: block; color: var(--starbay-secondary); font: 500 0.8125rem/1.5 var(--interface); }
+  div > .slip { margin-block-start: 0.5rem; }
+
+  /* A line for each device: whole while it reaches the server, broken while it does not. */
+  li:not(.end)::before, li:not(.end)::after { content: ""; position: absolute; inset-block: 0; border-inline-start: 2px solid var(--starbay-sea); }
+  li:not(.end)::before { inset-inline-start: calc(1.25rem + var(--time)); }
+  li:not(.end)::after { inset-inline-start: calc(1.25rem + var(--time) + (100% - 2.5rem - var(--time)) / 2); }
+  li.away::before { border-inline-start: 2px dashed var(--starbay-secondary); }
+  li > div::before { content: ""; position: absolute; z-index: 1; inset: 0.9375rem auto auto calc(1px - 0.3125rem); width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--starbay-accent); }
+
+  .end { grid-template-columns: 1fr 1fr; gap: 0.75rem; padding-block: 1.25rem; border-block-start: var(--line); background: var(--starbay-background); }
+  .end > p:not(.slip) { grid-column: 1 / -1; }
+
+  @container (width < 24rem) {
+    .heads, li { --time: 2.875rem; --lane: 0.875rem; }
+    .heads, li:not(.end) { padding-inline: 0.75rem; }
+    li:not(.end)::before { inset-inline-start: calc(0.75rem + var(--time)); }
+    li:not(.end)::after { inset-inline-start: calc(0.75rem + var(--time) + (100% - 1.5rem - var(--time)) / 2); }
+    time { font-size: 0.8125rem; }
+    li > div { padding-inline-end: 0.5rem; }
+    li .slip { padding: 0.375rem 0.5rem; font-size: 0.8125rem; }
+  }
+  /* Large text on a small screen: one thing after another. */
+  @container (width < 15rem) {
+    .heads { display: none; }
+    li, .end { grid-template-columns: minmax(0, 1fr); }
+    li > * { grid-column: 1 !important; }
+    li::before, li::after, li > div::before { display: none; }
+    li > div { padding-inline: 0; }
+  }
+</style>

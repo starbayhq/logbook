@@ -1,0 +1,78 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/colors.css';
+import '../styles/base.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { drawings, wideFrom } from '../data/drawings';
+import { site, sky } from '../data/site';
+
+interface Props { title?: string; description?: string; noindex?: boolean }
+const { title = site.title, description = site.description, noindex } = Astro.props;
+const address = new URL(Astro.url.pathname, Astro.site).href;
+// The homepage opens on the sky of the drawing.
+const home = Astro.url.pathname === '/';
+const image = new URL('/social-preview.png', Astro.site).href;
+/** Tells search engines who makes Logbook. */
+const facts = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: site.name,
+  url: address,
+  description,
+  author: { '@type': 'Person', name: site.maker.name, url: site.maker.website, sameAs: [site.maker.github] }
+};
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      // Set the reader's own choice before the first paint.
+      try {
+        const theme = localStorage.getItem('starbay.theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={site.maker.name} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={address} />}
+    {/* The drawings are lazy, so without this the one on screen would start late. */}
+    {home && drawings.map(({ scheme, wide, phone }) => (
+      <Fragment>
+        <link rel="preload" as="image" fetchpriority="high" href={wide} media={`(prefers-color-scheme: ${scheme}) and (width >= ${wideFrom})`} />
+        <link rel="preload" as="image" fetchpriority="high" href={phone} media={`(prefers-color-scheme: ${scheme}) and (width < ${wideFrom})`} />
+      </Fragment>
+    ))}
+    <Font cssVariable="--font-fraunces" preload />
+    <Font cssVariable="--font-literata" preload />
+    <Font cssVariable="--font-jetbrains-mono" />
+    <Font cssVariable="--font-instrument-sans" preload />
+    <meta name="theme-color" data-scheme="light" media="(prefers-color-scheme: light)" content={home ? sky.day : '#fff8e9'} />
+    <meta name="theme-color" data-scheme="dark" media="(prefers-color-scheme: dark)" content={home ? sky.dawn : '#1e282b'} />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:type" content="website" />
+    {!noindex && <meta property="og:url" content={address} />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta property="og:image:alt" content={site.previewAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:creator" content={site.maker.x} />
+    {home && <script is:inline type="application/ld+json" set:html={JSON.stringify(facts)} />}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <slot />
+    <Footer />
+  </body>
+</html>

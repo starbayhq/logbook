@@ -1,0 +1,28 @@
+---
+import Site from '../layouts/Site.astro';
+import Hero from '../components/Hero.astro';
+import App from '../components/App.astro';
+import Write from '../components/Write.astro';
+import Offline from '../components/Offline.astro';
+import Agents from '../components/Agents.astro';
+import Files from '../components/Files.astro';
+import Readers from '../components/Readers.astro';
+import Setup from '../components/Setup.astro';
+---
+<Site>
+  <main id="main">
+    <Hero />
+    <App />
+    <Write />
+    <Offline />
+    <Agents />
+    <Files />
+    <Readers />
+    <Setup />
+  </main>
+</Site>
+<style is:global>
+  /* The two columns that every part of the page shares. */
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 4rem; }
+  @media (width >= 52rem) { .pair { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); } }
+</style>

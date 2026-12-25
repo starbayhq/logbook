@@ -22,6 +22,10 @@ jobs:
       # Go, Node.js and pnpm in the versions of mise.toml.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
+      - name: Check the website’s copy of the editor
+        run: node scripts/sync.mjs --check
+        working-directory: website
+
       - run: pnpm install --frozen-lockfile
         working-directory: web
 

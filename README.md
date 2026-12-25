@@ -304,6 +304,9 @@ where it can show a question of its own. Never give it your key.
 
 ## Work on it
 
+The notebook’s browser app lives in `web/`. The [public website](website/README.md)
+builds separately in `website/` and stays out of the Logbook binary.
+
 ```sh
 ./check.sh                    # build, types, tests, then a real browser
 ./check.sh -g "two devices"   # only the browser tests with these words
@@ -341,6 +344,7 @@ the preview.
 | --- | --- |
 | [Server](docs/server.md) | Install Logbook on a server, update it, back it up, and bring notes from another app |
 | [Quick Log](docs/entry-window.md) | Open a small window for your logs with one key |
+| [Website](website/README.md) | Build and test the homepage and its sample log |
 | [Roadmap](ROADMAP.md) | See what is missing and what is not planned |
 
 ## Part of Starbay

@@ -1,0 +1,27 @@
+---
+import { site } from '../data/site';
+import ThemeSwitch from './ThemeSwitch.astro';
+const home = Astro.url.pathname === '/';
+---
+<header class="wrap">
+  <a class="home" href="/">
+    {['', '-dark'].map(half => <img class={half ? 'for-dark' : 'for-light'}
+      src={`/brand/logo-with-name${half}.svg`} alt={site.name} width="226" height="48" />)}
+  </a>
+  {home && <nav aria-label="On this page">
+    <a href="#write">Write</a>
+    <a href="#agents">Agents</a>
+    <a href="#setup">Setup</a>
+    <a href={site.repository}>GitHub</a>
+  </nav>}
+  <ThemeSwitch />
+</header>
+<style>
+  header, nav, a { display: flex; align-items: center; }
+  header { position: relative; z-index: 1; min-height: var(--header); gap: 0.5rem; }
+  .home { margin-inline-end: auto; min-width: 0; min-height: var(--control); }
+  .home img { width: calc(clamp(2.5rem, 4vw, 3.5rem) * 452 / 96); height: auto; }
+  nav { flex-wrap: wrap; justify-content: end; min-width: 0; }
+  nav a { min-height: var(--control); padding-inline: 0.875rem; text-decoration: none; color: var(--starbay-text); font: 540 1rem/1.5 var(--interface); }
+  @media (width < 42rem) { nav { display: none; } }
+</style>

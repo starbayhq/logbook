@@ -1,0 +1,24 @@
+---
+import { setup, site } from '../data/site';
+import Terminal from './Terminal.astro';
+---
+<section id="setup" class="wrap pair" aria-labelledby="setup-title">
+  <div>
+    <h2 id="setup-title">Set it up</h2>
+    <p>Try it on your own computer first. You need Git and <a href="https://mise.jdx.dev">mise</a>, which installs the other tools.</p>
+    <p>The last command prints an access key, once. Open <code>{site.address}</code> and sign in.</p>
+    <p>For your phone, put it on a server with HTTPS. The <a href={site.guide}>server guide</a> has every step.</p>
+  </div>
+  <Terminal title="On your computer" commands={setup} />
+  <div class="young pair">
+    <h3>Version 0.1 is young</h3>
+    <div>
+      <p>Nobody from outside has reviewed its security yet. Keep a backup, and see <a href={site.roadmap}>what is missing</a>.</p>
+      <p>Logbook is free under the <a href={site.license}>MIT License</a>, and its <a href={site.repository}>source is on GitHub</a>.</p>
+    </div>
+  </div>
+</section>
+<style>
+  section { row-gap: 2.5rem; align-items: center; }
+  .young { row-gap: 0.75rem; grid-column: 1 / -1; padding-block-start: 1.75rem; border-block-start: var(--line); }
+</style>

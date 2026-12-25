@@ -1,0 +1,40 @@
+---
+/** Commands with a button that copies them. */
+interface Props { title: string; commands: string }
+const { title, commands } = Astro.props;
+---
+<div class="terminal">
+  <div class="bar"><span>{title}</span><button type="button" data-copy hidden>Copy</button><span class="visually-hidden" role="status"></span></div>
+  <pre tabindex="0" role="region" aria-label={title}><code>{commands}</code></pre>
+</div>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const code = button.closest('.terminal')!.querySelector('code')!, status = button.nextElementSibling!;
+    const say = (words: string) => { button.textContent = words || 'Copy'; status.textContent = words; };
+    let timer: number | undefined;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent!);
+        say('Copied');
+      } catch {
+        // Without the clipboard, select the text, so that one key copies it.
+        getSelection()!.selectAllChildren(code);
+        say('Selected');
+      }
+      clearTimeout(timer);
+      timer = window.setTimeout(() => say(''), 2400);
+    });
+  }
+</script>
+<style>
+  .terminal { min-width: 0; border: var(--line); border-radius: 6px; background: var(--starbay-surface); overflow: hidden; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 3rem; padding-inline: 1.25rem 0.5rem; border-block-end: var(--line); font: 550 0.9375rem/1.4 var(--interface); }
+  button { min-height: 2.25rem; padding-inline: 0.75rem; border: 0; border-radius: 4px; background: none; color: var(--starbay-secondary); font: 550 0.9375rem/1.4 var(--interface); cursor: pointer; }
+  button:hover { color: var(--starbay-accent); }
+  button[hidden] { display: none; }
+  @media (pointer: coarse) { button { min-height: var(--control); } }
+  pre { margin: 0; padding: 1.25rem; overflow-x: auto; font-size: 0.875rem; line-height: 1.7; }
+  @media (width < 40rem) { pre { white-space: pre-wrap; } }
+  pre:focus-visible { outline-offset: -4px; }
+</style>

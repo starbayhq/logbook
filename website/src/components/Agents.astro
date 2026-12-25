@@ -1,0 +1,41 @@
+---
+import { asks, connect, limits } from '../data/site';
+import Terminal from './Terminal.astro';
+---
+<section id="agents" class="wrap" aria-labelledby="agents-title">
+  <h2 id="agents-title">Your agents can use it too</h2>
+  <p>Logbook has no chat of its own. Let in the agent you already have.</p>
+  <ul class="asks">
+    {asks.map(ask => (
+      <li class="pair">
+        <q>{ask.say}</q>
+        <p>{ask.does}</p>
+      </li>
+    ))}
+  </ul>
+
+  <div class="ways pair">
+    <div>
+      <h3>Connect one</h3>
+      <p>Add the agent in Settings. Logbook makes its key and shows it once, in this command. Other agents that speak MCP get the same as JSON.</p>
+      <Terminal title="For Claude Code" commands={connect} />
+    </div>
+    <div>
+      <h3>Set its limits</h3>
+      <ul>
+        {limits.map(({ what, how }) => <li><strong>{what}</strong> {how}</li>)}
+      </ul>
+    </div>
+  </div>
+</section>
+<style>
+  ul { margin: 0; padding: 0; list-style: none; }
+  .asks { margin-block-start: 2rem; border-block-end: var(--line); }
+  .asks li { row-gap: 0.5rem; padding-block: 1.25rem; border-block-start: var(--line); }
+  q { color: var(--starbay-heading); font: 500 1.375rem/1.35 var(--display); letter-spacing: -0.015em; text-wrap: balance; quotes: "“" "”"; }
+  .asks p { margin: 0; }
+  .ways { row-gap: 3rem; margin-block-start: 3.5rem; }
+  h3 { margin-block-end: 0.75rem; }
+  .ways p { margin-block-end: 1.25rem; }
+  .ways li { text-wrap: pretty; padding-block: 0.875rem; border-block-start: var(--line); }
+</style>

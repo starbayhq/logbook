@@ -1,0 +1,29 @@
+---
+const files = [
+  [0, 'notes/', 'The folder you choose'],
+  [1, 'Logs/', ''],
+  [2, '2026-12-26-093612.md', 'A log'],
+  [1, 'Trips/', ''],
+  [2, 'Island weekend.md', 'A note'],
+  [1, 'assets/', ''],
+  [2, 'chart-k3f9.png', 'A picture'],
+  [1, 'trash/', 'Deleted or replaced']
+] as const;
+---
+<section id="files" class="wrap pair" aria-labelledby="files-title">
+  <div>
+    <h2 id="files-title">Your notes are plain files</h2>
+    <p>They stay in a folder of Markdown files on your own computer or server. Use one that you have, such as an Obsidian vault. There is no database and nothing to import.</p>
+    <p>Any other editor opens the same files. To back them up, copy the folder.</p>
+  </div>
+  <ul>
+    {files.map(([depth, name, what]) => <li><code style={`--depth: ${depth}`}>{name}</code>{what && <span>{what}</span>}</li>)}
+  </ul>
+</section>
+<style>
+  section { align-items: center; }
+  ul { min-width: 0; margin: 0; padding: 0.75rem 1.25rem; border: var(--line); border-radius: 6px; background: var(--starbay-surface); list-style: none; }
+  li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding-block: 0.375rem; }
+  code { min-width: 0; overflow-wrap: anywhere; padding-inline-start: calc(var(--depth) * 1.25rem); color: var(--starbay-heading); font-size: 0.9375rem; }
+  span { color: var(--starbay-secondary); font: 400 0.9375rem/1.5 var(--interface); }
+</style>

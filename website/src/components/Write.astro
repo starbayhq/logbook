@@ -1,0 +1,140 @@
+---
+import { paint } from '../logbook/lib/markdown';
+
+const example = `Bread for the island
+
+- [x] Buy rye flour
+- [ ] Ask Ines for her oven
+
+450 F to C = 232.22 °C
+3 * 4.80 + 2.60 =`;
+const tries = ['67 miles to km', '6 * 8.50 =', '- [ ] Charge the handheld'];
+// Without JavaScript this is a finished page, so there is nothing in it to press.
+const finished = paint(example).replace(/<(\/?)button(?: type="button" tabindex="-1")?/g, '<$1span');
+---
+<section id="write" class="wrap" aria-labelledby="write-title">
+  <div class="words pair">
+    <h2 id="write-title">Write a line here</h2>
+    <p>This works like a log in the app. End a sum with <code>=</code>, or write <code>12 oz to g</code>, and the answer shows up beside it. Press Tab to put it in the note, or click it.</p>
+  </div>
+  <div class="log">
+    <div class="bar"><code>Logs/2026-12-26-071204.md</code><span>Nothing you write here is saved or sent</span></div>
+    <div class="page">
+      <p class="time">07:12 <span>Saturday</span></p>
+      <div class="editor">
+        <div class="paint" set:html={finished} />
+        <textarea hidden rows="1" aria-label="Log" aria-describedby="write-keys" spellcheck="false" autocapitalize="sentences" autocomplete="off" placeholder="Write, or try 67 miles to km" set:text={example} />
+      </div>
+    </div>
+    <div class="tools" hidden>
+      <span id="write-add">Add a line</span>
+      <div role="group" aria-labelledby="write-add">{tries.map(line => <button type="button" data-line={line}>{line}</button>)}</div>
+      <button type="button" class="answer" hidden></button>
+      <span role="status" class="visually-hidden"></span>
+    </div>
+  </div>
+  <p id="write-keys" class="keys" hidden><kbd>[]</kbd> and a space start a task. <kbd>Esc</kbd> leaves the page.</p>
+<script>
+  import { editor } from '../scripts/editor';
+
+  const section = document.querySelector<HTMLElement>('#write')!;
+  const field = section.querySelector('textarea')!, copy = section.querySelector<HTMLElement>('.paint')!;
+  const button = section.querySelector<HTMLButtonElement>('.answer')!, status = section.querySelector('[role="status"]')!;
+  for (const part of section.querySelectorAll<HTMLElement>('[hidden]:not(.answer)')) part.hidden = false;
+  copy.setAttribute('aria-hidden', 'true');
+
+  const log = editor(field, copy, answer => {
+    const writing = document.activeElement === field;
+    button.hidden = answer === null || !writing;
+    if (answer === null) { status.textContent = ''; return; }
+    button.textContent = `= ${answer}`;
+    button.setAttribute('aria-label', `Put ${answer} in the note`);
+    status.textContent = writing ? `Answer: ${answer}` : '';
+  });
+  // The buttons leave the focus where it is, or the keyboard of a phone would close.
+  section.querySelector('.tools')!.addEventListener('pointerdown', event => event.preventDefault());
+  button.addEventListener('click', () => log.insertAnswer());
+  for (const one of section.querySelectorAll<HTMLButtonElement>('[data-line]')) one.addEventListener('click', () => log.add(one.dataset.line!));
+
+  // A link to this page leads to a new line of it. On a phone that would only open the keyboard over the page.
+  for (const link of document.querySelectorAll('a[href="#write"]')) {
+    link.addEventListener('click', () => {
+      if (matchMedia('(pointer: coarse)').matches) return;
+      setTimeout(() => {
+        if (field.value && !field.value.endsWith('\n')) log.add('');
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+    });
+  }
+</script>
+</section>
+<style>
+  .words { row-gap: 0.75rem; align-items: end; margin-block-end: 2rem; }
+  h2 { margin: 0; }
+  .words p { margin: 0; }
+  .words code { display: inline; white-space: nowrap; }
+
+  .log { --code: var(--font-jetbrains-mono); border: var(--line); border-radius: 6px; background: var(--starbay-surface); overflow: hidden; }
+  .log:has(textarea:focus-visible) { outline: 2px solid var(--starbay-accent); outline-offset: 2px; }
+  .bar, .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.75rem 1.25rem; font: 450 0.9375rem/1.4 var(--interface); color: var(--starbay-secondary); }
+  .bar { border-block-end: var(--line); }
+  .bar code { font-size: 0.875rem; }
+
+  /* The colors of Logbook's editor. The painted copy and the field have the same letters in the same places. */
+  .page { --row: calc(1.65 * max(1rem, 16px)); display: grid; grid-template-columns: minmax(0, 1fr); background: var(--starbay-background); }
+  .time { margin: 0; padding: 1rem 1.25rem 0; color: var(--starbay-secondary); font: 450 0.9375rem/var(--row) var(--interface); font-variant-numeric: tabular-nums; }
+  .editor { position: relative; display: grid; }
+  .paint, textarea {
+    grid-area: 1 / 1; min-width: 0; margin: 0; border: 0; padding: 0.5rem 1.25rem calc(3 * var(--row));
+    font: 400 max(1rem, 16px)/var(--row) var(--code); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+    font-variant-ligatures: none; font-synthesis: style;
+  }
+  .paint { min-height: calc(12 * var(--row)); pointer-events: none; }
+  .paint::after { content: " "; } /* room for the caret after a last line break */
+  textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0; border-radius: 0; color: transparent; background: none; caret-color: var(--starbay-accent); }
+  textarea[hidden] { display: none; }
+  textarea::selection { color: var(--starbay-selection-text); background: var(--starbay-selection); }
+  textarea::placeholder { color: var(--starbay-secondary); opacity: 1; }
+  .native textarea { color: var(--starbay-text); }
+  .native .paint { visibility: hidden; }
+  .paint :global(:is(.md-heading, .md-bold)) { color: var(--starbay-heading); font-weight: 600; }
+  .paint :global(.md-wide) { font-weight: 400; }
+  .paint :global(:is(.md-mark, .md-url, .md-rule)) { color: var(--starbay-secondary); font-weight: 400; }
+  .paint :global(.md-italic) { font-style: italic; }
+  .paint :global(:is(.md-code, .md-codeblock)) { color: var(--starbay-green); }
+  .paint :global(:is(.md-bullet, .md-box)) { color: var(--starbay-accent); }
+  .paint :global(.md-box) { position: relative; z-index: 1; pointer-events: auto; cursor: pointer; }
+  .paint :global(:is(.md-tag, .md-front, .md-answer)) { color: var(--starbay-sea); }
+  .paint :global(.md-link) { color: var(--starbay-sea); text-decoration: underline 1px; text-underline-offset: 0.2em; }
+  .paint :global(:is(.md-strike, .md-done)) { color: var(--starbay-secondary); text-decoration: line-through; }
+  .paint :global(.hint) {
+    position: absolute; z-index: 1; margin: 0 0 0 2ch; border: 0; padding: 0 0.5ch; pointer-events: auto; cursor: pointer; white-space: nowrap;
+    font: inherit; color: var(--starbay-sea); background: color-mix(in srgb, var(--starbay-sea) 12%, var(--starbay-background));
+  }
+  .paint :global(.hint:hover) { background: color-mix(in srgb, var(--starbay-sea) 22%, var(--starbay-background)); }
+  .paint :global(.hint.tight) { visibility: hidden; }
+
+  /* The time on the left, as in the list of Logs. */
+  @media (width >= 48rem) {
+    .page { grid-template-columns: 10rem minmax(0, 1fr); }
+    .time { padding-block-start: var(--row); }
+    .time span { display: block; }
+    .editor { border-inline-start: var(--line); }
+    .paint, textarea { padding: var(--row) 2rem calc(3 * var(--row)); }
+  }
+
+  .tools { border-block-start: var(--line); }
+  .tools[hidden], .keys[hidden], .answer[hidden] { display: none; }
+  .tools div { flex: 1 1 18rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .tools button { min-height: 2.25rem; padding: 0.25rem 0.75rem; border: 1px solid var(--starbay-border); border-radius: 4px; background: var(--starbay-raised); color: var(--starbay-text); font: 400 0.875rem/1.4 var(--code); cursor: pointer; }
+  .tools button:hover { border-color: var(--starbay-accent); }
+  .tools .answer { border-color: transparent; color: var(--starbay-sea); background: color-mix(in srgb, var(--starbay-sea) 12%, var(--starbay-surface)); }
+  @media (pointer: coarse) {
+    .tools button { min-height: var(--control); }
+    .paint :global(.md-box)::after { content: ""; position: absolute; inset: -0.5rem -0.75rem; }
+  }
+  .keys { max-width: none; margin: 1rem 0 0; color: var(--starbay-secondary); font: 400 0.9375rem/1.6 var(--interface); }
+  kbd { color: var(--starbay-text); font: 500 0.875em/1 var(--code); }
+  @media (forced-colors: active) { .paint:has(+ textarea:not([hidden])) { visibility: hidden; } textarea { color: CanvasText; caret-color: auto; } }
+</style>

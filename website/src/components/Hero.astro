@@ -1,0 +1,56 @@
+---
+import { drawings, wideFrom } from '../data/drawings';
+import { drawing, sky, tagline } from '../data/site';
+---
+<section class="hero" style={`--sky: light-dark(${sky.day}, ${sky.dawn})`}>
+  {/* Lazy, so the browser fetches only the theme on screen. */}
+  {drawings.map(({ scheme, wide, phone }) => (
+    <picture class={`for-${scheme}`}>
+      <source media={`(width >= ${wideFrom})`} srcset={wide} width="2000" height="1200" />
+      <img src={phone} alt={drawing} width="1300" height="1252" loading="lazy" />
+    </picture>
+  ))}
+  <div class="wrap">
+    <h1>{tagline[0]} <br />{tagline[1]}</h1>
+    <p><strong>Logbook</strong> is a notebook you run yourself. One key opens it on a Linux desktop. It works offline on your phone and computer, and your AI agents can use it too.</p>
+    <div class="actions">
+      <a href="#write" class="button">Write a line</a>
+      <a href="#setup">Set it up</a>
+    </div>
+  </div>
+</section>
+<style>
+  /* The drawing stands on the bottom edge. Its sky is this same flat color, so the
+     section can be taller than the drawing, and the header sits on the sky too. */
+  .hero {
+    position: relative;
+    overflow: clip;
+    margin-top: calc(-1 * var(--header));
+    padding-top: calc(var(--header) + 1.25rem);
+    padding-bottom: 88vw;
+    background: var(--sky);
+  }
+  img { position: absolute; inset: auto 0 0; width: 100%; height: auto; }
+  .wrap { position: relative; }
+  h1 { font-size: clamp(1.875rem, 10.3vw, 4.5rem); line-height: 1.02; letter-spacing: -0.035em; }
+  p { font-size: clamp(1.0625rem, 1.6vw, 1.25rem); line-height: 1.55; max-width: 29rem; margin: 1.5rem 0; text-wrap: balance; }
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.25rem; font: 530 1rem/1.5 var(--interface); }
+  .actions a:last-child { display: flex; align-items: center; min-height: var(--control); color: var(--starbay-text); }
+  .actions a:last-child:hover { color: var(--starbay-accent); }
+  @media (width < 23rem) {
+    .actions { gap: 0.875rem; font-size: 0.9375rem; }
+    .button { padding-inline: 0.875rem; }
+  }
+  @media (width >= 52rem) {
+    /* Keep the words over the sky of the wide drawing. */
+    .hero {
+      min-height: clamp(56vw, 100svh, 60vw);
+      padding-top: calc(var(--header) + clamp(1.25rem, 3.5vw, 4rem));
+      padding-bottom: 26vw;
+    }
+    /* The firs begin 47% from the left, and the words stay clear of them on every width. */
+    h1 { font-size: min(5.2vw, 4.95rem - 0.75vw); }
+    p { max-width: min(29.5rem - 3.8vw, 46vw - 3.5rem); }
+    .actions { max-width: 42vw; }
+  }
+</style>

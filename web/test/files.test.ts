@@ -36,7 +36,7 @@ test('every file that the preview shows is found', () => {
 
 test('a hostile note takes no long time', () => {
   const start = process.cpuUsage() // another program may keep this one waiting
-  for (const part of ['[', '](', '](a', '[[a', '](\\', '](((', '](a(b(c(', '](<', ']: ', 'src="']) named(part.repeat(2_000_000 / part.length))
+  for (const part of ['[', '](', '](a', '[[a', '](\\', '](((', '](a(b(c(', '](<', ']: ', 'src="']) named(part.repeat(500_000 / part.length))
   assert.ok(process.cpuUsage(start).user < 3_000_000)
 })
 

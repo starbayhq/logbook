@@ -362,7 +362,7 @@ for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('th
   await expect(field(page)).toHaveValue('before and after')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download' }).first().click()
-  expect((await download).suggestedFilename()).toBe('before and after.md')
+  expect((await download).suggestedFilename()).toMatch(/^before[ _]and[ _]after\.md$/) // Safari's engine on Linux writes _
 
   await page.evaluate(() => { Reflect.deleteProperty(window, 'full') })
   await page.getByRole('button', { name: 'Try again' }).click()

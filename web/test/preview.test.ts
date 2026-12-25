@@ -163,11 +163,11 @@ test('a note that is shown in another one cannot pretend to have its tasks', () 
 
 test('a note cannot stop the app', () => {
   assert.match(show('>'.repeat(9000)), /^<pre>&gt;/) // too deep to be shown as it is meant
-  const start = performance.now()
   for (const part of ['[', '![', '[[', '[[a|', '[a](', '<', '` ``', '[[a.png#', '[[a.png']) {
+    const start = process.cpuUsage() // another program may keep this one waiting
     for (const { text, inside } of blocks(part.repeat(500_000 / part.length))) paint(text, inside)
     show(part.repeat(100_000 / part.length))
     relinker(notes, 'v1.2.beta.md', 'v2.md')(part.repeat(500_000 / part.length), 'a.md')
+    assert.ok(process.cpuUsage(start).user < 5_000_000, part) // about one second
   }
-  assert.ok(performance.now() - start < 15_000) // it took many minutes
 })

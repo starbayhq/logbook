@@ -534,7 +534,8 @@ export class Sync {
     await store.flush()
     this.partly = true
 
-    const plan = compare(listed.notes, listed.skipped.map(one => one.path), store.notes.values(), server.moving)
+    const had = new Map(store.notes) // news from another window can come in before the plan is carried out
+    const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
     const when = new Map(listed.notes.map(one => [one.path, one.modified]))
     const left = new Set(plan.fetch.sort((a, b) => when.get(b)! - when.get(a)!))
     if (!server.etag) {
@@ -553,7 +554,7 @@ export class Sync {
       let late = false
       await store.change(ids, notes => notes.map(note => {
         if (!note) return note
-        const here = store.notes.get(note.id)
+        const here = had.get(note.id)
         if (note.base !== here?.base || note.path !== here.path) {
           late = true
           return note

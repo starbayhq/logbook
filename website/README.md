@@ -47,6 +47,8 @@ The [Wrangler configuration](wrangler.jsonc) serves `dist/` at `logbook.starbayh
 
 In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/logbook`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include path](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*` so app-only changes can skip the build.
 
+After pushing a change under `website/` to `main`, open the build history for `logbook-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Type a line in the [sample log](https://logbook.starbayhq.com/#write).
+
 ## Where things are
 
 ```text

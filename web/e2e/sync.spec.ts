@@ -1035,6 +1035,20 @@ test('a note is only said to have moved to a place that still has its old text',
   expect(harbor.files()).toEqual(['Next.md'])
 })
 
+test('the app starts when the browser cannot read its own copy of it', async ({ harbor }) => {
+  harbor.rewrite = (path, body) => path !== '/sw.js' ? body : `const open = CacheStorage.prototype.open
+    CacheStorage.prototype.open = function (name) {
+      return registration.active ? Promise.reject(new TypeError('Internal error')) : open.call(this, name)
+    }\n${body}`
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  await page.goto('/log')
+  await page.keyboard.type('It started')
+  await expect(status(page)).toHaveText('Synced')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a new version of the app arrives while a note is not synced', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()

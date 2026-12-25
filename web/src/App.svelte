@@ -106,22 +106,18 @@
   }
 
   /** A link that was pressed while writing leads where it leads in the preview. */
-  async function follow(text: string) {
+  async function follow(text: string, after: string) {
     const from = app.page?.path ?? ''
     const { render } = await import('./lib/preview.ts')
-    const { content } = Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
+    const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
       find: (target, from) => app.linked(target, from), text: () => '', frames: false,
       address: (name, from) => {
         const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
         return data ? deviceAddress(data) : fileAddress(name, from)
       },
-    }) })
-    const link = content.querySelector('a')
-    // What was pressed comes first. If that leads nowhere, this is the next link in the line.
-    const before = document.createRange()
-    before.setStart(content, 0)
-    if (link) before.setEndBefore(link)
-    if (!link || before.toString().trim() || before.cloneContents().querySelector('img')) return
+    }) }).content.querySelectorAll('a')
+    const [link, ...more] = links(text)
+    if (!link || links('x ' + after).length > more.length) return // it leads nowhere, and the first one is the next in the line
     if (link.dataset.note) app.follow(link.dataset.note, from)
     else document.adoptNode(link).click() // in a template it leads nowhere
   }

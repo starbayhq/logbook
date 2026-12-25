@@ -1319,6 +1319,22 @@ test('a note that is removed while a new device asks for it holds nothing up', a
   await expect(page.getByRole('button', { name: 'Notes 1202' })).toBeVisible()
 })
 
+test('what a note embeds is always what its link leads to', async ({ harbor }) => {
+  harbor.write('Team/Home.md', '![[Crew.md #Night watch]]\n\n![[Plan]]\n')
+  harbor.write('Other/Plan.md', 'By Drew\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Team/Home.md')
+  await expect(page.locator('.embed')).toContainText(['By Drew'])
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  harbor.write('Crew.md', 'Everyone\n\n## Night watch\n\nSam\n')
+  await expect(page.locator('.embed').first()).toContainText('Sam')
+  harbor.write('Team/Plan.md', 'By Alex\n') // this one is closer
+  await expect(page.locator('.embed').last()).toContainText('By Alex')
+  await page.locator('.embed').last().getByRole('link').first().click()
+  await expect(page.locator('main > header .path')).toHaveText('Team/Plan.md')
+  expect(laptop.problems).toEqual([])
+})
+
 test('what a note embeds appears when it arrives', async ({ harbor }) => {
   const { give } = await slowly(harbor)
   const { page } = await harbor.device()

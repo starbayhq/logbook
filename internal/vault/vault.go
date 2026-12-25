@@ -150,8 +150,9 @@ type Skipped struct {
 }
 
 type Vault struct {
-	// Leaving hears of a folder right before it goes to another path. If it fails, the folder stays.
-	Leaving func(from, to string) error
+	// Leaving hears of a folder right before it goes to another path. If it fails, the folder
+	// stays. The number is the folder's own, whatever its path is, see Went.
+	Leaving func(from, to string, number uint64) error
 
 	root *os.Root
 	logs string
@@ -1400,7 +1401,7 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 		return err
 	}
 	if v.Leaving != nil {
-		if err := v.Leaving(from, to); err != nil {
+		if err := v.Leaving(from, to, numberOf(info)); err != nil {
 			return err
 		}
 	}
@@ -1416,15 +1417,24 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
 }
 
-// Went says whether the folder that was to go from one path to the other is there now. It
-// is not sure if both are there, or none, or if nobody can look.
-func (v *Vault) Went(from, to string) (yes, sure bool) {
-	old, noOld := v.lstat(from)
-	fresh, noFresh := v.lstat(to)
-	if noFresh == nil && (errors.Is(noOld, fs.ErrNotExist) || noOld == nil && os.SameFile(old, fresh)) { // on a Mac, other capitals
-		return true, true
+// numberOf is the inode. It goes along with a folder, and no other one has it at the same time.
+func numberOf(info fs.FileInfo) uint64 { return uint64(info.Sys().(*syscall.Stat_t).Ino) }
+
+// Went says whether the folder with this number, which was to go from one path to the
+// other, is there now. Another folder may have one of the names by now. It is not sure if
+// the folder is at neither, or if nobody can look.
+func (v *Vault) Went(from, to string, number uint64) (yes, sure bool) {
+	at := func(p string) fs.FileInfo {
+		if info, err := v.lstat(p); err == nil && info.IsDir() && numberOf(info) == number {
+			return info
+		}
+		return nil
 	}
-	return false, noOld == nil && errors.Is(noFresh, fs.ErrNotExist)
+	old, fresh := at(from), at(to)
+	if old != nil && fresh != nil { // on a Mac, other capitals. Some file systems use a number twice.
+		return true, os.SameFile(old, fresh)
+	}
+	return fresh != nil, old != nil || fresh != nil
 }
 
 // MakeFolder makes an empty folder, and the ones above it.

@@ -310,6 +310,57 @@ test('a move without an answer is settled before the next one', async ({ harbor 
   expect(laptop.problems).toEqual([])
 })
 
+test('what others wrote before the answer came has links of its own', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Other/Crew.md', 'Drew\n')
+  harbor.write('Home.md', 'Sam: [[Crew]]\n')
+  harbor.write('Plan.md', 'Sam: [[Crew]]\n')
+  const laptop = await harbor.device()
+  let page = await laptop.signIn('/note/Crew.md')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  await rename(page, 'Harbor')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await page.close()
+  harbor.write('Home.md', 'Sam: [[Crew]], and more\nDrew: [[Crew]]\n')
+  harbor.write('News.md', 'Drew: [[Crew]]\n')
+  harbor.wire = 'fine'
+  page = await laptop.window('/note/Plan.md')
+  await expect.poll(() => harbor.read('Plan.md')).toBe('Sam: [[Harbor]]\n')
+  await expect.poll(() => harbor.read('Home.md')).toBe('Sam: [[Harbor]], and more\nDrew: [[Crew]]\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(harbor.read('News.md')).toBe('Drew: [[Crew]]\n')
+  expect(laptop.problems).toEqual([])
+})
+
+for (const after of ['a start', 'nothing, as another window is open']) test(`another window during a move whose answer gets lost, and then ${after}`, async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Home.md', '[[Crew]]\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Crew.md')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  let go = () => {}, asked = () => {}
+  const held = new Promise<void>(resolve => { go = resolve }), begun = new Promise<void>(resolve => { asked = resolve })
+  await page.route('**/api/notes', async route => { asked(); await held; await route.continue() })
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  await rename(page, 'Harbor')
+  await begun
+  let other = await laptop.window('/note/Home.md')
+  await expect(other.locator('article')).toHaveText('Crew')
+  if (after === 'a start') await other.close()
+  go()
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await page.close()
+  harbor.wire = 'fine'
+  if (after === 'a start') other = await laptop.window('/note/Home.md')
+  else await wake(other)
+  await expect(other.locator('article')).toHaveText('Harbor')
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]]\n')
+  expect(laptop.problems).toEqual([])
+})
+
 test('another name for a note or a folder that has moved after all', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')

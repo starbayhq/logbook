@@ -556,6 +556,25 @@ test('a key that is held goes through a long list', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('Undo takes back what went to the trash, and not an earlier version', async ({ harbor }) => {
+  harbor.write(ENTRY, 'now\n')
+  harbor.write('trash/' + ENTRY, 'long ago\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('now')
+  await command(page, 'd')
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await undo.focus() // so it stays
+  await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['trash/Logs/2026-12-01-080000-2.md', 'trash/' + ENTRY])
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await undo.press('Enter')
+  await expect(field(page)).toHaveValue('now')
+  expect(harbor.files()).toEqual([ENTRY, 'trash/' + ENTRY])
+  expect(harbor.read(ENTRY)).toBe('now\n')
+  expect(laptop.problems).toEqual([])
+})
+
 test('the address is that of the open note, also after the browser did not take it or somebody else moved the note', async ({ harbor }) => {
   for (const name of ['One', 'Two', 'Three']) harbor.write(`${name}.md`, `${name}, see [[Two]]\n`)
   const laptop = await harbor.device()
@@ -577,5 +596,8 @@ test('the address is that of the open note, also after the browser did not take 
   renameSync(join(harbor.notes, 'Two.md'), join(harbor.notes, 'Four.md'))
   await expect(path(page)).toHaveText('Four.md')
   await expect(page).toHaveURL(/\/note\/Four.md$/)
+  for (const name of ['One', 'Three', 'Four']) rmSync(join(harbor.notes, `${name}.md`))
+  await expect(path(page)).toHaveText('New note')
+  await expect(page).toHaveURL(/\d\/$/)
   expect(laptop.problems).toEqual([])
 })

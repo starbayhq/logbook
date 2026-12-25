@@ -175,7 +175,8 @@ test('a quick box', () => {
 })
 
 test('the link at a place, with the rest of its line', () => {
-  const link = (text: string) => linkAt(text.replace('^', ''), text.indexOf('^'))
+  const at = (text: string) => linkAt(text.replace('^', ''), text.indexOf('^'))
+  const link = (text: string) => at(text)?.[0]
   assert.equal(link('one\nsee [[A^#b|c]] and [[D]]\ntwo'), '[[A#b|c]] and [[D]]')
   assert.equal(link('see [[A]] and ^[[D]]'), '[[D]]')
   assert.equal(link('![[pi^c.png]]'), '![[pic.png]]')
@@ -184,5 +185,7 @@ test('the link at a place, with the rest of its line', () => {
   assert.equal(link('<https://a.ex^ample>, c'), '<https://a.example>, c')
   assert.equal(link('| a | [[B\\|^b]] | c |'), '[[B|b]] ')
   assert.equal(link('|https://a.ex^ample|c|'), 'https://a.example')
+  assert.equal(at('see [[A^|b]] and [[D]]')?.[1], ' and [[D]]')
+  assert.equal(at('| a | [[B\\|^b]] c | [[D]] |')?.[1], ' c ')
   for (const none of ['^see [[A]]', 'see^ [[A]]', '[[A]]^', '[[A]] ^', 'one^\n[[A]]', '^', '\n^\n']) assert.equal(link(none), undefined, none)
 })

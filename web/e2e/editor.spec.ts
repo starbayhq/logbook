@@ -643,7 +643,7 @@ test('from Quick Log to a full window with the same log, also if another window 
 })
 
 test('links open with Ctrl and a click', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n')
+  harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n[](nowhere) [[Crew]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))
   harbor.write('Pier.md', 'the pier\n')
   harbor.write('plan.txt', 'x')
@@ -675,6 +675,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
   await press('Ask')
   await press('[[Crew]]')
   await press('our news') // it leads nowhere, and the link after it is another one
+  await press('nowhere')
   await page.waitForTimeout(200)
   expect(laptop.context.pages()).toHaveLength(1)
   await expect(field(page)).toBeFocused()

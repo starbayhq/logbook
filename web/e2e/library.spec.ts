@@ -321,6 +321,39 @@ for (const closed of [true, false]) test(`signing out tells of words that ${clos
   expect(laptop.problems).toEqual([])
 })
 
+test('signing out tells of words that no place on this device had room for', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'before\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('before')
+  await other.evaluate(() => {
+    const { put } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') }
+    Object.assign(window, { again: () => { IDBObjectStore.prototype.put = put } })
+    let size = 5 << 20
+    while (size >= 1000) try { localStorage.setItem('other', (localStorage.getItem('other') ?? '') + 'x'.repeat(size)) } catch { size /= 2 }
+  })
+  await field(other).fill('last words '.repeat(2000))
+  await expect(status(other)).toHaveText('Not saved')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Logbook could not read everything on this device or in its other windows, so more may be lost.')
+  await expect(field(other)).toHaveValue('last words '.repeat(2000))
+  // Now there is room for them, so everything is known. The other window may have found out by itself.
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await other.evaluate(() => { (window as unknown as { again: () => void }).again() })
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  const told = page.getByText('1 note is not on the server yet and would be lost.')
+  if (!await told.isVisible()) await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(told).toBeVisible()
+  await expect(told).not.toContainText('could not read')
+  expect(laptop.problems).toEqual([])
+})
+
 test('signing out says so if this device cannot tell what would be lost', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -328,7 +361,7 @@ test('signing out says so if this device cannot tell what would be lost', async 
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page.getByRole('dialog')).toContainText('Logbook could not read everything that it keeps on this device, so more may be lost.')
+  await expect(page.getByRole('dialog')).toContainText('Logbook could not read everything on this device or in its other windows, so more may be lost.')
   await expect(page.getByRole('dialog')).not.toContainText('Every note is on the server.')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()

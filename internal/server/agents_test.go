@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -312,7 +313,12 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 		os.MkdirAll(filepath.Dir(filepath.Join(f.dir, p)), 0o755)
 		os.WriteFile(filepath.Join(f.dir, p), []byte("b"), 0o644)
 	}
-	gone := func(f *fixture) { os.Rename(filepath.Join(f.dir, "Work"), filepath.Join(f.dir, "New")) }
+	goes := func(f *fixture, from, to string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(f.dir, from), filepath.Join(f.dir, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	reads := func(c *client, p string) {
 		t.Helper()
 		c.do("read", m{"paths": []string{p}})
@@ -323,55 +329,87 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 			t.Fatal(p, status, answer)
 		}
 	}
+	moves := func(f *fixture, from, to string) {
+		t.Helper()
+		if status, answer, _ := f.do("POST", "/api/move", m{"from": from, "to": to}); status != 200 {
+			t.Fatal(status, answer)
+		}
+	}
 	// What the last server wrote before the end, and then the next one looks.
 	crash := func(f *fixture) {
 		t.Helper()
-		if err := f.state.leave("Work", "New"); err != nil {
+		info, err := os.Stat(filepath.Join(f.dir, "Work"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.state.leave("Work", "New", info.Sys().(*syscall.Stat_t).Ino); err != nil {
 			t.Fatal(err)
 		}
 	}
 	next := func(f *fixture) { newServer(f.notes, f.state, slog.New(slog.DiscardHandler)) }
+	settled := func(f *fixture) {
+		t.Helper()
+		if data, _ := os.ReadFile(f.state.path()); strings.Contains(string(data), "leaving") {
+			t.Fatal(string(data))
+		}
+	}
 
 	f, c := begin()
 	crash(f)
-	gone(f)
+	goes(f, "Work", "New")
+	write(f, theirs) // whatever has the old name now
 	next(f)
-	write(f, theirs)
+	settled(f)
 	reads(c, mine)
 	none(c, theirs)
 
 	f, c = begin()
 	crash(f)
-	next(f)
 	write(f, "New/In/b.md")
+	next(f)
+	settled(f)
 	reads(c, "Work/In/a.md")
 	none(c, "New/In/b.md")
 
-	// Nobody can tell any more, so the owner has to say it again.
+	// Nobody can tell where it is, so the owner has to say it again.
 	f, c = begin()
 	other := f.agent(Agent{Name: "other", Only: []string{"Other"}})
 	crash(f)
-	gone(f)
+	goes(f, "Work", "Else")
 	write(f, theirs)
+	write(f, "New/In/b.md")
 	next(f)
-	none(c, theirs)
-	none(c, mine)
 	other.do("search", m{"query": "a"})
-	if status, answer, _ := f.do("POST", "/api/move", m{"from": "Work", "to": "Theirs"}); status != 200 { // now it is clear again
-		t.Fatal(status, answer)
+	for _, to := range []string{"Final", "Final 2"} { // what these folders do says nothing about the first one
+		none(c, theirs)
+		none(c, "New/In/b.md")
+		none(c, "Else/In/a.md")
+		moves(f, "New", to)
+		none(c, to+"/In/b.md")
+		moves(f, "Work", "New")
+		write(f, theirs)
 	}
-	none(c, "Theirs/In/b.md")
-	reads(c, mine)
+	goes(f, "Work", "Theirs")
+	goes(f, "Else", "Work") // it is back
+	reads(c, "Work/In/a.md")
+	settled(f)
 
+	// Each agent only has to be added again itself.
 	f, c = begin()
+	second := f.agent(Agent{Name: "second", Only: []string{"Work"}})
 	crash(f)
-	gone(f)
+	goes(f, "Work", "Else")
 	write(f, theirs)
-	none(c, mine)
-	reads(f.agent(Agent{Only: []string{"New"}}), mine)
-	if data, _ := os.ReadFile(f.state.path()); strings.Contains(string(data), "leaving") {
-		t.Fatal(string(data))
-	}
+	none(c, theirs)
+	none(second, theirs)
+	c = f.agent(Agent{Only: []string{"Work/In"}})
+	reads(c, theirs)
+	none(second, theirs)
+	moves(f, "Work", "Now")
+	reads(c, "Now/In/b.md")
+	none(second, "Now/In/b.md")
+	reads(f.agent(Agent{Name: "second", Only: []string{"Else"}}), "Else/In/a.md")
+	settled(f)
 
 	// The disk is full only after the folder went.
 	if os.Geteuid() == 0 {
@@ -381,7 +419,10 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 	for p, body := range map[string]m{"/api/move": {"from": "Work", "to": "New"}, "/api/folder/trash": {"path": "Work"}} {
 		f, c = begin()
 		leave := f.notes.Leaving
-		f.notes.Leaving = func(from, to string) error { defer os.Chmod(state(f), 0o500); return leave(from, to) }
+		f.notes.Leaving = func(from, to string, number uint64) error {
+			defer os.Chmod(state(f), 0o500)
+			return leave(from, to, number)
+		}
 		status, answer, _ := f.do("POST", p, body)
 		write(f, theirs)
 		none(c, theirs)
@@ -390,14 +431,16 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 		if status != 500 {
 			t.Fatal(p, status, answer)
 		}
-		os.RemoveAll(filepath.Join(f.dir, "Work"))
+		if p == "/api/move" { // it goes on before anybody asked for it
+			moves(f, "New", "Final")
+		}
 		for _, now := range f.all() {
 			if strings.HasSuffix(now, "/a.md") {
 				reads(c, now)
 			}
 		}
-		write(f, theirs)
 		none(c, theirs)
+		settled(f)
 	}
 }
 

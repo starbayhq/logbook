@@ -61,7 +61,11 @@ func (d *desk) hand(method string, one handover) (string, error) {
 // holder is the agent of a handover, or nil if it was removed or the file is not in its folders now.
 func (s *Server) holder(one handover) *desk {
 	agent, err := s.agent(one.agent)
-	if err != nil {
+	return s.holding(one, agent, err)
+}
+
+func (s *Server) holding(one handover, agent *Agent, err error) *desk {
+	if err != nil && !errors.Is(err, errLeaving) {
 		s.log.Error("the state folder could not be read or written")
 	}
 	if agent == nil {
@@ -164,7 +168,9 @@ func (s *Server) take(w http.ResponseWriter, r *http.Request) {
 	}
 	added, err := s.store(w, r, one.in, one.path, one.size, func(p string) error {
 		one.path = p
-		if s.holder(one) == nil { // it was removed while the file came in
+		// The vault is held until this ends, so this never waits for a folder on its way.
+		agent, err := s.state.agentWith(one.agent, s.now())
+		if s.holding(one, agent, err) == nil { // it was removed while the file came in
 			return usedUp
 		}
 		return nil

@@ -80,7 +80,19 @@ test('a text from after the move', () => {
   const some = ['A/Crew.md', 'B/Harbor.md', 'A/Home.md'].map(path => ({ path }))
   const to = relinker(some, 'A/Crew.md', 'A/Harbor.md')
   assert.equal(to('[[Crew]] [[Harbor]]', 'A/Home.md'), '[[Harbor]] [[B/Harbor]]')
-  assert.equal(to('[[Crew]] [[Harbor]]', 'A/Home.md', true), '[[Harbor]] [[Harbor]]') // somebody corrected the second one by hand
+  // Somebody corrected them by hand, or wrote something else in the same line, or a new one.
+  const then = 'one\nSee [[Crew]] and [[Harbor]]\nthree'
+  const later = (text: string) => to(text, 'A/Home.md', then)
+  assert.equal(later('one\nSee [[Harbor]] and [[B/Harbor]]\nthree'), 'one\nSee [[Harbor]] and [[B/Harbor]]\nthree')
+  assert.equal(later('one\nNow see [[Crew]] and also [[Harbor]].\nthree'), 'one\nNow see [[Harbor]] and also [[B/Harbor]].\nthree')
+  assert.equal(later('[[Harbor]]\none\nSee [[Crew]] and [[Harbor]]\nthree [[Harbor]] [[Crew]]'), '[[Harbor]]\none\nSee [[Harbor]] and [[B/Harbor]]\nthree [[Harbor]] [[Harbor]]')
+  assert.equal(to('[[Crew]] [[Harbor]]', 'A/Home.md', ''), '[[Harbor]] [[Harbor]]') // nothing else is called Crew
+  // The old name is that of another note now.
+  const taken = relinker(some, 'A/Crew.md', 'A/Harbor.md', [], ['A/Harbor.md', 'B/Harbor.md', 'A/Home.md', 'A/Crew.md'].map(path => ({ path })))
+  assert.equal(taken('[[Crew]] [c](Crew.md)\n[[Crew]] [c](Crew.md)', 'A/Home.md', '[[Crew]] [c](Crew.md)'), '[[Harbor]] [c](Harbor.md)\n[[Crew]] [c](Crew.md)')
+  // A note that moved has other links to what is around it.
+  const away = relinker(some.concat({ path: 'B/Home.md' }), 'A/Crew.md', 'B/Crew.md')
+  assert.equal(away('[h](Home.md)\nnew [h](Home.md)', 'A/Crew.md', '[h](Home.md)'), '[h](../A/Home.md)\nnew [h](Home.md)')
 })
 
 test('links to a .markdown file go along too', () => {

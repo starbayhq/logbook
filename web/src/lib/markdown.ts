@@ -114,14 +114,15 @@ export function paint(text: string, inside: Inside = null): string {
   }).join('\n')
 }
 
-/** The link at this place, and what follows it in the line. The preview knows where the link ends and where it leads. */
-export function linkAt(text: string, at: number): string | undefined {
+/** The link at this place with what follows it in the line, and only what follows. The preview knows where the link
+ *  really ends, whether it is one, and where it leads. */
+export function linkAt(text: string, at: number): [from: string, after: string] | undefined {
   const start = text.lastIndexOf('\n', at - 1) + 1
   const line = text.slice(start).split('\n', 1)[0]
   const found = [...line.matchAll(new RegExp(`${LINK}|${WEB}`, 'gi'))].find(one => one.index <= at - start && at - start < one.index + one[0].length)
   if (!found) return
-  const rest = line.slice(line[found.index - 1] === '<' ? found.index - 1 : found.index) // <https://…> ends at the >
-  return /^\s*\|/.test(line) ? rest.replace(/(?<!\\)\|.*/, '').replaceAll('\\|', '|') : rest // a cell of a table
+  const cell = (rest: string) => /^\s*\|/.test(line) ? rest.replace(/(?<!\\)\|.*/, '').replaceAll('\\|', '|') : rest // of a table
+  return [cell(line.slice(line[found.index - 1] === '<' ? found.index - 1 : found.index)), cell(line.slice(found.index + found[0].length))] // <https://…> ends at the >
 }
 
 export interface Block { text: string; inside: Inside }

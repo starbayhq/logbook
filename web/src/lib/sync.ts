@@ -462,7 +462,7 @@ export class Sync {
         if (!note || note.trashed === undefined || !isDue(note, Date.now())) return
         if (note.draft !== null && !isBlank(note.draft)) continue // more was written meanwhile
         if (note.base === null) return void await this.#one(id, now => isEmpty(now) ? null : now)
-        await trash(vault, note.path, note.base)
+        this.#store.bin(id, (await trash(vault, note.path, note.base)).path)
         await this.#leaves(note.path)
         await this.#one(id, now => removed(now))
         return

@@ -43,13 +43,15 @@ export function why(error: unknown): string {
 }
 
 /** A note or a folder on its way, and the notes whose links went along. Without links, those in other notes stay as they are. */
-interface Moving { id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving
+interface Moving { key: string; id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving
   /** Nobody heard how it went: the answer got lost, or it began before this start. */
   old?: boolean
   /** The notes are at their new place, and the links lead there. */
   done?: boolean
-  /** What the server had of every note, and which text that was here. In one that somebody else changed since, a link may be right already. */
-  was?: Record<string, [base: string | null, rev: number]> }
+  /** Every note as it was then, by id. Not if some were still to come. */
+  was?: Record<string, Was> }
+/** What the server had of a note, and which text that was here. The text itself is only kept if a link in it has to change. */
+interface Was { path: string; base: string | null; rev: number; text?: string }
 
 const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
@@ -62,7 +64,7 @@ const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'leads', 'names', 'follow', 'enlarge',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'names', 'follow', 'enlarge',
   'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -219,14 +221,12 @@ export class App {
       else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) this.#begin(last.id)
       await this.store.load()
       this.loaded = true
-      const moving = this.quick ? undefined : await this.store.moving<Moving>()
-      if (moving) this.#moving ??= { ...moving, old: true }
     } catch (error) {
       console.error(error)
       this.phase = 'broken'
       return
     }
-    this.#relink()
+    void this.#settle()
     this.#refresh()
     // A note that is not here yet may come with the first sync.
     if (!this.open && !this.#blank && (this.#linked === undefined || this.store.paths().includes(this.#linked))) this.#showFirst()
@@ -253,13 +253,14 @@ export class App {
 
   #changed(ids: string[]) {
     this.failed = this.store.failed
-    this.#relink()
+    if (this.#moving || this.store.server.moving) void this.#settle() // also one that another window began
     if (this.open) {
       if (!this.store.note(this.open)) {
         // Another device removed it, and nothing was being written in it.
         this.open = null
         this.page = undefined
         this.reading = false
+        this.#mark()
       } else if (ids.includes(this.open)) {
         this.page = this.store.note(this.open)
         this.#mark() // it may have another path now
@@ -473,11 +474,14 @@ export class App {
     return linked(target.startsWith('#') ? from : target, from, this.#all())
   }
 
-  /** Whether one of these links leads to a note. This looks at the notes once, and not for every link. */
-  leads(links: [target: string, from: string][]): boolean {
-    if (!links.length) return false
+  /** Whether each of these links leads to the note at that path, or to none. This looks at the notes once, and not for every link. */
+  lead(links: [target: string, from: string, path?: string][]): boolean {
+    if (!links.length) return true
     const called = Map.groupBy(this.#all(), note => last(note.path))
-    return links.some(([target, from]) => linked(target, from, called.get(last(target.replace(/#.*/, ''))) ?? []))
+    return links.every(([target, from, path]) => {
+      const to = target.startsWith('#') ? from : target
+      return linked(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])?.path === path
+    })
   }
 
   /** The names to offer for what was typed after [[ in the open note. The shortest
@@ -680,8 +684,35 @@ export class App {
 
   /** A move whose links are still to be updated. It waits here for the notes
    *  to arrive at their new path, as the server's answer can get lost. The device
-   *  has it too, for the next start. */
+   *  has it too, for the next start and for other windows. */
   #moving: Moving | null = null
+
+  /** The move that is not finished, if there is one. The device knows, as another window can finish it. */
+  async #unfinished(): Promise<Moving | null> {
+    const kept = await this.store.moving<Moving>(), mine = this.#moving
+    if (!kept || kept.key === this.#done) return this.#moving = null
+    return this.#moving = { ...mine?.key === kept.key ? mine : kept, old: true }
+  }
+  /** The last one that was finished here. The device may not have taken that yet. */
+  #done: string | undefined
+
+  #settling = false
+  /** Finishes a move whose answer got lost, or that has to wait for notes. If a window is still at it, that comes first. */
+  async #settle() {
+    if (this.#settling || this.quick) return
+    this.#settling = true
+    try {
+      await navigator.locks.request('logbook.move', async () => {
+        const moving = await this.#unfinished()
+        this.#settling = false // what changes from now on needs another look
+        if (moving) await this.#relink()
+        if (moving && !this.#moving) await this.store.flush()
+      })
+    } catch (error) {
+      console.error('Logbook could not finish a move', error)
+      this.#settling = false
+    }
+  }
 
   /** Gives a note another path, or a folder if there is no id. from is the one
    *  the owner saw. Undone is what this takes back. Returns why not, in words.
@@ -693,17 +724,15 @@ export class App {
   async #rename(from: string, to: string, links: boolean, id?: string, undone?: Moving): Promise<string | null> {
     const every = this.folders()
     const made = above(to).filter(path => !every.includes(path))
-    let moving: Moving = { id, from, to, links, files: [], changed: [], undone }
+    let moving: Moving = { key: crypto.randomUUID(), id, from, to, links, files: [], changed: [], undone }
     try {
       if (!await this.store.flush()) throw new Error('The device is full') // links of the move before this one may be in it
-      const before = this.#moving ?? await this.store.moving<Moving>()
+      const before = await this.#unfinished()
       if (before) { // nobody heard how it went, and the links are still to be updated
-        this.#moving = before
-        before.old = true
-        this.#relink()
+        await this.#relink()
         if (this.#moving) {
           await this.#sync.look()
-          this.#relink()
+          await this.#relink()
         }
         await this.store.flush()
       }
@@ -715,17 +744,21 @@ export class App {
         if (id !== undefined) moving.from = from = this.store.note(id)?.path ?? from // it may have moved since the owner saw it, and the links with it
         this.#moving = links || id !== undefined ? moving : null
         if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
-        moving.was = Object.fromEntries(this.store.all().map(note => [note.id, [note.base, note.rev]]))
-        await this.store.setMoving(this.#moving && { id, from, to, links, files: moving.files, changed: [], was: moving.was } satisfies Moving)
+        const every = this.store.all(), relink = relinker(every.filter(note => note.trashed === undefined), from, to, moving.files)
+        if (this.store.server.etag && !this.#sync.partly) moving.was = Object.fromEntries(every.map(note => {
+          const { id, path, base, rev } = note, text = textOf(note)
+          return [id, { path, base, rev, text: relink(text, path) === text ? undefined : text }]
+        }))
+        await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
         if (id === undefined) await this.#sync.moveFolder(from, to)
         else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
         else this.#sync.soon(0) // the server may take it under this name
-        this.#relink()
+        await this.#relink()
         await this.store.flush() // the next move, here or in another window, begins with the new links
       }
     } catch (error) {
       if (this.#moving === moving) {
-        if (error instanceof Refused && error.status < 500 || !this.store.server.moving) this.#moved() // it said no, or was never asked
+        if (error instanceof Refused && error.status < 500 || !this.store.server.moving) await this.#moved() // it said no, or was never asked
         else moving.old = true
       }
       return why(error)
@@ -759,32 +792,40 @@ export class App {
   }
 
   /** Nothing is left to do for a move. */
-  #moved() {
+  async #moved() {
     this.#moving = null
-    void this.store.setMoving(null).catch(() => {}) // there was nothing to change, so doing it again does no harm
+    await this.store.setMoving(null).catch(() => {}) // there was nothing to change, so doing it again does no harm
   }
 
-  /** Updates the links after a move, once the notes are where it was to bring them. */
-  #relink() {
+  /** Updates the links after a move, once the notes are where it was to bring them. Only with the lock, see rename. */
+  async #relink() {
     const moving = this.#moving
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
     if (!moving || !this.store.server.etag || this.#sync.partly) return
     const { id, from, to, links, files, changed, undone, old, was } = moving
     if (id !== undefined ? this.store.note(id)?.path !== to : !this.#arrived(from, to)) {
-      if (old && !this.store.server.moving) this.#moved() // the server never heard of it
+      if (old && !this.store.server.moving) await this.#moved() // the server never heard of it
       return
     }
     this.#moving = null
+    this.#done = moving.key
     moving.done = true
-    // Somebody else may have written in it when the move was done, and this device did not know.
-    const later = ({ id, base, rev }: Note) => Boolean(old && was && was[id]?.[0] !== base && was[id]?.[1] !== rev)
-    const all = this.store.all().filter(note => note.trashed === undefined).map(note => ({ ...note, path: moved(note.path, to, from) }))
-    const relink = relinker(all, from, to, files)
-    for (const note of all) {
+    // Until the answer was missed, others went on. What came since is not what the links were about, not even at the
+    // old path. And in a note that somebody else changed since, there can be new links.
+    const known = was && old ? was : undefined
+    const at = new Map(Object.values(known ?? {}).map(one => [one.path, one]))
+    const here = this.store.all().filter(note => note.trashed === undefined)
+    const all = here.flatMap(note => {
+      const path = moved(note.path, to, from)
+      const then = known?.[note.id] ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
+      return known && !then ? [] : { note, path, before: then && then.base !== note.base && then.rev !== note.rev ? then.text ?? '' : undefined }
+    })
+    const relink = relinker(all, from, to, files, here)
+    for (const { note, path, before } of all) {
       if (!links && note.id !== id) continue
       const text = textOf(note)
       const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
-      const after = undo ? undo.before : relink(text, note.path, later(note))
+      const after = undo ? undo.before : relink(text, path, before)
       if (after !== text) changed.push({ id: note.id, before: text, after })
     }
     if (!changed.length) return this.#moved()
@@ -901,6 +942,7 @@ export class App {
 
   #offerUndo(text: string, id: string) {
     const from = this.store.note(id)?.path
+    this.store.binned.delete(id)
     const undo = async () => {
       if (await this.store.untrash(id)) {
         this.#left(this.open)
@@ -908,9 +950,11 @@ export class App {
       }
       // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash.
       try {
-        const there = (await this.#sync.trashed()).notes.find(one => one.from === from)
-        if (there) await this.#takeBack(there)
-        else this.say('It is not in the trash any more.')
+        const { notes } = await this.#sync.trashed(), path = this.store.binned.get(id)
+        // Without an answer, only the name tells which one it is. The server adds -2 to one that is taken.
+        const there = notes.filter(one => path ? one.path === path : one.from === from)
+        if (there.length === 1) await this.#takeBack({ ...there[0], from: from! })
+        else this.say(there.length ? 'The trash has more than one note with this name. Take it back there.' : 'It is not in the trash any more.')
       } catch (error) { this.say(why(error), 'Undo', undo) }
     }
     this.say(text, 'Undo', undo)

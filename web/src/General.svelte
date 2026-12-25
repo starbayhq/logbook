@@ -59,14 +59,14 @@
 
 <section>
   <h2>This device</h2>
-  {#if !leaving}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => leaving = true}>Sign out…</button>{/if}
+  {#if !leaving}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => { leaving = true; app.unsure = false }}>Sign out…</button>{/if}
   <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
     {app.offlineReady ? 'Ready offline' : app.complete ? 'Getting the app ready for offline' : 'Not ready offline yet'}.</p>
   {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
     <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
   {#if leaving}
     <p class="warn" id="out">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
-      {app.unsure ? 'Logbook could not read everything that it keeps on this device, so more may be lost.' : ''} Signing out removes all notes from this device.</p>
+      {app.unsure ? 'Logbook could not read everything on this device or in its other windows, so more may be lost.' : ''} Signing out removes all notes from this device.</p>
     <div class="actions">
       <button class="button" onclick={() => app.signOut()}>Sign out</button>
       {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download {app.counts.waiting === 1 ? 'it' : 'them'}</button>{/if}

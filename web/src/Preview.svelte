@@ -16,8 +16,8 @@
   let shown = { id: '', path: '', text: '', complete: false, round: 0 }
   /** The notes that it embeds, as they are on the page. */
   let embedded: Note[] = []
-  /** What was not there to be embedded. */
-  let missed: [target: string, from: string][] = []
+  /** What it asked for, and where that is. */
+  let asked: [target: string, from: string, path?: string][] = []
   /** A picture or a PDF did not come. */
   let lost = false
   /** How often the connection came back since then. Each time all of the page is new, or what is missing would stay. */
@@ -40,7 +40,7 @@
   const around = {
     find: (target: string, from: string) => {
       const found = app.linked(target, from)
-      if (!found) missed.push([target, from])
+      asked.push([target, from, found?.path])
       return found
     },
     address,
@@ -59,7 +59,7 @@
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
     const now = { id: note.id, path: note.path, text, complete: app.complete, round }
-    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && !app.leads(missed)) return
+    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async ({ render }) => {
       if (!page) return // it was closed meanwhile
       const other = now.id !== shown.id
@@ -67,7 +67,7 @@
       const before = waiting
       waiting = new Map()
       embedded = []
-      missed = []
+      asked = []
       lost = false
       html = render(now.text, now.path, around)
       await tick()

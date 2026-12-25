@@ -46,11 +46,27 @@ interface Typed extends Edit { view?: Note; over?: Note; moved?: boolean }
 /** Before is the text that was being written at that moment. */
 interface Left extends Edit { id: string; before?: string; moved?: boolean }
 
+/** What windows tell each other: which notes changed, or something else. */
+interface Heard {
+  ids: string[]
+  server?: boolean
+  files?: boolean
+  /** Somebody signs out, so everything that is only in memory has to be written now. */
+  leave?: boolean
+  /** The window with this name could not do that. */
+  holds?: string
+  /** But now it could. */
+  wrote?: string
+  binned?: [id: string, path: string]
+}
+
 export class Store {
   readonly notes = new Map<string, Note>()
   /** During the first sync: the notes that did not arrive yet, by path. They have
    *  no text, so they are never kept, and nothing may be made from them. */
   readonly missing = new Map<string, Note>()
+  /** Where the server has put a note in its trash, by the id that it had here. */
+  readonly binned = new Map<string, string>()
   /** By name. */
   files = new Map<string, Waiting>()
   server: Server = { logs: 'Logs', skipped: [] }
@@ -71,6 +87,8 @@ export class Store {
   #writing: Promise<boolean> | null = null
   #batch: [string, Typed][] = []
   #left = LEFT + crypto.randomUUID()
+  /** Other windows with words that this device did not take. */
+  #holding = new Set<string>()
   /** The device was signed out, so nothing of the notes may stay. */
   #erased = false
   #channel = new BroadcastChannel('logbook')
@@ -78,9 +96,17 @@ export class Store {
   constructor() {
     this.#db.onstale = () => this.onstale()
     this.#db.onerased = () => { this.#erased = true; this.onerased() }
-    this.#channel.onmessage = async ({ data }: MessageEvent<{ ids: string[]; server?: boolean; files?: boolean; leave?: boolean }>) => {
+    this.#channel.onmessage = async ({ data }: MessageEvent<Heard>) => {
       if (this.#erased) return
-      if (data.leave) return void this.leave()
+      if (data.leave) {
+        const kept = this.#keep()
+        if (!kept) this.#channel.postMessage({ ids: [], holds: this.#left } satisfies Heard)
+        if (await this.flush() && !kept) this.#channel.postMessage({ ids: [], wrote: this.#left } satisfies Heard)
+        return
+      }
+      if (data.holds) return void this.#holding.add(data.holds)
+      if (data.wrote) return void this.#holding.delete(data.wrote)
+      if (data.binned) return void this.binned.set(...data.binned)
       if (data.files) return void await this.loadFiles()
       const found = await this.#db.run('readonly', async (notes, device) => {
         if (data.server) this.#know(await ask(device.get('server')) ?? this.server)
@@ -206,11 +232,17 @@ export class Store {
   /** The window may be gone in a moment. A write reads the note first, and that takes too
    *  long then, but this is done at once. */
   async leave(): Promise<void> {
-    if (this.#erased || !this.#typed.size) return
+    if (this.#erased) return
+    this.#keep() // if it is full, the write has to make it
+    await this.flush()
+  }
+
+  #keep(): boolean {
+    if (!this.#typed.size) return true
     const before = new Map(this.#writing ? this.#batch : [])
     const typed: Left[] = [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
-    try { localStorage.setItem(this.#left, JSON.stringify(typed)) } catch { /* it is full, so the write has to make it */ }
-    await this.flush()
+    try { localStorage.setItem(this.#left, JSON.stringify(typed)) } catch { return false }
+    return true
   }
 
   async #takeOver(key: string) {
@@ -229,9 +261,10 @@ export class Store {
   /** Brings here what other windows have only in memory, and what one that closed could not write.
    *  False: this device does not give or take everything, so there may be more. */
   async gather(): Promise<boolean> {
-    this.#channel.postMessage({ ids: [], leave: true })
+    this.#holding.clear()
+    this.#channel.postMessage({ ids: [], leave: true } satisfies Heard)
     await new Promise(resolve => setTimeout(resolve, HAND_OVER))
-    let all = true
+    let all = !this.#holding.size
     const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
     // While something of this window waits to be written, that of another one could take its place.
     for (const key of left()) if (key !== this.#left) await (await this.flush() ? this.#takeOver(key).catch(no) : no('no room'))
@@ -331,6 +364,12 @@ export class Store {
     await this.#db.run('readwrite', async (_, device) => { moving ? device.put(moving, 'moving') : device.delete('moving') })
   }
   moving = <T>(): Promise<T | undefined> => this.#db.run('readonly', async (_, device) => ask<T | undefined>(device.get('moving')))
+
+  /** The server has put a note in its trash. Undo may be asked for in another window. */
+  bin(id: string, path: string) {
+    this.binned.set(id, path)
+    this.#channel.postMessage({ ids: [], binned: [id, path] } satisfies Heard)
+  }
 
   /** Puts a note in the trash, if may says yes to it as it is stored now. A note that
    *  never had anything in it is only forgotten, and then this is false. */

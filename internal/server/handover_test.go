@@ -353,6 +353,55 @@ func TestAFileThatWaitsForItsPlace(t *testing.T) {
 	}
 }
 
+// The file and the move of a folder must not wait for each other.
+func TestAFileAndAFolderAtOnce(t *testing.T) {
+	c := start(t, map[string]string{"Work/a.md": "a\n", "Other/b.md": "b\n"}).agent(Agent{Only: []string{"Work"}})
+	secret := c.added("a.png", 4)
+	body, more := io.Pipe()
+	done := make(chan int, 2)
+	go func() {
+		req, _ := http.NewRequest("PUT", c.url+"/mcp/file", body)
+		req.Header.Set("Authorization", "Bearer "+secret)
+		if res, err := http.DefaultClient.Do(req); err == nil {
+			res.Body.Close()
+			done <- res.StatusCode
+		} else {
+			done <- 0
+		}
+	}()
+	io.WriteString(more, "ab")
+	wait(t, "the half file", func() bool { return len(c.all()) == 3 })
+	if err := c.state.leave("Work", "New", 1); err != nil { // nobody can say where that one is
+		t.Fatal(err)
+	}
+	// First the end of the file waits for the vault, and then the move does.
+	begun, held := make(chan bool), make(chan bool)
+	go c.notes.TrashFolder("Other", func(vault.Folder) bool { held <- true; <-begun; return false })
+	<-held
+	io.WriteString(more, "cd")
+	more.Close()
+	wait(t, "the whole file", func() bool {
+		half, _ := filepath.Glob(filepath.Join(c.dir, "Work/assets/.logbook-*"))
+		if len(half) != 1 {
+			return false
+		}
+		info, err := os.Stat(half[0])
+		return err == nil && info.Size() == 4
+	})
+	time.Sleep(50 * time.Millisecond)
+	go func() {
+		c.inner.carry(func() error { close(begun); return c.notes.Move("Other", "Else") })
+		done <- 200
+	}()
+	for range 2 {
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("they wait for each other")
+		}
+	}
+}
+
 func TestADownloadEndsWithItsAgent(t *testing.T) {
 	c := start(t, map[string]string{"x.pdf": strings.Repeat("x", 40<<20)}).agent(Agent{ReadOnly: true})
 	req, _ := http.NewRequest("GET", c.url+"/mcp/file", nil)

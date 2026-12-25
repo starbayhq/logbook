@@ -422,21 +422,16 @@ func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]string{"path": where})
 }
 
-// carry does what moves the folder at from, and lets the limits of agents go along. The vault
-// tells the state before the folder goes, see leave.
-func (s *Server) carry(from string, move func() (to string, err error)) error {
+// carry does what moves a folder, and lets the limits of agents go along. The vault tells the
+// state before the folder goes, see leave. Nothing that holds the vault may wait for this.
+func (s *Server) carry(move func() error) error {
 	s.moves.Lock()
 	defer s.moves.Unlock()
 	if err := s.state.settle(s.vault.Went); err != nil { // one before this may have no end yet
 		return err
 	}
-	to, err := move()
-	if bad := s.state.settle(func(old, next string) (yes, sure bool) {
-		if err == nil && old == from && next == to {
-			return true, true // also if another program has made the old one again by now
-		}
-		return s.vault.Went(old, next)
-	}); bad != nil {
+	err := move()
+	if bad := s.state.settle(s.vault.Went); bad != nil {
 		return errors.Join(err, bad)
 	}
 	return err
@@ -447,7 +442,7 @@ func (s *Server) carry(from string, move func() (to string, err error)) error {
 func (s *Server) agent(hash string) (*Agent, error) {
 	agent, err := s.state.agentWith(hash, s.now())
 	if errors.Is(err, errLeaving) {
-		if err := s.carry("", func() (string, error) { return "", nil }); err != nil {
+		if err := s.carry(func() error { return nil }); err != nil {
 			return nil, err
 		}
 		if agent, err = s.state.agentWith(hash, s.now()); errors.Is(err, errLeaving) {
@@ -459,7 +454,7 @@ func (s *Server) agent(hash string) (*Agent, error) {
 
 // relocate moves a note or a folder.
 func (s *Server) relocate(from, to string) error {
-	return s.carry(from, func() (string, error) { return to, s.vault.Move(from, to) })
+	return s.carry(func() error { return s.vault.Move(from, to) })
 }
 
 func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
@@ -517,18 +512,18 @@ func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string)
 
 // bin moves a folder to the trash.
 func (s *Server) bin(p string, sure func(vault.Folder) bool) (gone vault.Folder, err error) {
-	err = s.carry(p, func() (string, error) {
+	err = s.carry(func() error {
 		gone, err = s.vault.TrashFolder(p, sure)
-		return gone.Path, err
+		return err
 	})
 	return gone, err
 }
 
 // unbin takes it back.
 func (s *Server) unbin(from, to string) (where string, err error) {
-	err = s.carry(from, func() (string, error) {
+	err = s.carry(func() error {
 		where, err = s.vault.RestoreFolder(from, to)
-		return where, err
+		return err
 	})
 	return where, err
 }

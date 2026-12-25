@@ -20,7 +20,7 @@
     oninput: (text: string) => void
     onfiles: (files: File[]) => void
     /** A link was pressed. The rest of its line comes along. */
-    onlink: (text: string) => void
+    onlink: (text: string, after: string) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
     /** When this changes, there may be more names. */
@@ -296,7 +296,7 @@
     const part = [...paper.querySelectorAll('.md-link, .md-url')].find(one =>
       [...one.getClientRects()].some(({ left, right, top, bottom }) => x >= left && x < right && y >= top - 2 && y < bottom + 2)) // also between two lines
     const link = part && linkAt(field.value, placeOf(part))
-    if (link) onlink(link)
+    if (link) onlink(...link)
   }
 
   /** Two things in the painted copy can be pressed: a result, which then goes

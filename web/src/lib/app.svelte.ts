@@ -7,6 +7,7 @@ import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen
 import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { folders, last, moved, pathProblem, relinker, spelled } from './rename.ts'
+import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
@@ -60,6 +61,14 @@ const address = (path: string) => '/note/' + path.split('/').map(encodeURICompon
 /** Safari takes only so many of these in a short time, as when a key is held in the list. Chrome then does nothing. */
 const record = (how: 'pushState' | 'replaceState', state: unknown, path?: string) => { try { history[how](state, '', path) } catch { /* see #mark */ } }
 
+/** The hint about Quick Log comes once on each computer. The window that has it keeps it, also after a reload, until
+ *  any window answers it. */
+function mayHint() {
+  try {
+    const [all, here] = [localStorage, sessionStorage].map(one => one.getItem('logbook.hint'))
+    return here === 'seen' ? all !== 'answered' : !here && !all
+  } catch { return false } // it would come every time
+}
 const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
@@ -122,6 +131,8 @@ export class App {
   readonly tab = matchMedia('(display-mode: browser)').matches
   /** Quick Log, the small window that desktop/logbook-entry opens. It writes only logs. */
   readonly quick: boolean
+  /** Whether to tell about Quick Log. */
+  hint = $state(false)
 
   /** Set by the editor. */
   focusEditor: (end?: boolean) => void = () => {}
@@ -179,11 +190,16 @@ export class App {
     // Never in a tab: the browser suggests this address there too, and can make a tab of the small window.
     this.quick = !this.tab && new URLSearchParams(location.search).has('small')
     try {
-      if (this.tab) sessionStorage.removeItem('logbook.small')
+      if (this.tab && tried()) this.quick = true
+      else if (this.tab) sessionStorage.removeItem('logbook.small')
       if (this.quick) sessionStorage.setItem('logbook.small', '1') // for a reload
       this.quick = sessionStorage.getItem('logbook.small') !== null
     } catch { /* without storage, the page only says so */ }
-    if (!this.quick) return
+    if (!this.quick) {
+      this.hint = !matchMedia('(pointer: coarse)').matches && mayHint()
+      addEventListener('storage', () => { this.hint &&= mayHint() })
+      return
+    }
     const all = { ...Object.getOwnPropertyDescriptors(App.prototype), ...Object.getOwnPropertyDescriptors(this) }
     for (const [name, { value }] of Object.entries(all)) {
       if (typeof value === 'function' && !(QUICK as string[]).includes(name)) Object.defineProperty(this, name, { value: () => this.say('Quick Log is only for logs.') })
@@ -565,6 +581,14 @@ export class App {
     this.scope = scope
     record('replaceState', { ...history.state, show: this.show }, scope === 'log' ? '/log' : '/')
     this.#refresh()
+  }
+
+  /** The hint is on the screen, or was answered. */
+  hinted(how: 'seen' | 'answered' = 'answered') {
+    this.hint = how === 'seen' && mayHint() // another window may have been first
+    if (how === 'seen' && !this.hint) return
+    remember('hint', how)
+    try { sessionStorage.setItem('logbook.hint', how) } catch { /* a reload forgets it then */ }
   }
 
   toggleRail() {

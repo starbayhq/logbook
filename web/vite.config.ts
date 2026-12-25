@@ -4,6 +4,21 @@ import { join, relative } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, type Plugin } from 'vite'
 
+/** Adds the script that puts Quick Log on a key, so that every server has the one that belongs to it. It gets
+ *  desktop/logbook-entry into it, as desktop/check-quick-log.sh does. */
+function desktop(): Plugin {
+  const [script, program] = ['quick-log.sh', 'logbook-entry'].map(name => readFileSync(join(import.meta.dirname, '../desktop', name), 'utf8'))
+  const parts = script.split('\n@logbook-entry@\n')
+  return {
+    name: 'logbook-desktop',
+    apply: 'build',
+    generateBundle() {
+      if (parts.length !== 2 || program.includes('end of logbook-entry')) this.error('desktop/quick-log.sh has no place for logbook-entry')
+      this.emitFile({ type: 'asset', fileName: 'desktop/quick-log.sh', source: parts.join('\n' + program) })
+    },
+  }
+}
+
 /** Writes sw.js with the name of every file the app needs to start offline. */
 function serviceWorker(): Plugin {
   let root = ''
@@ -17,7 +32,11 @@ function serviceWorker(): Plugin {
       handler(_, bundle) {
         const hash = createHash('sha256')
         const files: string[] = []
-        const add = (name: string, data: string | Uint8Array) => { files.push(name); hash.update(name).update(data) }
+        const add = (name: string, data: string | Uint8Array) => {
+          if (name.startsWith('/desktop/')) return // for a terminal
+          files.push(name)
+          hash.update(name).update(data)
+        }
         for (const file of Object.values(bundle)) add('/' + file.fileName, file.type === 'chunk' ? file.code : file.source)
         for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
           const path = join(entry.parentPath, entry.name)
@@ -36,11 +55,11 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [svelte(), serviceWorker()],
+  plugins: [svelte(), desktop(), serviceWorker()],
   build: {
     target: ['chrome120', 'safari17.5', 'firefox121'],
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0,
   },
-  server: { proxy: { '/api': 'http://127.0.0.1:1248' } },
+  server: { proxy: { '/api': 'http://127.0.0.1:1248', '/desktop': 'http://127.0.0.1:1248' } },
 })

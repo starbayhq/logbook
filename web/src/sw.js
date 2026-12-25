@@ -29,7 +29,7 @@ self.addEventListener('fetch', event => {
   // Safari reloads a page that came by POST in the same way, also at the address it has since.
   if (request.method !== 'GET' && request.mode !== 'navigate') return
   if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request))
-  if (url.pathname.startsWith('/api/') || url.pathname === '/healthz') return
+  if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
   const name = request.mode === 'navigate' && !FILES.includes(url.pathname) ? '/index.html' : url.pathname
   event.respondWith(kept(name).then(file => file ?? fetch(request)))
 })

@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import Agents from './Agents.svelte'
   import Files from './Files.svelte'
@@ -13,14 +14,22 @@
   import Passkeys from './Passkeys.svelte'
   import Trash from './Trash.svelte'
 
-  let { app, section, onclose }: { app: App; section: Section; onclose: () => void } = $props()
+  /** At is the part of the section to show first, by its id. */
+  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: () => void } = $props()
   let dialog: HTMLDialogElement
   let open = $derived(section)
   /** A section with more than one view goes one back, or tells that it is at its first. */
   let inner = $state<{ back: () => boolean }>()
 
   $effect(() => { dialog.showModal() })
-  $effect(() => { document.getElementById('section-' + open)!.focus() })
+  let part = untrack(() => at)
+  $effect(() => {
+    const tab = 'section-' + open
+    const to = document.getElementById(part ?? tab)!
+    to.focus({ preventScroll: true })
+    if (part) to.scrollIntoView()
+    part = undefined
+  })
 
   /** One step back, or out. */
   function back(event: Event) {

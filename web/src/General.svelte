@@ -2,11 +2,14 @@
   import type { App } from './lib/app.svelte.ts'
   import { bookmark } from './lib/clip.ts'
   import { focus, Left } from './lib/focus.ts'
+  import { tryIt } from './lib/quick.ts'
+  import Setup from './Setup.svelte'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
   let theme = $state(window.logbookTheme())
   let kept = $state<boolean | null>(null)
   let refused = $state(false)
+  let quick = $state(false)
   const was = new Left()
   $effect(() => () => app.askOut(false))
 
@@ -50,6 +53,16 @@
 </section>
 
 {#if !matchMedia('(pointer: coarse)').matches}
+  <section id="quick-log" tabindex="-1" aria-labelledby="quick-name">
+    <h2 id="quick-name">Quick Log</h2>
+    <p>A small window to write down a thought, whatever else you are doing. A keyboard shortcut can open it from anywhere on this computer.</p>
+    <div class="actions">
+      <button class="button" onclick={() => { app.hinted(); tryIt() }}>Try Quick Log</button>
+      <button class="button" aria-expanded={quick} onclick={() => { app.hinted(); quick = !quick }}>Set up keyboard shortcut</button>
+    </div>
+    {#if quick}<Setup />{/if}
+  </section>
+
   <section>
     <h2>Save web pages</h2>
     <a class="button" href={bookmark()} onclick={event => event.preventDefault()}>Save to Logbook</a>
@@ -89,6 +102,9 @@
   section > :is(.button, .choices) { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
   section > :is(.warn, .actions) { grid-column: 1 / -1; }
   h2 { font-size: inherit; }
+  /* As wide as the panel, like a row in a list. */
+  section:focus-visible { outline: 0; background: var(--tint); box-shadow: -1.25rem 0 var(--tint), 1.25rem 0 var(--tint); }
+  section:focus-visible h2 { color: var(--accent); }
   section > .choices { grid-row: 1; width: 14rem; }
   .warn { margin-top: 0.5rem; }
   a.button { cursor: grab; text-decoration: none; }

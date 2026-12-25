@@ -1,5 +1,6 @@
 <script lang="ts">
   import { flushSync, untrack } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import { deviceAddress, fileAddress } from './lib/api.ts'
   import { App, serviceWorker } from './lib/app.svelte.ts'
   import { label, pressed } from './lib/keys.ts'
@@ -7,6 +8,7 @@
   import { exportName, same, within } from './lib/text.ts'
   import type { Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
+  import Hint from './Hint.svelte'
   import Icon from './Icon.svelte'
   import List from './List.svelte'
   import Preview from './Preview.svelte'
@@ -24,7 +26,9 @@
   let answer = $state<string | null>(null)
   let panel = $state<'menu' | 'row' | 'settings' | 'rename' | null>(null)
   let section = $state<Section>('General')
+  let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
+  const wide = new MediaQuery('min-width: 640px') // the list is beside the note
 
   app.focusEditor = end => {
     flushSync() // the field may have been hidden by the preview
@@ -89,6 +93,7 @@
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
     { key: 'd', name: 'Move to trash', run: () => app.trash() },
+    ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
   ].filter(one => (!app.reading || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
@@ -149,9 +154,14 @@
     if (!at.closest('dialog')) opener = at.closest('button')
   }
 
-  function settings(at: Section = 'General') {
+  function settings(at: Section = 'General', to?: string) {
     section = at
+    part = to
     show('settings')
+  }
+  function quickLog() {
+    app.hinted()
+    settings('General', 'quick-log')
   }
 
   /** What is being renamed or made, also if it changes meanwhile. */
@@ -321,6 +331,7 @@
           <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={() => app.toggleTree()}><Icon name="clock" /></button>{/if}
       </div>
       {#if app.rows?.length}<Tree {app} rows={app.rows} onmenu={rowMenu} onkey={rowKeys} />{:else}<List {app} onmenu={rowMenu} onkey={rowKeys} />{/if}
+      {#if app.hint && wide.current && app.scope === 'log' && app.rail}<Hint {app} onsetup={quickLog} />{/if}
       <footer>
         {#if !app.quick}<button class="icon" aria-label="Settings" title="Settings" onclick={() => settings()}><Icon name="gear" /></button>{/if}
         <span class="sync">
@@ -391,7 +402,7 @@
       {/if}
     </main>
   </div>
-  {#if panel === 'settings'}<Settings {app} {section} onclose={() => closed()} />
+  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={() => closed()} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,e'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}

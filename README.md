@@ -79,8 +79,17 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 
 There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
 
-On a Linux desktop, one key can open [Quick Log](docs/entry-window.md),
-a small window for your logs.
+## Quick Log
+
+Quick Log is a small window for a thought that comes while you do something else.
+Under **Settings > General > Quick Log** you can try it at once, and put it on a
+key such as <kbd>Alt</kbd>+<kbd>A</kbd> that works from anywhere on the computer.
+<kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Q</kbd> goes there too.
+
+On Omarchy and Hyprland, one command does it, and the same key hides the window
+again. Settings has the steps for GNOME, KDE, other Linux desktops, macOS and
+Windows, where the key opens a new window each time. Those are not tested yet.
+[The guide](docs/entry-window.md) has the details.
 
 ## In a note
 
@@ -342,9 +351,11 @@ this for every change, and the browser tests once more in Safari's engine, with
 | `web/src/lib/diff.ts` | What differs between two versions of a note |
 | `web/src/lib/clip.ts` | A page from another site or app as an entry, and the bookmark |
 | `web/src/lib/files.ts` | Which notes use a file |
+| `web/src/lib/quick.ts` | The steps in Settings that put Quick Log on a key |
 | `web/src/lib/preview.ts` | A note as a finished page |
 | `web/src/*.svelte` | The screens |
 | `web/src/vendor/calc.js` | The calculator |
+| `desktop` | What Quick Log runs on the desktop, and the script that installs it, which the server hands out |
 
 The server uses only Go's standard library. The app uses Svelte, and marked for
 the preview.
@@ -354,7 +365,7 @@ the preview.
 | Guide | Read it to |
 | --- | --- |
 | [Server](docs/server.md) | Install Logbook on a server, update it, back it up, and bring notes from another app |
-| [Quick Log](docs/entry-window.md) | Open a small window for your logs with one key |
+| [Quick Log](docs/entry-window.md) | Open a small window for your logs with one key, and see what the command changes |
 | [Website](website/README.md) | Build and test the homepage and its sample log |
 | [Roadmap](ROADMAP.md) | See what is missing and what is not planned |
 

@@ -73,6 +73,8 @@ func prepare(t *testing.T, files map[string]string) *fixture {
 		"index.html":      {Data: []byte("<!doctype html><title>Logbook</title>" + strings.Repeat(" ", 2000))},
 		"sw.js":           {Data: []byte("//")},
 		"assets/app-1.js": {Data: []byte("//")},
+
+		"desktop/quick-log.sh": {Data: []byte("#!/bin/sh\n")},
 	}
 	inner := newServer(v, state, slog.New(slog.NewTextHandler(logs, nil)))
 	handler, err := inner.handler(app)
@@ -521,6 +523,10 @@ func TestAppFiles(t *testing.T) {
 	}
 	if _, _, h = f.do("GET", "/sw.js", nil); h.Get("Cache-Control") != "no-cache" {
 		t.Fatal("the service worker should be checked every time")
+	}
+	// A terminal has no session, and a browser shows it instead of saving it.
+	if status, _, h := f.do("GET", "/desktop/quick-log.sh", nil); status != 200 || h.Get("Content-Type") != "text/plain; charset=utf-8" || h.Get("Cache-Control") != "no-cache" {
+		t.Fatal(status, h)
 	}
 }
 

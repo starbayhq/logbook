@@ -530,8 +530,8 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('![[pier at dawn.png]]\n[[pier plan.pdf]]')
   harbor.wire = 'fine'
 
-  await page.evaluate(() => sessionStorage.setItem('logbook.small', '1'))
-  await page.reload()
+  await laptop.smallWindows()
+  await page.goto('/log?small')
   await page.locator('main').waitFor()
   let asked = 0
   harbor.before = path => { if (path === '/api/files') asked++ }
@@ -566,6 +566,7 @@ test('names after [[ that was typed before all notes were read', async ({ harbor
 
 test('Esc sends the note and closes the small window, and no other', async ({ harbor }) => {
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   harbor.write('Pier 2.md', 'x\n')
   const page = await laptop.signIn()
   await page.keyboard.press('Escape')
@@ -587,10 +588,23 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
+test('the address of Quick Log opens all of Logbook in a tab', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log?small')
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await expect(settings).toBeVisible()
+  await page.evaluate(() => sessionStorage.setItem('logbook.small', '1')) // as if it was the small window before
+  await page.reload()
+  await settings.click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  expect(laptop.problems).toEqual([])
+})
+
 test('from Quick Log to a full window with the same page', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'an old entry\n')
   harbor.write('Pier.md', 'the pier\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
   const enlarge = async (small: Page, key: string) => {
@@ -599,7 +613,7 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
     return full
   }
   await field(small).waitFor()
-  await small.keyboard.press('Control+Shift+o')
+  await small.keyboard.press('Control+n')
   await small.keyboard.type('buy milk')
   await small.keyboard.down('Control')
   const full = await enlarge(small, 'o') // before a pause would have saved it
@@ -614,7 +628,7 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
   // An older log stays the open one, a note is open to be read there, and nothing at all is a blank page.
   for (const [open, path] of [[async (small: Page) => { await small.locator('.row', { hasText: 'an old entry' }).click() }, 'Logs/2026-12-01-080000.md'],
     [async (small: Page) => { await small.getByRole('button', { name: /^Notes/ }).click(); await small.locator('.row', { hasText: 'Pier' }).click() }, 'Pier.md'],
-    [async (small: Page) => { await small.keyboard.press('Control+Shift+o') }, 'New entry']] as const) {
+    [async (small: Page) => { await small.keyboard.press('Control+n') }, 'New entry']] as const) {
     const [again] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
     await field(again).waitFor()
     await open(again)
@@ -629,6 +643,7 @@ test('from Quick Log to a full window with the same log, also if another window 
   harbor.write('Logs/2026-12-01-080000.md', 'the harbor')
   harbor.write('Logs/2026-12-01-090000.md', 'something else')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
   await small.locator('.row', { hasText: 'the harbor' }).click()
@@ -780,6 +795,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   harbor.write('Projects/Blank.md', '')
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
   const row = (name: string) => page.locator('.row').filter({ hasText: name })
   const toast = page.locator('.toast')
@@ -817,10 +833,10 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await row('Blank').click() // an entry without text would go to the trash when it is left
 
   // A new one is a log, also after a look at a folder.
-  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.press('Control+n')
   await page.keyboard.type('from a note')
   await expect.poll(logs).toEqual(['an entry\n', 'from a note\n'])
-  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.press('Control+n')
   await page.getByRole('button', { name: /^Notes/ }).click()
   await row('Projects').click()
   await row('Projects').click()
@@ -853,6 +869,7 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   harbor.write('Logs/Old/one.md', 'old\n')
   harbor.write('Pier.md', 'the pier\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
   await page.evaluate(() => { // a large file takes a moment
     const read = File.prototype.arrayBuffer
@@ -878,6 +895,7 @@ test('a log that is moved while it is open in Quick Log can only be read there',
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
   harbor.write('Logs/2026-12-02-080000.md', 'another\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
   const row = (name: string) => page.locator('.row').filter({ hasText: name })
   const move = async (from: string, to: string) => {
@@ -898,7 +916,7 @@ test('a log that is moved while it is open in Quick Log can only be read there',
   })
   await page.locator('input[type=file]').setInputFiles({ name: 'lamp.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
   await move('Logs/2026-12-02-080000.md', 'Work/other.md')
-  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.press('Control+n')
   await page.evaluate(() => dispatchEvent(new Event('read-it')))
   await expect.poll(() => harbor.files().filter(path => path.startsWith('Logs/')).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Work/plan.md')).toBe('an entry\n')

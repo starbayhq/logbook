@@ -70,9 +70,8 @@
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
   const WRITING = 't=bia'
-  const tab = matchMedia('(display-mode: browser)').matches // it keeps Ctrl+N for itself
   const commands: Command[] = $derived([
-    { key: 'n', name: 'New note', run: () => app.create(), keys: tab ? 'mod+shift+o' : 'mod+n', quick: true },
+    { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },

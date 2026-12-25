@@ -64,6 +64,7 @@ test('a picture is pasted', async ({ harbor }) => {
 
 test('Esc in the small window waits for a file that was just pasted', async ({ harbor }) => {
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
   await field(small).waitFor()

@@ -172,6 +172,15 @@ export class Device {
     return this.page
   }
 
+  /** From now on, /log?small opens as a window of its own, as from desktop/logbook-entry, and not as a tab. */
+  async smallWindows() {
+    await this.context.addInitScript(() => {
+      const real = window.matchMedia.bind(window)
+      const small = () => location.search.includes('small') || sessionStorage.getItem('logbook.small') !== null // Chrome runs this before a popup has its address
+      window.matchMedia = query => real(query === '(display-mode: browser)' && small() ? 'not all' : query)
+    })
+  }
+
   /** Waits until this device would start without a connection. */
   async readyOffline() {
     await this.page.evaluate(async () => {
@@ -191,7 +200,7 @@ export class Device {
 /** The editor. It has the text of the note also while the preview is there. */
 export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true, includeHidden: true })
 export const status = (page: Page) => page.locator('main > header .status')
-export const newNote = async (page: Page) => { await page.keyboard.press('Control+Shift+o'); await expect(field(page)).toHaveValue('') }
+export const newNote = async (page: Page) => { await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n'); await expect(field(page)).toHaveValue('') }
 
 /** From the next page on, reading all notes takes until readAll. The one that was open last is there before. */
 export const holdNotes = (page: Page) => page.addInitScript(() => {

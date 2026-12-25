@@ -14,7 +14,8 @@ One key opens a small window for a quick log. The same key hides it again.
 
 It is the ordinary app in a window of its own, so it has the same notes and the
 same sign-in as your browser. You need Chrome, Chromium, Brave or Edge, and
-Logbook at an address that this computer can open.
+Logbook at an address that this computer can open. In a tab of the browser, the
+same address opens all of Logbook.
 
 First put the script where you keep your own programs:
 

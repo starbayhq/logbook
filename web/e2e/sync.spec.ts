@@ -342,6 +342,7 @@ test('two windows of one device', async ({ harbor }) => {
 
 for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('the storage of the device is full' + where, async ({ harbor }) => {
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   await laptop.context.addInitScript(() => {
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
@@ -755,6 +756,7 @@ test('unsent words do not go into another note that begins with the same text', 
 test('Quick Log asks which version to keep, and does not compare them', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
   await page.locator('.row').first().click()
   await expect(field(page)).toHaveValue('one')
@@ -770,6 +772,7 @@ test('Quick Log asks which version to keep, and does not compare them', async ({
 test('Quick Log does not write to a note outside Logs that a log may have become', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
+  await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
   await page.locator('.row').first().click()
   await expect(field(page)).toHaveValue('one')

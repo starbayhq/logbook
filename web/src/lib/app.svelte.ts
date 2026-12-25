@@ -118,6 +118,8 @@ export class App {
   /** The app itself is on this device. */
   shell = $state(false)
 
+  /** A tab of the browser, and not a window of its own. */
+  readonly tab = matchMedia('(display-mode: browser)').matches
   /** Quick Log, the small window that desktop/logbook-entry opens. It writes only logs. */
   readonly quick: boolean
 
@@ -174,8 +176,10 @@ export class App {
   offlineReady = $derived(this.shell && this.complete)
 
   constructor() {
-    this.quick = new URLSearchParams(location.search).has('small')
+    // Never in a tab: the browser suggests this address there too, and can make a tab of the small window.
+    this.quick = !this.tab && new URLSearchParams(location.search).has('small')
     try {
+      if (this.tab) sessionStorage.removeItem('logbook.small')
       if (this.quick) sessionStorage.setItem('logbook.small', '1') // for a reload
       this.quick = sessionStorage.getItem('logbook.small') !== null
     } catch { /* without storage, the page only says so */ }

@@ -60,7 +60,7 @@ func (d *desk) hand(method string, one handover) (string, error) {
 
 // holder is the agent of a handover, or nil if it was removed or the file is not in its folders now.
 func (s *Server) holder(one handover) *desk {
-	agent, err := s.state.agentWith(one.agent, s.now())
+	agent, err := s.agent(one.agent)
 	if err != nil {
 		s.log.Error("the state folder could not be read or written")
 	}

@@ -58,6 +58,7 @@ type Server struct {
 	spent     map[string]spent    // by the hash of the agent's key, until the server stops
 	free      func() float64      // bytes on the disk
 
+	moves   sync.Mutex // held while a folder moves, until the limits of agents have followed
 	waiting waiting
 }
 
@@ -73,6 +74,10 @@ func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (http.Handle
 }
 
 func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
+	v.Leaving = state.leave
+	if err := state.settle(v.Went); err != nil { // the last server may have stopped in the middle of a move
+		log.Error("the state folder could not be read or written")
+	}
 	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{},
 		spent: map[string]spent{}, free: v.Free}
 }
@@ -417,15 +422,44 @@ func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]string{"path": where})
 }
 
-// relocate moves a note or a folder, and the limits of agents with it.
+// carry does what moves the folder at from, and lets the limits of agents go along. The vault
+// tells the state before the folder goes, see leave.
+func (s *Server) carry(from string, move func() (to string, err error)) error {
+	s.moves.Lock()
+	defer s.moves.Unlock()
+	if err := s.state.settle(s.vault.Went); err != nil { // one before this may have no end yet
+		return err
+	}
+	to, err := move()
+	if bad := s.state.settle(func(old, next string) (yes, sure bool) {
+		if err == nil && old == from && next == to {
+			return true, true // also if another program has made the old one again by now
+		}
+		return s.vault.Went(old, next)
+	}); bad != nil {
+		return errors.Join(err, bad)
+	}
+	return err
+}
+
+// agent returns the agent with this hash of a key, or nil if there is none. If a folder of
+// its own is on its way, this waits for that, or finds out how it ended.
+func (s *Server) agent(hash string) (*Agent, error) {
+	agent, err := s.state.agentWith(hash, s.now())
+	if errors.Is(err, errLeaving) {
+		if err := s.carry("", func() (string, error) { return "", nil }); err != nil {
+			return nil, err
+		}
+		if agent, err = s.state.agentWith(hash, s.now()); errors.Is(err, errLeaving) {
+			s.log.Error("a folder of an agent was moved, and it is not clear where it is, so the agent has to be added again")
+		}
+	}
+	return agent, err
+}
+
+// relocate moves a note or a folder.
 func (s *Server) relocate(from, to string) error {
-	if err := s.state.canMove(from); err != nil {
-		return err
-	}
-	if err := s.vault.Move(from, to); err != nil {
-		return err
-	}
-	return s.state.moved(from, to)
+	return s.carry(from, func() (string, error) { return to, s.vault.Move(from, to) })
 }
 
 func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
@@ -481,28 +515,21 @@ func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string)
 	send(w, r, http.StatusOK, map[string]string{"path": where})
 }
 
-// bin moves a folder to the trash. The limits of agents go along, so that another one
-// with its name is not for them.
-func (s *Server) bin(p string, sure func(vault.Folder) bool) (vault.Folder, error) {
-	if err := s.state.canMove(p); err != nil {
-		return vault.Folder{}, err
-	}
-	gone, err := s.vault.TrashFolder(p, sure)
-	if err == nil && gone.Path != "" {
-		err = s.state.moved(p, gone.Path)
-	}
+// bin moves a folder to the trash.
+func (s *Server) bin(p string, sure func(vault.Folder) bool) (gone vault.Folder, err error) {
+	err = s.carry(p, func() (string, error) {
+		gone, err = s.vault.TrashFolder(p, sure)
+		return gone.Path, err
+	})
 	return gone, err
 }
 
 // unbin takes it back.
-func (s *Server) unbin(from, to string) (string, error) {
-	if err := s.state.canMove(from); err != nil {
-		return "", err
-	}
-	where, err := s.vault.RestoreFolder(from, to)
-	if err == nil {
-		err = s.state.moved(from, where)
-	}
+func (s *Server) unbin(from, to string) (where string, err error) {
+	err = s.carry(from, func() (string, error) {
+		where, err = s.vault.RestoreFolder(from, to)
+		return where, err
+	})
 	return where, err
 }
 

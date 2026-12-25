@@ -276,7 +276,9 @@ Before an agent changes something you wrote, your version is copied to `trash/`.
 An agent can never save over a change it has not seen. An agent that is limited
 to some folders is not told that others exist. When you or an
 agent rename or move such a folder in Logbook, the limit goes along, also to the
-trash and back. After another program has done that, add the agent again.
+trash and back. After another program has done that, add the agent again. The same
+goes for a crash in the middle of it, if the log says that it is not clear where the
+folder is.
 
 What an agent reads goes to the company that runs its model. Logbook itself
 sends nothing anywhere.

@@ -33,6 +33,7 @@ const (
 type State struct {
 	dir       string
 	recording sync.Mutex
+	going     leaving // the last one that was written down, until settle
 }
 
 type stateFile struct {
@@ -41,8 +42,21 @@ type stateFile struct {
 	Sessions []session `json:"sessions"`
 	Agents   []Agent   `json:"agents,omitempty"`
 	Passkeys []Passkey `json:"passkeys,omitempty"`
+	Leaving  []leaving `json:"leaving,omitempty"`
+}
 
-	again bool // to be written also without a change
+// leaving is a folder on its way to another path, with a limit of an agent on it or in it.
+// This is written down before it goes. Until somebody has looked where it is, nobody knows
+// what the limit means, and those agents have to wait. So a crash or a full disk in between
+// never gives them another folder that gets the old name.
+type leaving struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// has says if the agent has a limit on that folder or in it.
+func (l leaving) has(a Agent) bool {
+	return slices.ContainsFunc(a.Only, func(dir string) bool { return within(dir, l.From) })
 }
 
 type session struct {
@@ -143,7 +157,7 @@ func (s *State) update(change func(*stateFile) error) error {
 	if err := change(&f); err != nil {
 		return err
 	}
-	if after, _ := json.Marshal(f); string(after) == string(before) && !f.again {
+	if after, _ := json.Marshal(f); string(after) == string(before) {
 		return nil
 	}
 	return s.write(s.path(), f)
@@ -309,44 +323,68 @@ func (s *State) AddAgent(a Agent) (string, error) {
 	key := "logbook_" + rand.Text()
 	a.Hash = digest(key)
 	return key, s.update(func(f *stateFile) error {
-		f.Agents = append(slices.DeleteFunc(f.Agents, func(old Agent) bool { return old.Name == a.Name }), a)
+		f.remove(a.Name)
+		f.Agents = append(f.Agents, a)
 		return nil
 	})
 }
 
 func (s *State) RemoveAgent(name string) error {
 	return s.update(func(f *stateFile) error {
-		before := len(f.Agents)
-		f.Agents = slices.DeleteFunc(f.Agents, func(a Agent) bool { return a.Name == name })
-		if len(f.Agents) == before {
+		if !f.remove(name) {
 			return fmt.Errorf("%w %q", errNoAgent, name)
 		}
 		return nil
 	})
 }
 
-// canMove makes sure that moved will work, before the folder goes. Otherwise a full disk
-// would leave the limits of agents behind, and another folder could get that name.
-func (s *State) canMove(from string) error {
-	return s.update(func(f *stateFile) error {
-		f.again = slices.ContainsFunc(f.Agents, func(a Agent) bool {
-			return slices.ContainsFunc(a.Only, func(dir string) bool { return within(dir, from) })
-		})
-		return nil
-	})
+// remove also forgets the folders on their way that were only about this agent.
+func (f *stateFile) remove(name string) bool {
+	before := len(f.Agents)
+	f.Agents = slices.DeleteFunc(f.Agents, func(a Agent) bool { return a.Name == name })
+	f.Leaving = slices.DeleteFunc(f.Leaving, func(l leaving) bool { return !slices.ContainsFunc(f.Agents, l.has) })
+	return len(f.Agents) < before
 }
 
-// moved lets the limits of agents go along with a folder. Another one may get its
-// name now, and that is not theirs.
-func (s *State) moved(from, to string) error {
+// leave writes down that a folder is about to go, if an agent has a limit there. If a name
+// turns out to be taken, this comes again with the next one. Only one folder goes at a time,
+// see carry.
+func (s *State) leave(from, to string) error {
+	one := leaving{from, to}
+	err := s.update(func(f *stateFile) error {
+		f.Leaving = slices.DeleteFunc(f.Leaving, func(l leaving) bool { return l == s.going })
+		if slices.ContainsFunc(f.Agents, one.has) {
+			f.Leaving = append(f.Leaving, one)
+		}
+		return nil
+	})
+	if err == nil {
+		s.going = one
+	}
+	return err
+}
+
+// settle lets the limits of agents go along with the folders that went. Another folder may
+// get the old name now, and that is not theirs. If nobody knows whether one went, its
+// agents go on waiting, and what has the old name now is not theirs, wherever it goes.
+func (s *State) settle(went func(from, to string) (yes, sure bool)) error {
 	return s.update(func(f *stateFile) error {
-		for _, a := range f.Agents {
-			for i, dir := range a.Only {
-				if within(dir, from) {
-					a.Only[i] = to + dir[len(from):]
+		var open []leaving
+		for _, l := range f.Leaving {
+			yes, sure := went(l.From, l.To)
+			if !sure {
+				open = append(open, l)
+				continue
+			}
+			for _, a := range f.Agents {
+				for i, dir := range a.Only {
+					if yes && within(dir, l.From) && !slices.ContainsFunc(open, func(old leaving) bool { return within(dir, old.From) }) {
+						a.Only[i] = l.To + dir[len(l.From):]
+					}
 				}
 			}
 		}
+		f.Leaving, s.going = open, leaving{}
 		return nil
 	})
 }
@@ -355,6 +393,9 @@ func (s *State) moved(from, to string) error {
 func (s *State) agent(key string, now time.Time) (*Agent, error) {
 	return s.agentWith(digest(key), now)
 }
+
+// errLeaving is for an agent while a folder of its own is on its way.
+var errLeaving = errors.New("nobody knows yet where a folder of this agent is")
 
 // agentWith is agent for the hash of a key.
 func (s *State) agentWith(hash string, now time.Time) (*Agent, error) {
@@ -365,6 +406,9 @@ func (s *State) agentWith(hash string, now time.Time) (*Agent, error) {
 	for _, one := range f.Agents {
 		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) != 1 {
 			continue
+		}
+		if slices.ContainsFunc(f.Leaving, func(l leaving) bool { return l.has(one) }) {
+			return nil, errLeaving
 		}
 		if now.Sub(one.Used) >= time.Hour {
 			s.update(func(f *stateFile) error { // a full disk must not keep the agent out

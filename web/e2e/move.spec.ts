@@ -242,6 +242,120 @@ for (const closed of [true, false]) {
   })
 }
 
+for (const what of ['note', 'folder']) test(`links to another note stay with it when the answer to the move of a ${what} gets lost`, async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('A/Crew.md', 'Sam\n')
+  harbor.write('B/Blue Harbor.md', 'the pier\n')
+  harbor.write('A/Home.md', '[dock](Blue%20Harbor.md)\n')
+  harbor.write('A/Late.md', '[dock](Blue%20Harbor.md)\n')
+  // The same for what is in a folder: it gets a shorter way to its name than the other one has.
+  harbor.write('Old/Deep/In/Plan.md', 'mine\n')
+  harbor.write('Work/Long/Plan.md', 'theirs\n')
+  harbor.write('Home.md', '[[Plan]] and [[Old/Deep/In/Plan]]\n')
+  const laptop = await harbor.device()
+  let page = await laptop.signIn('/note/A/Crew.md')
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  if (what === 'note') {
+    await rename(page, 'A/Blue Harbor')
+    await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+    await page.keyboard.press('Escape')
+    // Words of this device, from before it knows, are no reason to leave the link.
+    await page.locator('.row', { hasText: 'Late' }).click()
+    await page.keyboard.press('Control+e')
+    await field(page).fill('[dock](Blue%20Harbor.md)\nand more')
+    await expect(status(page)).toHaveText('Saved on device')
+  } else {
+    await page.locator('.row[title="Old"]').click()
+    await page.locator('.row[title="Old/Deep"]').click()
+    await page.locator('.row[title="Old/Deep/In"]').focus()
+    await page.keyboard.press('F2')
+    await name(page).fill('X')
+    await page.keyboard.press('Enter')
+    await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  }
+  await page.close()
+  harbor.wire = 'fine'
+  page = await laptop.window('/note/Home.md')
+  if (what === 'note') {
+    await expect.poll(() => harbor.read('A/Home.md')).toBe('[dock](B/Blue%20Harbor.md)\n')
+    await expect.poll(() => harbor.read('A/Late.md')).toBe('[dock](B/Blue%20Harbor.md)\nand more\n')
+  } else await expect.poll(() => harbor.read('Home.md')).toBe('[[Long/Plan]] and [[Plan]]\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a move without an answer is settled before the next one', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Plan.md', 'See [[Crew]]\n')
+  harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Crew.md')
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  await rename(page, 'Harbor')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await page.keyboard.press('Escape')
+  await page.locator('.row', { hasText: 'Plan' }).click()
+  await rename(page, 'Route')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  expect(harbor.files()).toEqual(['Harbor.md', 'Home.md', 'Plan.md'])
+  // Trying again is enough, and the first one comes first.
+  harbor.wire = 'fine'
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeHidden()
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]] and [[Route]]\n')
+  await expect.poll(() => harbor.read('Route.md')).toBe('See [[Harbor]]\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(harbor.files()).toEqual(['Harbor.md', 'Home.md', 'Route.md'])
+  expect(laptop.problems).toEqual([])
+})
+
+test('another name for a note or a folder that has moved after all', async ({ harbor }) => {
+  test.skip(safari, NO_ROUTE)
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Old/Plan.md', 'x\n')
+  harbor.write('Home.md', '[[Crew]] and [[Old/Plan]]\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Crew.md')
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  await rename(page, 'Harbor')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await name(page).fill('Route')
+  harbor.wire = 'fine'
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeHidden()
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[Route]] and [[Old/Plan]]\n')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+
+  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  await page.locator('.row[title="Old"]').focus()
+  await rename(page, 'New')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await name(page).fill('Newer')
+  harbor.wire = 'fine'
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByRole('alert')).toHaveText('An earlier move went through after all. Look at the names again.')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[Route]] and [[Plan]]\n')
+  expect(harbor.files()).toEqual(['Home.md', 'New/Plan.md', 'Route.md'])
+  expect(laptop.problems).toEqual([])
+})
+
+test('two moves right after each other, and both have their links', async ({ harbor }) => {
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Plan.md', 'See [[Crew]]\n')
+  harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
+  const laptop = await harbor.device()
+  const one = await laptop.signIn('/note/Crew.md')
+  const two = await laptop.window('/note/Plan.md')
+  await Promise.all([rename(one, 'Work/Harbor'), rename(two, 'Work/Route')])
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]] and [[Route]]\n')
+  await expect.poll(() => harbor.read('Work/Route.md')).toBe('See [[Harbor]]\n')
+  expect(harbor.files()).toEqual(['Home.md', 'Work/Harbor.md', 'Work/Route.md'])
+  expect(laptop.problems).toEqual([])
+})
+
 test('a move that never reached the server is forgotten', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')

@@ -155,8 +155,9 @@ export class Sync {
         await this.#store.flush()
         // A new note that is sent into nowhere cannot get another path here, as the server may know it.
         if (this.state === 'offline' || !navigator.onLine) await knock()
-        // The first list says which vault this is, and nothing is sent before that.
-        const first = !this.#store.server.etag
+        // The first list says which vault this is, and nothing is sent before that. After a move
+        // without an answer, it says where the notes are, and which of them somebody else has changed.
+        const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
         if (first) await this.#take()
         let full = await this.#send()
         if (this.#pull && !first) {
@@ -292,6 +293,9 @@ export class Sync {
     })
   }
 
+  /** Looks what the server has now, so that a move without an answer has one. */
+  look = (): Promise<void> => this.#alone(() => this.#take())
+
   /** Makes an empty folder, or removes one. */
   folder(path: string, make: boolean): Promise<void> {
     return this.#alone(async vault => {
@@ -309,7 +313,7 @@ export class Sync {
       const store = this.#store
       const inside = () => [...store.notes.values()].filter(note => within(note.path, path))
       await this.#take()
-      const no = await this.#trashNow(inside()) ?? inside().map(note => this.#stuck.get(note.id)?.error).find(Boolean)
+      const no = await this.#trashNow(inside()) ?? this.stuck().filter(note => within(note.path, path)).map(note => this.#stuck.get(note.id)!.error)[0]
       if (no) throw no // the trash would get an older text
       if (inside().some(note => note.conflict || note.refused)) throw new Refused(409, 'review')
       const gone = await trashFolder(vault, path).catch(async error => {
@@ -383,7 +387,6 @@ export class Sync {
     for (const { id, rev } of this.due()) {
       try {
         await this.#sendOne(id)
-        this.#stuck.delete(id)
       } catch (error) {
         if (!(error instanceof Refused) || error.status === 401 || error.reason === 'vault') throw error
         if (error.reason === 'full') return error
@@ -435,6 +438,11 @@ export class Sync {
   }
 
   async #sendOne(id: string) {
+    await this.#tryOne(id)
+    this.#stuck.delete(id)
+  }
+
+  async #tryOne(id: string) {
     const vault = this.#store.server.vault!
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#one(id, now => now) // another window may have changed it a moment ago
@@ -514,6 +522,7 @@ export class Sync {
     const listed = await list(everything ? undefined : server.etag)
     if (!listed) {
       server.pulled = Date.now()
+      this.partly = false // another window may have done the rest
       if (server.moving) await store.setServer({ ...server, moving: undefined }) // it never got there
       return
     }
@@ -521,6 +530,7 @@ export class Sync {
     // Without the tag, a list that is only half taken over is asked for again.
     const next = { vault: listed.vault, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
     if (!server.vault) await store.setServer(next)
+    else if (server.etag) await this.#past() // and the same if this ends halfway and the server then has the old list again
     await store.flush()
     this.partly = true
 

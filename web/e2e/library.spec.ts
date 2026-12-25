@@ -296,6 +296,46 @@ test('signing out always tells what would be lost', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+for (const closed of [true, false]) test(`signing out tells of words that ${closed ? 'a closed' : 'another'} window could not write`, async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'before\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('before')
+  await other.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') } })
+  await field(other).fill('last words')
+  await expect(status(other)).toHaveText('Not saved')
+  if (closed) await other.close()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Every note is on the server.') // as far as this window knows
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('1 note is not on the server yet and would be lost.')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toHaveValue('last words')
+  harbor.wire = 'fine'
+  await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md'), { timeout: 20_000 }).toBe('last words\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('signing out says so if this device cannot tell what would be lost', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.evaluate(() => { localStorage.setItem('logbook.left.x', 'no JSON') })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Logbook could not read everything that it keeps on this device, so more may be lost.')
+  await expect(page.getByRole('dialog')).not.toContainText('Every note is on the server.')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Access key')).toBeVisible()
+  expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain('logbook.left.x')
+  expect(laptop.problems).toEqual([])
+})
+
 test('signing out in one window empties the other, also if the server does not answer', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'private')
   const laptop = await harbor.device()
@@ -313,7 +353,8 @@ test('signing out in one window empties the other, also if the server does not a
   })
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  // From here on, everything is erased. What was typed before that would be asked about.
+  await Promise.all([page.waitForRequest(/api\/session/), page.getByRole('button', { name: 'Sign out', exact: true }).click()])
   await other.keyboard.type(' and more')
   for (const one of [page, other]) {
     await expect(one.getByLabel('Access key')).toBeVisible()

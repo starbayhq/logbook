@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -297,6 +298,107 @@ func TestAFolderStaysIfTheLimitsCannotGoAlong(t *testing.T) {
 		t.Fatal(status, answer)
 	}
 	c.do("read", m{"paths": []string{"Mine/a.md"}})
+}
+
+// The folder went, but the server stopped or its disk was full before it wrote where the limit is now.
+func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
+	begin := func() (*fixture, *client) {
+		f := start(t, map[string]string{"Work/In/a.md": "a"})
+		f.signIn()
+		return f, f.agent(Agent{Only: []string{"Work/In"}})
+	}
+	const mine, theirs = "New/In/a.md", "Work/In/b.md"
+	write := func(f *fixture, p string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(f.dir, p)), 0o755)
+		os.WriteFile(filepath.Join(f.dir, p), []byte("b"), 0o644)
+	}
+	gone := func(f *fixture) { os.Rename(filepath.Join(f.dir, "Work"), filepath.Join(f.dir, "New")) }
+	reads := func(c *client, p string) {
+		t.Helper()
+		c.do("read", m{"paths": []string{p}})
+	}
+	none := func(c *client, p string) {
+		t.Helper()
+		if status, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"paths":["`+p+`"]}}}`, nil); status == 200 && !strings.Contains(fmt.Sprint(answer), "There is no note at") {
+			t.Fatal(p, status, answer)
+		}
+	}
+	// What the last server wrote before the end, and then the next one looks.
+	crash := func(f *fixture) {
+		t.Helper()
+		if err := f.state.leave("Work", "New"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func(f *fixture) { newServer(f.notes, f.state, slog.New(slog.DiscardHandler)) }
+
+	f, c := begin()
+	crash(f)
+	gone(f)
+	next(f)
+	write(f, theirs)
+	reads(c, mine)
+	none(c, theirs)
+
+	f, c = begin()
+	crash(f)
+	next(f)
+	write(f, "New/In/b.md")
+	reads(c, "Work/In/a.md")
+	none(c, "New/In/b.md")
+
+	// Nobody can tell any more, so the owner has to say it again.
+	f, c = begin()
+	other := f.agent(Agent{Name: "other", Only: []string{"Other"}})
+	crash(f)
+	gone(f)
+	write(f, theirs)
+	next(f)
+	none(c, theirs)
+	none(c, mine)
+	other.do("search", m{"query": "a"})
+	if status, answer, _ := f.do("POST", "/api/move", m{"from": "Work", "to": "Theirs"}); status != 200 { // now it is clear again
+		t.Fatal(status, answer)
+	}
+	none(c, "Theirs/In/b.md")
+	reads(c, mine)
+
+	f, c = begin()
+	crash(f)
+	gone(f)
+	write(f, theirs)
+	none(c, mine)
+	reads(f.agent(Agent{Only: []string{"New"}}), mine)
+	if data, _ := os.ReadFile(f.state.path()); strings.Contains(string(data), "leaving") {
+		t.Fatal(string(data))
+	}
+
+	// The disk is full only after the folder went.
+	if os.Geteuid() == 0 {
+		return
+	}
+	state := func(f *fixture) string { return filepath.Dir(f.state.path()) }
+	for p, body := range map[string]m{"/api/move": {"from": "Work", "to": "New"}, "/api/folder/trash": {"path": "Work"}} {
+		f, c = begin()
+		leave := f.notes.Leaving
+		f.notes.Leaving = func(from, to string) error { defer os.Chmod(state(f), 0o500); return leave(from, to) }
+		status, answer, _ := f.do("POST", p, body)
+		write(f, theirs)
+		none(c, theirs)
+		os.Chmod(state(f), 0o700)
+		f.notes.Leaving = leave
+		if status != 500 {
+			t.Fatal(p, status, answer)
+		}
+		os.RemoveAll(filepath.Join(f.dir, "Work"))
+		for _, now := range f.all() {
+			if strings.HasSuffix(now, "/a.md") {
+				reads(c, now)
+			}
+		}
+		write(f, theirs)
+		none(c, theirs)
+	}
 }
 
 func TestAnAgentIsLetInWithAFullDisk(t *testing.T) {

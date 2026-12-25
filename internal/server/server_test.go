@@ -358,7 +358,7 @@ func TestSharingLeavesNothingOnTheServer(t *testing.T) {
 
 // The body is not even read.
 func TestSharingReadsNothing(t *testing.T) {
-	handler, _ := newServer(nil, nil, slog.New(slog.DiscardHandler)).handler(fstest.MapFS{})
+	handler, _ := prepare(t, nil).inner.handler(fstest.MapFS{})
 	res, body := httptest.NewRecorder(), strings.NewReader("text=whale")
 	handler.ServeHTTP(res, httptest.NewRequest("POST", "/share", body))
 	if res.Code != 303 || body.Len() != len("text=whale") {

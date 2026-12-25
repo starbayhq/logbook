@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, field, holdNotes, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
@@ -443,6 +443,52 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
   await expect.poll(() => harbor.read('Shut/Plan.md')).toBe('one two\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(page.getByText('The server did not take')).toBeHidden()
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note that the server takes after all does not keep its folder from the trash', async ({ harbor }) => {
+  harbor.write('Shut/Plan.md', 'one\n')
+  harbor.write('Home.md', 'home\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Shut/Plan.md')
+  await page.keyboard.press('Control+e')
+  const shut = join(harbor.notes, 'Shut')
+  chmodSync(shut, 0o555)
+  try {
+    await field(page).fill('one two')
+    await expect(page.getByText('The server did not take Shut/Plan.md. This device still has it')).toBeVisible()
+  } finally { chmodSync(shut, 0o755) }
+  // A new name saves the text first, before it is time to try that again.
+  await page.keyboard.press('F2')
+  await page.getByRole('textbox', { name: 'Folder and name' }).fill('Shut/Route')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => harbor.read('Shut/Route.md')).toBe('one two\n')
+  await expect(page.getByText('The server did not take')).toBeHidden()
+  await page.locator('.row[title="Shut"]').click({ button: 'right' })
+  await page.getByRole('button', { name: 'Move to trash' }).click()
+  await expect(page.getByText('Moved to trash with 1 note.')).toBeVisible()
+  expect(laptop.problems).toEqual([])
+})
+
+test('a new list that was taken over only in part is asked for again, also if the old one is back', async ({ harbor }) => {
+  harbor.write('One.md', 'one\n')
+  harbor.write('Two.md', 'two\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/One.md')
+  const aside = join(harbor.dir, 'aside')
+  mkdirSync(aside)
+  harbor.before = path => { if (path === '/api/read') harbor.cut() }
+  for (const name of ['One.md', 'Two.md']) renameSync(join(harbor.notes, name), join(aside, name))
+  harbor.write('Three.md', 'three\n')
+  await expect(page.locator('.row')).toHaveCount(0) // both went, and then the text of the third did not come
+  await expect(page.locator('.sync')).toContainText('No connection')
+  rmSync(join(harbor.notes, 'Three.md'))
+  for (const name of ['One.md', 'Two.md']) renameSync(join(aside, name), join(harbor.notes, name))
+  harbor.before = () => {}
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect(page.locator('.row .name')).toHaveText(['One', 'Two'])
+  await expect(page.locator('.sync')).toHaveText('Synced')
   expect(laptop.problems).toEqual([])
 })
 

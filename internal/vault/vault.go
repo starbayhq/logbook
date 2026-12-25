@@ -150,6 +150,9 @@ type Skipped struct {
 }
 
 type Vault struct {
+	// Leaving hears of a folder right before it goes to another path. If it fails, the folder stays.
+	Leaving func(from, to string) error
+
 	root *os.Root
 	logs string
 
@@ -1396,6 +1399,11 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	if v.Leaving != nil {
+		if err := v.Leaving(from, to); err != nil {
+			return err
+		}
+	}
 	err = v.root.Rename(from, to)
 	if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR) {
 		return ErrName
@@ -1406,6 +1414,17 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 	defer v.tell()
 	maps.DeleteFunc(v.agents, func(p string, _ hashed) bool { return within(p, from) || within(p, to) })
 	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
+}
+
+// Went says whether the folder that was to go from one path to the other is there now. It
+// is not sure if both are there, or none, or if nobody can look.
+func (v *Vault) Went(from, to string) (yes, sure bool) {
+	old, noOld := v.lstat(from)
+	fresh, noFresh := v.lstat(to)
+	if noFresh == nil && (errors.Is(noOld, fs.ErrNotExist) || noOld == nil && os.SameFile(old, fresh)) { // on a Mac, other capitals
+		return true, true
+	}
+	return false, noOld == nil && errors.Is(noFresh, fs.ErrNotExist)
 }
 
 // MakeFolder makes an empty folder, and the ones above it.

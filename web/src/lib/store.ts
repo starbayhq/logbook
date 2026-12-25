@@ -34,6 +34,9 @@ export interface Server {
 /** The longest a keystroke waits in memory before it is written. */
 const PAUSE = 200
 
+/** How long other windows get to hand over what they did not write yet. */
+const HAND_OVER = 250
+
 /** Where a window that closes leaves what is only in memory. Each has its own place. */
 const LEFT = 'logbook.left.'
 const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
@@ -75,8 +78,9 @@ export class Store {
   constructor() {
     this.#db.onstale = () => this.onstale()
     this.#db.onerased = () => { this.#erased = true; this.onerased() }
-    this.#channel.onmessage = async ({ data }: MessageEvent<{ ids: string[]; server?: boolean; files?: boolean }>) => {
+    this.#channel.onmessage = async ({ data }: MessageEvent<{ ids: string[]; server?: boolean; files?: boolean; leave?: boolean }>) => {
       if (this.#erased) return
+      if (data.leave) return void this.leave()
       if (data.files) return void await this.loadFiles()
       const found = await this.#db.run('readonly', async (notes, device) => {
         if (data.server) this.#know(await ask(device.get('server')) ?? this.server)
@@ -87,14 +91,14 @@ export class Store {
     }
   }
 
-  /** Reads what is known about the server and the note that was open last, so
-   *  that it can be shown before all the others are here. */
-  async start(): Promise<Note | undefined> {
+  /** Reads what is known about the server and the note to show first, so that it can be
+   *  shown before all the others are here. That is the one that was open last, if nobody asks for another. */
+  async start(asked?: string | null): Promise<Note | undefined> {
     // One that cannot be read stays there, but Logbook has to start.
     for (const key of left()) await this.#takeOver(key).catch(error => console.error('Logbook could not read what a window left', error))
     const { server, note } = await this.#db.run('readonly', async (notes, device) => {
       const server = await ask<Server | undefined>(device.get('server'))
-      const id = await ask<string | undefined>(device.get('open'))
+      const id = asked ?? await ask<string | undefined>(device.get('open'))
       return { server, note: id ? await ask<Note | undefined>(notes.get(id)) : undefined }
     })
     if (server) this.server = server
@@ -211,7 +215,7 @@ export class Store {
 
   async #takeOver(key: string) {
     const typed: Left[] = JSON.parse(localStorage.getItem(key) ?? '[]')
-    if (!typed.every(one => one.from.path)) return
+    if (!typed.every(one => one.from.path)) throw new Error('An older Logbook left this')
     const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
       && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
     if (!stored) return localStorage.removeItem(key) // signed out
@@ -220,6 +224,20 @@ export class Store {
       if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, moved, from: note && textOf(note) === before ? note : from })
     })
     if (await this.flush()) localStorage.removeItem(key)
+  }
+
+  /** Brings here what other windows have only in memory, and what one that closed could not write.
+   *  False: this device does not give or take everything, so there may be more. */
+  async gather(): Promise<boolean> {
+    this.#channel.postMessage({ ids: [], leave: true })
+    await new Promise(resolve => setTimeout(resolve, HAND_OVER))
+    let all = true
+    const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
+    // While something of this window waits to be written, that of another one could take its place.
+    for (const key of left()) if (key !== this.#left) await (await this.flush() ? this.#takeOver(key).catch(no) : no('no room'))
+    await this.flush()
+    await this.load().catch(no)
+    return all
   }
 
   #write(): Promise<boolean> {

@@ -104,7 +104,8 @@ function cut(target: string): [name: string, part: string] {
 /** The name that a link says. In a [[wiki link]] a % is only a %, as in preview.ts. */
 const named = (said: string, plain: boolean) => plain ? decoded(said) : said
 
-const last = (path: string) => bare(path).split('/').pop()!.trim()
+/** What the last part of a link has to be, to lead to this path. */
+export const last = (path: string) => bare(path).split('/').pop()!.trim()
 
 /** Tells whether a link in a text leads to the note at path. Notes are all of them. */
 export function leadsTo(path: string, notes: Named[]): (text: string, from: string) => boolean {

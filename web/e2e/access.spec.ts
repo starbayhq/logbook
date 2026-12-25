@@ -1,5 +1,5 @@
 // Logbook with the keys only, with the colors of the system, and with little room.
-import { rmSync, utimesSync } from 'node:fs'
+import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, field, type Harbor, safari, status, test } from './harbor.ts'
@@ -24,7 +24,8 @@ async function review(harbor: Harbor, page: Page, count?: number) {
 }
 
 /** How well a text or a line can be seen on what is behind it, as WCAG 2 counts it. */
-const contrast = (page: Page, selector: string, what: 'color' | 'outlineColor') => page.locator(selector).first().evaluate((node, what) => {
+const contrast = (page: Page, selector: string, what: 'color' | 'outlineColor') => page.locator(selector).first().evaluate(async (node, what) => {
+  await Promise.allSettled(node.getAnimations().map(one => one.finished)) // a color may still be on its way
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
   const behind: string[] = []
   for (let one: Element | null = what === 'color' ? node : node.parentElement; one; one = one.parentElement) behind.unshift(getComputedStyle(one).backgroundColor)
@@ -356,6 +357,28 @@ test('Undo with the keys, and in time', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+for (const how of ['', ', and the answer gets lost']) test('Undo of the trash also works after the server has done it' + how, async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  harbor.write('Logs/2026-12-01-070000.md', 'before\n')
+  utimesSync(join(harbor.notes, 'Logs/2026-12-01-070000.md'), 1, 1)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(field(page)).toHaveValue('one')
+  await command(page, 'd')
+  await undo.focus() // so it stays
+  if (how) harbor.wire = 'lose answers'
+  await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['Logs/2026-12-01-070000.md', 'trash/Logs/2026-12-01-080000.md'])
+  harbor.wire = 'fine'
+  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  await undo.press('Enter')
+  await expect(field(page)).toHaveValue('one')
+  await expect(page.getByText('Taken back from the trash.')).toBeVisible()
+  expect(harbor.files()).toEqual(['Logs/2026-12-01-070000.md', ENTRY])
+  expect(laptop.problems).toEqual([])
+})
+
 test('the keys go on where something was asked in the settings', async ({ harbor }) => {
   for (const name of ['large', 'small']) harbor.write(`assets/${name}.txt`, name.repeat(name === 'large' ? 20 : 1))
   harbor.agent('pilot')
@@ -530,5 +553,29 @@ test('a key that is held goes through a long list', async ({ harbor }) => {
   await page.keyboard.press('Alt+ArrowDown')
   await expect(field(page)).toHaveValue(/^entry \d+$/)
   await expect(path(page)).toHaveText(`Logs/${(await field(page).inputValue()).slice(6)}.md`)
+  expect(laptop.problems).toEqual([])
+})
+
+test('the address is that of the open note, also after the browser did not take it or somebody else moved the note', async ({ harbor }) => {
+  for (const name of ['One', 'Two', 'Three']) harbor.write(`${name}.md`, `${name}, see [[Two]]\n`)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/One.md')
+  await expect(page).toHaveURL(/\/note\/One.md$/)
+  // As Safari does after a hundred of them.
+  await page.evaluate(() => {
+    const { pushState, replaceState } = History.prototype
+    const no = () => { throw new DOMException('Attempt to use history.replaceState() more than 100 times per 10 seconds', 'SecurityError') }
+    Object.assign(History.prototype, { pushState: no, replaceState: no })
+    Object.assign(window, { again: () => Object.assign(History.prototype, { pushState, replaceState }) })
+  })
+  await page.locator('article').getByRole('link').click()
+  await expect(path(page)).toHaveText('Two.md')
+  await expect(page).toHaveURL(/\/note\/One.md$/)
+  await page.evaluate(() => { (window as unknown as { again: () => void }).again() })
+  await expect(page).toHaveURL(/\/note\/Two.md$/)
+
+  renameSync(join(harbor.notes, 'Two.md'), join(harbor.notes, 'Four.md'))
+  await expect(path(page)).toHaveText('Four.md')
+  await expect(page).toHaveURL(/\/note\/Four.md$/)
   expect(laptop.problems).toEqual([])
 })

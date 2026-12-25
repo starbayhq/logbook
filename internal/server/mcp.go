@@ -40,7 +40,7 @@ type rpcRequest struct {
 
 // known returns the agent that asks, or answers and returns nil.
 func (s *Server) known(w http.ResponseWriter, r *http.Request) *Agent {
-	agent, err := s.state.agent(secret(r), s.now())
+	agent, err := s.agent(digest(secret(r)))
 	if err != nil {
 		s.stateFailed(w)
 		return nil

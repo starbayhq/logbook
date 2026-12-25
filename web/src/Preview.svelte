@@ -59,7 +59,7 @@
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
     const now = { id: note.id, path: note.path, text, complete: app.complete, round }
-    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && !missed.some(one => app.linked(...one))) return
+    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && !app.leads(missed)) return
     void import('./lib/preview.ts').then(async ({ render }) => {
       if (!page) return // it was closed meanwhile
       const other = now.id !== shown.id

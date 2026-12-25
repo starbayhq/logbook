@@ -117,8 +117,13 @@
       },
     }) })
     const link = content.querySelector('a')
-    if (link?.dataset.note) app.follow(link.dataset.note, from)
-    else if (link) document.adoptNode(link).click() // in a template it leads nowhere
+    // What was pressed comes first. If that leads nowhere, this is the next link in the line.
+    const before = document.createRange()
+    before.setStart(content, 0)
+    if (link) before.setEndBefore(link)
+    if (!link || before.toString().trim() || before.cloneContents().querySelector('img')) return
+    if (link.dataset.note) app.follow(link.dataset.note, from)
+    else document.adoptNode(link).click() // in a template it leads nowhere
   }
 
   /** The full window comes first, as the browser allows it only just after a key. */

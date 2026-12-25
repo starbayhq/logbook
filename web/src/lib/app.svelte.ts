@@ -6,7 +6,7 @@ import { toggleTask } from './markdown.ts'
 import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
-import { folders, moved, pathProblem, relinker, spelled } from './rename.ts'
+import { folders, last, moved, pathProblem, relinker, spelled } from './rename.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
@@ -46,18 +46,23 @@ export function why(error: unknown): string {
 interface Moving { id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving
   /** Nobody heard how it went: the answer got lost, or it began before this start. */
   old?: boolean
-  /** The notes with the new name in them, and what the server had of each. In one that changed since, that name may mean the moved note. */
-  named?: Record<string, string | null> }
+  /** The notes are at their new place, and the links lead there. */
+  done?: boolean
+  /** What the server had of every note, and which text that was here. In one that somebody else changed since, a link may be right already. */
+  was?: Record<string, [base: string | null, rev: number]> }
 
 const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
 const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
 
+/** Safari takes only so many of these in a short time, as when a key is held in the list. Chrome then does nothing. */
+const record = (how: 'pushState' | 'replaceState', state: unknown, path?: string) => { try { history[how](state, '', path) } catch { /* see #mark */ } }
+
 const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'names', 'follow', 'enlarge',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'leads', 'names', 'follow', 'enlarge',
   'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -203,7 +208,7 @@ export class App {
 
     const fresh = sent || shared || location.pathname === '/log/new'
     try {
-      const last = await this.store.start()
+      const last = await this.store.start(new URLSearchParams(location.search).get('open'))
       this.complete = Boolean(this.store.server.etag)
       if (this.store.server.vault) this.phase = 'ready'
       else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
@@ -255,7 +260,10 @@ export class App {
         this.open = null
         this.page = undefined
         this.reading = false
-      } else if (ids.includes(this.open)) this.page = this.store.note(this.open)
+      } else if (ids.includes(this.open)) {
+        this.page = this.store.note(this.open)
+        this.#mark() // it may have another path now
+      }
       this.typed = this.open !== null && this.store.isTyped(this.open)
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
     }
@@ -381,10 +389,14 @@ export class App {
 
   /** Tells the browser what is shown, for the address and for Back. */
   #mark() {
+    clearTimeout(this.#markTimer)
     const path = this.scope === 'log' ? '/log' : this.page ? address(this.page.path) : '/'
-    if (location.pathname === path && history.state?.id === this.open) return
-    try { history.replaceState({ ...history.state, id: this.open }, '', path) } catch { /* Safari takes only so many in a short time, as when a key is held in the list */ }
+    const right = () => location.pathname === path && history.state?.id === this.open
+    if (right()) return
+    record('replaceState', { ...history.state, id: this.open }, path)
+    if (!right()) this.#markTimer = setTimeout(() => this.#mark(), 1000)
   }
+  #markTimer: ReturnType<typeof setTimeout> | undefined
 
   /** This went back by itself, from a page to the list or the other way, and what is open stays open. */
   #stays = false
@@ -411,10 +423,10 @@ export class App {
     this.say('Notes can only be read in Quick Log.', 'Open in a full window', () => this.enlarge())
   }
 
-  /** What this window shows, for another one. The last log is open there again, to go on writing. */
+  /** What this window shows, for another one. A log is open there to go on writing. */
   get here(): string {
     const { page } = this
-    return !page ? '/log/new' : this.scope === 'log' && this.#inScope(page) ? '/log' : address(page.path)
+    return !page ? '/log/new' : this.scope === 'log' && this.#inScope(page) ? '/log?open=' + page.id : address(page.path)
   }
 
   /** Notes are mostly read, and logs mostly written. So that is how they open. */
@@ -461,6 +473,13 @@ export class App {
     return linked(target.startsWith('#') ? from : target, from, this.#all())
   }
 
+  /** Whether one of these links leads to a note. This looks at the notes once, and not for every link. */
+  leads(links: [target: string, from: string][]): boolean {
+    if (!links.length) return false
+    const called = Map.groupBy(this.#all(), note => last(note.path))
+    return links.some(([target, from]) => linked(target, from, called.get(last(target.replace(/#.*/, ''))) ?? []))
+  }
+
   /** The names to offer for what was typed after [[ in the open note. The shortest
    *  link can only be told when every name is known. Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
@@ -480,8 +499,8 @@ export class App {
     if (apart) return void window.open(address(note.path) + part.replace(/[^#]+/g, encodeURIComponent), '_blank', 'noopener')
     if (note.id !== this.open && this.store.note(note.id)) {
       const { state } = history
-      history.replaceState({ ...state, top: this.depth() }, '')
-      history.pushState({ show: 'page', steps: state?.steps && state.steps + 1 }, '')
+      record('replaceState', { ...state, top: this.depth() })
+      record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
     }
     this.#visit(note)
     this.goal = this.reading ? part : ''
@@ -527,7 +546,7 @@ export class App {
       history.go(-history.state.steps)
     } else {
       this.show = show
-      history[show === home ? 'replaceState' : 'pushState']({ show, id: this.open, steps: show === home ? 0 : 1 }, '')
+      record(show === home ? 'replaceState' : 'pushState', { show, id: this.open, steps: show === home ? 0 : 1 })
     }
   }
 
@@ -536,7 +555,7 @@ export class App {
   setScope(scope: Scope) {
     if (scope === this.scope) return
     this.scope = scope
-    history.replaceState({ ...history.state, show: this.show }, '', scope === 'log' ? '/log' : '/')
+    record('replaceState', { ...history.state, show: this.show }, scope === 'log' ? '/log' : '/')
     this.#refresh()
   }
 
@@ -665,27 +684,52 @@ export class App {
   #moving: Moving | null = null
 
   /** Gives a note another path, or a folder if there is no id. from is the one
-   *  the owner saw. Undone is what this takes back. Returns why not, in words. */
-  async rename(from: string, to: string, links: boolean, id?: string, undone?: Moving): Promise<string | null> {
+   *  the owner saw. Undone is what this takes back. Returns why not, in words.
+   *  Only one at a time, also in other windows, as each needs the paths from before it. */
+  rename(from: string, to: string, links: boolean, id?: string, undone?: Moving): Promise<string | null> {
+    return navigator.locks.request('logbook.move', () => this.#rename(from, to, links, id, undone))
+  }
+
+  async #rename(from: string, to: string, links: boolean, id?: string, undone?: Moving): Promise<string | null> {
     const every = this.folders()
     const made = above(to).filter(path => !every.includes(path))
-    const moving: Moving = { id, from, to, links, files: [], changed: [], undone }
-    this.#moving = links || id !== undefined ? moving : null
+    let moving: Moving = { id, from, to, links, files: [], changed: [], undone }
     try {
       if (!await this.store.flush()) throw new Error('The device is full') // links of the move before this one may be in it
-      if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
-      const name = fileName(to).toLowerCase()
-      moving.named = Object.fromEntries(this.store.all().filter(note => textOf(note).toLowerCase().includes(name)).map(note => [note.id, note.base]))
-      await this.store.setMoving(this.#moving && { id, from, to, links, files: moving.files, changed: [], named: moving.named } satisfies Moving)
-      if (id === undefined) await this.#sync.moveFolder(from, to)
-      else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
-      else this.#sync.soon(0) // the server may take it under this name
+      const before = this.#moving ?? await this.store.moving<Moving>()
+      if (before) { // nobody heard how it went, and the links are still to be updated
+        this.#moving = before
+        before.old = true
+        this.#relink()
+        if (this.#moving) {
+          await this.#sync.look()
+          this.#relink()
+        }
+        await this.store.flush()
+      }
+      if (id !== undefined ? this.store.note(id)?.path === to : this.#arrived(from, to)) { // an earlier try worked without an answer
+        if (before?.done && before.from === from && before.to === to) moving = before
+      } else if (before?.done && (id === undefined && within(from, before.from) || within(to, before.from))) {
+        return 'An earlier move went through after all. Look at the names again.'
+      } else {
+        if (id !== undefined) moving.from = from = this.store.note(id)?.path ?? from // it may have moved since the owner saw it, and the links with it
+        this.#moving = links || id !== undefined ? moving : null
+        if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
+        moving.was = Object.fromEntries(this.store.all().map(note => [note.id, [note.base, note.rev]]))
+        await this.store.setMoving(this.#moving && { id, from, to, links, files: moving.files, changed: [], was: moving.was } satisfies Moving)
+        if (id === undefined) await this.#sync.moveFolder(from, to)
+        else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
+        else this.#sync.soon(0) // the server may take it under this name
+        this.#relink()
+        await this.store.flush() // the next move, here or in another window, begins with the new links
+      }
     } catch (error) {
-      if (error instanceof Refused && error.status < 500) this.#moved()
-      else moving.old = true
+      if (this.#moving === moving) {
+        if (error instanceof Refused && error.status < 500 || !this.store.server.moving) this.#moved() // it said no, or was never asked
+        else moving.old = true
+      }
       return why(error)
     }
-    this.#relink()
     this.#setFolders([...this.#folders].map(path => moved(path, from, to)).concat(above(to)))
     if (this.into) this.into = moved(this.into, from, to)
     if (this.page && this.open && within(this.page.path, to)) this.#show(this.open) // the address has the path in it
@@ -720,23 +764,27 @@ export class App {
     void this.store.setMoving(null).catch(() => {}) // there was nothing to change, so doing it again does no harm
   }
 
+  /** Updates the links after a move, once the notes are where it was to bring them. */
   #relink() {
     const moving = this.#moving
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
     if (!moving || !this.store.server.etag || this.#sync.partly) return
-    const { id, from, to, links, files, changed, undone, old, named } = moving
+    const { id, from, to, links, files, changed, undone, old, was } = moving
     if (id !== undefined ? this.store.note(id)?.path !== to : !this.#arrived(from, to)) {
       if (old && !this.store.server.moving) this.#moved() // the server never heard of it
       return
     }
     this.#moving = null
+    moving.done = true
+    // Somebody else may have written in it when the move was done, and this device did not know.
+    const later = ({ id, base, rev }: Note) => Boolean(old && was && was[id]?.[0] !== base && was[id]?.[1] !== rev)
     const all = this.store.all().filter(note => note.trashed === undefined).map(note => ({ ...note, path: moved(note.path, to, from) }))
     const relink = relinker(all, from, to, files)
     for (const note of all) {
       if (!links && note.id !== id) continue
       const text = textOf(note)
       const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
-      const after = undo ? undo.before : relink(text, note.path, old && named?.[note.id] !== note.base)
+      const after = undo ? undo.before : relink(text, note.path, later(note))
       if (after !== text) changed.push({ id: note.id, before: text, after })
     }
     if (!changed.length) return this.#moved()
@@ -816,7 +864,8 @@ export class App {
   readTrash = (paths: string[]) => read(this.store.server.vault!, paths)
 
   /** Takes something out of the trash. A note is opened. */
-  async takeBack({ path, from }: Trashed) {
+  takeBack = (one: Trashed) => this.#takeBack(one)
+  async #takeBack({ path, from }: Trashed) {
     const to = spelled(from, this.folders(), same) // the folder may have other capitals now
     let now: { path: string }
     if (isNote(from)) {
@@ -851,11 +900,20 @@ export class App {
   }
 
   #offerUndo(text: string, id: string) {
-    this.say(text, 'Undo', async () => {
-      if (!await this.store.untrash(id)) return this.say('It is already in the trash folder on the server.')
-      this.#left(this.open)
-      this.#begin(id)
-    })
+    const from = this.store.note(id)?.path
+    const undo = async () => {
+      if (await this.store.untrash(id)) {
+        this.#left(this.open)
+        return this.#begin(id)
+      }
+      // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash.
+      try {
+        const there = (await this.#sync.trashed()).notes.find(one => one.from === from)
+        if (there) await this.#takeBack(there)
+        else this.say('It is not in the trash any more.')
+      } catch (error) { this.say(why(error), 'Undo', undo) }
+    }
+    this.say(text, 'Undo', undo)
   }
 
   say(text: string, label?: string, act?: () => void) {
@@ -934,15 +992,17 @@ export class App {
 
   #unsent = () => [...this.store.unsent().map(note => note.id), ...this.store.files.keys()]
 
+  /** This device did not say everything that it has, so there may be more to lose than anybody knows. */
+  unsure = $state(false)
+
   /** The notes go first, however long the server takes. Without its answer, the
    *  next start asks it again. If there is more to lose than the owner was told,
    *  nothing happens and they are told again. */
   async signOut() {
-    const told = this.#unsent()
-    await this.store.flush()
-    await this.store.load().catch(() => {}) // another window may have kept something a moment ago
+    const told = this.#unsent(), warned = this.unsure
+    this.unsure = !await this.store.gather()
     this.#refresh()
-    if (this.#unsent().some(one => !told.includes(one))) return
+    if (this.unsure && !warned || this.#unsent().some(one => !told.includes(one))) return
     void signOut().catch(() => {})
     await this.store.erase()
     this.#share('')

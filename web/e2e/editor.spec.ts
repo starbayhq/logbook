@@ -625,8 +625,25 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
   expect(laptop.problems).toEqual([])
 })
 
+test('from Quick Log to a full window with the same log, also if another window shows another one', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'the harbor')
+  harbor.write('Logs/2026-12-01-090000.md', 'something else')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
+  await small.locator('.row', { hasText: 'the harbor' }).click()
+  await expect(field(small)).toHaveValue('the harbor')
+  await page.locator('.row', { hasText: 'something else' }).click()
+  await page.waitForTimeout(300) // it is written down that this one was open last
+  const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.keyboard.down('Control').then(() => small.keyboard.down('o'))]) // it is gone before the key is up
+  await expect(field(full)).toHaveValue('the harbor')
+  await expect(field(full)).toBeFocused()
+  await expect(full).toHaveURL(/\/log$/)
+  expect(laptop.problems).toEqual([])
+})
+
 test('links open with Ctrl and a click', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n')
+  harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))
   harbor.write('Pier.md', 'the pier\n')
   harbor.write('plan.txt', 'x')
@@ -657,7 +674,9 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
   await press('the crew', { ctrl: false })
   await press('Ask')
   await press('[[Crew]]')
+  await press('our news') // it leads nowhere, and the link after it is another one
   await page.waitForTimeout(200)
+  expect(laptop.context.pages()).toHaveLength(1)
   await expect(field(page)).toBeFocused()
 
   await press('the crew')

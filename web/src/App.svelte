@@ -109,14 +109,16 @@
   async function follow(text: string, after: string) {
     const from = app.page?.path ?? ''
     const { render } = await import('./lib/preview.ts')
+    const made: string[] = []
     const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
       find: (target, from) => app.linked(target, from), text: () => '', frames: false,
       address: (name, from) => {
         const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
-        return data ? deviceAddress(data) : fileAddress(name, from)
+        return data ? made[made.push(deviceAddress(data)) - 1] : fileAddress(name, from)
       },
     }) }).content.querySelectorAll('a')
     const [link, ...more] = links(text)
+    setTimeout(() => made.forEach(URL.revokeObjectURL), 60_000) // a new tab has opened it by then
     if (!link || links('x ' + after).length > more.length) return // it leads nowhere, and the first one is the next in the line
     if (link.dataset.note) app.follow(link.dataset.note, from)
     else document.adoptNode(link).click() // in a template it leads nowhere

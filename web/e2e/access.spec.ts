@@ -357,25 +357,32 @@ test('Undo with the keys, and in time', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-for (const how of ['', ', and the answer gets lost']) test('Undo of the trash also works after the server has done it' + how, async ({ harbor }) => {
+for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says where the note is if the answer got lost' : 'also works after the server has done it'), async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   harbor.write('Logs/2026-12-01-070000.md', 'before\n')
   utimesSync(join(harbor.notes, 'Logs/2026-12-01-070000.md'), 1, 1)
+  if (lost) harbor.write('trash/' + ENTRY, 'long ago\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(field(page)).toHaveValue('one')
   await command(page, 'd')
   await undo.focus() // so it stays
-  if (how) harbor.wire = 'lose answers'
-  await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['Logs/2026-12-01-070000.md', 'trash/Logs/2026-12-01-080000.md'])
+  if (lost) harbor.wire = 'lose answers'
+  await expect.poll(() => harbor.files().includes(ENTRY), { timeout: 20_000 }).toBe(false)
+  const files = harbor.files()
   harbor.wire = 'fine'
   await page.evaluate(() => dispatchEvent(new Event('online')))
   await expect(page.locator('.sync')).toHaveText('Synced')
   await undo.press('Enter')
-  await expect(field(page)).toHaveValue('one')
-  await expect(page.getByText('Taken back from the trash.')).toBeVisible()
-  expect(harbor.files()).toEqual(['Logs/2026-12-01-070000.md', ENTRY])
+  if (lost) {
+    await expect(page.getByText('It is in the trash by now. Open the trash to take it back.')).toBeVisible()
+    expect(harbor.files()).toEqual(files)
+  } else {
+    await expect(field(page)).toHaveValue('one')
+    await expect(page.getByText('Taken back from the trash.')).toBeVisible()
+    expect(harbor.files()).toEqual(['Logs/2026-12-01-070000.md', ENTRY])
+  }
   expect(laptop.problems).toEqual([])
 })
 

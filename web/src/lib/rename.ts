@@ -1,7 +1,6 @@
 // What it takes to give a note or a folder another path: a name that can be had,
 // and links that still lead where they led.
 import type { Asset } from './api.ts'
-import { kept, words } from './diff.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
 import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, noteEnd, NOTE_LINK, same, TIME_NAME, within } from './text.ts'
@@ -70,12 +69,13 @@ const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]
 const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
 
 /** The text with every link to a note or a file changed. Code stays as it is. */
-export function changeLinks(text: string, change: (target: string, plain: boolean) => string): string {
+export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string): string {
   if (!/\[\[|\][(:]/.test(text)) return text
+  let now = ''
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
     const target = angle ? url.slice(1, -1) : url
-    const next = NOTE_LINK.test(target) || FILE_LINK.test(target) ? change(target, true) : target
+    const next = NOTE_LINK.test(target) || FILE_LINK.test(target) ? change(target, true, now) : target
     if (next === target) return all
     const [name, part] = cut(next)
     return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s()<>]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0')) + part)
@@ -90,8 +90,9 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     if (/^ {0,3}\S/.test(line)) list = isListLine(line, 0) || (list && !blank)
     blank = line.trim() === ''
     if (before || inside || code) return line
+    now = line
     return line.replace(DEFINITION, lead).replace(LINK, (all, _code, wiki?: string, url?: string) =>
-      wiki ? '[[' + change(wiki.replace(/\\$/, ''), false) + (wiki.endsWith('\\') ? '\\' : '') // \| in a table
+      wiki ? '[[' + change(wiki.replace(/\\$/, ''), false, line) + (wiki.endsWith('\\') ? '\\' : '') // \| in a table
         : url ? lead(all, url) : all)
   }).join('\n')
 }
@@ -141,23 +142,12 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
     .find(name => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path)
 }
 
-/** For each link of a text, whether it was in the one before it. */
-function older(before: string, text: string): boolean[] {
-  const lines = (text: string) => {
-    const links: string[] = []
-    return changeLinks(text, target => `\0${links.push(target) - 1}\0`).split('\n').map(line =>
-      line.split(/(\0\d+\0)/).flatMap((part, i) => i % 2 ? '\0' + links[Number(part.slice(1, -1))] : words(part)))
-  }
-  const now = lines(text), same = kept(lines(before), now)
-  return now.flatMap((line, i) => line.flatMap((part, j) => part.length > 1 && part.startsWith('\0') ? same[i][j] : []))
-}
-
 /** Keeps links working when the note or the folder at from goes to to. Notes and
  *  files are all of them as they were before, and here is what there is now. The result
  *  takes a text and the path it was at, and gives back the text with new links where the
  *  old ones would lead somewhere else. If somebody else wrote in it after the move, before
- *  is the text without that. A link that came with it is about what is there now, if it leads
- *  anywhere. */
+ *  is the text without that. A link in a line that came with it is about what is there now,
+ *  if it leads anywhere. */
 export function relinker(notes: Named[], from: string, to: string, files: Asset[] = [], here?: Named[]): (text: string, path: string, before?: string) => string {
   const now = (path: string) => moved(path, from, to)
   // Only a note that is called the same can be what a link means, or be in its way.
@@ -166,9 +156,8 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
   const find = finder(files), findNow = finder(files.map(file => ({ ...file, path: now(file.path) })))
   return (text, path, before) => {
-    let old: boolean[] | undefined, count = 0
-    return changeLinks(text, (target, plain) => {
-      const nth = count++
+    const old = before === undefined ? null : new Set(before.split('\n'))
+    return changeLinks(text, (target, plain, line) => {
       const [said, part] = cut(target)
       const write = (to: string) => (plain ? to.replace(/[%#]/g, encodeURIComponent) : to) + part
       const name = named(said, plain)
@@ -176,7 +165,7 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       const goal = note ?? find(name, path)?.path
       if (!goal) return target
       const called = after.get(last(name)) ?? []
-      if (before !== undefined && (linked(name, now(path), called) ?? findNow(name, now(path))) && !(old ??= older(before, text))[nth]) return target
+      if (old && !old.has(line) && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
       // A link that every app can follow stays one.
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
       if ((note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target

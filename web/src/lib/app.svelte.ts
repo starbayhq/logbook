@@ -744,11 +744,13 @@ export class App {
         if (id !== undefined) moving.from = from = this.store.note(id)?.path ?? from // it may have moved since the owner saw it, and the links with it
         this.#moving = links || id !== undefined ? moving : null
         if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
-        const every = this.store.all(), relink = relinker(every.filter(note => note.trashed === undefined), from, to, moving.files)
-        if (this.store.server.etag && !this.#sync.partly) moving.was = Object.fromEntries(every.map(note => {
-          const { id, path, base, rev } = note, text = textOf(note)
-          return [id, { path, base, rev, text: relink(text, path) === text ? undefined : text }]
-        }))
+        if (this.#moving && this.store.server.etag && !this.#sync.partly) {
+          const every = this.store.all(), relink = relinker(every.filter(note => note.trashed === undefined), from, to, moving.files)
+          moving.was = Object.fromEntries(every.map(note => {
+            const { id, path, base, rev } = note, text = textOf(note)
+            return [id, { path, base, rev, text: relink(text, path) === text ? undefined : text }]
+          }))
+        }
         await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
         if (id === undefined) await this.#sync.moveFolder(from, to)
         else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
@@ -817,8 +819,8 @@ export class App {
     const here = this.store.all().filter(note => note.trashed === undefined)
     const all = here.flatMap(note => {
       const path = moved(note.path, to, from)
-      const then = known?.[note.id] ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
-      return known && !then ? [] : { note, path, before: then && then.base !== note.base && then.rev !== note.rev ? then.text ?? '' : undefined }
+      const same = known?.[note.id], then = same ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
+      return known && !then ? [] : { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
     })
     const relink = relinker(all, from, to, files, here)
     for (const { note, path, before } of all) {
@@ -830,7 +832,6 @@ export class App {
     }
     if (!changed.length) return this.#moved()
     this.store.editAll(changed.map(one => [one.id, one.after]), true)
-    void this.store.flush()
     this.say(updated(changed.length).trim())
     this.#sync.soon(0)
   }
@@ -906,7 +907,7 @@ export class App {
 
   /** Takes something out of the trash. A note is opened. */
   takeBack = (one: Trashed) => this.#takeBack(one)
-  async #takeBack({ path, from }: Trashed) {
+  async #takeBack({ path, from }: Pick<Trashed, 'path' | 'from'>) {
     const to = spelled(from, this.folders(), same) // the folder may have other capitals now
     let now: { path: string }
     if (isNote(from)) {
@@ -948,14 +949,12 @@ export class App {
         this.#left(this.open)
         return this.#begin(id)
       }
-      // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash.
-      try {
-        const { notes } = await this.#sync.trashed(), path = this.store.binned.get(id)
-        // Without an answer, only the name tells which one it is. The server adds -2 to one that is taken.
-        const there = notes.filter(one => path ? one.path === path : one.from === from)
-        if (there.length === 1) await this.#takeBack({ ...there[0], from: from! })
-        else this.say(there.length ? 'The trash has more than one note with this name. Take it back there.' : 'It is not in the trash any more.')
-      } catch (error) { this.say(why(error), 'Undo', undo) }
+      // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash. If
+      // its answer got lost, nobody knows under which name.
+      const path = this.store.binned.get(id)
+      if (!path) return this.say('It is in the trash by now. Open the trash to take it back.')
+      try { await this.#takeBack({ path, from: from! }) }
+      catch (error) { this.say(why(error), 'Undo', undo) }
     }
     this.say(text, 'Undo', undo)
   }
@@ -1047,7 +1046,9 @@ export class App {
     this.unsure = !await this.store.gather()
     this.#refresh()
     if (this.unsure && !warned || this.#unsent().some(one => !told.includes(one))) return
-    void signOut().catch(() => {})
+    const ending = signOut()
+    if (leaving()) void ending.catch(() => {}) // the next start asks again
+    else try { await ending } catch (error) { return this.say(why(error)) }
     await this.store.erase()
     this.#share('')
     localStorage.removeItem('logbook.folders')

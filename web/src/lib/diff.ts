@@ -36,33 +36,7 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   return out.concat(a.slice(a.length - end).map(text => [' ', text]))
 }
 
-export const words = (text: string) => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^]/gu) ?? []
-
-/** Which parts of a text were in the one before it. Both come as lines, cut into parts. Only lines
- *  that differ are compared part by part, as all of them would take too long. */
-export function kept(before: string[][], now: string[][]): boolean[][] {
-  const left = { pairs: MOST }
-  const out: boolean[][] = []
-  let old: string[] = [], fresh: string[][] = []
-  const flush = () => {
-    const same = way(old, fresh.flat(), left).filter(([kind]) => kind !== '-').map(([kind]) => kind === ' ')
-    for (const line of fresh) out.push(same.splice(0, line.length))
-    old = []
-    fresh = []
-  }
-  let i = 0, j = 0
-  for (const [kind] of way(before.map(line => line.join('')), now.map(line => line.join('')), left)) {
-    if (kind === '-') old.push(...before[i++])
-    else if (kind === '+') fresh.push(now[j++])
-    else {
-      flush()
-      out.push(now[j++].map(() => true))
-      i++
-    }
-  }
-  flush()
-  return out
-}
+const words = (text: string) => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^]/gu) ?? []
 
 /** Two lines with the words that differ, or null if they have little in common. */
 function beside(a: string, b: string, left: { pairs: number }): [Line, Line] | null {

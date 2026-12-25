@@ -91,7 +91,7 @@ export const leaving = () => localStorage.getItem(LEAVING) !== null
  *  later, and until then this device asks it for nothing else. */
 export async function signOut() {
   const ended = localStorage.getItem(SESSION)
-  localStorage.setItem(LEAVING, '1')
+  try { localStorage.setItem(LEAVING, '1') } catch { /* it is full, so the server has to hear of it now */ }
   await call('DELETE', '/api/session', {}) // with a body, it goes out even if the window closes
   if (localStorage.getItem(SESSION) !== ended) return // the owner has signed in again since
   localStorage.removeItem(SESSION)

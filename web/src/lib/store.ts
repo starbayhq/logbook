@@ -34,10 +34,11 @@ export interface Server {
 /** The longest a keystroke waits in memory before it is written. */
 const PAUSE = 200
 
-/** How long other windows get to hand over what they did not write yet. */
-const HAND_OVER = 250
+/** How long other windows get to hand over what they did not write yet. One can be busy. */
+const HAND_OVER = 3000
 
-/** Where a window that closes leaves what is only in memory. Each has its own place. */
+/** Where a window that closes leaves what is only in memory. Each has its own place, and holds a lock with
+ *  that name for as long as it is open. */
 const LEFT = 'logbook.left.'
 const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
 
@@ -51,12 +52,10 @@ interface Heard {
   ids: string[]
   server?: boolean
   files?: boolean
-  /** Somebody signs out, so everything that is only in memory has to be written now. */
+  /** Somebody signs out, and has to know of everything that is only in memory. */
   leave?: boolean
-  /** The window with this name could not do that. */
-  holds?: string
-  /** But now it could. */
-  wrote?: string
+  /** The answer, with the name of the window. What it writes for others on the device can take a moment to be seen. */
+  typed?: [window: string, typed: Left[]]
   binned?: [id: string, path: string]
 }
 
@@ -87,8 +86,7 @@ export class Store {
   #writing: Promise<boolean> | null = null
   #batch: [string, Typed][] = []
   #left = LEFT + crypto.randomUUID()
-  /** Other windows with words that this device did not take. */
-  #holding = new Set<string>()
+  #heard = (_window: string, _typed: Left[]) => {}
   /** The device was signed out, so nothing of the notes may stay. */
   #erased = false
   #channel = new BroadcastChannel('logbook')
@@ -96,16 +94,11 @@ export class Store {
   constructor() {
     this.#db.onstale = () => this.onstale()
     this.#db.onerased = () => { this.#erased = true; this.onerased() }
+    void navigator.locks.request(this.#left, () => new Promise(() => {}))
     this.#channel.onmessage = async ({ data }: MessageEvent<Heard>) => {
       if (this.#erased) return
-      if (data.leave) {
-        const kept = this.#keep()
-        if (!kept) this.#channel.postMessage({ ids: [], holds: this.#left } satisfies Heard)
-        if (await this.flush() && !kept) this.#channel.postMessage({ ids: [], wrote: this.#left } satisfies Heard)
-        return
-      }
-      if (data.holds) return void this.#holding.add(data.holds)
-      if (data.wrote) return void this.#holding.delete(data.wrote)
+      if (data.leave) return this.#channel.postMessage({ ids: [], typed: [this.#left, this.#leaves()] } satisfies Heard)
+      if (data.typed) return this.#heard(...data.typed)
       if (data.binned) return void this.binned.set(...data.binned)
       if (data.files) return void await this.loadFiles()
       const found = await this.#db.run('readonly', async (notes, device) => {
@@ -232,42 +225,50 @@ export class Store {
   /** The window may be gone in a moment. A write reads the note first, and that takes too
    *  long then, but this is done at once. */
   async leave(): Promise<void> {
-    if (this.#erased) return
-    this.#keep() // if it is full, the write has to make it
+    if (this.#erased || !this.#typed.size) return
+    try { localStorage.setItem(this.#left, JSON.stringify(this.#leaves())) } catch { /* it is full, so the write has to make it */ }
     await this.flush()
   }
 
-  #keep(): boolean {
-    if (!this.#typed.size) return true
+  #leaves(): Left[] {
     const before = new Map(this.#writing ? this.#batch : [])
-    const typed: Left[] = [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
-    try { localStorage.setItem(this.#left, JSON.stringify(typed)) } catch { return false }
-    return true
+    return [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
   }
 
   async #takeOver(key: string) {
     const typed: Left[] = JSON.parse(localStorage.getItem(key) ?? '[]')
     if (!typed.every(one => one.from.path)) throw new Error('An older Logbook left this')
+    await this.#adopt(typed)
+    if (await this.flush()) localStorage.removeItem(key)
+  }
+
+  async #adopt(typed: Left[]) {
+    if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
     const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
       && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
-    if (!stored) return localStorage.removeItem(key) // signed out
+    if (!stored) return // signed out
     typed.forEach(({ id, text, at, from, moved, before }, i) => {
       const note = stored[i]
       if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, moved, from: note && textOf(note) === before ? note : from })
     })
-    if (await this.flush()) localStorage.removeItem(key)
   }
 
   /** Brings here what other windows have only in memory, and what one that closed could not write.
-   *  False: this device does not give or take everything, so there may be more. */
+   *  False: a window or this device does not give everything, so there may be more. */
   async gather(): Promise<boolean> {
-    this.#holding.clear()
-    this.#channel.postMessage({ ids: [], leave: true } satisfies Heard)
-    await new Promise(resolve => setTimeout(resolve, HAND_OVER))
-    let all = !this.#holding.size
+    const open = (await navigator.locks.query()).held?.map(lock => lock.name!) ?? []
+    const others = open.filter(name => name.startsWith(LEFT) && name !== this.#left)
+    const answers = new Map<string, Left[]>()
+    if (others.length) await new Promise<void>(resolve => {
+      this.#heard = (window, typed) => { if (answers.set(window, typed) && others.every(one => answers.has(one))) resolve() }
+      this.#channel.postMessage({ ids: [], leave: true } satisfies Heard)
+      setTimeout(resolve, HAND_OVER)
+    })
+    let all = others.every(one => answers.has(one))
     const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
-    // While something of this window waits to be written, that of another one could take its place.
-    for (const key of left()) if (key !== this.#left) await (await this.flush() ? this.#takeOver(key).catch(no) : no('no room'))
+    await this.flush()
+    for (const typed of answers.values()) await this.#adopt(typed).catch(no)
+    for (const key of left()) if (key !== this.#left && !answers.has(key)) await this.#takeOver(key).catch(no)
     await this.flush()
     await this.load().catch(no)
     return all

@@ -373,7 +373,7 @@ for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells o
   expect(laptop.problems).toEqual([])
 })
 
-test('signing out works when this device has no room to write that down', async ({ harbor }) => {
+test('signing out works when this device has no room to write that down, also without a connection', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await expect(page.locator('.sync')).toHaveText('Synced')
@@ -382,19 +382,66 @@ test('signing out works when this device has no room to write that down', async 
     let size = 5 << 20
     while (size >= 1) try { localStorage.setItem('other', (localStorage.getItem('other') ?? '') + 'x'.repeat(size)) } catch { size = Math.floor(size / 2) }
   })
-  const out = async () => {
-    await page.getByRole('button', { name: 'Sign out…' }).click()
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  }
-  await page.getByRole('button', { name: 'Settings' }).click()
   harbor.cut()
-  await out()
-  await expect(page.getByText('This needs a connection, so try again later.')).toBeVisible()
-  harbor.wire = 'fine'
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()
+  harbor.wire = 'fine'
   await page.reload()
   await expect(page.getByLabel('Access key')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => /session|leaving/.test(key)))).toEqual([])
+  expect(laptop.problems).toEqual([])
+})
+
+test('signing out asks again if words are newer than what was told', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'before\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  const other = await laptop.window()
+  await field(other).fill('a draft')
+  await expect(status(other)).toHaveText('Saved on device')
+  await other.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') } })
+  await field(other).fill('a draft and the last words')
+  await expect(status(other)).toHaveText('Not saved')
+  const dialog = page.getByRole('dialog')
+  const kept = async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download it' }).click()])
+    return readFileSync(await download.path(), 'utf8')
+  }
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await expect(dialog).toContainText('1 note is not on the server yet and would be lost.')
+  expect(await kept()).not.toContain('the last words')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+  expect(await kept()).toContain('a draft and the last words')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Access key')).toBeVisible()
+  expect(laptop.problems).toEqual([])
+})
+
+for (const how of ['Cancel', 'Escape']) test(`${how} still stops signing out while it waits for another window`, async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'before\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('before')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  const over = other.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end;) { /* on */ } })
+  await page.waitForTimeout(200)
+  // With the keys, as a click of the test can take two seconds while the other window does nothing.
+  await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
+  if (how === 'Cancel') await page.getByRole('button', { name: 'Cancel' }).press('Enter')
+  await page.keyboard.press('Escape')
+  await over
+  await field(page).fill('on with it')
+  await page.waitForTimeout(500)
+  await expect(field(page)).toHaveValue('on with it')
+  await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md')).toBe('on with it\n')
   expect(laptop.problems).toEqual([])
 })
 

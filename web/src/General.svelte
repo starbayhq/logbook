@@ -5,10 +5,10 @@
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
   let theme = $state(window.logbookTheme())
-  let leaving = $state(false)
   let kept = $state<boolean | null>(null)
   let refused = $state(false)
   const was = new Left()
+  $effect(() => () => app.askOut(false))
 
   void navigator.storage?.persisted?.().then(yes => { kept = yes })
 
@@ -59,18 +59,19 @@
 
 <section>
   <h2>This device</h2>
-  {#if !leaving}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => { leaving = true; app.unsure = false }}>Sign out…</button>{/if}
+  {#if !app.out}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => app.askOut(true)}>Sign out…</button>{/if}
   <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
     {app.offlineReady ? 'Ready offline' : app.complete ? 'Getting the app ready for offline' : 'Not ready offline yet'}.</p>
   {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
     <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
-  {#if leaving}
-    <p class="warn" id="out">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
+  {#if app.out}
+    <p class="warn" id="out" aria-live="polite">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
+      {app.newer ? 'Some of it is newer than a moment ago.' : ''}
       {app.unsure ? 'Logbook could not read everything on this device or in its other windows, so more may be lost.' : ''} Signing out removes all notes from this device.</p>
     <div class="actions">
       <button class="button" onclick={() => app.signOut()}>Sign out</button>
       {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download {app.counts.waiting === 1 ? 'it' : 'them'}</button>{/if}
-      <button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); leaving = false }}>Cancel</button>
+      <button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); app.askOut(false) }}>Cancel</button>
     </div>
   {/if}
 </section>

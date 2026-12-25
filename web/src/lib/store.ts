@@ -260,10 +260,14 @@ export class Store {
     const others = open.filter(name => name.startsWith(LEFT) && name !== this.#left)
     const answers = new Map<string, Left[]>()
     if (others.length) await new Promise<void>(resolve => {
-      this.#heard = (window, typed) => { if (answers.set(window, typed) && others.every(one => answers.has(one))) resolve() }
+      this.#heard = (window, typed) => {
+        answers.set(window, typed)
+        if (others.every(one => answers.has(one))) resolve()
+      }
       this.#channel.postMessage({ ids: [], leave: true } satisfies Heard)
       setTimeout(resolve, HAND_OVER)
     })
+    this.#heard = () => {}
     let all = others.every(one => answers.has(one))
     const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
     await this.flush()

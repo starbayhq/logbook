@@ -114,7 +114,10 @@
       find: (target, from) => app.linked(target, from), text: () => '', frames: false,
       address: (name, from) => {
         const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
-        return data ? made[made.push(deviceAddress(data)) - 1] : fileAddress(name, from)
+        if (!data) return fileAddress(name, from)
+        const url = deviceAddress(data)
+        made.push(url)
+        return url
       },
     }) }).content.querySelectorAll('a')
     const [link, ...more] = links(text)

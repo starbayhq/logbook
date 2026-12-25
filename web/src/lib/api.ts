@@ -90,8 +90,9 @@ export const leaving = () => localStorage.getItem(LEAVING) !== null
 /** Only the server can end a session. Without a connection it hears of it
  *  later, and until then this device asks it for nothing else. */
 export async function signOut() {
-  const ended = localStorage.getItem(SESSION)
-  try { localStorage.setItem(LEAVING, '1') } catch { /* it is full, so the server has to hear of it now */ }
+  const ended = JSON.stringify({ secret: session().secret })
+  localStorage.setItem(SESSION, ended) // without the address of the files, there is room for the next line on a full device too
+  localStorage.setItem(LEAVING, '1')
   await call('DELETE', '/api/session', {}) // with a body, it goes out even if the window closes
   if (localStorage.getItem(SESSION) !== ended) return // the owner has signed in again since
   localStorage.removeItem(SESSION)

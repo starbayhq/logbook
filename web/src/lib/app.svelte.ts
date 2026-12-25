@@ -1033,22 +1033,32 @@ export class App {
     return true
   }
 
-  #unsent = () => [...this.store.unsent().map(note => note.id), ...this.store.files.keys()]
+  /** What would be lost without this device: the words by note, and files. */
+  #unsent = () => new Map([...this.store.unsent().map(note => [note.id, note.draft!] as const), ...[...this.store.files.keys()].map(name => [name, ''] as const)])
 
-  /** This device did not say everything that it has, so there may be more to lose than anybody knows. */
+  /** The same as the owner was told when they asked to sign out. Null: they did not, or not any more. */
+  out = $state.raw<Map<string, string> | null>(null)
+  /** Some of it is not what they were told before. */
+  newer = $state(false)
+  /** This device or a window did not give everything that it has, so there may be more to lose than anybody knows. */
   unsure = $state(false)
+
+  askOut(yes: boolean) {
+    this.out = yes ? this.#unsent() : null
+    this.newer = this.unsure = false
+  }
 
   /** The notes go first, however long the server takes. Without its answer, the
    *  next start asks it again. If there is more to lose than the owner was told,
    *  nothing happens and they are told again. */
   async signOut() {
-    const told = this.#unsent(), warned = this.unsure
-    this.unsure = !await this.store.gather()
+    const told = this.out
+    const all = await this.store.gather()
     this.#refresh()
-    if (this.unsure && !warned || this.#unsent().some(one => !told.includes(one))) return
-    const ending = signOut()
-    if (leaving()) void ending.catch(() => {}) // the next start asks again
-    else try { await ending } catch (error) { return this.say(why(error)) }
+    if (!told || told !== this.out) return // they changed their mind meanwhile
+    const now = this.#unsent(), newer = [...now].some(([one, text]) => told.get(one) !== text)
+    if (newer || !all && !this.unsure) return void Object.assign(this, { out: now, newer, unsure: !all })
+    void signOut().catch(() => {})
     await this.store.erase()
     this.#share('')
     localStorage.removeItem('logbook.folders')

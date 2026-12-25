@@ -1042,6 +1042,9 @@ export class App {
   newer = $state(false)
   /** This device or a window did not give everything that it has, so there may be more to lose than anybody knows. */
   unsure = $state(false)
+  /** How often they were asked again. For a moment after that, nobody can say yes, as a double click would. */
+  again = $state(0)
+  early = $state(false)
 
   askOut(yes: boolean) {
     this.out = yes ? this.#unsent() : null
@@ -1057,7 +1060,10 @@ export class App {
     this.#refresh()
     if (!told || told !== this.out) return // they changed their mind meanwhile
     const now = this.#unsent(), newer = [...now].some(([one, text]) => told.get(one) !== text)
-    if (newer || !all && !this.unsure) return void Object.assign(this, { out: now, newer, unsure: !all })
+    if (newer || !all && !this.unsure) {
+      Object.assign(this, { out: now, newer, unsure: !all, again: this.again + 1, early: true })
+      return void setTimeout(() => { this.early = false }, 1000)
+    }
     void signOut().catch(() => {})
     await this.store.erase()
     this.#share('')
@@ -1086,6 +1092,7 @@ export class App {
     const waiting = this.store.unsent()
     if (waiting.length) save('logbook-not-synced.md', waiting.map(note => `<!-- ${note.path} -->\n\n${bytesOf(note)}`).join('\n\n'))
     this.downloadFiles([...this.store.files.values()])
+    if (this.out) Object.assign(this, { out: this.#unsent(), newer: false }) // now this is what they know of
   }
 
   downloadFiles(files: Waiting[]) { for (const file of files) save(file.name, file.data) }

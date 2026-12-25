@@ -65,13 +65,13 @@
   {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
     <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
   {#if app.out}
-    <p class="warn" id="out" aria-live="polite">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
+    <p class="warn" id="out">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
       {app.newer ? 'Some of it is newer than a moment ago.' : ''}
       {app.unsure ? 'Logbook could not read everything on this device or in its other windows, so more may be lost.' : ''} Signing out removes all notes from this device.</p>
     <div class="actions">
-      <button class="button" onclick={() => app.signOut()}>Sign out</button>
+      <button class="button" disabled={app.early} onclick={() => app.signOut()}>Sign out</button>
       {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download {app.counts.waiting === 1 ? 'it' : 'them'}</button>{/if}
-      <button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); app.askOut(false) }}>Cancel</button>
+      {#key app.again}<button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); app.askOut(false) }}>Cancel</button>{/key}
     </div>
   {/if}
 </section>

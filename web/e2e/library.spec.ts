@@ -423,6 +423,54 @@ test('signing out asks again if words are newer than what was told', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
+for (const how of ['a double click', 'Enter twice']) test(`${how} does not say yes to what nobody has read yet`, async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'before\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  const other = await laptop.window()
+  const write = async (text: string) => { await field(other).fill(text); await expect(status(other)).toHaveText('Saved on device') }
+  await write('a draft')
+  const dialog = page.getByRole('dialog'), out = page.getByRole('button', { name: 'Sign out', exact: true })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).dblclick()
+  await expect(dialog).toContainText('1 note is not on the server yet and would be lost.')
+  await write('a newer draft')
+  if (how === 'Enter twice') {
+    await out.focus()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Cancel' })).toHaveAccessibleDescription(/Some of it is newer than a moment ago/)
+  } else {
+    const at = (await out.boundingBox())!
+    for (const _ of 'ab') { await page.mouse.click(at.x + 9, at.y + 9); await page.waitForTimeout(150) }
+    await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+  }
+  // What was downloaded is what they know of. After Undo it is something else again.
+  await write('another one')
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download it' }).click()])
+  await expect(dialog).not.toContainText('newer')
+  await write('a newer draft')
+  await out.click()
+  await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.keyboard.press('Escape')
+  await expect(field(page)).toHaveValue('a newer draft')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a double click on a phone only asks', async ({ harbor }) => {
+  const page = await (await harbor.device('phone', { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true })).signIn('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).scrollIntoViewIfNeeded()
+  const at = (await page.getByRole('button', { name: 'Sign out…' }).boundingBox())!
+  for (const _ of 'ab') { await page.mouse.click(at.x + 9, at.y + 9); await page.waitForTimeout(150) }
+  await expect(page.getByRole('dialog')).toContainText('Every note is on the server.')
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
+})
+
 for (const how of ['Cancel', 'Escape']) test(`${how} still stops signing out while it waits for another window`, async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'before\n')
   const laptop = await harbor.device()

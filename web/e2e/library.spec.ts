@@ -443,6 +443,8 @@ for (const how of ['a double click', 'Enter twice']) test(`${how} does not say y
     await expect(dialog).toContainText('Some of it is newer than a moment ago.')
     await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await expect(page.getByRole('button', { name: 'Cancel' })).toHaveAccessibleDescription(/Some of it is newer than a moment ago/)
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Sign out…' }).click()
   } else {
     const at = (await out.boundingBox())!
     for (const _ of 'ab') { await page.mouse.click(at.x + 9, at.y + 9); await page.waitForTimeout(150) }

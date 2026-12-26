@@ -4,7 +4,7 @@
   import { bytesOf, isWaiting, type Note } from './lib/model.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, shortDate, when } from './lib/dates.ts'
-  import { parts, snippet } from './lib/search.ts'
+  import { parts, pattern, snippet } from './lib/search.ts'
   import { folder, isBlank, summary } from './lib/text.ts'
   import type { Row } from './lib/tree.ts'
   import Icon from './Icon.svelte'
@@ -16,6 +16,8 @@
   let limit = $derived.by(() => { void app.query; void app.scope; return PAGE })
   let box: HTMLElement
   const searching = $derived(!isBlank(app.query))
+  const terms = $derived(pattern(app.query))
+  const markedWords = $derived(pattern(app.query, true))
 
   const names = new WeakMap<Note, { title: string; preview: string }>()
   function name(note: Note) {
@@ -32,7 +34,7 @@
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
-      const found = searching ? snippet(bytesOf(note), app.query, title) : ''
+      const found = searching ? snippet(bytesOf(note), terms, title) : ''
       return {
         note, title, group: first ? group : '',
         mark: searching ? shortDate(note.modified, now) : mark,
@@ -54,7 +56,7 @@
   })
 </script>
 
-{#snippet marked(line: string)}{#each searching ? parts(line, app.query) : [{ text: line, hit: false }] as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet marked(line: string)}{#each searching ? parts(line, markedWords) : [{ text: line, hit: false }] as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <nav aria-label="Notes" bind:this={box}>
   {#if app.tags.length}
@@ -69,7 +71,7 @@
     {#each rows as { note, title, group, mark, preview, place } (note.id)}
       <li>
         {#if group}<h2>{group}</h2>{/if}
-        <button id={'note-' + note.id} class="row" aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id)}
+        <button id={'note-' + note.id} class="row" aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id, 'result')}
           oncontextmenu={event => onmenu(event, rowOf(note), title)} onkeydown={event => onkey(event, rowOf(note))}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
           <span class="title">{@render marked(title)}</span>

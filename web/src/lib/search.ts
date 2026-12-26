@@ -73,26 +73,40 @@ export function search(notes: Note[], query: string): Note[] {
   return found.flat()
 }
 
+/** What to mark, longest first when words overlap. Only the list marks tags. */
+export function pattern(query: string, list = false): RegExp | undefined {
+  if (query.length > 1000) return // a tag can be as long as a note, and no pattern can
+  const all = words(query).filter(word => list || asked(word) === undefined)
+    .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
+  if (all.length) return new RegExp(`(${all.join('|')})`, 'gi')
+}
+
+/** The list makes each pattern once for all its rows. */
+type Query = string | RegExp | undefined
+
 /** The first line with one of the words in it, cut around the word and without its Markdown.
  *  The line with the title says nothing new, so the next one is better. */
-export function snippet(raw: string, query: string, title = ''): string {
-  const lower = raw.toLowerCase()
-  if (lower.length !== raw.length) return '' // a letter that grew: places would be off
-  const all = words(query).filter(word => asked(word) === undefined) // the line with the tag says less than the first one
-  const first = (text: string, from = 0) => Math.min(...all.map(word => text.indexOf(word, from)).filter(at => at >= 0))
-  for (let at = first(lower), times = 0; at < Infinity && times < 9; times++) {
+export function snippet(raw: string, query: Query, title = ''): string {
+  const mark = typeof query === 'string' ? pattern(query) : query
+  if (!mark) return ''
+  mark.lastIndex = 0
+  for (let times = 0; times < 9; times++) {
+    const found = mark.exec(raw)
+    if (!found) break
+    const at = found.index
     const start = Math.max(raw.lastIndexOf('\n', at) + 1, at - 500), end = raw.indexOf('\n', at)
     const line = plain(raw.slice(start, Math.min(end < 0 ? raw.length : end, at + 500)).trim())
-    const here = first(line.toLowerCase()) // Infinity: it was only in the address of a link
-    if (here < Infinity && line !== title) return (here > 30 ? '…' : '') + line.slice(Math.max(0, here - 30), here + 120).trim()
-    at = end < 0 ? Infinity : first(lower, end)
+    const here = line.search(mark) // -1: it was only in the address of a link
+    if (here >= 0 && line !== title) return (here > 30 ? '…' : '') + line.slice(Math.max(0, here - 30), here + 120).trim()
+    if (end < 0) break
+    mark.lastIndex = end + 1
   }
   return ''
 }
 
 /** The line cut into parts, to mark the words that were found. */
-export function parts(line: string, query: string): { text: string; hit: boolean }[] {
-  const all = words(query).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
-  if (!all.length || query.length > 1000) return [{ text: line, hit: false }] // a tag can be as long as a note, and no pattern can
-  return line.split(new RegExp(`(${all.join('|')})`, 'gi')).map((text, i) => ({ text, hit: i % 2 === 1 })).filter(part => part.text)
+export function parts(line: string, query: Query): { text: string; hit: boolean }[] {
+  const mark = typeof query === 'string' ? pattern(query, true) : query
+  if (!mark) return [{ text: line, hit: false }]
+  return line.split(mark).map((text, i) => ({ text, hit: i % 2 === 1 })).filter(part => part.text)
 }

@@ -86,6 +86,8 @@ export class App {
   /** Entries are the notes in one folder, named after the moment they were made. */
   scope = $state<Scope>('log')
   query = $state('')
+  /** Each choice in the results goes to the words again, even in the same note. */
+  result = $state.raw<{ note: Note; query: string }>()
   /** Those that the word being typed in the search can become. */
   tags = $state.raw<ReturnType<typeof tags>>([])
   /** The open note. Null is a blank page, which becomes a note once something is on it. */
@@ -439,6 +441,7 @@ export class App {
 
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. */
   #back() {
+    if (!this.#stays) this.result = undefined
     const { show, id, top = 0 } = history.state ?? {}
     this.show = show ?? (this.scope === 'log' ? 'page' : 'list')
     const stays = this.#stays || narrow() && this.show === 'list'
@@ -487,7 +490,7 @@ export class App {
     }).catch(() => {})
   }
 
-  select(id: string, focus = false) {
+  select(id: string, how?: 'result' | 'enter') {
     this.#picked = true
     if (!id) return this.focusEditor()
     if (id !== this.open) {
@@ -497,13 +500,20 @@ export class App {
       this.#left(before)
     }
     if (narrow() && this.show === 'list') this.#go('page')
-    if (focus) this.focusEditor()
+    if (how && this.page && !isBlank(this.query)) {
+      this.goal = ''
+      this.result = { note: this.page, query: this.query }
+    }
+    if (how === 'enter') this.focusEditor()
   }
 
   /** Between writing and reading. A blank page has nothing to read. */
   read() {
     if (this.reading && this.fixed()) this.#refuse()
-    else this.reading = !this.reading && Boolean(this.page)
+    else {
+      this.result = undefined
+      this.reading = !this.reading && Boolean(this.page)
+    }
   }
 
   /** The note that a link in the note at from means. #Names is a place in that note itself. */
@@ -593,6 +603,7 @@ export class App {
       record('replaceState', { ...state, top: this.depth() })
       record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
     }
+    this.result = undefined
     this.#visit(note)
     this.goal = this.reading ? goal : ''
   }
@@ -687,6 +698,7 @@ export class App {
   }
 
   find(query: string) {
+    this.result = undefined
     this.query = query
     this.#picked = false
     this.#refresh()
@@ -710,7 +722,7 @@ export class App {
       this.create()
       this.type(text)
       this.focusEditor(true)
-    } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', true)
+    } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', 'enter')
   }
 
   /** To the next note down the list, or up. */
@@ -718,8 +730,8 @@ export class App {
     if (this.#listTimer) this.#refresh()
     const at = this.list.findIndex(note => note.id === this.open)
     // The first arrow after new words goes to the first note they found.
-    const next = this.list[at < 0 || at > 0 && this.query && !this.#picked ? 0 : at + by]
-    if (next) this.select(next.id)
+    const next = this.list[at < 0 || this.query && !this.#picked ? 0 : at + by]
+    if (next) this.select(next.id, 'result')
   }
 
   #newPath() {

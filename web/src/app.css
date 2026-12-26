@@ -46,6 +46,8 @@
 *, ::before, ::after { box-sizing: border-box; }
 /* Not every ::selection: with a rule for the page itself, Chrome styles each line of a long note again for every dialog. */
 body *::selection { background: #486356; color: #fff1d8; }
+main::highlight(matches) { color: var(--accent); }
+main::highlight(current) { color: var(--accent); background-color: var(--tint); text-decoration: underline; }
 html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body { background: var(--background); color: var(--text); font: 0.875rem/1.5 var(--sans); -webkit-tap-highlight-color: transparent; overflow: hidden; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }

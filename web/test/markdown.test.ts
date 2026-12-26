@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, continueList, insertLinks, linkAt, paint, shiftLines, tasks, toggleBullet, toggleMarker, toggleTask, typedBox, type Change } from '../src/lib/markdown.ts'
-import { parts, search, snippet, tags } from '../src/lib/search.ts'
+import { parts, pattern, search, snippet, tags } from '../src/lib/search.ts'
 import { toEditor } from '../src/lib/text.ts'
 import { newNote } from '../src/lib/model.ts'
 
@@ -123,6 +123,18 @@ test('search', () => {
   assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), 'harbor'), '…' + 'x '.repeat(15) + 'harbor ' + ('y '.repeat(57)).trim())
   assert.deepEqual(parts('a.b a+b', 'A+B').map(p => p.hit), [false, true])
   assert.equal(parts('a', '#' + 'a'.repeat(100_000)).length, 1) // a link in a note can ask for it
+})
+
+test('words are marked the same way as in the list, except for tags', () => {
+  const query = 'port PORTER #bay [ * \\', line = 'Porter [*\\ at the port'
+  const matches = [...line.matchAll(pattern(query)!)].map(one => one[0])
+  assert.deepEqual(matches, ['Porter', '[', '*', '\\', 'port'])
+  assert.deepEqual(parts(line, query).filter(part => part.hit).map(part => part.text), matches)
+  assert.equal(pattern('#bay'), undefined)
+  assert.equal(pattern('#' + 'x'.repeat(100_000)), undefined)
+  const mark = pattern('#bay PORT')
+  assert.equal(snippet('Chart\n#bay\nThe port at night', mark), 'The port at night')
+  assert.equal(snippet('İzmir, the port', mark), 'İzmir, the port') // the same pattern, from the start
 })
 
 test('a note that is called what was searched comes before a folder that is', () => {

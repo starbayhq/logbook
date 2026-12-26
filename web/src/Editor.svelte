@@ -4,6 +4,7 @@
      Based on the notes editor in Starbay Pilot. MIT License. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
@@ -93,8 +94,17 @@
     names = []
     field.setSelectionRange(from, to)
     down = top
-    requestAnimationFrame(() => { scroller.scrollTop = Math.min(top, scroller.scrollHeight) })
+    requestAnimationFrame(() => { scroller.scrollTop = Math.min(down, scroller.scrollHeight) })
     look()
+  }
+
+  export function sheet() { return paper }
+
+  /** A tap or an arrow in the search must not bring up the keyboard. */
+  export function match(hit?: Hit) {
+    if (hit || document.activeElement === field) field.setSelectionRange(hit?.at ?? 0, hit?.at ?? 0)
+    reveal(scroller, hit?.range)
+    down = scroller.scrollTop
   }
 
   export function focus(end = false) {

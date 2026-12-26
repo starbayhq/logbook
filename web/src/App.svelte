@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { flushSync, untrack } from 'svelte'
+  import { flushSync, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { deviceAddress, fileAddress } from './lib/api.ts'
   import { App, serviceWorker } from './lib/app.svelte.ts'
+  import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, textOf, titleOf } from './lib/model.ts'
   import { exportName, isTimed, same, within } from './lib/text.ts'
@@ -71,6 +72,39 @@
   const title = $derived(app.page ? exportName(bytesOf(app.page), app.page.path).slice(0, -3) : '')
   const words = $derived(app.page ? textOf(app.page).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/gu)?.length ?? 0 : 0)
   $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
+
+  let matches = $state.raw<Hit[]>([])
+  let current = $state(0)
+  const count = $derived(Math.min(matches.length, LIMIT))
+
+  $effect(() => {
+    const result = app.result
+    if (!result) return
+    if (app.page !== result.note || app.query !== result.query) { app.result = undefined; return }
+    const view = app.reading ? reader : editor
+    const sheet = view?.sheet()
+    if (!sheet) return // the preview is still on its way
+    let here = true
+    void tick().then(() => { // the editor has painted its new text
+      if (!here) return
+      matches = hits(sheet, result.note, result.query, !app.reading)
+      if (CSS.highlights && matches.length) CSS.highlights.set('matches', new Highlight(...matches.slice(0, LIMIT).filter(one => !one.bare).map(one => one.range)))
+      step(0)
+    })
+    return () => {
+      here = false
+      matches = []
+      CSS.highlights?.delete('matches')
+      CSS.highlights?.delete('current')
+    }
+  })
+
+  function step(by: number) {
+    current = by ? (current + by + count) % count : 0
+    const hit = matches[current]
+    if (CSS.highlights && hit) CSS.highlights.set('current', new Highlight(hit.range))
+    ;(app.reading ? reader : editor)?.match(hit)
+  }
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
@@ -257,6 +291,9 @@
     else if (key === 'mod+k') run(event, () => show('menu'))
     else if (key === 'mod+s') run(event, () => app.shared ? app.type(app.shared) : app.retry()) // all else is saved already, so it only hurries
     else if (/^alt\+arrow(up|down)$/.test(key)) run(event, () => app.move(by))
+    else if (count && (key === 'f3' || key === 'mod+g')) run(event, () => step(1))
+    else if (count && (key === 'shift+f3' || key === 'mod+shift+g')) run(event, () => step(-1))
+    else if (count && key === 'escape') run(event, () => { app.result = undefined })
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (key === 'mod+z' && app.toast?.label === 'Undo' && !at.closest('textarea, input')) run(event, act)
@@ -359,8 +396,16 @@
         </button>
         {#if app.page && !app.quick}<button class="path" title="Rename or move (F2)" onclick={rename}>{@render whole(app.page.path)}</button>
         {:else}<span class="path">{#if app.page}{@render whole(app.page.path)}{:else}<span>{app.scope === 'log' || app.quick ? 'New entry' : app.into ? `New note in ${app.into}` : 'New note'}</span>{/if}</span>{/if}
-        <span class="words idle">{label('mod+k')} for commands</span>
-        {#if words}<span class="words">{words} {words === 1 ? 'word' : 'words'}</span>{/if}
+        <span class="matches" role="status">{#if count > 1}{current + 1} of {count}{matches.length > LIMIT ? '+' : ''}{/if}</span>
+        {#if count > 1}
+          <div class="steps">
+            <button class="icon" aria-label="Previous match" title="Previous match ({label('mod+shift+g')})" onclick={() => step(-1)}><Icon name="up" /></button>
+            <button class="icon" aria-label="Next match" title="Next match ({label('mod+g')})" onclick={() => step(1)}><Icon name="down" /></button>
+          </div>
+        {:else}
+          <span class="words idle">{label('mod+k')} for commands</span>
+          {#if words}<span class="words">{words} {words === 1 ? 'word' : 'words'}</span>{/if}
+        {/if}
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
@@ -458,7 +503,10 @@
   .path span:first-child:not(:last-child) { flex-shrink: 9999; }
   button.path { min-height: var(--control); }
   .state { display: grid; justify-items: end; line-height: 1rem; }
-  .state, .words { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
+  .matches:empty { position: absolute; }
+  .matches { font-variant-numeric: tabular-nums; }
+  .steps { display: flex; }
+  .state, .words, .matches { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
   .words { margin-inline-end: 0.5rem; }
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
   [aria-pressed="true"].icon { color: var(--accent); }
@@ -487,6 +535,11 @@
   .broken { height: 100%; display: grid; align-content: center; justify-items: start; gap: 1rem; max-width: 26rem; margin-inline: auto; padding: 1.5rem; }
   .broken h1 { font-size: 1.125rem; }
 
+  @container (max-width: 27rem) {
+    main > header:has(.steps) { gap: 0.25rem; padding-inline: 0.25rem; }
+    header:has(.steps) .path span:first-child:not(:last-child) { width: 0; }
+    header:has(.steps) .state { min-width: 0; overflow: hidden; }
+  }
   @container (max-width: 30rem) { .words { display: none; } }
   @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }
   @container (max-width: 16rem) {

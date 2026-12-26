@@ -5,6 +5,7 @@
   import { address as pathOf, type App } from './lib/app.svelte.ts'
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
+  import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { textOf, type Note } from './lib/model.ts'
   import { folder, isTimed, shownAt, type Sight } from './lib/text.ts'
@@ -13,6 +14,9 @@
   const text = $derived(textOf(note))
   let html = $state.raw('')
   let page: HTMLElement
+  let ready = $state.raw<typeof shown>()
+  export function sheet() { return ready?.id === note.id ? page : undefined }
+  export function match(hit?: Hit) { reveal(page, hit?.range) }
   untrack(() => app).depth = () => page?.scrollTop ?? 0
   /** What the page shows now. */
   let shown = { id: '', path: '', text: '', complete: false, round: 0 }
@@ -110,6 +114,7 @@
         }
       }
       if (app.goal) void jump()
+      ready = now
     })
   })
 

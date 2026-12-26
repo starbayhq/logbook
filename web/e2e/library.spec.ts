@@ -169,7 +169,8 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(past.getByRole('radio').nth(2)).toBeChecked()
   await expect(past.locator('b')).toHaveText(['dusk', 'dawn'])
   await past.getByRole('button', { name: 'Bring this version back' }).click()
-  await expect.poll(() => harbor.read(file)).toBe(mine)
+  await expect(past).toHaveCount(0)
+  expect(harbor.read(file)).toBe(mine)
   // Undo leaves alone what was written since.
   await page.keyboard.press('Control+e')
   await page.keyboard.type('Bring a torch. ')

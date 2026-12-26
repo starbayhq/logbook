@@ -234,7 +234,7 @@ func (v *Vault) Said(p, id string) (text string, err error) {
 	defer v.mu.Unlock()
 	_, err = v.version(p, id, &text)
 	if errors.Is(err, fs.ErrNotExist) {
-		err = ErrPath
+		err = &Conflict{}
 	}
 	return text, err
 }

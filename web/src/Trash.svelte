@@ -92,7 +92,7 @@
 {#if shown}
   <p>{shown.from}, in the trash since {fullDate(shown.modified)}.{#if taken}{' '}A note with this name is there now. It stays, and this one gets another name beside it.{/if}</p>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
-  {#if isNote(shown.from)}<pre tabindex="0" role="region" aria-label="The note" {@attach focus}>{toEditor(shown.text)}</pre>{/if}
+  {#if isNote(shown.from)}<pre class="raw" tabindex="0" role="region" aria-label="The note" {@attach focus}>{toEditor(shown.text)}</pre>{/if}
   {@render problem()}
   <div class="actions"><button class="button main" disabled={work.busy} onclick={takeBack}>Take it back</button></div>
 {:else}
@@ -118,6 +118,5 @@
 
 <style>
   pre ~ .actions { margin-bottom: 1rem; }
-  pre { flex: 1; min-height: 0; margin: 0.75rem 0 0; padding: 0.75rem; overflow: auto; border: 1px solid var(--line); background: var(--surface);
-    font: 0.875rem/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre { flex: 1; min-height: 0; }
 </style>

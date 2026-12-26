@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, files, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, type Asset, type Change, type Trashed } from './api.ts'
+import { addAgent, agents, exported, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Change, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { received } from './clip.ts'
 import { named } from './files.ts'
@@ -1172,6 +1172,24 @@ export class App {
     this.reading = false
     this.focusEditor(start.length)
     return true
+  }
+
+  /** What a note said before, and the text of one of these versions. */
+  versions = (id: string) => this.#sync.versions(id)
+  version = async (path: string, id: string) => toEditor(await version(this.store.server.vault!, path, id))
+  forget = (path: string) => forget(this.store.server.vault!, path)
+
+  /** The note says again what it said in an earlier version. */
+  bringBack({ id, path }: Note, text: string) {
+    const now = this.store.note(id)
+    if (!now) return this.#apart(path, text)
+    const last = textOf(now)
+    this.#put(id, text)
+    this.say('This version is back.', 'Undo', () => {
+      const note = this.store.note(id)
+      if (note && textOf(note) === text) this.#put(id, last)
+      else this.#apart(path, last)
+    })
   }
 
   /** The open note gets back what was in it before. */

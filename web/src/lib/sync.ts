@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type List, type Trash, type TrashedFolder } from './api.ts'
+import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
@@ -258,18 +258,27 @@ export class Sync {
    *  answer, so this looks at the list first, which follows the note. */
   move(id: string, from: string, to: string): Promise<void> {
     return this.#alone(async vault => {
-      await this.#take()
-      await this.#sendOne(id)
-      const note = await this.#one(id, now => now)
-      // The list may have found a different note with the same text.
-      if (!note || note.trashed !== undefined || note.conflict === 'gone' || note.path !== from && note.path !== to) throw new Refused(409, 'gone')
-      if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
+      const note = await this.#agreed(id)
+      if (note.path !== from && note.path !== to) throw new Refused(409, 'gone') // the list has found a different note with the same text
       if (note.path === to) return
       await this.#move(vault, note.path, to)
       await this.#leaves(note.path)
       await this.#one(id, now => ({ ...now, path: to }))
     })
   }
+
+  /** The note as the server has it too, or why it has not. */
+  async #agreed(id: string): Promise<Note> {
+    await this.#take()
+    await this.#sendOne(id)
+    const note = await this.#one(id, now => now)
+    if (!note || note.trashed !== undefined || note.conflict === 'gone') throw new Refused(409, 'gone')
+    if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
+    return note
+  }
+
+  /** What the note says and what it said before. */
+  versions = (id: string): Promise<Past[]> => this.#alone(async vault => versions(vault, (await this.#agreed(id)).path))
 
   /** Asks for a move. This is written down first, as the answer may never arrive. The next list tells how it went. */
   async #move(vault: string, from: string, to: string) {

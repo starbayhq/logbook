@@ -27,7 +27,7 @@
   let search = $state<HTMLInputElement>()
   let picker = $state<HTMLInputElement>()
   let answer = $state<string | null>(null)
-  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | 'tasks' | null>(null)
+  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | 'tasks' | 'history' | null>(null)
   let section = $state<Section>('General')
   let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
@@ -142,6 +142,7 @@
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
+    { key: 'y', name: 'History', run: () => { if (app.page) show('history') } },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
     { key: 'd', name: 'Move to trash', run: () => app.trash() },
@@ -257,7 +258,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); show('history') } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -512,8 +513,10 @@
   {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
+  {:else if panel === 'history'}
+    {#await import('./History.svelte') then { default: History }}<History {app} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhx'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxy'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

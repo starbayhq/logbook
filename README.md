@@ -132,6 +132,11 @@ Under a note is what it is **linked from**: every other note with a link to it, 
 latest first, with the line that has the link. A click leads to that line. This
 adds nothing to the files.
 
+**History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
+said before: when, who wrote it, and what differs from now. One press brings a version
+back. This needs a connection. A password that you took out of a note is still in there,
+until you press **Delete earlier versions**. Agents cannot read or change any of it.
+
 Put `#tag` anywhere to tag a note, but not in code. A number is no tag, and
 neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
 search, to see the notes that have it. More words after it narrow them down.
@@ -335,9 +340,10 @@ all the words of a longer search, the answer says so and shows up to three notes
 come close. Without any words, the pinned notes come first, then the latest. An agent
 can also ask only for what changed since a day or a time, and `- [ ]` finds all open tasks.
 
-An agent can follow a link like `[[Launch plan]]` by its name, among the notes it may
-read. It can read a few lines or one section of a long note, and give you a link right
-to a heading. One that may change `Pinned` can pin a note for you.
+With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
+by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
+read. It can read a few lines or one section of a long note, and give you a link right to a
+heading. One that may change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12

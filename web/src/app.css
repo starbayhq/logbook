@@ -108,6 +108,9 @@ button:disabled { cursor: default; opacity: 0.5; }
 /* The one box that has the reader's attention. */
 .dawn.dawn:focus-within { /* twice, to win over the box's own border */ border-color: transparent; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); }
 
+/* The text of a note as it is in the file. */
+.raw { margin: 0.75rem 0 0; padding: 0.75rem; overflow: auto; border: 1px solid var(--line); background: var(--surface); font: 0.875rem/1.65 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Of a few things, one. */
 .choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--border);
   label { position: relative; cursor: pointer; }

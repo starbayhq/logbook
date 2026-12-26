@@ -1,0 +1,130 @@
+<!-- What the open note said before. On a phone, first all versions and then the one that was chosen. -->
+<script lang="ts">
+  import { tick, untrack } from 'svelte'
+  import type { Past } from './lib/api.ts'
+  import { why, type App } from './lib/app.svelte.ts'
+  import { atEnd } from './lib/atEnd.ts'
+  import { fullDate, when } from './lib/dates.ts'
+  import { focus } from './lib/focus.ts'
+  import { textOf, titleOf } from './lib/model.ts'
+  import { Work } from './lib/work.svelte.ts'
+  import Differences from './Differences.svelte'
+  import Icon from './Icon.svelte'
+
+  let { app, onclose }: { app: App; onclose: () => void } = $props()
+  const note = untrack(() => app.page!)
+  const work = new Work(untrack(() => app))
+  const wide = matchMedia('(min-width: 640px)')
+  const PAGE = 100
+  let limit = $state(PAGE)
+  let dialog: HTMLDialogElement
+  let all = $state.raw<Past[]>([])
+  let chosen = $state('')
+  /** The one that was chosen, as soon as its text is here. */
+  let shown = $state.raw<Past & { text: string }>()
+  let whole = $state(false)
+  let leaving = $state(false)
+  const now = $derived.by(() => { void app.counts; return textOf(app.store.note(note.id) ?? note) })
+  const rows = $derived(all.slice(0, limit).map((one, i) => ({ ...one, ...when(one.modified, new Date()), more: one.lines - (all[i + 1] ?? one).lines })))
+  const by = (one: Past) => one.owner ? 'You' : one.agent ?? ''
+
+  void work.ask(() => app.versions(note.id), async found => {
+    all = found
+    if (wide.matches) chosen = found[1]?.id ?? ''
+    await tick()
+    dialog.querySelector<HTMLElement>(':checked')?.focus()
+  }, true)
+
+  $effect(() => {
+    const one = all.find(one => one.id && one.id === chosen)
+    if (!one) return void (shown = undefined)
+    let here = true
+    app.version(note.path, chosen).then(text => { if (here) shown = { ...one, text } }, error => { if (here) work.problem = why(error) })
+    return () => { here = false }
+  })
+
+  function back(event: Event) {
+    event.preventDefault()
+    if (shown && !wide.matches) chosen = ''
+    else onclose()
+  }
+  function bringBack() {
+    app.bringBack(note, shown!.text)
+    onclose()
+  }
+  const forget = () => work.ask(() => app.forget(note.path), () => {
+    app.say('The earlier versions are deleted.')
+    onclose()
+  })
+</script>
+
+<dialog class={['sheet', { one: shown }]} bind:this={dialog} {@attach node => node.showModal()} aria-labelledby="history" {onclose} oncancel={back}
+  onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) /* see Settings */ back(event) }} onclick={event => { if (event.target === dialog) onclose() }}>
+  <header>
+    <button class="icon back" aria-label="Back to all versions" onclick={back}><Icon name="back" /></button>
+    <h1 id="history">History of {titleOf(note)}</h1>
+    <button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+  </header>
+  {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
+  <div class="all">
+    <div role="radiogroup" aria-label="Versions">
+      {#each rows as one, i (one.id ?? '')}
+        {#if one.group !== rows[i - 1]?.group}<h2>{one.group}</h2>{/if}
+        <label title={fullDate(one.modified)}>
+          <input type="radio" name="version" value={one.id ?? ' '} bind:group={chosen} disabled={!one.id}>
+          <time datetime={new Date(one.modified).toISOString()}>{one.mark}</time>
+          <span>{by(one)}</span>
+          <small>{one.id ? '' : 'now '}{one.more > 0 ? '+' + one.more : one.more ? '−' + -one.more : ''}</small>
+        </label>
+      {/each}
+      {#if limit < all.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
+    </div>
+    {#if rows.length === 1}<p>There are no earlier versions yet.</p>
+    {:else if leaving}
+      <p id="forget">All earlier versions of this note are deleted for good. Copies in the trash and in your backups stay.</p>
+      <div class="actions"><button class="button" disabled={work.busy} aria-describedby="forget" onclick={forget}>Delete them</button><button class="button" {@attach focus} onclick={() => leaving = false}>Cancel</button></div>
+    {:else if rows.length}<p><button class="link" onclick={() => leaving = true}>Delete earlier versions…</button></p>{/if}
+  </div>
+  {#if shown}
+    <section>
+      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}.{#if !whole}{' '}A minus marks what it had, a plus what is there now.{/if}</p>
+      {#if whole}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
+        <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>
+      {:else}<Differences from={shown.text} to={now} />{/if}
+      <div class="actions">
+        <button class="button main" onclick={bringBack}>Bring this version back</button>
+        <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
+      </div>
+    </section>
+  {/if}
+</dialog>
+
+<style>
+  dialog[open] { display: grid; grid-template: auto auto minmax(0, 1fr) / 14rem minmax(0, 1fr); }
+  .back { margin-inline-start: -0.75rem; }
+  h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog > p { grid-column: 1 / -1; padding: 0.75rem 1.25rem; color: var(--red); }
+  .all { grid-row: 3; display: flex; flex-direction: column; min-height: 0; padding-bottom: 1rem; background: var(--surface); border-inline-end: 1px solid var(--line); }
+  [role="radiogroup"] { overflow: hidden auto; overscroll-behavior: contain; }
+  h2 { padding: 0.75rem 1rem 0.125rem; font-size: 0.75rem; color: var(--secondary); }
+  label { position: relative; display: grid; grid-template-columns: 3.75rem minmax(0, 1fr) auto; align-items: center; min-height: var(--control); padding-inline: 0.875rem 1rem; border-inline-start: 2px solid var(--unseen); }
+  label:has(:checked) { background: var(--tint); border-color: var(--accent); }
+  label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  @media (hover: hover) { label:has(:enabled):hover { background: var(--tint); } }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  :disabled { cursor: default; }
+  :is(time, small) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
+  label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
+  .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
+  section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; }
+  section :global(.raw) { flex: 1; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  strong { color: var(--heading); font-weight: 600; }
+  @media (min-width: 640px) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
+  @media (max-width: 639px) {
+    dialog[open] { grid-template-columns: minmax(0, 1fr); }
+    .all { border: 0; background: none; }
+    .one .all, dialog:not(.one) .back { display: none; }
+  }
+</style>

@@ -8,8 +8,8 @@ must not make an earlier one slower.
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
 calculator, all open tasks in one place, names to choose from after `[[`,
 going to a heading, the notes that a note is linked from, search, entries, folders,
-making, renaming and moving them, pinned notes, trash, the offline app, sync
-that asks only for what changed, changes from elsewhere that appear at once,
+making, renaming and moving them, pinned notes, trash, the history of a note, the
+offline app, sync that asks only for what changed, changes from elsewhere that appear at once,
 keeping both versions when two devices change one note and showing the words
 that differ, pictures, PDFs and other files, a list of them that shows which
 ones no note uses, passkeys, saving pages from the browser and from Android's
@@ -30,7 +30,6 @@ Still to do:
 ## 0.3, a longer memory
 
 - Agents that only suggest, for notes where you want the last word.
-- History of a note.
 - Daily notes and templates.
 
 ## Later, maybe

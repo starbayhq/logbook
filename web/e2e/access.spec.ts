@@ -135,7 +135,7 @@ for (const colorScheme of ['light', 'dark'] as const) test(`what differs and wha
   const page = await laptop.signIn()
   await review(harbor, page, 1)
   await page.getByRole('button', { name: 'Show what differs' }).click()
-  for (const part of ['.mine', '.other', '.mine b', '.other b']) expect(await contrast(page, 'pre ' + part, 'color'), part).toBeGreaterThanOrEqual(4.5)
+  for (const part of ['.gone', '.new', '.gone b', '.new b']) expect(await contrast(page, 'pre ' + part, 'color'), part).toBeGreaterThanOrEqual(4.5)
   await page.keyboard.press('Control+k')
   await page.keyboard.press('ArrowDown')
   const chosen = page.locator('dialog button:focus')

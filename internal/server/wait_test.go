@@ -58,6 +58,14 @@ func (f *fixture) wait(tag string) <-chan waited {
 	return out
 }
 
+func TestFewerLooksAtVeryManyNotes(t *testing.T) {
+	for took, want := range map[time.Duration]time.Duration{0: lookEvery, 40 * time.Millisecond: lookEvery, 400 * time.Millisecond: 12 * time.Second, time.Minute: waitTime} {
+		if got := (look{took: took}).next(); got != want {
+			t.Errorf("a look that took %v is good for %v, not %v", took, got, want)
+		}
+	}
+}
+
 func TestWaitEndsWithAChange(t *testing.T) {
 	waiters(t, func(t *testing.T, f *fixture) {
 		tag, base := f.tag(), ""

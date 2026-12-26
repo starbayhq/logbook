@@ -368,7 +368,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
-	now, err := s.look(0)
+	now, err := s.look(true)
 	if err != nil {
 		s.problem(w, r, err)
 		return

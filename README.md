@@ -44,8 +44,9 @@ mkdir -p tmp/notes
 bin/logbook serve --vault tmp/notes --state tmp/state
 ```
 
-It prints an access key once. Open <http://127.0.0.1:1248> and sign in with
-the key. For some notes to play with, run
+The first start prints an access key, once. Open <http://127.0.0.1:1248> and
+sign in with it. If you lose it, `bin/logbook key --state tmp/state` makes a
+new one. For some notes to play with, run
 `mise exec -- node web/e2e/sample.ts tmp/notes` first.
 
 `bin/logbook` is the whole program. It has the app inside it and needs nothing
@@ -97,7 +98,12 @@ Windows, where the key opens a new window each time. Those are not tested yet.
 
 Notes open to be read, and logs to be written. To edit a note, double-click a
 word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
-After a link to another note, the browser's Back leads to the one you came from.
+You keep your place between the two. After a link to another note, the browser's
+Back leads to where you were. A link to a note that is not there yet offers to
+make it.
+
+In the search, <kbd>Enter</kbd> opens the first note it found. The arrow keys lead
+to the others. A note that is called what you searched for comes first.
 
 Notes are Markdown, and two things are quicker to write:
 
@@ -111,7 +117,8 @@ Under a note is what it is **linked from**: every other note with a link to it, 
 latest first, with the line that has the link. A click leads to that line. This
 adds nothing to the files.
 
-Put `#tag` anywhere to tag a note. Click a tag in the preview, or type `#` in the
+Put `#tag` anywhere to tag a note, but not in code. A number is no tag, and
+neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
 search, to see the notes that have it. More words after it narrow them down.
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
@@ -313,8 +320,9 @@ while the disk has only about 1 GB left. They can still search and read then, an
 of this holds you up.
 
 Before an agent changes something you wrote, your version is copied to `trash/`.
-An agent can never save over a change it has not seen. An agent that is limited
-to some folders is not told that others exist. When you or an
+An agent can never save over words it has not seen. To replace a whole note, it has
+to name the version it read, and to edit one, the words that it changes. An agent
+that is limited to some folders is not told that others exist. When you or an
 agent rename or move such a folder in Logbook, the limit goes along, also to the
 trash and back. After another program has done that, add the agent again. The same
 goes for a crash in the middle of it, if the log says that it is not clear where the
@@ -326,7 +334,8 @@ sends nothing anywhere.
 ## Two devices, one note
 
 While Logbook is in view, a change from another device or an agent appears at
-once, and a file that another program changed within a few seconds.
+once. For changes by other programs, Logbook looks about every three
+seconds, or up to 25 seconds apart when there are very many notes.
 
 A save says which version it was made from. If the file has changed since, the
 server writes nothing, and the app shows which lines and words differ and asks
@@ -365,9 +374,10 @@ builds separately in `website/` and stays out of the Logbook binary.
 ```
 
 The browser tests need Google Chrome. They start real servers on made-up notes
-and cut the connection, kill the browser and fill the storage. GitHub runs all of
-this for every change, and the browser tests once more in Safari's engine, with
-`BROWSER=webkit`.
+and cut the connection, kill the browser and fill the storage. GitHub runs
+`./check.sh` on pull requests and pushes to `main`, and the browser tests once
+more in Safari's engine, with `BROWSER=webkit`. Run `pnpm speed` separately
+on Linux. It reads the memory of the server from `/proc`.
 
 | Where | What |
 | --- | --- |

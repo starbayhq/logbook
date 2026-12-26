@@ -13,8 +13,8 @@ inside for the server. Use `arm64` if it has an ARM processor.
 
 ```sh
 (cd web && mise exec -- pnpm install && mise exec -- pnpm build)
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o logbook .
-scp logbook deploy/logbook.service you@server:
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o bin/linux/logbook .
+scp bin/linux/logbook deploy/logbook.service you@server:
 ```
 
 On the server, put both in place:
@@ -22,13 +22,20 @@ On the server, put both in place:
 ```sh
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo install -m 644 logbook.service /etc/systemd/system/logbook.service
-sudoedit /etc/systemd/system/logbook.service
 ```
 
-In the editor, set `User` to the user who owns the notes, and the notes folder
-in `ExecStart`, in `BindPaths` and in `RequiresMountsFor`. If the folder is on a
-disk of its own, the last one keeps Logbook from starting without it. Then close the notes to other users of the
-server, and start it:
+If there are no notes yet, make the folder first. In place of `you`, write the user
+that Logbook will run as:
+
+```sh
+sudo install -d -m 700 -o you /srv/notes
+```
+
+Open the unit with `sudoedit /etc/systemd/system/logbook.service`. Set `User` to
+the user who owns the notes, and the notes folder in `ExecStart`, in `BindPaths` and
+in `RequiresMountsFor`. If the folder is on a disk of its own, the last one keeps
+Logbook from starting without it. Then close the notes to other users of the server,
+and start it:
 
 ```sh
 sudo chmod 700 /srv/notes
@@ -66,8 +73,8 @@ over HTTPS, so something with a certificate must stand in front of it. It needs
 an address of its own, not a folder of another site.
 
 With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve),
-only your own devices can reach it. `sudo tailscale serve --https=8444 off`
-undoes it.
+only devices in your tailnet can reach it, as far as its access rules let them.
+They still have to sign in. `sudo tailscale serve --https=8444 off` undoes it.
 
 ```sh
 sudo tailscale serve --bg --https=8444 http://127.0.0.1:1248
@@ -196,11 +203,14 @@ New entries go to the folder in `--entries`:
 If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
-Logbook leaves these alone and does not show them: hidden files and folders such
-as `.obsidian`, symbolic links, everything that is not Markdown, files over 2 MB,
-files that are not UTF-8, those with a path of more than 3,000 bytes, names that
-are not UTF-8, and files and folders that Logbook may not open. Settings names
-five of the last five kinds, and why.
+Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
+files, such as pictures and PDFs, also outside `assets/`. An agent that may read a
+folder may read the files in it too.
+
+Logbook skips hidden files and folders such as `.obsidian`, and symbolic links.
+It also skips notes over 2 MB, notes that are not UTF-8, paths longer than
+3,000 bytes, names that are not UTF-8, and files and folders that it may not
+open. Settings names up to five of these last kinds and says why.
 
 When you are happy, stop the trial and give the real folder to `--vault`.
 

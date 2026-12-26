@@ -333,9 +333,11 @@ func TestOnlyAFileMayTakeLong(t *testing.T) {
 	if status, _ := f.file("assets/slow.png", &drip{20, 30 * time.Millisecond}); status != 200 {
 		t.Fatalf("a slow file = %d", status)
 	}
-	req, _ := http.NewRequest("POST", f.url+"/api/save", &drip{20, 30 * time.Millisecond})
+	note := io.MultiReader(strings.NewReader(`{"path":"slow.md","text":"`), &drip{20, 30 * time.Millisecond}, strings.NewReader(`"}`))
+	req, _ := http.NewRequest("POST", f.url+"/api/save", note)
 	req.Header.Set("X-Logbook-Vault", f.vault)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.secret)
 	if res, err := f.client.Do(req); err == nil {
 		res.Body.Close()
 		if res.StatusCode < 400 {

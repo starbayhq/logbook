@@ -110,14 +110,14 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   // A window can bring a removed note back with a revision that another window saw
   // before it was removed. Check the words too. An answer to a save leaves those alone.
   const same = stored.rev === from.rev && (stored.draft === null && from.draft === null ? stored.base === from.base : textOf(stored) === textOf(from))
+  // The edit was made where the note was before, and this may be another one.
+  if (!same && from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
   if (same || textOf(stored) === text) {
     const { refused: _refused, ...rest } = stored
     const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, text)
     if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === text) return [adopted(next, next.conflict)]
     return [next]
   }
-  // The edit was made where the note was before, and this may be another one.
-  if (from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
   if (stored.draft === null && !stored.trashed) {
     // The server's new version came in while the owner was writing.
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, modified: at,

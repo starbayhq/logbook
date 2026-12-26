@@ -273,6 +273,16 @@ test('a window that did not hear that a note may have moved', () => {
   assert.deepEqual(write(followed(before, { path: 'to.md', sure: true })!, before).map(note => [note.id, note.path, note.draft]), [[before.id, 'to.md', 'mine']])
 })
 
+test('the first few words can match another note without the rest belonging to it', () => {
+  const monday = synced('Monday.md', 'template\n')
+  const tuesday = received(followed(monday, { path: 'Tuesday.md', sure: false })!, version('template!\n'))
+  const [there, copy] = edited(tuesday, { text: 'template!', at: 10, from: monday }, id, none)
+  const from = copy ?? there
+  const [next] = edited(from, { text: 'template! for Monday', at: 11, from }, id, none)
+  assert.deepEqual([next.path, next.draft, next.conflict], ['Monday.md', 'template! for Monday', 'gone'])
+  assert.equal(there, tuesday)
+})
+
 test('words in a note only go to another place if this device moved it there', () => {
   const listed = [{ path: 'to.md', hash: '#a', modified: 1 }]
   const after = (more: Partial<Note>, moving?: Move) => {

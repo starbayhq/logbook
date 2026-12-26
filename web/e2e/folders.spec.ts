@@ -760,7 +760,7 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
   await page.keyboard.press('Escape')
   await expect(beans).toBeFocused()
   await beans.click({ button: 'right' })
-  await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Pin to the top/, /Move to trash/])
+  await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Pin to the top/, /History/, /Move to trash/])
   await page.keyboard.press('Escape')
   expect(laptop.problems).toEqual([])
 })

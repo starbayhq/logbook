@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, holdNotes, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
+import { expect, field, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
 
 test('an entry becomes a file', async ({ harbor }) => {
   const laptop = await harbor.device()
@@ -1297,15 +1297,6 @@ const enter = async (harbor: Harbor, page: Page, path: string) => {
   await page.getByLabel('Access key').fill(harbor.key)
   await page.keyboard.press('Enter')
 }
-/** The paths of all notes in the storage of the device. */
-const kept = (page: Page) => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
-  const open = indexedDB.open('logbook')
-  open.onerror = () => reject(open.error)
-  open.onsuccess = () => {
-    const all = open.result.transaction('notes').objectStore('notes').getAll()
-    all.onsuccess = () => { open.result.close(); resolve(all.result.map(note => note.path).sort()) }
-  }
-}))
 const footer = (page: Page) => page.locator('.sync')
 
 test('on a new device, the note that is asked for comes first, then the newest', async ({ harbor }) => {

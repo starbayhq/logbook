@@ -446,12 +446,18 @@ for (const how of ['a double click', 'Enter twice']) test(`${how} does not say y
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Sign out…' }).click()
   } else {
-    const at = (await out.boundingBox())!
-    for (const _ of 'ab') { await page.mouse.click(at.x + 9, at.y + 9); await page.waitForTimeout(150) }
+    // The second click is on whatever is there then. The page makes it, as a slow machine could bring one of the mouse too late.
+    await page.evaluate(() => Object.assign(window, { twice: new Promise<void>(done => addEventListener('click', ({ clientX, clientY }) => setTimeout(() => {
+      (document.elementFromPoint(clientX, clientY) as HTMLElement).click()
+      done()
+    }, 150), { once: true, capture: true })) }))
+    await out.click()
+    await page.evaluate(() => (window as unknown as { twice: Promise<void> }).twice)
     await expect(dialog).toContainText('Some of it is newer than a moment ago.')
   }
   // What was downloaded is what they know of. After Undo it is something else again.
   await write('another one')
+  await expect(field(page)).toHaveValue('another one') // or it downloads the one before
   await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download it' }).click()])
   await expect(dialog).not.toContainText('newer')
   await write('a newer draft')

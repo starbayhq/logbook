@@ -2,7 +2,7 @@
 import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, type Harbor, safari, status, test } from './harbor.ts'
+import { expect, field, type Harbor, kept, safari, status, test } from './harbor.ts'
 
 const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
 const ENTRY = 'Logs/2026-12-01-080000.md'
@@ -394,7 +394,7 @@ for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says wher
   const files = harbor.files()
   harbor.wire = 'fine'
   await page.evaluate(() => dispatchEvent(new Event('online')))
-  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it. Synced is only about words
   await undo.press('Enter')
   if (lost) {
     await expect(page.getByText('It is in the trash by now. Open the trash to take it back.')).toBeVisible()
@@ -614,7 +614,7 @@ test('Undo takes back what went to the trash, and not an earlier version', async
   const undo = page.getByRole('button', { name: 'Undo' })
   await undo.focus() // so it stays
   await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['trash/Logs/2026-12-01-080000-2.md', 'trash/' + ENTRY])
-  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it
   await undo.press('Enter')
   await expect(field(page)).toHaveValue('now')
   expect(harbor.files()).toEqual([ENTRY, 'trash/' + ENTRY])

@@ -111,8 +111,9 @@ export class Harbor {
     writeFileSync(file, text)
   }
   read(path: string) { return existsSync(join(this.notes, path)) ? readFileSync(join(this.notes, path), 'utf8') : null }
+  /** Without what the server is still writing. A note is there a moment before that is gone. */
   files() {
-    return readdirSync(this.notes, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+    return readdirSync(this.notes, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && !/^\.logbook-[A-Z2-7]{26}\./.test(entry.name))
       .map(entry => join(entry.parentPath, entry.name).slice(this.notes.length + 1)).sort()
   }
 
@@ -200,7 +201,21 @@ export class Device {
 /** The editor. It has the text of the note also while the preview is there. */
 export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true, includeHidden: true })
 export const status = (page: Page) => page.locator('main > header .status')
-export const newNote = async (page: Page) => { await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n'); await expect(field(page)).toHaveValue('') }
+export const newNote = async (page: Page) => {
+  await expect(page.getByRole('dialog')).toHaveCount(0) // a note has its new name a moment before the dialog goes, and that takes the keys
+  await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n')
+  await expect(field(page)).toHaveValue('')
+}
+
+/** The paths of all notes in the storage of the device. */
+export const kept = (page: Page) => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+  const open = indexedDB.open('logbook')
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const all = open.result.transaction('notes').objectStore('notes').getAll()
+    all.onsuccess = () => { open.result.close(); resolve(all.result.map(note => note.path).sort()) }
+  }
+}))
 
 /** From the next page on, reading all notes takes until readAll. The one that was open last is there before. */
 export const holdNotes = (page: Page) => page.addInitScript(() => {

@@ -145,9 +145,10 @@ A note that an agent wrote last says so in the list and above the note, such as 
 pilot**. Press the words above the note to see what agents changed since you wrote in it.
 
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
-said before: when, who wrote it, and what differs from now. One press brings a version
-back. This needs a connection. A password that you took out of a note is still in there,
-until you press **Delete earlier versions**. Agents cannot read or change any of it.
+said before: when, who wrote it, and what differs from now. **As it was** means that
+Logbook does not know who wrote it. One press brings a version back. This needs a
+connection. A password that you took out of a note is still in there, until you press
+**Delete earlier versions**. Agents cannot read or change any of it.
 
 Put `#tag` anywhere to tag a note, but not in code. A number is no tag, and
 neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the

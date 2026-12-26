@@ -5,7 +5,7 @@
   import { why, type App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, when } from './lib/dates.ts'
-  import { focus } from './lib/focus.ts'
+  import { focus, Left } from './lib/focus.ts'
   import { textOf, titleOf } from './lib/model.ts'
   import { Work } from './lib/work.svelte.ts'
   import Differences from './Differences.svelte'
@@ -15,7 +15,8 @@
   let { app, at, onclose }: { app: App; at?: number; onclose: () => void } = $props()
   const note = untrack(() => app.page!)
   const work = new Work(untrack(() => app))
-  const wide = matchMedia('(min-width: 640px)')
+  const wide = matchMedia('(width >= 40em)')
+  const was = new Left()
   const PAGE = 100
   let limit = $state(PAGE)
   let dialog: HTMLDialogElement
@@ -54,8 +55,16 @@
 
   function back(event: Event) {
     event.preventDefault()
-    if (shown && !wide.matches) chosen = ''
+    if (shown && !wide.matches) {
+      const row = dialog.querySelector<HTMLElement>(':checked')
+      chosen = ''
+      void tick().then(() => row?.focus())
+    } else if (leaving) cancel()
     else onclose()
+  }
+  function cancel() {
+    was.leave('forget')
+    leaving = false
   }
   function bringBack() {
     if (now !== then) return void (work.problem = 'This note changed. Open its history again.')
@@ -82,20 +91,21 @@
         <label title={fullDate(one.modified)}>
           <input type="radio" name="version" value={one.id ?? ' '} bind:group={chosen} disabled={!one.id}>
           <time datetime={new Date(one.modified).toISOString()}>{one.mark}</time>
-          <span>{by(one)}</span>
+          <span>{by(one) || (one.id ? 'As it was' : 'As it is')}</span>
           <small>{one.id ? '' : 'now '}{one.more > 0 ? '+' + one.more : one.more ? '−' + -one.more : ''}</small>
         </label>
       {/each}
       {#if limit < all.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
     </div>
-    {#if rows.length === 1}<p>There are no earlier versions yet.</p>
+    {#if !rows.length && work.busy}<p role="status">Getting the versions.</p>
+    {:else if rows.length === 1}<p>There are no earlier versions yet.{#if rows[0].agent} If you do not want this note, move it to the trash.{/if}</p>
     {:else if leaving}
       <p id="forget">All earlier versions of this note are deleted for good. Those in your backups stay.</p>
-      <div class="actions"><button class="button" disabled={work.busy} aria-describedby="forget" onclick={forget}>Delete them</button><button class="button" {@attach focus} onclick={() => leaving = false}>Cancel</button></div>
-    {:else if rows.length}<p><button class="link" onclick={() => leaving = true}>Delete earlier versions…</button></p>{/if}
+      <div class="actions"><button class="button" disabled={work.busy} aria-describedby="forget" onclick={forget}>Delete them</button><button class="button" {@attach focus} onclick={cancel}>Cancel</button></div>
+    {:else if rows.length}<p><button class="link" {@attach was.back('forget')} onclick={() => leaving = true}>Delete earlier versions…</button></p>{/if}
   </div>
   {#if shown}
-    <section>
+    <section {@attach node => { if (!wide.matches) node.querySelector<HTMLElement>('.raw')?.focus() }}>
       <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}.{#if !whole}{' '}A minus marks what it had, a plus what is there now.{/if}</p>
       {#if whole}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
@@ -124,14 +134,14 @@
   input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   :disabled { cursor: default; }
   :is(time, small) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
-  label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
+  label span { margin-inline-end: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
   .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
-  section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; }
-  section :global(.raw) { flex: 1; }
+  section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
+  section :global(.raw) { flex: 1 0 min(10rem, 40dvh); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-  strong { color: var(--heading); font-weight: 600; }
-  @media (min-width: 640px) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
-  @media (max-width: 639px) {
+  strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
+  @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
+  @media (width < 40em) {
     dialog[open] { grid-template-columns: minmax(0, 1fr); }
     .all { border: 0; background: none; }
     .one .all, dialog:not(.one) .back { display: none; }

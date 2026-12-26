@@ -28,7 +28,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(status(page)).toHaveText('Synced')
   await expect(row).not.toContainText('by pilot')
   await command(page, 'y') // what was just typed goes to the server first
-  await expect(rows(page)).toHaveText([/You.*now/, /pilot.*\+2/, /^\D*\d\d:\d\d\s*$/])
+  await expect(rows(page)).toHaveText([/You.*now/, /pilot.*\+2/, /As it was/])
   await expect(history(page)).toContainText('pilot wrote this version')
   await expect(differs(page).locator('b')).toHaveText(' Call first.')
   await page.getByRole('button', { name: 'Bring this version back' }).click()

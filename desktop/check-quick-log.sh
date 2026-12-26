@@ -230,6 +230,17 @@ no '\n' $A; says 'more than one line' "$(typed_hl 'ALT + A' $A)" "$(typed_hl 'SU
 no '\n' --remove; says 'more than one line'; same
 calls ''
 
+fresh 'one line from the script, and one from the guide'
+line_o 'ALT + A' $A >>"$hypr/bindings.lua"
+typed_hl 'SUPER + J' $B >>"$hypr/hyprland.lua"; heard; keep
+no '\n' $B; says 'more than one line'; same
+no '\n' --remove; says 'more than one line'; same; calls ''
+
+fresh 'a shortcut with a path of its own'
+typed_o 'ALT + A' "$A/work" >>"$hypr/bindings.lua"; heard; keep
+ok '\n' $B; says 'did not put there'; same
+ok '\n' --remove; says 'nothing was changed'; same; calls ''
+
 # None of these is ours, so none may change, and there must not be a second one.
 while read -r other; do
   fresh "the work of somebody else: $other"
@@ -389,6 +400,21 @@ if [ "$(id -u)" != 0 ]; then
     chmod u+w "$what"; [ "$(ls -ld "$what" | cut -c 1-10)" = "$was" ] || fail 'other rights'
     same; calls ''
   done
+  fresh 'cannot read the settings to see what uses the program'
+  ok '\n' $A
+  chmod 200 "$hypr/bindings.lua"
+  no '\n' --remove; says 'cannot read'; installed; calls reload
+  chmod 640 "$hypr/bindings.lua"
+  has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
+
+  fresh 'another settings file that cannot be read'
+  ok '\n' $A
+  typed_o 'ALT + Q' $A >"$hypr/more.lua"
+  chmod 000 "$hypr/more.lua"
+  no '\n' --remove; says 'cannot read'; installed; calls reload
+  chmod 640 "$hypr/more.lua"
+  has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
+
   fresh 'the folder of the program cannot be changed'
   chmod 555 "$home/.local/bin"
   no '\n' $A; says 'could not be written' 'put back'
@@ -427,6 +453,16 @@ ok 'n\n' --remove; says 'with any changes you made in it'
 grep -q '# mine' "$program" || fail 'the changes are gone'
 ok '\n' --remove; says 'Done.'
 [ ! -e "$program" ] && [ ! -e "$home/.config" ] || fail 'something is still there'
+
+fresh 'an address without a host or with a bad port'
+for bad in https://:443 https://notes:many https://notes:123:4 https://notes:65536 https://notes: https://notes..example.com https://300.400.500.600; do
+  no '\n' "$bad"; says 'Give it the address'; same; calls ''
+done
+
+fresh 'an address with capitals'
+ok '\n' https://Notes.Example.COM:8444/
+has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
+ok '\n' --remove; same
 
 fresh 'no address'
 for bad in '' notes.example.com ftp://a.example.com https:// "$A/log" 'https://me:key@a.example.com' 'https://a.example.com"); os.execute("id' 'https://a$(id).example.com' "https://a'b" 'https://a b' 'https://a\b' 'https://a&b' 'https://é.example.com' 'https://a

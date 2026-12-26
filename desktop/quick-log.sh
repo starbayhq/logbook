@@ -24,7 +24,7 @@ undo='' made=''
 # Only these lines are ours: what this script writes, and the two of the guide, which people typed themselves.
 # Any other line is the work of somebody else, also if it starts the same program.
 mark=' -- from quick-log.sh'
-runs='"~/\.local/bin/logbook-entry https?://[^" ]+"'
+runs='"~/\.local/bin/logbook-entry https?://[A-Za-z0-9._-]+(:[0-9]+)?/?"'
 ours="^(o\.bind\(\"[^\"]+\", \"Quick Log\", $runs\)|hl\.bind\(\"[^\"]+\", hl\.dsp\.exec_cmd\($runs\)(, [{] description = \"Quick Log\" [}])?\))"
 
 # The build puts desktop/logbook-entry here, so that one download has it all.
@@ -142,12 +142,11 @@ loads() { grep -Eq "^[[:space:]]*require.*[\"']$1[\"']" "$main"; }
 # Finds the one line that this script may change, in the files that Hyprland reads.
 look() {
   [ -f "$main" ] || return 0
+  [ -r "$main" ] || stop "This script cannot read $(short "$main"). Nothing was changed."
   if loads default.hypr.omarchy && loads hypr.bindings && [ -f "$bindings" ]; then system=Omarchy; fi
-  for end in "$mark" ''; do
-    one=$(grep -nE "$ours$end\$" "$main") two=
-    [ $system = Hyprland ] || two=$(grep -nE "$ours$end\$" "$bindings")
-    [ -z "$one$two" ] || break
-  done
+  pattern="$ours( -- from quick-log[.]sh)?$"
+  one=$(grep -nE "$pattern" "$main") two=
+  [ $system = Hyprland ] || two=$(grep -nE "$pattern" "$bindings")
   if [ -n "$one$two" ]; then
     if [ "$(printf '%s\n' "$one" "$two" | grep -c .)" != 1 ]; then
       say 'There is more than one line for Quick Log, and this script cannot know which one to change:'
@@ -165,9 +164,12 @@ look() {
 
 # The files of settings that have this in any other line.
 others() {
+  [ -d "$config" ] || return 0
   also=$config
   [ $system = Hyprland ] || also=${bindings%/*}
-  find -L "$config" "$also" -name '*.lua' -type f 2>/dev/null | sort -u | while read -r file; do
+  find -L "$config" "$also" -name '*.lua' -type f >"$tmp/lua" || stop "This script cannot read all of $(short "$config"). Nothing was changed."
+  sort -u "$tmp/lua" | while IFS= read -r file; do
+    [ -r "$file" ] || stop "This script cannot read $(short "$file"). Nothing was changed."
     skip=0
     [ "$(readlink -f "$file")" != "$real" ] || skip=${nr:-0}
     if awk -v skip="$skip" 'NR != skip && !/^[ \t]*--/' "$file" | grep -Eq "$1"; then short "$file"; fi
@@ -309,13 +311,22 @@ plan() {
 
 install() {
   case ${url#*://} in '' | *[!A-Za-z0-9.:_-]*) usage ;; esac
+  say "${url#*://}" | awk -F: '
+    NF > 2 || $1 !~ /^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*[.]?$/ { exit 1 }
+    NF == 2 && ($2 !~ /^[0-9]+$/ || $2 > 65535) { exit 1 }
+    $1 ~ /^[0-9.]+$/ {
+      if (split($1, part, /[.]/) != 4) exit 1
+      for (i = 1; i <= 4; i++) if (part[i] > 255) exit 1
+    }' || usage
+  # Chromium uses the lower-case host in the name of the window.
+  url=$(say "$url" | tr A-Z a-z)
   answers || stop 'Hyprland does not answer here. Run this in a terminal on the desktop where you want Quick Log.'
   [ -f "$main" ] || stop "There is no $(short "$main"). Quick Log needs a version of Hyprland with its settings in Lua. This was tested with 0.57."
   look
 
   # Without a line of ours, anything for Quick Log is the work of somebody who wants it as it is.
   if [ -z "$old" ]; then
-    where=$(others "logbook-entry|[\"']Quick Log[\"']")
+    where=$(others "logbook-entry|[\"']Quick Log[\"']") || exit 1
     other=$(shortcuts | awk -F '\t' '$2 == "Quick Log" { print $1; exit }')
     if [ -n "$where$other" ]; then
       say 'Your settings have something for Quick Log already, which this script did not put there:'
@@ -400,7 +411,7 @@ remove() {
   drop='' keep=''
   if [ -L "$program" ]; then keep=', as it is a link that you look after yourself.'
   elif is_program "$program"; then
-    keep=$(others logbook-entry)
+    keep=$(others logbook-entry) || exit 1
     if [ -n "$keep" ]; then keep=", as this has something else that uses it: $keep"
     else
       drop="delete $(short "$program")"

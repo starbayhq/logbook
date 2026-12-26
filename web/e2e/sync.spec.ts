@@ -227,24 +227,22 @@ test('a proxy that changes every tag does not keep a device asking', async ({ ha
 
 test('a change that was undone before this device asked for it does not end the waiting', async ({ harbor }) => {
   const key = harbor.agent('pilot')
-  const use = (name: string, path: string) => fetch(harbor.url + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: name === 'write' ? { path, text: 'x' } : { path } } }) })
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
   const names = page.locator('.row .name')
   await expect.poll(() => harbor.waits).toBe(1)
   const { asked, go } = hold(harbor, '/api/notes')
-  await use('write', 'Pier.md')
+  await harbor.use(key, 'write', { path: 'Pier.md', text: 'x' })
   await asked
-  await use('trash', 'Pier.md')
+  await harbor.use(key, 'trash', { path: 'Pier.md' })
   go()
   await expect.poll(() => harbor.waits).toBe(1)
   // The list becomes what it was once more, and the next change is still seen at once.
-  await use('write', 'Crew.md')
+  await harbor.use(key, 'write', { path: 'Crew.md', text: 'x' })
   await expect(names).toHaveText(['Crew'])
-  await use('trash', 'Crew.md')
+  await harbor.use(key, 'trash', { path: 'Crew.md' })
   await expect(names).toHaveCount(0)
-  await use('write', 'Oak.md')
+  await harbor.use(key, 'write', { path: 'Oak.md', text: 'x' })
   await expect(names).toHaveText(['Oak'])
   expect(laptop.problems).toEqual([])
 })

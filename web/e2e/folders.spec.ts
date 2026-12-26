@@ -699,16 +699,11 @@ test('a folder whose last note went to the trash a moment ago, and folders that 
 test('an agent moves a folder to the trash, and the owner sees it and takes it back', async ({ harbor }) => {
   write(harbor)
   const key = harbor.agent('pilot')
-  const use = async (tool: string, args: unknown) => {
-    const answer = await fetch(harbor.url + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }) })
-    return (await answer.json()).result.content[0].text as string
-  }
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
-  expect(await use('trash', { path: 'Projects' })).toBe('Nothing was moved. Projects is a folder with 2 notes and 1 other file. To move all of it to the trash, give notes as 2.')
+  expect(await harbor.use(key, 'trash', { path: 'Projects' })).toBe('Nothing was moved. Projects is a folder with 2 notes and 1 other file. To move all of it to the trash, give notes as 2.')
   await expect(row(page, 'Projects')).toBeVisible()
-  expect(await use('trash', { path: 'Projects', notes: 2 })).toContain('Moved to trash/Projects (')
+  expect(await harbor.use(key, 'trash', { path: 'Projects', notes: 2 })).toContain('Moved to trash/Projects (')
   await expect(row(page, 'Projects')).toBeHidden()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('tab', { name: 'Agents' }).click()

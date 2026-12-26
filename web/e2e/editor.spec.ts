@@ -542,7 +542,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(typed).toBeInViewport()
   await page.locator('.row', { hasText: 'Map' }).click()
   const picture = page.locator('article img')
-  await picture.evaluate(async (node: HTMLImageElement) => { await node.decode(); node.scrollIntoView() })
+  await picture.evaluate(async (node: HTMLImageElement) => { node.scrollIntoView(); await node.decode(); node.scrollIntoView() }) // Safari loads it only near the screen
   await page.locator('.row', { hasText: 'Long' }).click()
   await expect(typed).toBeInViewport()
   await page.locator('.row', { hasText: 'Map' }).click()

@@ -105,6 +105,12 @@ export class Harbor {
 
   /** Lets an agent in that can change notes, and gives back its key. */
   agent(name: string) { return /logbook_\S+/.exec(execFileSync(BIN, ['agent', 'add', name, '--write', '--state', this.state], { stdio: ['ignore', 'pipe', 'ignore'] }).toString())![0] }
+  /** What an agent gets to read when it uses a tool. A number is why it may not. */
+  async use(key: string, name: string, args: unknown): Promise<string | number> {
+    const answer = await fetch(this.url + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+    return answer.ok ? (await answer.json()).result.content[0].text : answer.status
+  }
   newKey() { this.key = execFileSync(BIN, ['key', '--state', this.state]).toString().trim() }
 
   write(path: string, text: string) {

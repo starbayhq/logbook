@@ -56,12 +56,7 @@ try {
   const searches: number[] = []
   for (let i = 0; i < 20; i++) {
     const from = performance.now()
-    const answer = await fetch(harbor.url + '/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search', arguments: { query: 'zanzibar' } } }),
-    })
-    if (!(await answer.text()).includes('Archive/7/rare.md')) throw new Error('The search did not find the note')
+    if (!`${await harbor.use(key, 'search', { query: 'zanzibar' })}`.includes('Archive/7/rare.md')) throw new Error('The search did not find the note')
     searches.push(performance.now() - from)
   }
   say(`An agent looks for a rare word in ${NOTES} notes`, p95(searches), 'ms', 150)

@@ -90,15 +90,6 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
     await page.getByRole('button', { name: 'Settings' }).first().click()
     await page.getByRole('tab', { name: 'Agents' }).click()
   }
-  /** As the agent does it. */
-  const use = async (key: string, tool: string, args: unknown) => {
-    const answer = await fetch(harbor.url + '/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
-    })
-    return answer.ok ? (await answer.json()).result.content[0].text as string : answer.status
-  }
   await agents()
   await expect(panel).toContainText('No agent can use your notes yet.')
   await expect(panel).toContainText('Nothing yet.')
@@ -131,12 +122,12 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(page.locator('body')).not.toContainText(key)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, history.state]))).not.toContain(key)
 
-  expect(await use(key, 'write', { path: 'Projects/Draft.md', text: '# Plan\n\nFrom the pilot.\n' })).toContain('Saved')
-  expect(await use(key, 'move', { from: 'Projects/Draft.md', to: 'Projects/Plan.md' })).toContain('Moved')
-  expect(await use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: Projects.')
-  expect(await use(key, 'write', { path: 'Projects/Old.md', text: 'x' })).toContain('Saved')
-  expect(await use(key, 'trash', { path: 'Projects/Old.md' })).toContain('Moved to trash')
-  const [, secret, to] = /Bearer (\w+)' '(\S+)'$/.exec(await use(key, 'add', { name: 'Pier.pdf', size: 6 }) as string)!
+  expect(await harbor.use(key, 'write', { path: 'Projects/Draft.md', text: '# Plan\n\nFrom the pilot.\n' })).toContain('Saved')
+  expect(await harbor.use(key, 'move', { from: 'Projects/Draft.md', to: 'Projects/Plan.md' })).toContain('Moved')
+  expect(await harbor.use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: Projects.')
+  expect(await harbor.use(key, 'write', { path: 'Projects/Old.md', text: 'x' })).toContain('Saved')
+  expect(await harbor.use(key, 'trash', { path: 'Projects/Old.md' })).toContain('Moved to trash')
+  const [, secret, to] = /Bearer (\w+)' '(\S+)'$/.exec(await harbor.use(key, 'add', { name: 'Pier.pdf', size: 6 }) as string)!
   const put = () => fetch(to, { method: 'PUT', headers: { Authorization: 'Bearer ' + secret }, body: '%PDF-1' })
   const link = /\[\[(.+)\]\]/.exec(await (await put()).text())![1]
   expect((await put()).status).toBe(403) // it works once
@@ -161,7 +152,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Write this note' }).click()
   await page.keyboard.type('Call me Ada.')
   await expect.poll(() => harbor.read('For my agents.md')).toMatch(/## Who I am\n\nCall me Ada\.\n\n## Where/)
-  expect(await use(key, 'read', { paths: ['For my agents.md'] })).toContain('Call me Ada.')
+  expect(await harbor.use(key, 'read', { paths: ['For my agents.md'] })).toContain('Call me Ada.')
   await page.keyboard.press('Alt+ArrowDown')
   await agents()
   await panel.getByRole('button', { name: 'Open this note' }).click()
@@ -169,7 +160,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
 
   // What the owner had written is shown with the change, and comes back if they want it.
   const file = 'Projects/Harbor.md', mine = harbor.read(file)!, theirs = mine.replace('at dusk', 'at dawn')
-  expect(await use(key, 'edit', { path: file, edits: [{ find: 'at dusk', replace: 'at dawn' }] })).toContain('Changed')
+  expect(await harbor.use(key, 'edit', { path: file, edits: [{ find: 'at dusk', replace: 'at dawn' }] })).toContain('Changed')
   await agents()
   await panel.locator('.row', { hasText: 'Harbor' }).click()
   const change = page.getByRole('region', { name: 'What an agent changed' })
@@ -193,12 +184,12 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await agents()
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
-  expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toContain('From the pilot.')
+  expect(await harbor.use(key, 'read', { paths: ['Projects/Plan.md'] })).toContain('From the pilot.')
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(panel).toContainText('No agent can use your notes yet.')
   await expect(panel.locator('.row')).toHaveCount(6)
-  expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
+  expect(await harbor.use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
 
   await page.keyboard.press('Escape')
   harbor.wire = 'cut'
@@ -214,11 +205,7 @@ test('the sections of the settings do one thing at a time, and nothing once they
   harbor.write('Old/Plan.md', 'old plan\n')
   harbor.write('Projects/Harbor.md', 'x\n')
   harbor.agent('one')
-  await fetch(harbor.url + '/mcp', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + harbor.agent('two') },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'trash', arguments: { path: 'Old', notes: 1 } } }),
-  })
+  await harbor.use(harbor.agent('two'), 'trash', { path: 'Old', notes: 1 })
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const panel = page.getByRole('dialog')

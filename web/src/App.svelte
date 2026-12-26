@@ -70,7 +70,19 @@
   void serviceWorker(app)
 
   const title = $derived(app.page ? exportName(bytesOf(app.page), app.page.path).slice(0, -3) : '')
-  const words = $derived(app.page ? textOf(app.page).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/gu)?.length ?? 0 : 0)
+  /** Counted at once for another note, and later while somebody types, or every letter would wait for it in a long one. */
+  let words = $state(0)
+  let counted: string | undefined
+  $effect(() => {
+    const page = app.page
+    const count = () => {
+      counted = page?.id
+      words = page ? textOf(page).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/gu)?.length ?? 0 : 0
+    }
+    if (page?.id !== counted) return count()
+    const timer = setTimeout(count, 200)
+    return () => clearTimeout(timer)
+  })
   $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
 
   let matches = $state.raw<Hit[]>([])

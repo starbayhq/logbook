@@ -30,6 +30,23 @@ test('the calculator beside the text', async ({ harbor }) => {
   await expect(field(page)).not.toBeFocused()
 })
 
+test('the number of words follows the writing and the open note', async ({ harbor }) => {
+  harbor.write('Harbor.md', 'one two\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Harbor.md')
+  const words = page.locator('header .words:not(.idle)')
+  await expect(words).toHaveText('2 words')
+  await page.keyboard.press('ControlOrMeta+e')
+  await field(page).press('End')
+  await page.keyboard.type(' three')
+  await expect(words).toHaveText('3 words')
+  await page.keyboard.press('ControlOrMeta+Shift+O')
+  await expect(field(page)).toHaveValue('')
+  await expect(words).toHaveCount(0)
+  await page.keyboard.type('o')
+  await expect(words).toHaveText('1 word')
+})
+
 test('keys', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()

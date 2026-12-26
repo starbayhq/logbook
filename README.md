@@ -221,11 +221,12 @@ signs every device out and removes every passkey. Agents keep their keys.
 ## AI agents
 
 Agents can do everything with your notes that you can: search, read, write,
-edit, move, delete and restore, and make and move folders. They do not update the
-links to what they move, but they hear which links in a note may lead to another
-file from its new folder. To move a folder with notes to the trash, an agent has to
-say how many notes are in it, so that a misunderstanding does not clear a notebook.
-They connect to `/mcp` with a key of their own.
+edit, move, delete and restore, and make and move folders. They can also ask what a
+note is linked from. They do not update the links to what they move, but they hear
+which links in a note may lead to another file from its new folder. To move a folder
+with notes to the trash, an agent has to say how many notes are in it, so that a
+misunderstanding does not clear a notebook. They connect to `/mcp` with a key of
+their own.
 
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you

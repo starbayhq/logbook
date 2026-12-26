@@ -1,0 +1,137 @@
+[
+  {
+    "target": "Projects/Crew.md",
+    "others": ["Letters/Crew.md"],
+    "cases": [
+      ["Projects/Crew.md", "We are [[Crew]], see [[#Names]].", 0],
+      ["Projects/a.md", "[[Crew]]\n[[Crew]]", 1],
+      ["Letters/b.md", "[[Crew]]", 0],
+      ["c.md", "x\n\n- ![[projects/crew#Names|them]]", 3],
+      ["Logs/d.md", "the [team](../Projects/Crew.md#Names)", 1],
+      ["e.md", "[x]: <Projects/Crew.md>", 1],
+      ["f.md", "| a |\n| - |\n| [[Projects/Crew\\|us]] |", 3],
+      ["g.md", "`[[Projects/Crew]]`\n\n```\n[[Projects/Crew]]\n```", 0],
+      ["h.md", "Projects/Crew, [[Crewman]] and [[Nobody/Crew]]", 0],
+      ["i.md", "---\nup: \"[[Projects/Crew]]\"\n---", 0],
+      ["j.md", "~~~txt\n[[Projects/Crew]]\n~~~~\n\n    [[Projects/Crew]]", 0],
+      ["k.md", "``[[Projects/Crew]] ` `` and `x`\n`x` [[Projects/Crew]] `y`", 2],
+      ["l.md", "- one\n\n    [[Projects/Crew]]", 3],
+      ["m.md", "[^1]: Projects/Crew.md\n[x]: Projects/Crew.md is ours\nsee [x]: Projects/Crew.md", 0],
+      ["n.md", "[x](https://example.org/Projects/Crew.md)\n> [x]:Projects/Crew.md \"title\"", 2],
+      ["o.md", "\ufeff---\r\nup: [[Projects/Crew]]\r\n...\r\nactual [[/Projects/Crew]]", 4],
+      ["p.md", "[[Projects/Crew] and [[Projects/Crew|]]", 0],
+      ["q.md", "not this [label](Crew)\n- [ref]: <Projects/Crew.md#Name>", 2],
+      ["r.md", "[x]( Projects/Crew.md )", 1],
+      ["s.md", "[x](\t<Projects/Crew.md> \"them\")", 1],
+      ["t.md", "[x](\u00a0Projects/Crew.md)", 0]
+    ]
+  },
+  {
+    "target": "Projects/Crew 100%.md",
+    "others": [],
+    "cases": [
+      ["a.md", "[[[Crew 100%]]]", 1],
+      ["a.md", "[[ Crew 100% ]]", 1],
+      ["a.md", "![[crew 100%|x]]", 1],
+      ["a.md", "[x](Projects/Crew%20100%25.md)", 1],
+      ["a.md", "[x](<Projects/Crew 100%25.md> \"t\")", 1],
+      ["a.md", "[[Projects/Crew 100%.md]]", 1],
+      ["a.md", "[x](./Projects/Crew%20100%25.md#a)", 1],
+      ["a.md", "[x]: Projects/Crew%20100%25.md", 1],
+      ["a.md", "**[[/Projects/Crew 100%#a#b]]**", 1],
+      ["a.md", "[[Projects/Crew%20100%25.md]]", 0]
+    ]
+  },
+  {
+    "target": "Letters/Crew.md",
+    "others": ["Crew.md", "Letters/Crew.markdown", "Old/Letters/Crew.md"],
+    "cases": [
+      ["Letters/a.md", "[[Crew]]", 0],
+      ["Letters/a.md", "[[./Crew]]", 1],
+      ["Letters/a.md", "[c](Crew.md)", 1],
+      ["Letters/a.md", "[c](../Crew.md)", 0],
+      ["Letters/a.md", "[[Crew.markdown]]", 0],
+      ["a.md", "[[Letters/Crew]]", 1],
+      ["Old/a.md", "[x](Letters/Crew.md)", 0]
+    ]
+  },
+  {
+    "target": "Long/Pier.markdown",
+    "others": ["Pier.md"],
+    "cases": [
+      ["Long/a.md", "[[Pier]]", 0],
+      ["Long/a.md", "[[Long/Pier]]", 1],
+      ["Long/a.md", "[[Pier.markdown]]", 1],
+      ["Long/a.md", "[x](Long/Pier.md)", 0]
+    ]
+  },
+  {
+    "target": "Å/灯.md",
+    "others": ["East/灯.md"],
+    "cases": [
+      ["a.md", "[[灯]]", 1],
+      ["East/a.md", "[[灯]]", 0],
+      ["East/a.md", "[x](../%C3%85/%E7%81%AF.md)", 1]
+    ]
+  },
+  {
+    "target": "Crew\u00a0two.md",
+    "others": [],
+    "cases": [
+      ["a.md", "[x](Crew\u00a0two.md)", 0],
+      ["a.md", "[p]: Crew\u00a0two.md", 0],
+      ["a.md", "[x](<Crew\u00a0two.md>)", 1],
+      ["a.md", "[[Crew\u00a0two]]", 1]
+    ]
+  },
+  {
+    "target": "Pier #1.md",
+    "others": [],
+    "cases": [["a.md", "[x](Pier%20%231.md)", 0]]
+  },
+  {
+    "target": "Logs/Plan.md",
+    "others": ["Work/Plan.md"],
+    "cases": [
+      ["Here/a.md", "[[Plan]]", 1],
+      ["Here/a.md", "---\nup: Work\n---\n    [[Logs/Plan]]", 0],
+      ["Here/a.md", "---\n- item\n...\n    [[Logs/Plan]]", 0]
+    ]
+  },
+  {
+    "target": "Here/Plan.md",
+    "others": ["Work/Plan.md", "Home/Plan.md"],
+    "cases": [["a.md", "[[Plan]]", 1]]
+  },
+  {
+    "target": "Home/Plan.md",
+    "others": ["Work/Plan.md", "Here/Plan.md"],
+    "cases": [["a.md", "[[Plan]]", 0]]
+  },
+  {
+    "target": "Maps/Bay.png.md",
+    "others": [],
+    "cases": [
+      ["a.md", "[[Bay.png]] and ![[Maps/Bay.png#x]]", 0],
+      ["a.md", "[[Bay.png.md]]", 1],
+      ["Maps/a.md", "[x](Bay.png.md)", 1]
+    ]
+  },
+  {
+    "target": "Tide.PDF.markdown",
+    "others": [],
+    "cases": [
+      ["a.md", "[[Tide.PDF]]", 0],
+      ["a.md", "[[tide.pdf.markdown|the tide]]", 1]
+    ]
+  },
+  {
+    "target": "x.y.md",
+    "others": [],
+    "cases": [
+      ["a.md", "[x](x.y)", 0],
+      ["a.md", "[[x.y]]", 1],
+      ["a.md", "[x](x.y.md)", 1]
+    ]
+  }
+]

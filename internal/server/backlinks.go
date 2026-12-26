@@ -1,0 +1,271 @@
+package server
+
+import (
+	"cmp"
+	"crypto/rand"
+	"fmt"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/starbayhq/logbook/internal/vault"
+)
+
+// linkedFrom is the app's "Linked from", on request. Resolve among all the
+// agent's notes, even when only links from one folder are wanted.
+func (d *desk) linkedFrom(target, folder string, limit, offset int) (string, error) {
+	notes, _, _, err := d.vault.List()
+	if err != nil {
+		return "", err
+	}
+	notes = slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) })
+	if !slices.ContainsFunc(notes, func(n vault.Note) bool { return n.Path == target }) {
+		return "", advice("There is no note at " + target + ". Use search to find its path.")
+	}
+	leads := linksTo(target, notes)
+	name := bareName(path.Base(target))
+	folder = strings.Trim(folder, "/")
+	notes = slices.DeleteFunc(notes, func(n vault.Note) bool { return n.Path == target || !within(n.Path, folder) })
+	slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) })
+
+	mark := rand.Text()[:6] + " === "
+	var out strings.Builder
+	more := func(i int) (string, error) {
+		fmt.Fprintf(&out, "%sTo go on, use offset %d.\n", mark, i)
+		return out.String(), nil
+	}
+	looked, shown := 0, 0
+	for i := max(offset, 0); i < len(notes); i++ {
+		// One at a time, so a full page needs no more reads and a save need not wait.
+		found, _, err := d.vault.Read([]string{notes[i].Path})
+		if err != nil {
+			return "", err
+		}
+		if len(found) == 0 {
+			continue
+		}
+		note := found[0]
+		if looked += len(note.Text); looked > maxLooked {
+			return more(i)
+		}
+		// A Markdown address can spell even a whole name in percent escapes.
+		if !strings.Contains(note.Text, "%") && !strings.Contains(strings.ToLower(note.Text), name) {
+			continue
+		}
+		line, text := firstLink(note.Text, func(to string) bool { return leads(to, note.Path) })
+		if line == 0 {
+			continue
+		}
+		row := fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, day(note.Note), line, text)
+		if shown == limit || out.Len()+len(row)+64 > maxAnswer {
+			return more(i)
+		}
+		out.WriteString(row)
+		shown++
+	}
+	if shown == 0 {
+		return "No notes found.", nil
+	}
+	return out.String(), nil
+}
+
+func bareName(p string) string {
+	p = strings.ToLower(p)
+	if end := path.Ext(p); end == ".md" || end == ".markdown" {
+		return strings.TrimSuffix(p, end)
+	}
+	return p
+}
+
+// linksTo follows linked in web/src/lib/text.ts. Only suffixes of target
+// can mean it. Remember the shortest note with each such name, so thousands
+// of notes called Index don't need another walk for every [[Index]].
+func linksTo(target string, notes []vault.Note) func(string, string) bool {
+	length := func(p string) int {
+		n := 0
+		for _, r := range p {
+			n += utf16.RuneLen(r)
+		}
+		return n
+	}
+	goal := bareName(target)
+	exact, short := map[string]string{}, map[string]string{}
+	for _, note := range notes {
+		name := bareName(note.Path)
+		if path.Base(name) != path.Base(goal) {
+			continue
+		}
+		end := strings.ToLower(path.Ext(note.Path))
+		if exact[name+end] == "" {
+			exact[name+end] = note.Path
+		}
+		for {
+			key := name + end
+			if strings.HasSuffix("/"+goal, "/"+name) {
+				old := short[key]
+				if old == "" || cmp.Or(cmp.Compare(length(note.Path), length(old)), strings.Compare(note.Path, old)) < 0 {
+					short[key] = note.Path
+				}
+			}
+			_, rest, found := strings.Cut(name, "/")
+			if !found {
+				break
+			}
+			name = rest
+		}
+	}
+	return func(name, from string) bool {
+		name = strings.TrimSpace(name)
+		if fileLink.MatchString(name) {
+			return false
+		}
+		want := bareName(name)
+		for strings.HasPrefix(want, "/") || strings.HasPrefix(want, "./") || strings.HasPrefix(want, "../") {
+			_, want, _ = strings.Cut(want, "/")
+		}
+		if want == "" || !strings.HasSuffix("/"+goal, "/"+want) {
+			return false
+		}
+		end := strings.ToLower(path.Ext(name))
+		explicit := end == ".md" || end == ".markdown"
+		if !explicit {
+			end = ".md"
+			if short[want+end] == "" {
+				end = ".markdown"
+			}
+		}
+		dir := path.Dir(from)
+		if explicit || strings.HasPrefix(name, ".") {
+			way := bareName(strings.TrimPrefix(path.Join("/", dir, name), "/"))
+			if p := exact[way+end]; p != "" && strings.HasSuffix("/"+way, "/"+want) {
+				return p == target
+			}
+		}
+		if p := exact[want+end]; p != "" {
+			return p == target
+		}
+		near := strings.ToLower(path.Join(dir, path.Base(want)))
+		if p := exact[near+end]; p != "" && path.Dir(p) == dir && strings.HasSuffix("/"+near, "/"+want) {
+			return p == target
+		}
+		return short[want+end] == target
+	}
+}
+
+// The same three forms as changeLinks in web/src/lib/rename.ts. A reference
+// definition counts on the line that gives its address. A footnote doesn't.
+var (
+	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
+	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:[^\[\]]|\[[^\[\]])+)?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
+	noteLink   = regexp.MustCompile(`(?i)^[^:]+\.(?:md|markdown)(?:#.*)?$`)
+	fileLink   = regexp.MustCompile(`(?i)\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$`) // the app always takes these for files
+)
+
+// In these character classes `\s` includes the same spaces as in JavaScript.
+func linkPattern(pattern string) *regexp.Regexp {
+	return regexp.MustCompile(strings.ReplaceAll(pattern, `\s`, `\s\v\pZ\x{feff}`))
+}
+
+// firstLink returns a line number and a short part of that line around the link.
+func firstLink(text string, leads func(string) bool) (int, string) {
+	if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
+		return 0, ""
+	}
+	text = strings.TrimPrefix(text, "\ufeff")
+	if strings.Contains(text, "\r") {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	}
+	number := 0
+	if top := atTop.FindStringIndex(text); top != nil {
+		number = strings.Count(text[:top[1]], "\n")
+		text = text[top[1]:]
+	}
+	plain := func(s string) bool {
+		if strings.HasPrefix(s, "<") {
+			s = s[1 : len(s)-1]
+		}
+		if !noteLink.MatchString(s) {
+			return false
+		}
+		name, _, _ := strings.Cut(s, "#")
+		if decoded, err := url.PathUnescape(name); err == nil && utf8.ValidString(decoded) {
+			name = decoded
+		}
+		return !strings.Contains(name, "#") && leads(name)
+	}
+	open := ""
+	blank, code, list := true, false, false
+	for line := range strings.SplitSeq(text, "\n") {
+		number++
+		trim := strings.TrimSpace(line)
+		before := open
+		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+			part := fence.FindStringSubmatch(trim)
+			if open == "" && (part[1][0] == '~' || !strings.Contains(part[2], "`")) {
+				open = part[1]
+			} else if open != "" && strings.HasPrefix(part[1], open) && part[2] == "" {
+				open = ""
+			}
+		}
+		indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+		code = before == "" && indented && (blank || code) && !list
+		if !indented && trim != "" {
+			list = item.MatchString(line) || list && !blank
+		}
+		blank = trim == ""
+		if before != "" || open != "" || code || !strings.Contains(line, "]") {
+			continue
+		}
+		if pos := definition.FindStringSubmatchIndex(line); pos != nil {
+			key := line[pos[2]:pos[3]]
+			if !strings.HasPrefix(key, "^") && strings.TrimRight(key, " \t") == key && plain(line[pos[4]:pos[5]]) {
+				return number, clip(line, pos[4])
+			}
+		}
+		for at := 0; at < len(line); {
+			pos := inlineLink.FindStringSubmatchIndex(line[at:])
+			if pos == nil {
+				break
+			}
+			start := at + pos[0]
+			switch {
+			case pos[2] >= 0:
+				name, _, _ := strings.Cut(strings.TrimSuffix(line[at+pos[2]:at+pos[3]], "\\"), "#")
+				if leads(name) {
+					return number, clip(line, start)
+				}
+			case pos[4] >= 0:
+				if plain(line[at+pos[4] : at+pos[5]]) {
+					return number, clip(line, start)
+				}
+			default:
+				// Inline code closes with as many backticks as it opened with.
+				pos[1] += codeSpan(line[at+pos[1]:], pos[1]-pos[0])
+			}
+			at += pos[1]
+		}
+	}
+	return 0, ""
+}
+
+func codeSpan(rest string, ticks int) int {
+	for i, units := 0, 0; i < len(rest) && units <= 5000; {
+		if rest[i] != '`' {
+			r, n := utf8.DecodeRuneInString(rest[i:])
+			i += n
+			units += utf16.RuneLen(r)
+			continue
+		}
+		size := len(rest[i:]) - len(strings.TrimLeft(rest[i:], "`"))
+		if size == ticks {
+			return i + size
+		}
+		i += size
+		units += size
+	}
+	return 0
+}

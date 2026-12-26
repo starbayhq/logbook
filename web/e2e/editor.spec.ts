@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, field, holdNotes, newNote, readAll, safari, status, test } from './harbor.ts'
 import { writeSample } from './sample.ts'
@@ -153,6 +153,14 @@ test('names of notes after [[', async ({ harbor }) => {
   await expect(names).toHaveCount(2)
   await page.keyboard.press('Home')
   await expect(names).toHaveCount(0)
+
+  // A note that is named after a moment comes with its first line, or the link would read as a number.
+  await note.fill('')
+  await page.keyboard.type('[[launch')
+  await expect(names).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(note).toHaveValue(/^\[\[\d{4}-\d\d-\d\d-\d{6}\|Harbor launch[^\]]*\]\]$/)
+
   await expect(status(page)).toHaveText('Synced')
   expect(laptop.problems).toEqual([])
 })
@@ -447,6 +455,39 @@ test('unfolding in the middle of a sentence', async ({ harbor }) => {
   await expect(page.locator('aside')).toBeHidden()
 })
 
+test('the same words stay in sight between writing and reading', async ({ harbor }) => {
+  harbor.write('Long.md', '# Long\n\n' + Array.from({ length: 300 }, (_, i) => `## Year ${1700 + i}\n\nThe **harbor** in ${1700 + i} was [[Crew|busy]]. ${'It rained for days. '.repeat(i % 7)}\n`).join('\n'))
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await page.goto('/note/Long.md')
+  const heading = page.locator('article').getByRole('heading', { name: 'Year 1850' })
+  const line = page.locator('.paint').getByText('Year 1850')
+  const top = (what: typeof line) => what.evaluate(node => node.getBoundingClientRect().top)
+  await expect(heading).toBeAttached()
+  await heading.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  for (const click of [false, true]) {
+    if (click) await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    else await page.keyboard.press('Control+e')
+    await expect(field(page)).toBeFocused()
+    await expect(line).toBeInViewport()
+    const height = await top(line)
+    await page.keyboard.press('Control+e')
+    await expect(heading).toBeInViewport()
+    expect(Math.abs(await top(heading) - height)).toBeLessThan(40)
+  }
+
+  // Who only looked has the caret where it was.
+  await page.keyboard.press('Control+e')
+  await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('Year 1853') + 9, node.value.indexOf('Year 1853') + 9))
+  await page.keyboard.press('Control+e')
+  await expect(heading).toBeInViewport()
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue(/\n## Year 1853!\n/)
+  expect(laptop.problems).toEqual([])
+})
+
 test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n') + '\n')
   const device = await harbor.device('phone', phone)
@@ -654,6 +695,63 @@ test('from Quick Log to a full window with the same log, also if another window 
   await expect(field(full)).toHaveValue('the harbor')
   await expect(field(full)).toBeFocused()
   await expect(full).toHaveURL(/\/log$/)
+  expect(laptop.problems).toEqual([])
+})
+
+test('a link to a note that is not there yet can make it', async ({ harbor }) => {
+  harbor.write('Projects/Harbor.md', 'Ask [[Crew]] about [[Tiles and colours#Blue]], [[Garden/Bees]] and [[a:b]].\n')
+  harbor.write('Projects/Crew.md', 'They know.\n')
+  harbor.write('Garden/Plan.md', 'Dig.\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const link = (name: string) => page.locator('article').getByRole('link', { name })
+  const make = page.locator('.toast').getByRole('button', { name: 'Make it' })
+  await page.goto('/note/Projects/Harbor.md')
+  await expect(page.locator('article a.unmade')).toHaveText(['Tiles and colours > Blue', 'Garden/Bees', 'a:b'])
+  await link('Tiles and colours').click()
+  await expect(page.locator('.toast')).toContainText('There is no note called Tiles and colours.')
+  await make.click()
+  await expect(page.locator('main > header .path')).toHaveText('Projects/Tiles and colours.md')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('Blue.')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read('Projects/Tiles and colours.md')).toBe('# Tiles and colours\n\nBlue.\n')
+
+  // Back leads to the link, which looks like any other now.
+  await page.goBack()
+  await expect(page.locator('article a.unmade')).toHaveText(['Garden/Bees', 'a:b'])
+  await link('Bees').click()
+  await make.click()
+  await expect(page.locator('main > header .path')).toHaveText('Garden/Bees.md')
+
+  // Another program can be faster.
+  harbor.write('Projects/Harbor.md', 'Line\n\n'.repeat(200) + 'Ask [[Sam]].\n\n' + 'Line\n\n'.repeat(200))
+  await page.goto('/note/Projects/Harbor.md')
+  await expect(link('Sam')).toHaveClass('unmade')
+  await link('Sam').click()
+  harbor.write('Projects/Sam.md', 'I was here first.\n')
+  await expect(link('Sam')).not.toHaveClass('unmade')
+  await make.click()
+  await expect(page.locator('article')).toHaveText('I was here first.')
+  expect(harbor.read('Projects/Sam.md')).toBe('I was here first.\n')
+
+  // Back leads to the link, and not to where the note was before that.
+  await page.goBack()
+  await expect(page.locator('main > header .path')).toHaveText('Projects/Harbor.md')
+  await page.locator('article').evaluate(node => { node.scrollTop = node.scrollHeight })
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Control+e')
+  await expect(page.locator('article')).toBeVisible()
+  rmSync(join(harbor.notes, 'Projects/Sam.md'))
+  await expect(link('Sam')).toHaveClass('unmade')
+  await link('Sam').click()
+  const there = await page.locator('article').evaluate(node => node.scrollTop)
+  await make.click()
+  await expect(field(page)).toBeFocused()
+  await page.goBack()
+  await expect(link('Sam')).toBeInViewport()
+  await expect.poll(() => page.locator('article').evaluate(node => node.scrollTop)).toBe(there)
   expect(laptop.problems).toEqual([])
 })
 

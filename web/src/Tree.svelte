@@ -4,9 +4,9 @@
   import { tick, untrack } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import Icon from './Icon.svelte'
-  import { bytesOf, isWaiting, type Note } from './lib/model.ts'
-  import type { Row } from './lib/tree.ts'
-  import { fileName, folder, isTimed, summary, within } from './lib/text.ts'
+  import { isWaiting } from './lib/model.ts'
+  import { shownAs, type Row } from './lib/tree.ts'
+  import { folder, within } from './lib/text.ts'
 
   let { app, rows, onmenu, onkey }: { app: App; rows: Row[]; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
@@ -18,8 +18,7 @@
   const height = () => box.querySelector('li')!.getBoundingClientRect().height
   const look = () => { from = (Math.floor(box.scrollTop / height() / PAGE) - 1) * PAGE }
 
-  const name = (note: Note) => isTimed(note.path) ? summary(bytesOf(note), note.path).title : fileName(note.path)
-  const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? name(note) : path.slice(path.lastIndexOf('/') + 1)
+  const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? shownAs(note) : path.slice(path.lastIndexOf('/') + 1)
 
   // Keeps the open note in sight, also when it was opened from elsewhere.
   $effect(() => {
@@ -88,7 +87,7 @@
       <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path }}>
         {#if note}
           <button id={'note-' + note.id} class="row" title={path} aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id)} onkeydown={keys}>
-            <span class="name">{name(note)}</span>
+            <span class="name">{shownAs(note)}</span>
             {#if note.conflict}<span class="flag">Needs review</span>
             {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           </button>

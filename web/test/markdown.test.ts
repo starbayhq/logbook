@@ -118,8 +118,20 @@ test('search', () => {
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])
   assert.equal(snippet('Buy rope\nfor the Harbor\nx', 'harbor'), 'for the Harbor')
+  assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', 'harbor', 'The Harbor'), 'ask the harbor office')
+  assert.equal(snippet('# Harbor\n\nnothing', 'harbor', 'Harbor'), '') // the title is there already
+  assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), 'harbor'), '…' + 'x '.repeat(15) + 'harbor ' + ('y '.repeat(57)).trim())
   assert.deepEqual(parts('a.b a+b', 'A+B').map(p => p.hit), [false, true])
   assert.equal(parts('a', '#' + 'a'.repeat(100_000)).length, 1) // a link in a note can ask for it
+})
+
+test('a note that is called what was searched comes before a folder that is', () => {
+  const notes = [
+    newNote('meeting', 'Harbor/Meeting.md', 'x', 9), newNote('text', 'Tides.md', 'The harbor', 8), newNote('word', 'Old harbor.md', 'x', 7),
+    newNote('start', 'Harbor lights.md', 'x', 6), newNote('entry', 'Logs/2026-12-23-101530.md', '# Harbor launch', 5), newNote('it', 'Projects/Harbor.md', 'x', 1),
+  ]
+  assert.deepEqual(search(notes, 'harbor').map(note => note.id), ['it', 'start', 'entry', 'word', 'meeting', 'text'])
+  assert.deepEqual(search(notes, 'harbor meeting').map(note => note.id), ['meeting'])
 })
 
 test('tags', () => {

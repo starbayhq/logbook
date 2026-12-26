@@ -29,6 +29,12 @@ test('entries come latest first, below the notes with a name', () => {
   assert.deepEqual(rows(all.slice(0, 2).map(note => ({ ...note, path: note.path.slice(5) })), new Set(), '').map(row => row.path), ['2026-12-21-080000.md', '2026-12-23-080000.md'])
 })
 
+test('a note named after a moment has its place by what it is shown as', () => {
+  const all = [['2026-12-21-080000', '# Zebra crossings'], ['2026-12-23-080000', 'Apples'], ['Budget', '# A plan'], ['2026-12-22-080000', '**Meetings**']]
+    .map(([name, text]) => newNote(name, `Work/${name}.md`, text, 1))
+  assert.deepEqual(drawn(all, 'Work'), ['-Work', '  2026-12-23-080000.md', '  Budget.md', '  2026-12-22-080000.md', '  2026-12-21-080000.md'])
+})
+
 test('a folder says that a note in it needs review', () => {
   const [first, ...rest] = notes('a/b/c.md', 'a/d.md', 'e/f.md')
   assert.deepEqual(drawn([{ ...first, conflict: 'gone' }, ...rest], 'a'), ['-a!', '  +b!', '  d.md', '+e'])

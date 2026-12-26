@@ -1,7 +1,7 @@
 // What a note is on this device, and every way it may change. All of it is
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
-import { freePath, fromEditor, isBlank, toEditor, within } from './text.ts'
+import { freePath, fromEditor, isBlank, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server. */
 export interface Version { hash: string; text: string; modified: number }
@@ -37,6 +37,15 @@ export interface Note {
 
 export const textOf = (note: Note) => note.draft ?? toEditor(note.raw)
 export const bytesOf = (note: Note) => note.draft === null ? note.raw : fromEditor(note.raw, note.draft)
+
+const titles = new WeakMap<Note, string>()
+
+/** The first line of a note, which is looked up once. */
+export function titleOf(note: Note): string {
+  let title = titles.get(note)
+  if (title === undefined) titles.set(note, title = summary(bytesOf(note), note.path).title)
+  return title
+}
 
 /** Whether the server does not have everything yet. */
 export const isWaiting = (note: Note) => note.draft !== null || note.trashed !== undefined

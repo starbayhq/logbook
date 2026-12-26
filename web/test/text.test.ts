@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { amount, assetName, exportName, freePath, fromEditor, frontMatter, entryName, linked, summary, toEditor, shownAt } from '../src/lib/text.ts'
+import { amount, assetName, exportName, freePath, fromEditor, frontMatter, entryName, linked, summary, toEditor, shownAt, wordAt } from '../src/lib/text.ts'
 
 test('a file that was not edited keeps its bytes', () => {
   for (const raw of ['', '\n', 'a', 'a\n', 'a\n\n', '\uFEFFa\r\nb\r\n', 'a\rb', 'a\r\nb\nc\r\n', '\r\n\r\n', 'a\r', '\uFEFF']) {
@@ -102,7 +102,9 @@ test('the place of a word in the preview', () => {
   const at = (before: string, after: string) => { const i = shownAt(text, before, after); return text.slice(0, i) + '|' + text.slice(i, i + 5) }
   assert.equal(at('Pier\nThe ', 'old pier by the lamp'), '# Pier\n\nThe [|old p')
   assert.match(at('Pier\nThe old pier by the lamp  and pi', 'er 7.'), /\*\*pi\|er 7\*$/)
-  assert.equal(shownAt(text, 'Pier\nThe old pier by the lamp  and pier 7. ', ''), 0) // no word there
+  assert.equal(at('Pier\nThe old pier by the lamp  and pier 7. ', ''), at('Pier\nThe old pier by the lamp  and pier 7', '')) // beside the last word
+  assert.equal(at('Pier\n', '\n'), at('Pier', '\n'))
+  assert.equal(shownAt(text, ' \n', '\n'), 0) // no word there
   assert.equal(shownAt(text, 'nowhere', ''), 0)
 })
 
@@ -118,4 +120,14 @@ test('a double click in a hostile note does not take minutes', () => {
 test('how much is in a folder', () => {
   for (const [notes, files, said] of [[12, 3, '12 notes and 3 files'], [1, 1, '1 note and 1 file'], [2, 0, '2 notes'], [0, 1, '1 file'], [0, 0, '']] as const)
     assert.equal(amount({ notes, files }), said)
+})
+
+test('a word at a place in the text, and which one of those it is', () => {
+  const text = '# The pier\n\nThe old pier. [[Harbor lights|A pier]] is %%no pier%% here.\n\n- pier 7\n'
+  const at = (place: number) => { const { word, at, times } = wordAt(text, place)!; return [word, text.slice(at, at + word.length), times] }
+  assert.deepEqual(at(0), ['pier', 'pier', 0])
+  assert.deepEqual(at(20), ['pier', 'pier', 1])
+  assert.deepEqual(at(text.indexOf('[[')), ['pier', 'pier', 2]) // and not Harbor, which the preview does not show
+  assert.deepEqual(at(text.indexOf('here')), ['here', 'here', 0])
+  assert.equal(wordAt('...\n', 0), null)
 })

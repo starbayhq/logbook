@@ -12,7 +12,7 @@ import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rows, type Row } from './tree.ts'
-import { amount, assetName, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, same, toEditor, within } from './text.ts'
+import { amount, assetName, beside, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, noteEnd, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -73,7 +73,7 @@ const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'names', 'follow', 'enlarge',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'names', 'follow', 'enlarge',
   'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -144,6 +144,8 @@ export class App {
   /** How far down the preview is, and where Back wants the next one. */
   depth: () => number = () => 0
   top = 0
+  /** What was in sight while this note was written, so that it is there to read. */
+  sight: Sight | null = null
 
   readonly store = new Store()
   readonly #sync = new Sync(this.store)
@@ -399,6 +401,7 @@ export class App {
     if (!id) this.reading = false // a blank page is for writing
     this.into = null
     this.top = 0
+    this.sight = null
     if (this.shared) {
       const text = this.shared
       this.#share('')
@@ -474,6 +477,7 @@ export class App {
   }
 
   select(id: string, focus = false) {
+    this.#picked = true
     if (!id) return this.focusEditor()
     if (id !== this.open) {
       const before = this.open
@@ -498,18 +502,29 @@ export class App {
 
   /** Whether each of these links leads to the note at that path, or to none. This looks at the notes once, and not for every link. */
   lead(links: [target: string, from: string, path?: string][]): boolean {
-    if (!links.length) return true
+    return !links.length || links.every(this.#leads())
+  }
+
+  /** Whether every note is known, at least by its name. */
+  get #known(): boolean { return this.loaded && Boolean(this.store.server.etag || this.store.missing.size) }
+
+  /** Whether each of these links leads to no note. */
+  unmade(links: [target: string, from: string][]): boolean[] {
+    return links.map(links.length && this.#known ? this.#leads() : () => false)
+  }
+
+  #leads() {
     const called = Map.groupBy(this.#all(), note => last(note.path))
-    return links.every(([target, from, path]) => {
+    return ([target, from, path]: [target: string, from: string, path?: string]) => {
       const to = target.startsWith('#') ? from : target
       return linked(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])?.path === path
-    })
+    }
   }
 
   /** The names to offer for what was typed after [[ in the open note. The shortest
    *  link can only be told when every name is known. Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
-    if (!this.loaded || !this.store.server.etag && !this.store.missing.size) return []
+    if (!this.#known) return []
     if (!this.quick && this.sync !== 'offline' && Date.now() - this.#asked > 60_000) {
       this.#asked = Date.now()
       void files().then(all => { this.known = new Files(all) }, () => {}) // without a connection, those from before
@@ -520,7 +535,10 @@ export class App {
   /** Opens that note, here or apart in a window of its own. */
   follow(target: string, from: string, apart = false) {
     const note = this.linked(target, from)
-    if (!note) return this.say(`There is no note called ${target.replace(/#.*/, '')}.`)
+    if (!note) {
+      const can = !this.quick && this.#known && this.#pathOf(target, from)
+      return this.say(`There is no note called ${target.replace(/#.*/, '')}.`, 'Make it', can ? () => this.#make(target, from) : undefined)
+    }
     const part = target.includes('#') ? target.slice(target.indexOf('#')) : ''
     if (apart) return void window.open(address(note.path) + part.replace(/[^#]+/g, encodeURIComponent), '_blank', 'noopener')
     if (note.id !== this.open && this.store.note(note.id)) {
@@ -530,6 +548,28 @@ export class App {
     }
     this.#visit(note)
     this.goal = this.reading ? part : ''
+  }
+
+  /** Where a note belongs that only a link knows yet: beside the note with the link, but not among the logs. '': nowhere. */
+  #pathOf(target: string, from: string): string {
+    const { logs } = this.store.server
+    const name = target.replace(/#.*/, '').trim(), end = noteEnd(name) || '.md'
+    const near = noteEnd(name) || name.startsWith('.') ? beside(from, name) : name.includes('/') || folder(from) === logs ? name : beside(from, name)
+    const path = spelled(near.slice(0, near.length - noteEnd(near).length) + end, this.folders(), same)
+    return pathProblem(path, '', this.store.paths(), logs, this.folders()) ? '' : path
+  }
+
+  #make(target: string, from: string) {
+    const path = this.#pathOf(target, from)
+    if (!path || this.linked(target, from)) return this.follow(target, from) // it came from somewhere else meanwhile
+    const id = this.store.create(path, `# ${fileName(path)}\n\n`)
+    this.#sync.typed()
+    const { state } = history
+    record('replaceState', { ...state, top: this.depth() })
+    record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
+    this.#visit(this.store.note(id)!)
+    this.reading = false
+    this.focusEditor(true)
   }
 
   #visit(note: Note) {
@@ -601,8 +641,12 @@ export class App {
 
   find(query: string) {
     this.query = query
+    this.#picked = false
     this.#refresh()
   }
+
+  /** Whether the open note was chosen since the words in the search changed. If not, it is only there by chance. */
+  #picked = false
 
   /** The notes with a tag, wherever they are. */
   findTag(tag: string) {
@@ -611,22 +655,23 @@ export class App {
     if (narrow() ? this.show === 'page' : !this.rail) this.toggleRail()
   }
 
-  /** Enter in the search: on to the note that is open, or to the first one that
-   *  was found. If there is none, the words become a new note. */
+  /** Enter in the search: on to the note that was chosen with the arrow keys, or to the first
+   *  one that was found. If there is none, the words become a new note. */
   found() {
     if (!this.list.length && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()
       this.create()
       this.type(text)
       this.focusEditor(true)
-    } else this.select((this.list.find(note => note.id === this.open) ?? this.list[0])?.id ?? this.open ?? '', true)
+    } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', true)
   }
 
   /** To the next note down the list, or up. */
   move(by: 1 | -1) {
     if (this.#listTimer) this.#refresh()
     const at = this.list.findIndex(note => note.id === this.open)
-    const next = this.list[at < 0 ? 0 : at + by]
+    // The first arrow after new words goes to the first note they found.
+    const next = this.list[at < 0 || at > 0 && this.query && !this.#picked ? 0 : at + by]
     if (next) this.select(next.id)
   }
 

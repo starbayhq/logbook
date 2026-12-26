@@ -245,6 +245,27 @@ test('Back leads to the note with the link that was followed', async ({ harbor }
   expect(laptop.problems).toEqual([])
 })
 
+test('the keys scroll the note that a link led to', async ({ harbor }) => {
+  harbor.write('Harbor.md', 'Ask [[Crew]].\n\n' + 'Line\n\n'.repeat(80))
+  harbor.write('Crew.md', 'Line\n\n'.repeat(80))
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const top = () => page.locator('article').evaluate(node => node.scrollTop)
+  await page.goto('/note/Harbor.md')
+  await page.locator('article a', { hasText: 'Crew' }).click()
+  await expect(path(page)).toHaveText('Crew.md')
+  await expect(page.locator('article')).toBeFocused()
+  await page.keyboard.press('PageDown')
+  await expect.poll(top).toBeGreaterThan(100)
+  await page.goBack()
+  await expect(path(page)).toHaveText('Harbor.md')
+  await expect(page.locator('article')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(top).toBeGreaterThan(0)
+  await expect(path(page)).toHaveText('Harbor.md') // and not the next one in the list
+  expect(laptop.problems).toEqual([])
+})
+
 test('Back on a phone, after links', async ({ harbor }) => {
   harbor.write('Harbor.md', 'Ask [[Crew]].\n')
   harbor.write('Crew.md', 'They know [[Pier]].\n')
@@ -465,6 +486,25 @@ test('after the settings a phone goes on at the button', async ({ harbor }) => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap()
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
   }
+})
+
+test('a finger can hit the words that are buttons', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/')
+  await device.readyOffline()
+  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+  await page.getByRole('searchbox').fill('paint the boat')
+  for (const name of ['make it a new note', 'Update']) {
+    const button = page.getByRole('button', { name })
+    await expect(button).toBeVisible()
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  const [update, plus] = await Promise.all(['Update', 'New note'].map(name => page.locator('footer').getByRole('button', { name }).boundingBox()))
+  await page.touchscreen.tap(plus!.x + 2, plus!.y + plus!.height / 2) // they are close, and + is still +
+  await expect(field(page)).toBeVisible()
+  expect(update!.x + 12).toBeLessThan(plus!.x)
+  expect(device.problems).toEqual([])
 })
 
 test('the whole result can be read on a small phone', async ({ harbor }) => {

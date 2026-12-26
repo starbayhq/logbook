@@ -1,16 +1,17 @@
 // Search over every note on this device. With thousands of notes a plain scan
 // takes a few milliseconds, so there is no index to build or to get wrong.
 import type { Note } from './model.ts'
-import { bytesOf, textOf } from './model.ts'
-import { frontMatter, NO_TAG, summary, TAG } from './text.ts'
+import { bytesOf, textOf, titleOf } from './model.ts'
+import { frontMatter, NO_TAG, plain, TAG } from './text.ts'
 
-const folded = new WeakMap<Note, { name: string; text: string }>()
+const folded = new WeakMap<Note, { title: string; name: string; text: string }>()
 
 function fold(note: Note) {
   let one = folded.get(note)
   if (!one) {
     const raw = bytesOf(note)
-    one = { name: `${summary(raw, note.path).title}\n${note.path}`.toLowerCase(), text: raw.toLowerCase() }
+    const title = titleOf(note).toLowerCase()
+    one = { title, name: `${title}\n${note.path.toLowerCase()}`, text: raw.toLowerCase() }
     folded.set(note, one)
   }
   return one
@@ -48,8 +49,8 @@ export function tags(notes: Note[], query: string): { tag: string; count: number
 
 export const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 
-/** The notes with every word in them, in the order they came, but with those
- *  that have the words in their name first. #sea also finds #sea/fish, and
+/** The notes with every word in them, in the order they came, but the ones that are called just
+ *  that first, then those with the words in their title, and then in their folder. #sea also finds #sea/fish, and
  *  while no note has it, whatever begins like it. */
 export function search(notes: Note[], query: string): Note[] {
   const all: string[] = []
@@ -61,30 +62,32 @@ export function search(notes: Note[], query: string): Note[] {
       notes = whole.length ? whole : notes.filter(note => tagsOf(note).some(one => one.startsWith(tag)))
     }
   }
-  const named: Note[] = []
-  const rest: Note[] = []
+  const want = all.join(' ')
+  const found: Note[][] = [[], [], [], [], []]
   for (const note of notes) {
-    const { name, text } = fold(note)
-    if (all.every(word => name.includes(word))) named.push(note)
-    else if (all.every(word => text.includes(word) || name.includes(word))) rest.push(note)
+    const { title, name, text } = fold(note)
+    const within = (where: string) => all.every(word => where.includes(word))
+    if (within(name)) found[title === want ? 0 : !within(title) ? 3 : title.startsWith(want) ? 1 : 2].push(note)
+    else if (all.every(word => text.includes(word) || name.includes(word))) found[4].push(note)
   }
-  return named.concat(rest)
+  return found.flat()
 }
 
-/** The first line with one of the words in it, cut around the word. */
-export function snippet(raw: string, query: string): string {
+/** The first line with one of the words in it, cut around the word and without its Markdown.
+ *  The line with the title says nothing new, so the next one is better. */
+export function snippet(raw: string, query: string, title = ''): string {
   const lower = raw.toLowerCase()
   if (lower.length !== raw.length) return '' // a letter that grew: places would be off
-  let at = -1
-  for (const word of words(query)) {
-    if (asked(word) !== undefined) continue // the line with the tag says less than the first one
-    const next = lower.indexOf(word)
-    if (next >= 0 && (at < 0 || next < at)) at = next
+  const all = words(query).filter(word => asked(word) === undefined) // the line with the tag says less than the first one
+  const first = (text: string, from = 0) => Math.min(...all.map(word => text.indexOf(word, from)).filter(at => at >= 0))
+  for (let at = first(lower), times = 0; at < Infinity && times < 9; times++) {
+    const start = Math.max(raw.lastIndexOf('\n', at) + 1, at - 500), end = raw.indexOf('\n', at)
+    const line = plain(raw.slice(start, Math.min(end < 0 ? raw.length : end, at + 500)).trim())
+    const here = first(line.toLowerCase()) // Infinity: it was only in the address of a link
+    if (here < Infinity && line !== title) return (here > 30 ? '…' : '') + line.slice(Math.max(0, here - 30), here + 120).trim()
+    at = end < 0 ? Infinity : first(lower, end)
   }
-  if (at < 0) return ''
-  const start = Math.max(raw.lastIndexOf('\n', at) + 1, at - 30)
-  const line = raw.slice(start, at + 120).split(/\r?\n/)[0].trim()
-  return (start > 0 && raw[start - 1] !== '\n' ? '…' : '') + line
+  return ''
 }
 
 /** The line cut into parts, to mark the words that were found. */

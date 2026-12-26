@@ -7,6 +7,7 @@
   import { held } from './lib/keys.ts'
   import { blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
+  import { wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
   interface Props {
@@ -47,7 +48,13 @@
   /** Chrome styles every line of a long note again when the field comes back, and each time it takes longer. So the
    *  field stays while its note is read. For another note it goes, as each one that is opened would cost the same. */
   let away = $state(false)
-  $effect(() => { if (!hidden) away = false })
+  $effect(() => {
+    if (hidden) return
+    away = false
+    scroller.scrollTop = Math.min(down, scroller.scrollHeight)
+  })
+  /** How far down the field was while it was last seen. Chrome forgets it when the field is hidden. */
+  let down = 0
 
   const parts = $derived.by(() => painted = blocks(value, painted))
 
@@ -62,10 +69,10 @@
     const other = nextId !== shown
     if (other && hidden) away = true
     if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
-    if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: scroller.scrollTop })
+    if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: down })
     const old = field.value
     let { selectionStart: from, selectionEnd: to } = field
-    let top = scroller.scrollTop
+    let top = down
     field.value = value = next
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
@@ -85,6 +92,7 @@
     shown = nextId
     names = []
     field.setSelectionRange(from, to)
+    down = top
     requestAnimationFrame(() => { scroller.scrollTop = Math.min(top, scroller.scrollHeight) })
     look()
   }
@@ -98,11 +106,30 @@
   export function edit(place: number, y: number) {
     field.focus({ preventScroll: true })
     field.setSelectionRange(place, place)
+    scroller.scrollTop += height(place) - y
+  }
+
+  /** Where the middle of the line with this place is on the screen. */
+  function height(place: number): number {
     const range = document.createRange()
     // The letters around it, because the caret alone may have no height.
     range.setStart(...spot(Math.max(0, place - 1)))
     range.setEnd(...spot(Math.min(place + 1, field.value.length)))
-    scroller.scrollTop += range.getBoundingClientRect().bottom - y - 12
+    return range.getBoundingClientRect().bottom - 12
+  }
+
+  /** What stands at the top of the screen, for the preview. Null: it is the start of the note. */
+  export function sight(): Sight | null {
+    if (scroller.scrollTop < 1) return null
+    const { top } = scroller.getBoundingClientRect()
+    let from = 0, to = field.value.length
+    while (from < to) {
+      const middle = (from + to) >> 1
+      if (height(middle) < top) from = middle + 1
+      else to = middle
+    }
+    const found = wordAt(field.value, from)
+    return found && { ...found, y: height(found.at) }
   }
 
   /** The text before the last change, and where the caret was in it. */
@@ -185,7 +212,7 @@
   })
 
   function choose(name: Name) {
-    if (offered()) apply(putName(field.value, begin, caret, name.link))
+    if (offered()) apply(putName(field.value, begin, caret, name))
   }
 
   /** Puts the list of names below what was typed, or above it where there is more room. */
@@ -224,7 +251,7 @@
   function before(event: InputEvent) {
     const [v, s, e] = at()
     const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
-    const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked].link) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
+    const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked]) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
     if (!change) return
     if (event.cancelable && !event.isComposing) {
       event.preventDefault()
@@ -328,7 +355,7 @@
   }
 </script>
 
-<div class={['scroll', { away }]} {hidden} bind:this={scroller}>
+<div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
       {#each parts as part (part)}

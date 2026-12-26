@@ -32,11 +32,11 @@
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
-      const found = searching ? snippet(bytesOf(note), app.query) : ''
+      const found = searching ? snippet(bytesOf(note), app.query, title) : ''
       return {
         note, title, group: first ? group : '',
         mark: searching ? shortDate(note.modified, now) : mark,
-        preview: app.store.missing.has(note.path) ? 'Not here yet' : found && found !== title ? found : preview,
+        preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
         place: app.scope === 'all' ? folder(note.path) : '',
       }
     })

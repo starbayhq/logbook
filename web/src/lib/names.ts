@@ -2,11 +2,11 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import type { Change } from './markdown.ts'
-import { bytesOf, type Note } from './model.ts'
+import { titleOf, type Note } from './model.ts'
 import { changeLinks, shortest } from './rename.ts'
-import { bare, ENDING, fileName, folder, frontMatter, isTimed, summary } from './text.ts'
+import { bare, ENDING, fileName, folder, frontMatter, isTimed } from './text.ts'
 
-export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string }
+export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string; /** What it is shown as, if its name is only a moment. */ label?: string }
 
 export const ROWS = 7
 
@@ -23,19 +23,13 @@ export function typedName(text: string, caret: number): string | null {
 
 /** Puts the name in place of what was typed, and the caret behind the link.
  *  The end of a link that was there already stays. */
-export function putName(text: string, from: number, caret: number, link: string): Change {
+export function putName(text: string, from: number, caret: number, { link, label }: Pick<Name, 'link' | 'label'>): Change {
   const [, old, end] = /^([^[\]|#\n]*)((?:[|#][^[\]\n]*)?\]\])/.exec(text.slice(caret)) ?? [, '', '']
-  const insert = link + (end ? '' : ']]')
+  // A | alone would end the cell of a table.
+  const bar = /^[ \t>]*\|/.test(text.slice(text.lastIndexOf('\n', from - 1) + 1, from)) ? '\\|' : '|'
+  const insert = link + (label && (!end || end === ']]') ? bar + label : '') + (end ? '' : ']]')
   const to = from + insert.length + end!.length
   return { from, to: caret + old!.length, insert, select: [to, to] }
-}
-
-const titles = new WeakMap<Note, string>()
-
-function titleOf(note: Note): string {
-  let title = titles.get(note)
-  if (title === undefined) titles.set(note, title = summary(bytesOf(note), note.path).title)
-  return title
 }
 
 /** 0: the name starts with it. 1: a word in the name does. 2: it is somewhere in the name. 3: it is not. */
@@ -60,6 +54,15 @@ export class Files {
     const way = path.split('/')
     return /[|[\]#]/.test(path) ? undefined : way.map((_, i) => way.slice(-1 - i).join('/')).find(name => this.find(name, from)?.path === path)
   }
+}
+
+const known = new WeakMap<Note, { name: string; title: string; timed: boolean }>()
+
+/** What the typed letters are compared with. Every letter asks this of all notes, so it is kept. */
+function knownAs(note: Note) {
+  let one = known.get(note)
+  if (!one) known.set(note, one = { name: bare(fileName(note.path)), title: titleOf(note).toLowerCase(), timed: isTimed(note.path) })
+  return one
 }
 
 /** The names that fit best, for a link in the note at from. Entries only take
@@ -88,10 +91,11 @@ function fileNames(files: Files, typed: string, from: string): Name[] {
 function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number): Name[] {
   const want = typed.trimStart().toLowerCase()
   const found: { note: Note; order: number; called: Note[] }[] = []
-  for (const [name, called] of Map.groupBy(notes, note => bare(fileName(note.path)))) for (const note of called) {
+  for (const [name, called] of Map.groupBy(notes, note => knownAs(note).name)) for (const note of called) {
     if (note.path === from) continue
-    const order = !want ? 0 : want.includes('/') ? rank(bare(note.path), want) : Math.min(rank(name, want), rank(titleOf(note).toLowerCase(), want))
-    if (order < 3) found.push({ note, order: folder(note.path) === logs && isTimed(note.path) ? order + 3 : order, called })
+    const { title, timed } = knownAs(note)
+    const order = !want ? 0 : want.includes('/') ? rank(bare(note.path), want) : Math.min(rank(name, want), rank(title, want))
+    if (order < 3) found.push({ note, order: timed && folder(note.path) === logs ? order + 3 : order, called })
   }
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
   const out: (Name & { path: string })[] = []
@@ -99,7 +103,10 @@ function noteNames(notes: Note[], typed: string, from: string, logs: string, mos
     if (out.length >= most) break
     const { id, path } = note
     const link = shortest(path, from, called) // only a note that is called the same can be in its way
-    if (link) out.push({ id, path, title: titleOf(note), more: '', link })
+    if (!link) continue
+    const title = titleOf(note)
+    const label = isTimed(path) ? title.replace(/[[\]|\s]+/g, ' ').trim() : ''
+    out.push({ id, path, title, more: '', link, ...label && label !== fileName(path) && { label } })
   }
   const same = (a: Name, b: Name) => a.title.toLowerCase() === b.title.toLowerCase()
   return out.map(({ path, ...one }) => ({ ...one, more: [

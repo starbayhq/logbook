@@ -21,6 +21,7 @@
 
   const app = new App()
   let editor = $state<Editor>()
+  let reader = $state<Preview>()
   let search = $state<HTMLInputElement>()
   let picker = $state<HTMLInputElement>()
   let answer = $state<string | null>(null)
@@ -98,8 +99,12 @@
   ].filter(one => (!app.reading || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
   function preview() {
+    const place = app.reading ? reader?.sight() : null
+    app.sight = app.reading ? null : editor?.sight() ?? null
     app.read()
-    app.focusEditor()
+    flushSync()
+    if (place && !app.reading) editor?.edit(...place)
+    else app.focusEditor()
   }
 
   /** On in the editor at the word that was clicked, and it stays where it was on the screen. */
@@ -385,7 +390,7 @@
       {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => app.type(app.shared)}>Save</button></div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
-      {#if app.reading && app.page}<Preview {app} note={app.page} onedit={edit} />{/if}
+      {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
       <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}

@@ -921,6 +921,37 @@ test('folders on a phone', async ({ harbor }) => {
   expect(device.problems).toEqual([])
 })
 
+test('Enter in the search opens the first note, whichever was open', async ({ harbor }) => {
+  harbor.write('Kitchen.md', 'It all depends on the budget.\n')
+  harbor.write('Money.md', 'The budget again.\n')
+  harbor.write('Budget.md', 'What it costs.\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  const open = page.locator('.row[aria-current]')
+  for (const keys of [['Enter'], ['ArrowDown', 'Enter']]) {
+    await page.goto('/note/Kitchen.md')
+    await expect(page.locator('article')).toHaveText('It all depends on the budget.')
+    await page.keyboard.press('Control+Shift+f')
+    await page.keyboard.type('budget')
+    await expect(page.locator('.row')).toHaveCount(3)
+    for (const key of keys) await page.keyboard.press(key)
+    await expect(page.locator('article')).toHaveText('What it costs.')
+    await expect(page.locator('article')).toBeFocused()
+  }
+
+  // The arrow keys go on from there, and then Enter stays.
+  await search.focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(open).not.toContainText('What it costs')
+  const chosen = await open.textContent()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article')).toBeFocused()
+  expect(await open.textContent()).toBe(chosen)
+  expect(laptop.problems).toEqual([])
+})
+
 test('tags, from the search and from a note', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Orbit.md', '# Orbit\n\nFuel first. #ship/fuel #pilot\n')

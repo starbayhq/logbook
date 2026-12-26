@@ -128,7 +128,7 @@ export function summary(raw: string, path: string): { title: string; preview: st
 }
 
 /** A line without its Markdown, for a list that shows text only. */
-function plain(line: string): string {
+export function plain(line: string): string {
   return line
     .replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)/, '')
     .replace(/!?\[((?:\\.|[^\]\\])*)\]\([^)]*\)/g, '$1')
@@ -187,7 +187,11 @@ const UNSHOWN = /%%[^]*?%%|\[\[[^[\]|\n]+\||(?<=\])\([^)\]\s]*\)/g
 export function shownAt(text: string, before: string, after: string): number {
   const start = /(?<![\p{L}\p{M}\p{N}])[\p{L}\p{M}\p{N}]*$/u.exec(before)![0]
   const word = start + /^[\p{L}\p{M}\p{N}]*/u.exec(after)![0]
-  if (!word) return 0
+  if (!word) { // right of a short line, or between two words: the last one before that is meant
+    let end = before.length
+    while (end && !/[\p{L}\p{M}\p{N}]/u.test(before[end - 1])) end--
+    return end ? shownAt(text, before.slice(0, end), '') : 0
+  }
   const seen = text.replace(UNSHOWN, all => ' '.repeat(all.length))
   let at = -1
   for (let times = before.slice(0, before.length - start.length).split(word).length; times > 0; times--) {
@@ -196,4 +200,14 @@ export function shownAt(text: string, before: string, after: string): number {
     at = next
   }
   return at < 0 ? 0 : at + start.length
+}
+
+/** A word that both the text and its preview have, how often it came before that, and its height on the screen. */
+export interface Sight { word: string; times: number; y: number }
+
+/** The way back: the longest word soon after a place in the text, where it is, and how often it came before. */
+export function wordAt(text: string, place: number): { word: string; at: number; times: number } | null {
+  const seen = text.replace(UNSHOWN, all => ' '.repeat(all.length))
+  const [best] = [...seen.slice(place, place + 200).matchAll(/(?<![\p{L}\p{M}\p{N}])[\p{L}\p{M}\p{N}]+/gu)].sort((a, b) => b[0].length - a[0].length)
+  return best ? { word: best[0], at: place + best.index, times: seen.slice(0, place + best.index).split(best[0]).length - 1 } : null
 }

@@ -1,6 +1,6 @@
 // A note as it reads, the way Obsidian shows it too. HTML in a note is shown
 // as text, never run, and only links the reader presses lead anywhere.
-import { Marked, Renderer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
+import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
 import type { Note } from './model.ts'
 import { decoded, ENDING, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
@@ -21,6 +21,18 @@ export interface Around {
 const MOST = 8 << 20
 
 const plain = new Renderer()
+
+/** Some texts would take marked minutes, such as thousands of ** that never end. After a second, and one more for
+ *  every 50 KB, but never more than ten, the rest of the note is shown as it is written. */
+let until = 0
+let latest = 0
+const late = (level: 'block' | 'inline'): TokenizerExtension => ({
+  name: 'late-' + level, level,
+  tokenizer: raw => performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
+})
+
+/** marked goes through a whole list or quote again and again, so it gets a very long one in parts. */
+const part = (text: string) => text.length > 100_000 ? text.slice(0, text.lastIndexOf('\n', 100_000) + 1 || undefined) : text
 
 const WEB = /^(?:https?:\/\/|mailto:)/i
 
@@ -89,6 +101,7 @@ const called = (box: string, beside: string) => {
 /** A note, or one of its sections. An embedded note has a number, and its own
  *  embedded notes are only links, so there is never a circle. */
 function read(text: string, path: string, around: Around, number = 0, section = ''): string {
+  until += text.length / 50
   let embeds = 0
   let embedded = 0
   let inLink = false
@@ -143,6 +156,10 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   const markdown: Marked = new Marked({
     gfm: true,
     breaks: true, // a new line in a note is a new line to its writer
+    tokenizer: {
+      list(text) { return Tokenizer.prototype.list.call(this, part(text)) },
+      blockquote(text) { return Tokenizer.prototype.blockquote.call(this, part(text)) },
+    },
     renderer: {
       html: ({ text }) => esc(text),
       // After a tag such as <kbd> marked would leave the text as it is.
@@ -201,6 +218,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
           read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')) + '</section>'
       }),
+      late('block'), late('inline'),
     ],
   })
 
@@ -254,6 +272,8 @@ export function render(text: string, path: string, around: Around): string {
   const top = frontMatter(text)
   const front = text.slice(0, top).split('\n').slice(1).join('\n').replace(/(?:---|\.\.\.)\s*$/, '').trim()
   let page: string
+  until = performance.now() + 1000
+  latest = until + 9000
   try {
     page = read(placed.slice(top), path, around)
   } catch { // thousands of quotes in each other are too deep

@@ -170,4 +170,12 @@ test('a note cannot stop the app', () => {
     relinker(notes, 'v1.2.beta.md', 'v2.md')(part.repeat(500_000 / part.length), 'a.md')
     assert.ok(process.cpuUsage(start).user < 5_000_000, part) // about one second
   }
+  // What begins and never ends, and long lists and quotes. After a while the rest is shown as it is written.
+  const end = '<img src=x onerror=y>'
+  for (const text of ['0:**a'.repeat(5000), '**a '.repeat(3000) + ' a**'.repeat(3000), ' - ' + '&#\n '.repeat(24_000), '> a\nword\n'.repeat(11_000)]) {
+    const start = process.cpuUsage()
+    const html = show(text + end)
+    assert.ok(process.cpuUsage(start).user < 5_000_000, text.slice(0, 9)) // one or two seconds
+    assert.ok(html.includes('&lt;img src=x onerror=y&gt;') && !html.includes('<img'))
+  }
 })

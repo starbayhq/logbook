@@ -41,6 +41,15 @@ test('what tells two notes apart, and a name that is not the title', () => {
   assert.deepEqual(found('wall').map(({ title, more }) => [title, more]), [['The harbor wall', 'x']])
 })
 
+test('a note that is named after a moment is linked with its title', () => {
+  assert.deepEqual(found('launch').map(({ link, label }) => [link, label]), [['2026-12-23-101530', 'Harbor launch']])
+  assert.equal(found('wall')[0].label, undefined) // its name says enough
+  const at = 'Work/2026-12-23-101530.md'
+  const label = (raw: string) => found('', 'Logs/a.md', [note(at, 1, raw)])[0].label
+  assert.equal(label('# Tiles | [[Colours]]\n'), 'Tiles Colours') // none of these can be in a label
+  assert.equal(label(''), undefined)
+})
+
 test('files come after the notes, and first after ![[', () => {
   const files = new Files([
     { path: 'Projects/pier.png', size: 1, modified: 9 }, { path: 'assets/Harbor plan.pdf', size: 1, modified: 5 }, { path: 'assets/pier.png', size: 1, modified: 7 },
@@ -71,10 +80,10 @@ test('where a name is being typed', () => {
 })
 
 test('the text that goes in', () => {
-  const put = (text: string) => {
+  const put = (text: string, label?: string) => {
     const caret = text.indexOf('^')
     const old = text.replace('^', '')
-    const { from, to, insert, select } = putName(old, old.lastIndexOf('[[', caret) + 2, caret, 'Crew')
+    const { from, to, insert, select } = putName(old, old.lastIndexOf('[[', caret) + 2, caret, { link: 'Crew', label })
     const next = old.slice(0, from) + insert + old.slice(to)
     assert.equal(select[0], select[1])
     return next.slice(0, select[0]) + '^' + next.slice(select[0])
@@ -85,4 +94,9 @@ test('the text that goes in', () => {
   assert.equal(put('[[Ha^rbor|the place]] b'), '[[Crew|the place]]^ b')
   assert.equal(put('[[cr^ and [[Harbor]]'), '[[Crew]]^ and [[Harbor]]')
   assert.equal(put('[[cr^\n]]'), '[[Crew]]^\n]]')
+  assert.equal(put('a [[cr^ b', 'All of us'), 'a [[Crew|All of us]]^ b')
+  assert.equal(put('[[^]] b', 'All of us'), '[[Crew|All of us]]^ b')
+  assert.equal(put('[[Ha^rbor|the place]] b', 'All of us'), '[[Crew|the place]]^ b')
+  assert.equal(put('[[Ha^rbor#Pier]] b', 'All of us'), '[[Crew#Pier]]^ b')
+  assert.equal(put('| a | [[cr^ |', 'All of us'), '| a | [[Crew\\|All of us]]^ |')
 })

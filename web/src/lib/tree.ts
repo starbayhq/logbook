@@ -1,6 +1,9 @@
 // The notes in their folders, as the flat list of rows that can be seen now.
-import type { Note } from './model.ts'
+import { titleOf, type Note } from './model.ts'
 import { fileName, folder, isTimed } from './text.ts'
+
+/** A note that is named after a moment is shown by its first line, and any other one by its name. */
+export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : fileName(note.path)
 
 /** A note, or a folder if there is none. */
 export interface Row {
@@ -56,7 +59,7 @@ export function rows(notes: Note[], open: Set<string>, logs: string, more: strin
     // Entries come after the notes with a name, which nobody would find below them.
     const entries = path === logs ? notes.filter(note => isTimed(note.path)).sort((a, b) => b.modified - a.modified) : []
     const named = (entries.length ? notes.filter(note => !isTimed(note.path)) : notes)
-      .map(note => ({ note, name: fileName(note.path) })).sort((a, b) => compare(a.name, b.name))
+      .map(note => ({ note, name: shownAs(note) })).sort((a, b) => compare(a.name, b.name) || compare(a.note.path, b.note.path))
     for (const note of named.map(one => one.note).concat(entries)) out.push({ path: note.path, depth, note })
   }
   add('', 0)

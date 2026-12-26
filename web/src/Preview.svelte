@@ -5,7 +5,7 @@
   import type { App } from './lib/app.svelte.ts'
   import { held } from './lib/keys.ts'
   import { textOf, type Note } from './lib/model.ts'
-  import { shownAt } from './lib/text.ts'
+  import { shownAt, type Sight } from './lib/text.ts'
 
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
@@ -73,9 +73,29 @@
       await tick()
       forget(before)
       if (!page) return
+      // The link that was followed is gone, and the keys went with it.
+      if (other && document.activeElement === document.body) page.focus({ preventScroll: true })
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
-      if (other) page.scrollTop = app.top
+      if (other) {
+        page.scrollTop = app.top
+        began = 0
+        if (app.sight) {
+          show(app.sight)
+          began = page.scrollTop
+        }
+      }
       if (app.goal) void jump()
+    })
+  })
+
+  // A link to a note that is not there yet looks like one, until somebody makes the note.
+  $effect(() => {
+    void app.counts
+    void html
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('a[data-note]')]
+    app.unmade(links.map(link => [link.dataset.note!, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path])).forEach((none, i) => {
+      links[i].classList.toggle('unmade', none)
+      links[i].title = none ? 'There is no such note yet' : ''
     })
   })
 
@@ -119,17 +139,58 @@
     ;(link?.target && link.href === target.src ? link : target).replaceWith(name)
   }
 
-  /** The place in the text of the note for the letter at this point of the screen. */
+  /** How far down the page was when it opened with what was in sight in the editor. */
+  let began = 0
+
+  /** The words on the page, without those of other notes. */
+  function words(): Text[] {
+    const all: Text[] = []
+    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) if (!walk.currentNode.parentElement!.closest('.embed')) all.push(walk.currentNode as Text)
+    return all
+  }
+
+  /** Puts that word at the height it had in the editor. */
+  function show({ word, times, y }: Sight) {
+    const all = words(), text = all.map(one => one.data).join('')
+    let at = text.indexOf(word)
+    while (at >= 0 && times-- > 0) at = text.indexOf(word, at + word.length)
+    const one = at < 0 ? undefined : all.find(one => at < one.length || (at -= one.length, false))
+    if (!one) return
+    const range = document.createRange()
+    range.setStart(one, at)
+    range.setEnd(one, at + 1)
+    const { top, height } = range.getBoundingClientRect()
+    page.scrollTop += top + height / 2 - y
+  }
+
+  /** The place in the text for the first line in sight, and its height. Null: nobody has moved since the editor had it. */
+  export function sight(): [place: number, y: number] | null {
+    if (Math.abs(page.scrollTop - began) < 1) return null
+    const box = page.getBoundingClientRect(), x = box.left + parseFloat(getComputedStyle(page).paddingLeft) + 2
+    for (let y = box.top + 16; y < box.bottom; y += 16) {
+      const place = document.elementFromPoint(x, y)?.closest('.embed') ? 0 : placeAt(x, y)
+      if (place) return [place, y]
+    }
+    return null
+  }
+
   function edit({ target, clientX: x, clientY: y }: MouseEvent) {
     // What is embedded is the text of another note.
-    if ((target as Element).closest('a, input, summary, .embed')) return
+    if (!(target as Element).closest('a, input, summary, .embed')) onedit(placeAt(x, y), y)
+  }
+
+  /** The place in the text of the note for the letter at this point of the screen. */
+  function placeAt(x: number, y: number): number {
     const spot = document.caretPositionFromPoint?.(x, y), range = spot ? null : document.caretRangeFromPoint(x, y) // Safari
     const end = spot?.offsetNode ?? range?.startContainer, offset = spot?.offset ?? range?.startOffset ?? 0
     let before = ''
-    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
-    for (let one = walk.nextNode(); one && one !== end; one = walk.nextNode()) if (!one.parentElement!.closest('.embed')) before += one.nodeValue
+    for (const one of words()) {
+      if (one === end) break
+      before += one.data
+    }
     const here = end instanceof Text ? end.data : ''
-    onedit(shownAt(text, before + here.slice(0, offset), here.slice(offset)), y)
+    return shownAt(text, before + here.slice(0, offset), here.slice(offset))
   }
 
   /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */
@@ -176,6 +237,7 @@
     a { font-weight: 500; color: var(--sea); text-decoration: underline dashed 1px; text-underline-offset: 4px; }
     @media (hover: hover) { a:hover { color: var(--accent); } }
     a[data-tag] { text-decoration: none; }
+    a.unmade { color: var(--secondary); text-decoration-style: dotted; }
     :is(ul, ol) { padding-inline-start: 1.75em; }
     li :is(ul, ol) { margin-bottom: 0; }
     li + li, li > :is(ul, ol) { margin-top: 0.25em; }

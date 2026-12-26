@@ -160,6 +160,7 @@ look() {
   fi
   if [ -n "$two" ] || [ -z "$one" ] && [ $system = Omarchy ]; then at=$bindings; else at=$main; fi
   real=$(readlink -f "$at")
+  [ "$at" -ef "$real" ] && cp "$real" "$tmp/original" || stop "This script cannot read $(short "$at"). Nothing was changed."
 }
 
 # The files of settings that have this in any other line.
@@ -192,7 +193,10 @@ by_hand() {
   exit 1
 }
 
-can_write() { [ -w "$real" ] && [ -w "${real%/*}" ]; }
+can_write() {
+  [ "$(readlink -f "$at")" = "$real" ] && cmp -s "$real" "$tmp/original" || stop "$(short "$at") has changed since. Run this again."
+  [ -w "$real" ] && [ -w "${real%/*}" ]
+}
 
 # Gives a file the text that comes in, and keeps the old one beside it until all is done.
 swap() {
@@ -216,6 +220,7 @@ write_settings() {
 
 put_program() {
   [ -n "$put" ] || return 0
+  same_program
   [ -e "$program" ] || made=1
   mkdir -p "${program%/*}" && program_dir=$(mktemp -d "${program%/*}/.quick-log.XXXXXXXXXX") &&
     swap "$program" "$program_dir" <"$tmp/logbook-entry" && chmod 755 "$program" || stop "$(short "$program") could not be written."
@@ -267,6 +272,14 @@ open_terminal() {
   exec 3</dev/tty
 }
 
+# The question can stay on screen for a long time. Only replace or remove what we asked about.
+same_program() {
+  if [ -f "$tmp/previous" ]; then
+    [ ! -L "$program" ] && [ -f "$program" ] && cmp -s "$program" "$tmp/previous" && return
+  elif [ ! -e "$program" ] && [ ! -L "$program" ]; then return; fi
+  stop "$(short "$program") has changed since. Run this again."
+}
+
 # Says in $put what there is to do for the program.
 check_program() {
   put='put a small program into'
@@ -276,6 +289,7 @@ check_program() {
     cmp -s "$tmp/logbook-entry" "$program" || say "$(short "$program") is a link to another version than the one of this Logbook. It stays as it is."
   elif [ -e "$program" ]; then
     is_program "$program" || stop "$(short "$program") is something else. Move it away first."
+    cp "$program" "$tmp/previous" || stop "This script cannot read $(short "$program")."
     put='replace, with any changes you made in it,'
     if cmp -s "$tmp/logbook-entry" "$program" && [ -x "$program" ]; then put=; fi
   fi
@@ -414,6 +428,7 @@ remove() {
     keep=$(others logbook-entry) || exit 1
     if [ -n "$keep" ]; then keep=", as this has something else that uses it: $keep"
     else
+      cp "$program" "$tmp/previous" || stop "This script cannot read $(short "$program")."
       drop="delete $(short "$program")"
       cmp -s "$tmp/logbook-entry" "$program" || drop="$drop, with any changes you made in it"
     fi
@@ -428,6 +443,7 @@ remove() {
   say 'Your notes are not touched.'
   agree
 
+  [ -z "$drop" ] || same_program
   still=
   if [ -n "$old" ]; then
     can_write || stop "This script cannot change $(short "$at"). Nothing was changed. Take the line out yourself, and run this again."
@@ -440,7 +456,10 @@ remove() {
     elif ! soon gone; then still='The line is gone, but Hyprland still has the shortcut. Log out and in again.'; fi
     finished
   fi
-  [ -z "$drop" ] || rm -f "$program" || stop "$(short "$program") could not be deleted. All else is done."
+  if [ -n "$drop" ]; then
+    same_program
+    rm -f "$program" || stop "$(short "$program") could not be deleted. All else is done."
+  fi
   say
   say "${still:-Done. If the window of Quick Log is still open, close it.}"
 }

@@ -159,6 +159,22 @@ ok 'n\n' $A; says 'Nothing was changed.'; same
 ok '' $A; says 'Nothing was changed.'; same
 ok 'super j\nn\n' $A; same
 
+# Someone else saves a file while the question is on screen.
+fresh 'another program arrived while the script was asking'
+cp "$dir/quick-log.sh" "$dir/unchanged"
+sed '/^  read -r answer/i\  echo "another program" >"$program"' "$dir/unchanged" >"$dir/quick-log.sh"
+no '\n' --program; says 'has changed'
+[ "$(cat "$program")" = 'another program' ] || fail 'the new program was replaced'
+cp "$here/logbook-entry" "$program"
+no '\n' --remove; says 'has changed'
+[ "$(cat "$program")" = 'another program' ] || fail 'the new program was deleted'
+
+fresh 'another copy of the installer has already put the line there'
+sed '/^  read -r answer/i\  say "$line" >>"$at"' "$dir/unchanged" >"$dir/quick-log.sh"
+no '\n' $A; says 'has changed'
+has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
+cp "$dir/unchanged" "$dir/quick-log.sh"
+
 fresh 'the shortcut is taken'
 bind 8 '' A 0 'Focus left' >>"$dir/stock"
 ok 'alt+a\nSuper+1\nsuper + k\nshift+x\nAlt+A+B\nalt+$(id)\nAlt+Ctrl+L\nyes\n' $A

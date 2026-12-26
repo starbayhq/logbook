@@ -292,7 +292,7 @@
   .long { text-wrap: wrap; }
   article :global {
     :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
-    :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; }
+    :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 16px; margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; }
     h1 { font-size: 1.75em; line-height: 1.18; color: var(--accent); }
     h2 { font-size: 1.5em; }
     h3 { font-size: 1.25em; font-weight: 500; font-style: italic; }

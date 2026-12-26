@@ -316,7 +316,7 @@
   function composing(event: CompositionEvent) { native = /[^\u0000-\u024f]/.test(event.data) }
 
   /** Where a part of the painted copy begins in the text. */
-  function placeOf(part: Element): number {
+  export function placeOf(part: Element): number {
     const range = document.createRange()
     range.selectNodeContents(paper)
     range.setEndBefore(part)
@@ -378,7 +378,7 @@
       oncompositionupdate={composing} oncompositionend={() => native = false}></textarea>
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->
-      <div class="names" id="names" role="listbox" tabindex="-1" aria-label="Notes and files" onmousedown={event => event.preventDefault()} {@attach place}>
+      <div class="names options" id="names" role="listbox" tabindex="-1" aria-label="Notes and files" onmousedown={event => event.preventDefault()} {@attach place}>
         {#each names as name, i (name.id)}
           <button id={'name-' + name.id} role="option" tabindex="-1" aria-selected={i === picked} onclick={() => choose(name)}><span>{name.title}</span>{#if name.more}<small>{name.more}</small>{/if}</button>
         {/each}
@@ -409,6 +409,7 @@
 
   .paint :global(.md-heading), .paint :global(.md-bold) { color: var(--heading); font-weight: 600; }
   .paint :global(.md-wide) { font-weight: 400; }
+  .paint :global(.md-heading) { scroll-margin-top: 16px; }
   .paint :global(.md-mark), .paint :global(.md-url), .paint :global(.md-rule) { color: var(--secondary); font-weight: 400; }
   .paint :global(.md-italic) { font-style: italic; }
   .paint :global(.md-code), .paint :global(.md-codeblock) { color: var(--green); }
@@ -424,12 +425,8 @@
   @media (hover: hover) { .paint :global(.hint:hover) { background: color-mix(in srgb, var(--sea) 22%, transparent); } }
   .paint :global(.hint.tight) { visibility: hidden; }
 
-  .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.375rem; border: 1px solid transparent;
+  .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); border: 1px solid transparent;
     background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
-  .names button { display: flex; align-items: center; gap: 0.75rem; width: 100%; height: var(--control); padding: 0 0.625rem 0 0.5rem; white-space: nowrap; border-inline-start: 2px solid var(--unseen); }
-  @media (hover: hover) { .names button:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); } }
-  .names [aria-selected="true"], .names [aria-selected="true"]:hover { background: var(--tint); color: var(--heading); border-color: var(--accent); }
-  .names span, .names small { overflow: hidden; text-overflow: ellipsis; }
   .names small { flex: 0 1 auto; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); }
 
   @media (max-width: 639px) { textarea, .paint { padding-top: 0.75rem; } }

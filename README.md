@@ -107,6 +107,10 @@ to the others. A note that is called what you searched for comes first.
 A result opens at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd>
 goes to the next match, with <kbd>Shift</kbd> to the one before.
 
+In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
+few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes
+there. This works while you read and while you write.
+
 Notes are Markdown, and two things are quicker to write:
 
 - `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.

@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
-import { expect, field, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
+import type { Locator, Page } from '@playwright/test'
+import { command, expect, field, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
 import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
@@ -492,6 +492,48 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(field(page)).toBeFocused()
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(/\n## Year 1853!\n/)
+  expect(laptop.problems).toEqual([])
+})
+
+test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
+  const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
+  harbor.write('Long.md', `# Long\n\n${part('Lights')}\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\nx\n\n${part('Crew')}`)
+  harbor.write('Other.md', '# Other\n\nSee [[Long]]\n')
+  const HEADINGS = ['Long', 'Lights', '1. The old pier', 'Ropes', 'Crew']
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Long.md')
+  const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
+  /** How far below the bar at the top it is. */
+  const below = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top - document.querySelector('main > header')!.getBoundingClientRect().bottom)
+  await expect(page.locator('article h2').first()).toBeVisible()
+  await command(page, 'h')
+  await expect(option).toHaveText(HEADINGS)
+  await expect(chosen).toHaveText('Long')
+  await page.keyboard.type('pier old')
+  await expect(option).toHaveText(['1. The old pier'])
+  await page.keyboard.press('Enter')
+  await expect.poll(() => below(page.locator('article h2').nth(1))).toBeCloseTo(16, 0)
+
+  await page.keyboard.press('Control+e')
+  await command(page, 'h')
+  await expect(option).toHaveText(HEADINGS)
+  await expect(chosen).toHaveText('1. The old pier') // where the owner is
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => below(page.locator('.md-heading').last())).toBeCloseTo(16, 0)
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue(/\n## Crew!\n/)
+  await newNote(page)
+  await command(page, 'h')
+  await expect(page.locator('.toast')).toHaveText('This note has no headings.')
+
+  const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
+  await small.getByRole('button', { name: 'Commands' }).tap()
+  await small.getByRole('button', { name: 'Go to a heading' }).tap()
+  await expect(small.getByRole('combobox')).not.toBeFocused() // the keyboard would cover the list
+  await small.getByRole('option', { name: 'Ropes' }).tap()
+  await expect(small.locator('article h3')).toBeInViewport()
   expect(laptop.problems).toEqual([])
 })
 

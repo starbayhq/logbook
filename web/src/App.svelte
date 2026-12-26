@@ -6,9 +6,10 @@
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, textOf, titleOf, type Note } from './lib/model.ts'
-  import { exportName, isTimed, same, within } from './lib/text.ts'
+  import { exportName, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
+  import Headings, { type Heading } from './Headings.svelte'
   import Hint from './Hint.svelte'
   import Icon from './Icon.svelte'
   import List from './List.svelte'
@@ -26,7 +27,7 @@
   let search = $state<HTMLInputElement>()
   let picker = $state<HTMLInputElement>()
   let answer = $state<string | null>(null)
-  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | null>(null)
+  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | null>(null)
   let section = $state<Section>('General')
   let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
@@ -125,6 +126,7 @@
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
+    { key: 'h', name: 'Go to a heading', run: contents },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
     { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => app.setScope(app.scope === 'log' ? 'all' : 'log'), quick: true },
@@ -224,6 +226,30 @@
     show('rename')
   }
   function rename() { if (app.page) name({ path: app.page.path, note: app.page }) }
+
+  let headings = $state.raw({ all: [] as Heading[], now: 0 })
+  /** Lets the owner choose a heading of the open note. Those of a note that it shows are not its own. */
+  function contents() {
+    const sheet = (app.reading ? reader : editor)?.sheet()
+    if (!sheet) return // the preview is still on its way
+    const parts = [...sheet.querySelectorAll<HTMLElement>(app.reading ? ':is(h1, h2, h3, h4, h5, h6):not(.embed *, .from *)' : '.md-heading')]
+    const all = parts.map(part => ({ part, ...app.reading ? { name: part.textContent.trim(), level: Number(part.tagName[1]) }
+      : { name: plain(part.textContent), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
+    if (!all.length) return app.say('This note has no headings.')
+    const { top } = sheet.closest('article, .scroll')!.getBoundingClientRect()
+    headings = { all, now: Math.max(0, all.findLastIndex(({ part }) => part.getBoundingClientRect().top < top + 32)) }
+    show('headings')
+  }
+
+  /** The heading comes to the top. While writing, the caret goes to the end of it. */
+  function goTo({ part }: Heading) {
+    if (!part.isConnected) return // somebody else changed it at this moment
+    const range = document.createRange()
+    range.selectNodeContents(part)
+    if (app.reading) reader?.match({ range, at: 0 })
+    else editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
+    part.scrollIntoView()
+  }
 
   /** The menu of one row in the list. */
   let spot = $state.raw({ row: { path: '', depth: 0 } as Row, name: '', x: 0, y: 0 })
@@ -472,8 +498,9 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={() => closed()} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
+  {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,eu'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euh'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
 <!-- The box is always there, or a screen reader would not say what comes into it. -->

@@ -243,7 +243,10 @@
     try {
       await navigator.clipboard.writeText(code.textContent.trimEnd())
       app.say('Copied.')
-    } catch { getSelection()!.selectAllChildren(code) } // as at an address without https
+    } catch { // as at an address without https
+      getSelection()!.selectAllChildren(code)
+      app.say('The code is selected, so you can copy it.')
+    }
   }
 
   /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */
@@ -332,9 +335,10 @@
     blockquote > :last-child { margin-bottom: 0; }
     :is(code, pre) { font: 0.875em/1.7 var(--mono); font-variant-ligatures: none; }
     :not(pre) > code { padding: 0.125rem 0.25rem; font-weight: 600; background: var(--raised); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-    pre { position: relative; font-size: 0.8125em; tab-size: 4; padding: 0.75rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); }
-    pre code { display: block; margin: -0.75rem -1rem; padding: 0.75rem 4rem 0.75rem 1rem; overflow-x: auto; font-size: inherit; }
-    pre button { position: absolute; inset: 0.375rem 0.375rem auto auto; padding: 0.125rem 0.5rem; font: 500 0.75rem/1.5 var(--sans); color: var(--secondary); background: var(--raised); border: 1px solid var(--line); }
+    pre { font-size: 0.8125em; tab-size: 4; padding: 0.75rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); }
+    pre:has(code) { display: flex; flex-direction: row-reverse; align-items: flex-start; padding: 0; }
+    pre code { flex: 1; padding: 0.75rem 1rem; overflow-x: auto; font-size: inherit; }
+    pre button { flex: none; margin: 0.375rem 0.375rem 0; padding: 0.125rem 0.5rem; font: 500 0.75rem/1.5 var(--sans); color: var(--secondary); background: var(--raised); border: 1px solid var(--line); }
     pre button::after { content: "Copy"; } /* no text of the page, so nothing finds or counts it */
     @media (hover: hover) { pre:not(:hover) > button:not(:focus-visible) { opacity: 0; } pre button:hover { color: var(--accent); } }
     @media (pointer: coarse) { pre button { padding: 0.375rem 0.75rem; } }

@@ -240,10 +240,11 @@ It can show only those that no note uses, and move a file to the trash. A file
 that a note names in any way counts as used, also in code or in a comment.
 
 **Export** in Settings saves the notes and files as one ZIP file. It leaves out
-the trash, hidden files and folders, and symbolic links. The ZIP also has notes
-that the app cannot show, such as one over 2 MB. It lists what the server could
-not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If another program
-writes into a file as it is copied, the download can stop. Export again then.
+the trash, the history, hidden files and folders, and symbolic links. The ZIP
+also has notes that the app cannot show, such as one over 2 MB. It lists what
+the server could not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If
+another program writes into a file as it is copied, the download can stop.
+Export again then.
 
 The app skips notes over 2 MB, notes that are not UTF-8 and notes with a path of
 more than 3,000 bytes. It also skips names that are not UTF-8, and files and

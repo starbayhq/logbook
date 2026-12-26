@@ -301,6 +301,7 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
 test('the owner and an agent write in one note at the same time, and nobody is asked', async ({ harbor }) => {
   const FILE = 'Trip.md', WORDS = ' and a rope, and a map of the island, and enough to eat for three days'
   harbor.write(FILE, '# Trip\n\nPack a torch\n\n## Crew\n\nAda\n')
+  harbor.write('Other.md', 'other\n')
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
   const page = await laptop.signIn('/note/' + FILE)
   await page.keyboard.press('Control+e')
@@ -322,7 +323,9 @@ test('the owner and an agent write in one note at the same time, and nobody is a
   await expect(field(page)).toHaveValue(text.trimEnd())
   await shown
   await expect(page.locator('.toast')).toContainText('pilot wrote in this note too.')
-  await told.click()
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect(field(page)).toHaveValue('other')
+  await told.click() // it is still about the note where that was said
   await expect(page.getByRole('region', { name: 'What differs' })).toContainText('+\u00a0Crew 0')
   expect(laptop.problems).toEqual([])
 })

@@ -415,6 +415,7 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await compose('にほん')
   await devtools.send('Input.insertText', { text: '日本' })
   await expect(field(page)).toHaveValue('Above\n\n日本 harbor日本')
+  await expect(page.locator('.toast')).toContainText('pilot wrote in this note too.')
   // A keyboard that composes every word does not say when the last one is done.
   await compose(' pier')
   await harbor.use(pilot, 'edit', { path, append: 'Below' })

@@ -304,7 +304,8 @@ export class App {
     this.failed = this.store.failed
     if (this.#moving || this.store.server.moving) void this.#settle() // also one that another window began
     if (this.open) {
-      if (!this.store.note(this.open)) {
+      const id = this.open, now = this.store.note(id)
+      if (!now) {
         // Another device removed it, and nothing was being written in it. If somebody goes on
         // writing, that does not go into the note that would be shown next.
         if (!this.reading) this.#blank = true
@@ -313,17 +314,21 @@ export class App {
         this.page = undefined
         this.reading = false
         this.#mark()
-      } else if (ids.includes(this.open)) {
-        const now = this.store.note(this.open)!, { page = now } = this
-        if (!this.#composing || this.store.isTyped(this.open) || textOf(page) === textOf(now)) {
+      } else if (ids.includes(id)) {
+        const { page = now } = this
+        // Its words came in between those that are being written, and may be out of sight.
+        if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast && !this.#sheet.told) {
+          this.#sheet.told = true
+          const { modified } = this.store.notes.get(id)! // what is being typed is later
+          this.say(`${now.agent} wrote in this note too.`, 'See what changed', () => {
+            const note = this.store.note(id)
+            if (note && this.open !== id) this.#visit(note)
+            if (this.open === id) this.past(modified)
+          })
+        }
+        if (!this.#composing || this.store.isTyped(id) || textOf(page) === textOf(now)) {
           this.page = now
           this.#mark() // it may have another path now
-          // Its words came in between those that are being written, and may be out of sight.
-          if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast && !this.#sheet.told) {
-            this.#sheet.told = true
-            const { modified } = this.store.notes.get(this.open)! // what is being typed is later
-            this.say(`${now.agent} wrote in this note too.`, 'See what changed', () => this.past(modified))
-          }
         }
       }
       this.typed = this.open !== null && this.store.isTyped(this.open)

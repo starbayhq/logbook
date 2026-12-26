@@ -75,7 +75,7 @@ export const limits = [
   { what: 'A key of its own.', how: 'Remove the agent, and its key stops.' },
   { what: 'Only what you choose.', how: 'All notes, or some folders. It can only read them, until you let it change them too.' },
   { what: 'Your version stays.', how: 'What you wrote goes to the trash before an agent changes or deletes it.' },
-  { what: 'You see what it did.', how: 'The app lists the last 100 changes.' }
+  { what: 'You see what it did.', how: 'The app lists the last 100 changes. Open one to see what differs from your version, or to take yours back.' }
 ] as const;
 
 export const readers = [

@@ -469,7 +469,8 @@ test('Cancel and Escape still stop signing out while it waits for another window
     // With the keys, as a click of the test can take two seconds while the other window does nothing.
     await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
     if (how === 'Cancel') await page.getByRole('button', { name: 'Cancel' }).press('Enter')
-    await page.keyboard.press('Escape')
+    else await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape') // and out of the settings
     await over
     await field(page).fill('on after ' + how)
     await page.waitForTimeout(500)

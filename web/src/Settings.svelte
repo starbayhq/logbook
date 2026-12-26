@@ -35,7 +35,9 @@
   /** One step back, or out. */
   function back(event: Event) {
     event.preventDefault()
-    if (!inner?.back()) onclose()
+    const cancel = dialog.querySelector<HTMLButtonElement>('.cancel')
+    if (cancel) cancel.click()
+    else if (!inner?.back()) onclose()
   }
 
   function keys(event: KeyboardEvent) {

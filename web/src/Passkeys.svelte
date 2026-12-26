@@ -84,7 +84,7 @@
             <p class="may">Added {@render date(one.added)}. {#if one.used}Last used {@render date(one.used)}{:else}Not used yet{/if}{#if one.origin !== location.origin}. For {one.origin}{/if}</p>
             {#if leaving === one.id}
               <p class="may" id="may">It stops working at once, but a device that is signed in stays signed in. Delete the passkey on the device too, or it still offers it.</p>
-              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.id)}>Remove</button><button class="button" aria-describedby="may" {@attach focus} onclick={() => { was.leave(one.id); leaving = null }}>Cancel</button></div>
+              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.id)}>Remove</button><button class="button cancel" aria-describedby="may" {@attach focus} onclick={() => { was.leave(one.id); leaving = null }}>Cancel</button></div>
             {/if}
           </li>
         {:else}<li class="may">There is no passkey yet.</li>{/each}

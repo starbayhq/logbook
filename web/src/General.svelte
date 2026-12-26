@@ -84,7 +84,7 @@
     <div class="actions">
       <button class="button" disabled={app.early} onclick={() => app.signOut()}>Sign out</button>
       {#if app.counts.waiting}<button class="button" onclick={() => app.downloadWaiting()}>Download {app.counts.waiting === 1 ? 'it' : 'them'}</button>{/if}
-      {#key app.again}<button class="button" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); app.askOut(false) }}>Cancel</button>{/key}
+      {#key app.again}<button class="button cancel" aria-describedby="out" {@attach focus} onclick={() => { was.leave('out'); app.askOut(false) }}>Cancel</button>{/key}
     </div>
   {/if}
 </section>

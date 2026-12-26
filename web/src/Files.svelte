@@ -85,7 +85,7 @@
           {#if leaving !== path}<button class="link" aria-label={`Remove ${name(path)}`} {@attach was.back(path)} onclick={() => leaving = path}>Remove…</button>
           {:else}
             <p class="may" id="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
-            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button" aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>
+            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button cancel" aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>
           {/if}
         </li>
       {/each}

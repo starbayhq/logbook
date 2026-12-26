@@ -173,7 +173,7 @@
             <span class="may">{may(one)}. {#if one.used}Last used <time datetime={one.used} title={fullDate(Date.parse(one.used))}>{shortDate(Date.parse(one.used), new Date())}</time>{:else}Not used yet{/if}</span>
             {#if leaving === one.name}
               <p class="may" id="may">Its key stops working at once.</p>
-              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.name)}>Remove</button><button class="button" aria-describedby="may" {@attach focus} onclick={() => { was.leave(one.name); leaving = null }}>Cancel</button></div>
+              <div class="actions"><button class="button" disabled={work.busy} onclick={() => remove(one.name)}>Remove</button><button class="button cancel" aria-describedby="may" {@attach focus} onclick={() => { was.leave(one.name); leaving = null }}>Cancel</button></div>
             {/if}
           </li>
         {:else}<li class="may">No agent can use your notes yet.</li>{/each}

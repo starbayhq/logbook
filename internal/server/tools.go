@@ -340,8 +340,10 @@ func (d *desk) search(in struct {
 		return "", advice("This search is too long. Give at most 20 different words.")
 	}
 	var words, tags []string
+	near := !strings.Contains(in.Query, `"`) // part of the words will do, if there are enough of them
 	for _, found := range quoted.FindAllStringSubmatch(strings.ToLower(in.Query), -1) {
-		if word := cmp.Or(found[1], found[0]); !slices.Contains(words, word) {
+		// Models ask in sentences. Only what is in quotes keeps the marks at its end.
+		if word := cmp.Or(found[1], strings.TrimRight(found[0], ",;:.!?"), found[0]); !slices.Contains(words, word) {
 			words = append(words, word)
 			if found[1] == "" && aTag.MatchString(word) && !(aColor.MatchString(word) && (len(word) == 7 || len(word) == 9)) {
 				tags = append(tags, word)
@@ -375,32 +377,53 @@ func (d *desk) search(in struct {
 	if len(words) == 0 {
 		notes = notes[:min(total, in.Limit)]
 	}
+	// A note is about what its path says, and then its first line. Without this, a decision from
+	// last month would come after every log since that has the same words.
 	type hit struct {
 		vault.Note
-		where int // 0 is not found, 1 in the text, 2 in the name
+		words, about int
 	}
+	near = near && len(tags) == 0 && len(words) >= 3
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
-		name, lower, where := strings.ToLower(notes[i].Path), bytes.ToLower(text), 2
+		name, lower := strings.ToLower(notes[i].Path), bytes.ToLower(text)
 		if !tagged(lower, tags) {
 			return
 		}
+		first, _, _ := bytes.Cut(bytes.TrimSpace(lower[len(atTop.Find(lower)):]), []byte("\n"))
+		one := hit{Note: notes[i]}
 		for _, word := range words {
-			if slices.Contains(tags, word) || strings.Contains(name, word) {
+			switch {
+			case slices.Contains(tags, word):
+			case strings.Contains(name, word):
+				one.about += 2
+			case bytes.Contains(first, []byte(word)):
+				one.about++
+			case !bytes.Contains(lower, []byte(word)):
+				if !near {
+					return
+				}
 				continue
 			}
-			where = 1
-			if !bytes.Contains(lower, []byte(word)) {
-				return
-			}
+			one.words++
 		}
-		hits[i] = hit{notes[i], where}
+		hits[i] = one
 	})
 	if err != nil {
 		return "", err
 	}
-	hits = slices.DeleteFunc(hits, func(h hit) bool { return h.where == 0 })
-	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.where, a.where) })
+	best := len(words)
+	if near { // the most that any note has, but one word of many says nothing
+		best = max(2, (len(words)+2)/3)
+		for _, one := range hits {
+			best = max(best, one.words)
+		}
+	}
+	hits = slices.DeleteFunc(hits, func(h hit) bool { return h.Path == "" || h.words < best })
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.about, a.about) })
+	if best < len(words) {
+		in.Limit, in.Lines = min(in.Limit, 3), 1
+	}
 	if len(words) > 0 {
 		total = len(hits)
 		hits = hits[:min(total, in.Limit)]
@@ -411,8 +434,12 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "Empty folders: %s\n", clip(strings.Join(empty, ", "), 0))
 	}
 	switch {
+	case total == 0 && len(words) > 1:
+		return "No notes found. Try fewer words, or only a part of one.", nil
 	case total == 0:
 		return out.String() + "No notes found.", nil
+	case best < len(words):
+		fmt.Fprintf(&out, "No note has all %d words. These have %d of them.\n", len(words), best)
 	case total > len(hits):
 		fmt.Fprintf(&out, "%d notes. These are the first %d.\n", total, len(hits))
 	case total == 1:
@@ -437,36 +464,63 @@ func (d *desk) search(in struct {
 }
 
 // excerpt shows the lines with the most of the words, in their order. Without
-// words it shows the first lines. It stops when there is no more room.
+// words it shows the first lines, and the first one if only the path has them.
+// It stops when there is no more room.
 func excerpt(text string, words []string, most, room int) string {
-	type match struct{ number, words, at int }
-	var found []match
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		lower := strings.ToLower(line)
-		one := match{number: i, at: len(lower)}
-		for _, word := range words {
-			if at := strings.Index(lower, word); at >= 0 {
-				one.words++
-				one.at = min(one.at, at)
-			}
-		}
-		if one.words > 0 || len(words) == 0 && strings.TrimSpace(line) != "" {
-			found = append(found, one)
-		}
+	type match struct {
+		line              string
+		number, words, at int
 	}
-	slices.SortStableFunc(found, func(a, b match) int { return cmp.Compare(b.words, a.words) })
-	shown, more := found[:min(len(found), most)], max(0, len(found)-most)
-	slices.SortFunc(shown, func(a, b match) int { return cmp.Compare(a.number, b.number) })
+	// It keeps only the best so far, because every line of a long note can match.
+	best, total, number, top := make([]match, 0, min(most, 100)), 0, 0, 0
+	if len(words) == 0 {
+		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
+	}
+	for line := range strings.SplitSeq(text, "\n") {
+		if number++; number <= top {
+			continue
+		}
+		one := match{line: line, number: number, at: len(line)}
+		if len(words) > 0 {
+			lower := strings.ToLower(line)
+			for _, word := range words {
+				if at := strings.Index(lower, word); at >= 0 {
+					one.words++
+					one.at = min(one.at, at)
+				}
+			}
+			if one.words == 0 {
+				continue
+			}
+		} else if strings.TrimSpace(line) == "" {
+			continue
+		}
+		total++
+		at := len(best) // after those with as many, so of the same the first ones stay
+		for at > 0 && best[at-1].words < one.words {
+			at--
+		}
+		if at == most {
+			if len(words) == 0 {
+				break
+			}
+			continue
+		}
+		best = slices.Insert(best[:min(len(best), most-1)], at, one)
+	}
+	if total == 0 && len(words) > 0 {
+		return excerpt(text, nil, 1, room)
+	}
+	slices.SortFunc(best, func(a, b match) int { return cmp.Compare(a.number, b.number) })
 	var out strings.Builder
-	for i, one := range shown {
+	for i, one := range best {
 		if out.Len() >= room {
-			fmt.Fprintf(&out, "There was no room for %d more lines.\n", len(shown)-i)
+			fmt.Fprintf(&out, "There was no room for %d more lines.\n", len(best)-i)
 			break
 		}
-		fmt.Fprintf(&out, "%d: %s\n", one.number+1, clip(strings.TrimSuffix(lines[one.number], "\r"), one.at))
+		fmt.Fprintf(&out, "%d: %s\n", one.number, clip(strings.TrimSuffix(one.line, "\r"), one.at))
 	}
-	if more > 0 && len(words) > 0 {
+	if more := total - len(best); more > 0 && len(words) > 0 {
 		fmt.Fprintf(&out, "%d more lines match.\n", more)
 	}
 	return out.String()

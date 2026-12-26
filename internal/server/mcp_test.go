@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -896,6 +897,62 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 		t.Error(len(text))
 	}
 	c.refused(`Headings from the note: ["B" "Crew"]`, "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
+}
+
+func TestSearchForADecision(t *testing.T) {
+	const target = "Work/Kestrel/Release.md"
+	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}
+	for i := range 30 {
+		files[fmt.Sprintf("Work/Log %d.md", i)] = "# Weekly log\nKestrel rollout\nMei tested staging.\nReview DNS.\n"
+	}
+	c := start(t, files).agent(Agent{Only: []string{"Work"}})
+	old := time.Unix(100, 0)
+	if err := os.Chtimes(c.dir+"/"+target, old, old); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{"Kestrel, staging: DNS?": "31 notes. These are the first 20.", "What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. These have 4 of them."} {
+		got := c.do("search", m{"query": q})
+		if !strings.HasPrefix(got, want+"\n\n"+target) || strings.Contains(got, "Secret") {
+			t.Errorf("%s: %s", q, got[:min(200, len(got))])
+		}
+		if strings.HasPrefix(want, "No note") && strings.Count(got, ".md  (") > 3 {
+			t.Error(got)
+		}
+	}
+	for _, q := range []string{`"missing" Kestrel staging`, "#absent Kestrel staging", "Kestrel staging missing"} {
+		got := c.do("search", m{"query": q, "folder": "Work/Kestrel"})
+		if strings.HasPrefix(q, "Kestrel") {
+			if !strings.Contains(got, "These have 2 of them.") || strings.Count(got, ".md  (") != 1 {
+				t.Error(got)
+			}
+		} else if strings.Contains(got, ".md  (") {
+			t.Error(got)
+		}
+	}
+	if got := c.do("search", m{"query": "Kestrel/Rel"}); !strings.Contains(got, "1: # Kestrel staging DNS") {
+		t.Error(got)
+	}
+}
+
+// The best lines come in their order in the note, and of the same the first ones.
+func TestAnExcerptOfManyLines(t *testing.T) {
+	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 50_000) + "sea pier\n"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer)
+	runtime.ReadMemStats(&after)
+	if got != "1: pier\n3: pier sea\n50004: sea pier\n50001 more lines match.\n" {
+		t.Fatal(got)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > 1<<20 {
+		t.Errorf("three lines took %d bytes", used)
+	}
+	c := start(t, map[string]string{"Pier.md": "---\ntags: [sea]\n---\n\n# Opening\nin May\n"}).agent(Agent{})
+	for query, want := range map[string]string{"pier": "5: # Opening\n", "": "5: # Opening\n6: in May\n", "#sea": "5: # Opening\n", "opening pier": "5: # Opening\n"} {
+		if got := c.do("search", m{"query": query}); !strings.HasSuffix(got, ")\n"+want) {
+			t.Errorf("%q: %s", query, got)
+		}
+	}
 }
 
 func TestAgentSearchesForTags(t *testing.T) {

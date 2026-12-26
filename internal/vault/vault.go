@@ -1664,7 +1664,11 @@ func (v *Vault) rename(from, to, hash string) error {
 	// Another program may have saved a new file at from since then. Take aside
 	// what is there and look. The list shows the name aside, so a crash or an
 	// error on the way cannot hide the only copy of something.
-	aside := path.Join(path.Dir(from), "logbook-"+rand.Text()+path.Ext(from))
+	aside := "logbook-" + rand.Text()
+	if ext := path.Ext(from); len(aside)+len(ext) <= 255 {
+		aside += ext
+	}
+	aside = path.Join(path.Dir(from), aside)
 	if err := v.root.Rename(from, aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	} else if err == nil {
@@ -1726,6 +1730,11 @@ func (v *Vault) keep(note *Content) error {
 }
 
 func firstFree(to, ext string, put func(string) error) (string, error) {
+	// Leave room for the number and at least one letter. A very long
+	// ending after a full stop gives up its last letters like any name.
+	if len(ext)+len(lastEnd)+utf8.UTFMax > 255 {
+		ext = ""
+	}
 	dir, stem := path.Split(strings.TrimSuffix(to, ext))
 	for i := 2; ; i++ {
 		if !validFolder(to) {

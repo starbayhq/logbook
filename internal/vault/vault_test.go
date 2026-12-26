@@ -333,6 +333,21 @@ func TestTrashAndRestoreAFile(t *testing.T) {
 	}
 }
 
+func TestTrashAndRestoreAFileWithALongEnding(t *testing.T) {
+	// A full stop near the start need not mean the rest is an extension.
+	name := "a." + strings.Repeat("x", 253)
+	v, dir := open(t, map[string]string{name: "first"})
+	where, err := v.Trash(name, "")
+	if err != nil || where != "trash/"+name || !slices.Equal(files(t, dir), []string{where}) {
+		t.Fatalf("trashing left %d files: %v", len(files(t, dir)), err)
+	}
+	put(t, dir, name, "second")
+	back, err := v.Restore(where, name)
+	if err != nil || !strings.HasSuffix(back.Path, "-2") || get(t, dir, back.Path) != "first" || get(t, dir, name) != "second" {
+		t.Fatalf("restored to %q: %v", back.Path, err)
+	}
+}
+
 func TestReadStopsEarly(t *testing.T) {
 	big := strings.Repeat("a", MaxNote)
 	v, _ := open(t, map[string]string{"1.md": big, "2.md": big, "3.md": "c"})

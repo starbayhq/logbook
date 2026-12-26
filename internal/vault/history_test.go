@@ -101,6 +101,9 @@ func TestHistory(t *testing.T) {
 	agents := []string{"claude: seven\n", "pilot: one, two, three, four, five, six\n", "pilot: one, two, three, four, five\n", "owner: one, two, three, four\n"}
 	rest := []string{"owner: one, two, three\n", "owner: " + long, first}
 	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
+	most = 2 // and however many an agent makes, what the owner wrote stays within reach
+	want(slices.Concat([]string{"owner: now"}, agents[:2], agents[3:], rest)...)
+	most = 500
 
 	// What the owner wrote stays too when a version comes back, however little it is.
 	versions, err := v.History("P/a.md")

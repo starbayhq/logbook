@@ -35,6 +35,10 @@ const (
 	day = 24 * time.Hour
 )
 
+// After this many versions, of those that one agent wrote in a row only the newest is listed.
+// Otherwise it could bury what the owner wrote.
+var most = 500
+
 // Writer is who wrote a text: the owner or an agent. If it is neither, nobody knows.
 type Writer struct {
 	Owner bool   `json:"owner,omitempty"`
@@ -226,27 +230,27 @@ func (v *Vault) History(p string) ([]Version, error) {
 		return nil, ErrPath
 	}
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	now, err := v.read(p)
 	if err == nil && now == nil {
 		err = &Conflict{}
 	}
-	if err := cmp.Or(err, v.follow()); err != nil {
-		return nil, err
-	}
-	last, err := v.newest(p)
-	if err != nil {
+	behind := v.follow()
+	last, bad := v.newest(p)
+	ids, worse := v.versions(p)
+	v.mu.Unlock() // a version never changes, and thousands of them take a while
+	if err := cmp.Or(err, behind, bad, worse); err != nil {
 		return nil, err
 	}
 	all := []Version{{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash}}
-	ids, err := v.versions(p)
 	for _, id := range slices.Backward(ids) {
 		one, err := v.version(p, id, nil)
-		if err == nil && one.Hash != "" && one.Hash != all[len(all)-1].Hash { // it came back by hand, or a crash was faster
+		next := all[len(all)-1]
+		if err == nil && one.Hash != "" && one.Hash != next.Hash && // it came back by hand, or a crash was faster
+			(len(all) < most || one.Agent == "" || one.Agent != next.Agent) {
 			all = append(all, one)
 		}
 	}
-	return all, err
+	return all, nil
 }
 
 // Said is what the note at p said in the version with this ID. With a base, the note says it again, if

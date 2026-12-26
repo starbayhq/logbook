@@ -111,7 +111,16 @@ const named = (said: string, plain: boolean) => plain ? decoded(said) : said
 export const meant = (target: string, plain: boolean) => named(cut(target)[0], plain)
 
 /** What the last part of a link has to be, to lead to this path. */
-export const last = (path: string) => bare(path.trim()).split('/').pop()!.trim()
+export const last = (path: string) => bare(path.slice(path.lastIndexOf('/') + 1).trim()).trim()
+
+const lasts = new WeakMap<Named, string>()
+
+/** The same for a note. This is asked of all notes while somebody types, so it is kept. */
+export function lastOf(note: Named): string {
+  let name = lasts.get(note)
+  if (name === undefined) lasts.set(note, name = last(note.path))
+  return name
+}
 
 /** Tells whether a link in a text leads to the note at path. Notes are all of them. */
 export function leadsTo(path: string, notes: Named[]): (text: string, from: string) => boolean {

@@ -56,6 +56,12 @@ export class Files {
   }
 }
 
+/** What a link shows for a note whose name is only a moment. '' if its name says enough, or if it has no words. */
+export function labelOf(note: Note): string {
+  const label = isTimed(note.path) ? titleOf(note).replace(/[[\]|\s]+/g, ' ').trim() : ''
+  return label === fileName(note.path) ? '' : label
+}
+
 const known = new WeakMap<Note, { name: string; title: string; timed: boolean }>()
 
 /** What the typed letters are compared with. Every letter asks this of all notes, so it is kept. */
@@ -104,9 +110,8 @@ function noteNames(notes: Note[], typed: string, from: string, logs: string, mos
     const { id, path } = note
     const link = shortest(path, from, called) // only a note that is called the same can be in its way
     if (!link) continue
-    const title = titleOf(note)
-    const label = isTimed(path) ? title.replace(/[[\]|\s]+/g, ' ').trim() : ''
-    out.push({ id, path, title, more: '', link, ...label && label !== fileName(path) && { label } })
+    const label = labelOf(note)
+    out.push({ id, path, title: titleOf(note), more: '', link, ...label && { label } })
   }
   const same = (a: Name, b: Name) => a.title.toLowerCase() === b.title.toLowerCase()
   return out.map(({ path, ...one }) => ({ ...one, more: [

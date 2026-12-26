@@ -5,9 +5,9 @@
   import { App, serviceWorker } from './lib/app.svelte.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
-  import { bytesOf, isWaiting, textOf, titleOf } from './lib/model.ts'
+  import { bytesOf, isWaiting, textOf, titleOf, type Note } from './lib/model.ts'
   import { exportName, isTimed, same, within } from './lib/text.ts'
-  import type { Row } from './lib/tree.ts'
+  import { rowId, type Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
   import Hint from './Hint.svelte'
   import Icon from './Icon.svelte'
@@ -121,6 +121,7 @@
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
   const WRITING = 't=bia'
+  const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
@@ -136,6 +137,7 @@
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
+    { key: 'u', name: pinName(app.page), run: () => app.pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
@@ -228,7 +230,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => app.pin(note) }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -257,7 +259,7 @@
     await forRow.find(one => one.keys === key)?.run()
     flushSync()
     // Not after a folder, which can take a while, or one more Delete would hit the open note.
-    if (row.note && document.activeElement === document.body) document.getElementById('note-' + app.open)?.focus()
+    if (row.note && document.activeElement === document.body) document.getElementById(app.row)?.focus()
   }
 
   /** The keys go on in the note, or at a row in the list. */
@@ -265,7 +267,7 @@
     panel = null
     flushSync()
     if (touch) return opener?.focus() // in the note, the keyboard would open
-    const at = path && (naming?.note ? document.getElementById('note-' + naming.note.id) : document.querySelector<HTMLElement>(`.row[title="${CSS.escape(path)}"]`))
+    const at = path && (naming?.note ? document.getElementById(rowId(naming.note.id, spot.row.pin)) : document.querySelector<HTMLElement>(`.row[title="${CSS.escape(path)}"]`))
     if (at) return at.focus()
     // When the browser itself has closed a dialog, Chrome gives the note the focus without a caret, and typing does nothing.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -471,7 +473,7 @@
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={() => closed()} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,e'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,eu'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
 <!-- The box is always there, or a screen reader would not say what comes into it. -->

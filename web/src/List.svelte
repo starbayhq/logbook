@@ -6,7 +6,7 @@
   import { fullDate, shortDate, when } from './lib/dates.ts'
   import { parts, pattern, snippet } from './lib/search.ts'
   import { folder, isBlank, summary } from './lib/text.ts'
-  import type { Row } from './lib/tree.ts'
+  import { near, rowId, type Row } from './lib/tree.ts'
   import Icon from './Icon.svelte'
 
   let { app, onmenu, onkey }: { app: App; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
@@ -28,28 +28,28 @@
 
   const rows = $derived.by(() => {
     const now = new Date()
+    const { pins } = app
     let last = ''
-    return app.list.slice(0, limit).map(note => {
-      const { group, mark } = when(note.modified, now)
+    return pins.concat(app.list.slice(0, limit)).map((note, i) => {
+      const pin = i < pins.length
+      const { group, mark } = pin ? { group: 'Pinned' } : when(note.modified, now)
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
       const found = searching ? snippet(bytesOf(note), terms, title) : ''
       return {
-        note, title, group: first ? group : '',
-        mark: searching ? shortDate(note.modified, now) : mark,
+        note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
+        mark: searching || !mark ? shortDate(note.modified, now) : mark,
         preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-        place: app.scope === 'all' ? folder(note.path) : '',
+        place: app.scope === 'log' ? '' : pin ? near(note) : folder(note.path),
       }
     })
   })
 
-  const rowOf = (note: Note): Row => ({ path: note.path, depth: 0, note })
-
   $effect(() => { void app.query; void app.scope; box.scrollTop = 0 })
   // Keeps the open note in sight while the keys walk through the list.
   $effect(() => {
-    const row = app.open && document.getElementById('note-' + app.open)
+    const row = document.getElementById(app.row)
     if (!row) return
     row.scrollIntoView({ block: 'nearest' })
     if (document.activeElement?.matches('.row')) row.focus({ preventScroll: true })
@@ -68,24 +68,24 @@
     </div>
   {/if}
   <ul>
-    {#each rows as { note, title, group, mark, preview, place } (note.id)}
-      <li>
+    {#each rows as { note, title, group, id, row, mark, preview, place } (id)}
+      <li class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}
-        <button id={'note-' + note.id} class="row" aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id, 'result')}
-          oncontextmenu={event => onmenu(event, rowOf(note), title)} onkeydown={event => onkey(event, rowOf(note))}>
+        <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
+          oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
-          <span class="title">{@render marked(title)}</span>
+          <span class="title">{@render marked(title)}</span>{#if row.pin}<span class="near">{place}</span>{/if}
           {#if note.conflict}<span class="flag">Needs review</span>
           {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
-          {#if place || preview}
+          {#if !row.pin && (place || preview)}
             <span class="preview">{#if place}<span class="place">{place}</span>{#if preview}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}
         </button>
-        {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, rowOf(note), title)}><Icon name="more" /></button>{/if}
+        {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)}><Icon name="more" /></button>{/if}
       </li>
     {/each}
   </ul>
-  {#if rows.length < app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
+  {#if limit < app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
   {#if !app.list.length}
     <p class="empty">
       {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
@@ -112,6 +112,7 @@
   .more { place-self: center end; }
   h2 { padding: 0.75rem 1rem 0.125rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; color: var(--secondary); }
   .row { display: grid; grid-template-columns: 3.375rem 1fr auto; align-items: baseline; padding: 0.4375rem 1rem 0.4375rem 0.875rem; }
+  .pin .row { grid-template-columns: 3.375rem 1fr minmax(0, auto) auto; }
   time { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); white-space: nowrap; }
   .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
   .row[aria-current] .title { color: var(--accent); }

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, field, hold, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, field, hold, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const row = (page: Page, called: string) => page.locator('.row', { has: page.locator('.name', { hasText: new RegExp(`^${called}$`) }) })
 const rows = (page: Page) => page.locator('.row .name')
@@ -132,6 +132,56 @@ test('dragging a note and a folder', async ({ harbor }) => {
   await expect(field(page)).toHaveValue(/^Ask \[\[/)
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.read('People/Beans.md')).toBe('others\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {
+  write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/People/Crew.md')
+  await row(page, 'Garden').click()
+  await actions(page, 'Plan', 'Pin to the top')
+  await expect(toast(page)).toContainText('Pinned to the top of the list.')
+  await command(page, 'u') // the open note
+  await expect(rows(page)).toHaveText(['Plan', 'Crew', 'Garden', 'Beans', 'Peas', 'Plan', 'Logs', 'People', 'Crew', 'Projects', 'Pinned'])
+  await expect(page.locator('.near')).toHaveText(['Garden', 'People'])
+  await expect.poll(() => harbor.read('Pinned.md')).toBe('# Pinned\n\nThese notes are at the top of the list, in this order.\n\n- [[Garden/Plan]]\n- [[People/Crew]]\n')
+  await expect(page.locator('.from .title')).toHaveText(['Harbor']) // not Pinned
+
+  // A pin opens its note and leaves the folders as they are. The arrows go on from there.
+  await row(page, 'Garden').click()
+  await row(page, 'Plan').click()
+  await expect(page.locator('main > header .path')).toHaveText('Garden/Plan.md')
+  await expect(rows(page)).toHaveText(['Plan', 'Crew', 'Garden', 'Logs', 'People', 'Crew', 'Projects', 'Pinned'])
+  for (const at of [0, 1]) {
+    await page.keyboard.press('ArrowDown')
+    await expect(row(page, 'Crew').nth(at)).toBeFocused()
+    await expect(page.locator('.row[aria-current]')).toHaveCount(1)
+  }
+
+  // It goes along with its note, and Undo puts it back where it was.
+  const pin = page.locator('.pin .name')
+  await row(page, 'Plan').click()
+  await page.keyboard.press('F2')
+  await name(page).fill('Garden/Beds')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Beds').first()).toBeFocused()
+  await expect(page.locator('.pin [aria-current]')).toContainText('Beds')
+  await more(page, 'Beds').first().click()
+  await page.keyboard.press('u')
+  await expect(pin).toHaveText(['Crew'])
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(pin).toHaveText(['Beds', 'Crew'])
+  await row(page, 'Crew').last().dragTo(pin.first()) // a pin is no place in a folder
+  expect(harbor.files()).toContain('People/Crew.md')
+
+  // Among the logs there are only logs.
+  await page.getByRole('button', { name: /^Logs \d/ }).click()
+  await expect(page.locator('nav h2')).toHaveText(['Today'])
+  await page.locator('.row').click({ button: 'right' })
+  await page.keyboard.press('u')
+  await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Today'])
+  await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
   expect(laptop.problems).toEqual([])
 })
 
@@ -702,7 +752,7 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
   await page.keyboard.press('Escape')
   await expect(beans).toBeFocused()
   await beans.click({ button: 'right' })
-  await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Move to trash/])
+  await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Pin to the top/, /Move to trash/])
   await page.keyboard.press('Escape')
   expect(laptop.problems).toEqual([])
 })

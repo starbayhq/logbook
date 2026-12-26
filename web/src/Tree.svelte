@@ -5,7 +5,7 @@
   import type { App } from './lib/app.svelte.ts'
   import Icon from './Icon.svelte'
   import { isWaiting } from './lib/model.ts'
-  import { shownAs, type Row } from './lib/tree.ts'
+  import { near, rowId, shownAs, type Row } from './lib/tree.ts'
   import { folder, within } from './lib/text.ts'
 
   let { app, rows, onmenu, onkey }: { app: App; rows: Row[]; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
@@ -22,13 +22,13 @@
 
   // Keeps the open note in sight, also when it was opened from elsewhere.
   $effect(() => {
-    const id = app.open
-    const at = untrack(() => rows.findIndex(row => row.note && row.note.id === id))
+    const id = app.row
+    const at = untrack(() => rows.findIndex(({ note, pin }) => note && rowId(note.id, pin) === id))
     if (at < 0) return
     const top = at * height()
     box.scrollTop = Math.min(top, Math.max(box.scrollTop, top + height() - box.clientHeight))
     look()
-    if (document.activeElement?.matches('.row')) void tick().then(() => document.getElementById('note-' + id)?.focus({ preventScroll: true }))
+    if (document.activeElement?.matches('.row')) void tick().then(() => document.getElementById(id)?.focus({ preventScroll: true }))
   })
 
   const rowAt = (event: Event): Row | undefined => rows[Number((event.target as Element).closest('li')?.dataset.at)]
@@ -56,7 +56,7 @@
     if (!dragged || !event.dataTransfer?.types.includes(KIND)) return
     const row = rowAt(event)
     const to = row?.note ? folder(row.path) : row?.path ?? ''
-    into = to === folder(dragged.path) || !dragged.note && within(to, dragged.path) ? null : to
+    into = row?.pin || to === folder(dragged.path) || !dragged.note && within(to, dragged.path) ? null : to
     if (into === null) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
@@ -83,11 +83,11 @@
 <nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={look} oncontextmenu={menu}
   onmousedown={event => { pressed = rowAt(event)?.path }} ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
   <ul style:height="calc({rows.length} * var(--control))" style:padding-top="calc({start} * var(--control))">
-    {#each rows.slice(start, start + MOST) as { path, depth, note, open, review, empty }, i (note?.id ?? path)}
-      <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path }}>
+    {#each rows.slice(start, start + MOST) as { path, depth, note, pin, open, review, empty }, i (note ? rowId(note.id, pin) : path)}
+      <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path, pin }}>
         {#if note}
-          <button id={'note-' + note.id} class="row" title={path} aria-current={note.id === app.open ? 'true' : undefined} onclick={() => app.select(note.id)} onkeydown={keys}>
-            <span class="name">{shownAs(note)}</span>
+          <button id={rowId(note.id, pin)} class="row" title={path} aria-current={rowId(note.id, pin) === app.row ? 'true' : undefined} onclick={() => app.select(note.id, pin ? 'pin' : undefined)} onkeydown={keys}>
+            {#if pin}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" role="img" aria-label="Pinned"><path d="M4 1.5h4M4.5 1.5V5L3 7h6L7.5 5V1.5M6 7v4" /></svg>{/if}<span class="name">{shownAs(note)}</span>{#if pin}<span class="near">{near(note)}</span>{/if}
             {#if note.conflict}<span class="flag">Needs review</span>
             {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           </button>
@@ -113,7 +113,8 @@
   /* A step to the right for each folder, with a thin line below its arrow. */
   .row { display: flex; align-items: center; height: 100%; padding-inline: calc(2rem + var(--depth) * 0.75rem) calc(var(--control) + 0.25rem); position: relative; }
   .row::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1.125rem; width: calc(var(--depth) * 0.75rem); background: linear-gradient(90deg, var(--line) 1px, transparent 0) 0 0 / 0.75rem 100%; }
-  .folder { padding-inline-start: calc(0.75rem + var(--depth) * 0.75rem); }
+  :is(.folder, .pin > .row) { padding-inline-start: calc(0.75rem + var(--depth) * 0.75rem); }
+  .pin:not(:has(+ .pin)) { border-bottom: 1px solid var(--line); }
   svg { flex: none; width: 0.75rem; height: 0.75rem; margin-inline-end: 0.5rem; color: var(--secondary); }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .folder .name { font-weight: 560; color: var(--heading); }
@@ -123,6 +124,7 @@
   .holds { border-inline-start-color: var(--accent); }
   .flag, .dot, .empty { flex: none; }
   .empty { margin-inline-start: 0.5rem; font-size: 0.75rem; color: var(--secondary); }
+  .near { max-width: 40%; }
   .more { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
   .into { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--tint); }
   @media (pointer: coarse) { .name { font-size: 1rem; } }

@@ -7,12 +7,13 @@ import { toggleTask } from './markdown.ts'
 import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
-import { folders, last, moved, pathProblem, relinker, spelled } from './rename.ts'
+import { hasPins, PINNED, pinned, START, toggled } from './pins.ts'
+import { folders, last, lastOf, moved, pathProblem, relinker, spelled } from './rename.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
-import { above, rows, type Row } from './tree.ts'
+import { above, rowId, rows, type Row } from './tree.ts'
 import { amount, assetName, beside, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, noteEnd, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
@@ -112,6 +113,12 @@ export class App {
   tree = $state(recalled('order') !== 'latest')
   /** The folders and notes to show. Null while the list is a flat one. */
   rows = $state.raw<Row[] | null>(null)
+  /** The notes that the owner has put at the top of the list. They also stay in their place. */
+  pinned = $state.raw<Note[]>([])
+  /** The open note was opened at the top, and not in its place. */
+  #atPin = $state(false)
+  /** The row where the owner is. The arrow keys go on from there. */
+  row = $derived(rowId(this.open, this.#atPin && this.pins.some(note => note.id === this.open)))
   /** The folder that was pressed last, for the next new note. Opening a note ends that. */
   into = $state<string | null>(null)
   counts = $state.raw({ log: 0, all: 0, waiting: 0, files: 0 })
@@ -281,6 +288,9 @@ export class App {
     } catch { /* not a link of ours */ }
   }
 
+  /** Those that the list shows now. */
+  get pins(): Note[] { return isBlank(this.query) ? this.pinned.filter(note => this.#inScope(note)) : [] }
+
   #inScope(note: Note): boolean {
     return this.scope === 'all' || folder(note.path) === this.store.server.logs
   }
@@ -326,12 +336,14 @@ export class App {
     this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent().length + files, files }
     this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.tags = tags(this.scope === 'log' ? entries : all, this.query)
+    this.pinned = pinned(all)
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
-      this.rows = rows(all, this.#folders, this.store.server.logs,
+      const tree = rows(all, this.#folders, this.store.server.logs,
         (this.store.server.empty ?? []).concat(this.store.all().filter(note => note.trashed !== undefined).map(note => folder(note.path))))
-      this.list = this.rows.flatMap(row => row.note ?? [])
+      this.rows = [...this.pins.map(note => ({ path: note.path, depth: 0, note, pin: true })), ...tree]
+      this.list = tree.flatMap(row => row.note ?? [])
       return
     }
     this.rows = null
@@ -379,10 +391,10 @@ export class App {
     }
   }
 
-  /** The note in the address, or the latest one. */
+  /** The note in the address, or the latest one. The one with the pins changes with every pin, and says nothing new. */
   #first(): Note | undefined {
     const all = this.#all().filter(note => this.#inScope(note)).sort((a, b) => b.modified - a.modified)
-    return all.find(note => note.path === this.#linked) ?? all[0]
+    return all.find(note => note.path === this.#linked) ?? all.find(note => !hasPins(note)) ?? all[0]
   }
 
   /** Shows that note, unless it is still to come. It may be in a closed folder. */
@@ -408,8 +420,9 @@ export class App {
   /** A file can take longer to read than the owner stays on a page. A blank one gets its id with the first words. */
   #sheet: { id: string | null } = { id: null }
 
-  #show(id: string | null) {
+  #show(id: string | null, atPin = false) {
     this.#sheet = { id }
+    this.#atPin = atPin
     this.#wants()
     if (id !== this.open) this.before = null
     this.open = id
@@ -427,7 +440,7 @@ export class App {
     }
     void this.store.setOpen(id)
     this.#mark()
-    this.#unseen = this.scope === 'all'
+    this.#unseen = this.scope === 'all' && !atPin
     if (this.rows) this.#refresh()
   }
 
@@ -478,10 +491,10 @@ export class App {
   /** Notes are mostly read, and logs mostly written. So that is how they open. */
   get reads(): boolean { return this.fixed() || this.scope === 'all' && this.page !== undefined && !isBlank(textOf(this.page)) }
 
-  #begin(id: string) {
+  #begin(id: string, atPin = false) {
     const missing = [...this.store.missing.values()].find(note => note.id === id)
     if (missing) return this.progress ? this.#wants(missing) : this.say(MISSING)
-    this.#show(id)
+    this.#show(id, atPin)
     this.reading = this.reads
   }
 
@@ -496,15 +509,16 @@ export class App {
     }).catch(() => {})
   }
 
-  select(id: string, how?: 'result' | 'enter') {
+  select(id: string, how?: 'result' | 'enter' | 'pin') {
     this.#picked = true
     if (!id) return this.focusEditor()
     if (id !== this.open) {
       const before = this.open
-      this.#begin(id)
+      this.#begin(id, how === 'pin')
       if (this.open !== id) return // it is not here yet
       this.#left(before)
     }
+    this.#atPin = how === 'pin'
     if (narrow() && this.show === 'list') this.#go('page')
     if (how && this.page && !isBlank(this.query)) {
       this.goal = ''
@@ -541,7 +555,7 @@ export class App {
   }
 
   #leads() {
-    const called = Map.groupBy(this.#all(), note => last(note.path))
+    const called = Map.groupBy(this.#all(), lastOf)
     return ([target, from, path]: [target: string, from: string, path?: string]) => {
       const to = target.startsWith('#') ? from : target
       return linked(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])?.path === path
@@ -561,7 +575,7 @@ export class App {
     const { counts } = this
     if (!this.loaded) return null
     if (this.#from?.path === path && this.#from.counts === counts) return this.#from.found
-    const look = linkedFrom(path, this.#all())
+    const look = linkedFrom(path, this.#all().filter(note => !hasPins(note)))
     const found = look(2)
     if (found) this.#from = { path, counts, found }
     else if (!this.#looking) {
@@ -734,10 +748,11 @@ export class App {
   /** To the next note down the list, or up. */
   move(by: 1 | -1) {
     if (this.#listTimer) this.#refresh()
-    const at = this.list.findIndex(note => note.id === this.open)
+    const { pins } = this, all = pins.concat(this.list)
+    const at = all.findIndex((note, i) => rowId(note.id, i < pins.length) === this.row)
     // The first arrow after new words goes to the first note they found.
-    const next = this.list[at < 0 || this.query && !this.#picked ? 0 : at + by]
-    if (next) this.select(next.id, 'result')
+    const to = at < 0 || this.query && !this.#picked ? 0 : at + by
+    if (all[to]) this.select(all[to].id, to < pins.length ? 'pin' : 'result')
   }
 
   #newPath() {
@@ -821,6 +836,25 @@ export class App {
       if (kept) this.#offerUndo('Moved to trash', id)
       this.#sync.soon(0)
     } catch (error) { this.say(why(error)) }
+  }
+
+  /** Puts a note at the top of the list, or takes it away from there. */
+  pin(note = this.page) {
+    if (!note) return
+    const all = this.#all(), list = all.find(hasPins)
+    if (list ? !this.store.note(list.id) : !this.#known) return this.say(MISSING)
+    const before = list && textOf(list) || START, next = toggled(before, note, all)
+    if (!next) return this.say('A note with # | [ or ] in its name cannot be pinned. Rename it first.')
+    const id = list?.id ?? this.store.create(PINNED, START)
+    const put = (text: string) => {
+      this.store.edit(id, text)
+      this.#sync.typed()
+    }
+    put(next.text)
+    this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
+      const now = this.store.note(id)
+      if (now && textOf(now) === next.text) put(before)
+    })
   }
 
   /** Every folder, also those with nothing in them. */
@@ -921,7 +955,7 @@ export class App {
     }
     this.#setFolders([...this.#folders].map(path => moved(path, from, to)).concat(above(to)))
     if (this.into) this.into = moved(this.into, from, to)
-    if (this.page && this.open && within(this.page.path, to)) this.#show(this.open) // the address has the path in it
+    if (this.page && this.open && within(this.page.path, to)) this.#show(this.open, this.#atPin) // the address has the path in it
     this.#refresh()
     const count = moving.changed.length
     const undo = async () => {

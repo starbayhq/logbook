@@ -5,11 +5,16 @@ import { fileName, folder, isTimed } from './text.ts'
 /** A note that is named after a moment is shown by its first line, and any other one by its name. */
 export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : fileName(note.path)
 
+/** The folder that a note is in, without those around it. */
+export const near = (note: Note) => folder(note.path).split('/').pop()!
+
 /** A note, or a folder if there is none. */
 export interface Row {
   path: string
   depth: number
   note?: Note
+  /** A pinned note has this row at the top, and another one in its place. */
+  pin?: boolean
   /** Only for a folder. */
   open?: boolean
   /** A folder with a note in it, however deep, that needs review. */
@@ -17,6 +22,9 @@ export interface Row {
   /** A folder with nothing in it. */
   empty?: boolean
 }
+
+/** What the row of a note is called on the page. A pinned note has two. */
+export const rowId = (id: string | null, pin = false) => (pin ? 'pin-' : 'note-') + id
 
 /** Numbers by their value. Capitals only decide between names that are otherwise the same. */
 const { compare } = new Intl.Collator(undefined, { numeric: true })

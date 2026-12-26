@@ -8,14 +8,15 @@ must not make an earlier one slower.
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
 calculator, tasks, names of notes and files to choose from after `[[`, the notes
 that a note is linked from, search, entries, folders, making, renaming and
-moving them, trash, the offline app, sync that asks only for what changed,
-changes from elsewhere that appear at once, keeping both versions when two
-devices change one note and showing the words that differ, pictures, PDFs and
-other files, a list of them that shows which ones no note uses, passkeys, saving
-pages from the browser and from Android's share menu, and agents over MCP, which
-also look at pictures, read PDFs and add files, but cannot fill the disk. One note
-tells all of them what they should know, and only you can change it. The app shows
-what they changed in the others, and one press brings your version back.
+moving them, pinned notes, trash, the offline app, sync that asks only for what
+changed, changes from elsewhere that appear at once, keeping both versions when
+two devices change one note and showing the words that differ, pictures, PDFs
+and other files, a list of them that shows which ones no note uses, passkeys,
+saving pages from the browser and from Android's share menu, and agents over
+MCP, which also look at pictures, read PDFs and add files, but cannot fill the
+disk. One note tells all of them what they should know, and only you can change
+it. The app shows what they changed in the others, and one press brings your
+version back.
 
 Still to do:
 
@@ -25,7 +26,6 @@ Still to do:
 
 - Names of files after `[[` without a connection too. The app has to keep the list
   of files on the device for that.
-- Pinned notes.
 
 ## 0.3, a longer memory
 

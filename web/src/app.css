@@ -94,6 +94,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 .dot { margin-inline-start: 0.5rem; width: 0.375rem; height: 0.375rem; align-self: center; background: var(--gold); }
 @media (forced-colors: active) { .dot { background: CanvasText; } }
 .flag { margin-inline-start: 0.5rem; font-size: 0.75rem; color: var(--red); }
+/* Where a pinned note belongs. */
+.near { margin-inline-start: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--secondary); }
 
 /* The one box that has the reader's attention. */
 .dawn.dawn:focus-within { /* twice, to win over the box's own border */ border-color: transparent; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); }

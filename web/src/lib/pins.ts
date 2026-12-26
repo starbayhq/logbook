@@ -20,9 +20,9 @@ function pins(text: string, notes: Note[]): [line: string, note: Note][] {
     return target
   })
   const called = new Set([...names.values()].map(last))
-  const some = notes.filter(note => called.has(lastOf(note))) // a link can mean only these
+  const some = Map.groupBy(notes.filter(note => called.has(lastOf(note))), lastOf) // a link can mean only these
   return [...names].flatMap(([line, name]): [string, Note][] => {
-    const note = linked(name, PINNED, some)
+    const note = linked(name, PINNED, some.get(last(name)) ?? [])
     return note ? [[line, note]] : []
   })
 }

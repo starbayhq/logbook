@@ -30,7 +30,7 @@
     const now = new Date()
     const { pins } = app
     let last = ''
-    return pins.concat(app.list.slice(0, limit)).map((note, i) => {
+    return pins.concat(app.list).slice(0, limit).map((note, i) => {
       const pin = i < pins.length
       const { group, mark } = pin ? { group: 'Pinned' } : when(note.modified, now)
       const first = group !== last && !searching
@@ -85,7 +85,7 @@
       </li>
     {/each}
   </ul>
-  {#if limit < app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
+  {#if limit < app.pins.length + app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
   {#if !app.list.length}
     <p class="empty">
       {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.

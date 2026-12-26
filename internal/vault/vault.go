@@ -1771,7 +1771,11 @@ func (v *Vault) removeTemps() {
 			return nil
 		}
 		if isNote(name) {
-			v.rescue(p, path.Join(path.Dir(p), name[1:]))
+			to := path.Join(path.Dir(p), name[1:])
+			if len(to) > maxPath { // the note had a shorter name, now lost
+				to = name[1:] // straight into the trash
+			}
+			v.rescue(p, to)
 		} else if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
 			v.root.Remove(p)
 		}

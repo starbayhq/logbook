@@ -225,6 +225,10 @@ a restore replace nothing on any system: if another program puts a file there me
 both stay. If it writes into the note itself, the note has the new text, as at any
 other time.
 
+After a crash during a save, look in the trash for a note whose name starts with
+`logbook-`. It may have what another editor saved at the same time. If the path
+is too long, look at the top of the trash or beside the original note.
+
 **What may not.** A second Logbook, and the server or the sync of your old app,
 such as a ZenNotes server. They keep copies of their own and can put an old text
 over a new one.

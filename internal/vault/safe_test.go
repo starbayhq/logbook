@@ -252,6 +252,23 @@ func TestWhatACrashLeftIsKept(t *testing.T) {
 	}
 }
 
+func TestWhatACrashLeftBesideAShortName(t *testing.T) {
+	// The note fits. The longer name beside it, even without its dot, does not.
+	parent := strings.Repeat(strings.Repeat("d", 197)+"/", 15)
+	name := hidden("", ".md")
+	v, dir := open(t, map[string]string{parent + "a.md": "browser", parent + name: "editor"})
+	if got := paths(t, v); !slices.Equal(got, []string{parent + "a.md"}) || get(t, dir, got[0]) != "browser" {
+		t.Fatal("the note changed")
+	}
+	gone, err := v.Trashed(false)
+	if err != nil || len(gone) != 1 {
+		t.Fatalf("the editor's text is missing from the trash: %v %v", gone, err)
+	}
+	if note, err := v.Restore(gone[0].Path, "Recovered.md"); err != nil || note.Text != "editor" {
+		t.Fatal(note, err)
+	}
+}
+
 // Whatever goes to the trash is listed there and comes back, also if its name was taken
 // meanwhile. What has no room for that stays where it is.
 func TestTheTrashTakesOnlyWhatCanComeBack(t *testing.T) {

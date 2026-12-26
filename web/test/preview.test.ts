@@ -156,9 +156,11 @@ test('a note cannot bring its own HTML', () => {
 
 test('a note that is shown in another one cannot pretend to have its tasks', () => {
   const trick = newNote('t', 'Trick.md', '', 1)
-  const html = render('one\n\n![[Trick]]\n', 'a.md', { find: () => trick, text: () => '- [ ] \ufdd00\ufdd1 tick me', frames: false, address: String })
-  assert.match(html, /tick me/)
-  assert.doesNotMatch(html, /data-at/)
+  for (const place of ['\ufdd00\ufdd1', '&#xfdd0;0&#64977;', '&#x%% a comment %%fdd0;0&#xfdd1;']) {
+    const html = render('one\n\n![[Trick]]\n', 'a.md', { find: () => trick, text: () => `- [ ] ${place} tick me`, frames: false, address: String })
+    assert.match(html, /disabled aria-label="[^"]*tick me"/)
+    assert.doesNotMatch(html, /data-at|[\ufdd0\ufdd1]/)
+  }
 })
 
 test('a note cannot stop the app', () => {

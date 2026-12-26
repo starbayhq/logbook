@@ -212,11 +212,11 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       extra('footnote-text', 'block', FOOTNOTE_TEXT, () => ''),
       extra('embed', 'block', EMBED, ([, target, label]) => {
         const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
-        const inner = found ? around.text(found).replace(PLACE, '\ufffd') : ''
+        const inner = found ? around.text(found) : ''
         embedded += inner.length
         if (!found || embedded > MOST) return `<p>${wiki('!', target, label)}</p>`
         return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
-          read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')) + '</section>'
+          read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')).replace(PLACE, '\ufffd') + '</section>'
       }),
       late('block'), late('inline'),
     ],

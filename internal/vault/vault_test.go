@@ -1010,8 +1010,8 @@ func TestAnExportSharesItsBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
-	// A new buffer for each file would take 4 MB by itself.
-	if used := after.TotalAlloc - before.TotalAlloc; used > 2<<20 {
+	// A new buffer for each file would take 4 MB by itself. With go test -race, all else takes up to 2 MB.
+	if used := after.TotalAlloc - before.TotalAlloc; used > 3<<20 {
 		t.Fatalf("to export 128 bytes took %d", used)
 	}
 }

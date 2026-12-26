@@ -17,7 +17,10 @@
   let ready = $state.raw<typeof shown>()
   export function sheet() { return ready?.id === note.id ? page : undefined }
   export function match(hit?: Hit) { reveal(page, hit?.range) }
-  untrack(() => app).depth = () => page?.scrollTop ?? 0
+  untrack(() => app).depth = top => {
+    if (page && top !== undefined) page.scrollTop = top
+    return page?.scrollTop ?? 0
+  }
   /** What the page shows now. */
   let shown = { id: '', path: '', text: '', complete: false, round: 0 }
   /** What it is to show, which can be the next one before the last one is drawn. */
@@ -255,6 +258,7 @@
       app.findTag(link.dataset.tag)
     } else if (href?.startsWith('#')) {
       event.preventDefault() // to a footnote, or back
+      app.step()
       const there = page.querySelector<HTMLElement>(href)
       there?.scrollIntoView({ block: 'center' })
       there?.focus({ preventScroll: true })

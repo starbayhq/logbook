@@ -99,9 +99,9 @@ Windows, where the key opens a new window each time. Those are not tested yet.
 
 Notes open to be read, and logs to be written. To edit a note, double-click a
 word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
-You keep your place between the two. After a link to another note, the browser's
-Back leads to where you were. A link to a note that is not there yet offers to
-make it.
+You keep your place between the two. After a link or a jump to a heading, the
+browser's Back leads to where you were. A link to a note that is not there yet
+offers to make it.
 
 In the search, <kbd>Enter</kbd> opens the first note it found. The arrow keys lead
 to the others. A note that is called what you searched for comes first. If no log has

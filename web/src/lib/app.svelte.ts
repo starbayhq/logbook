@@ -83,7 +83,7 @@ export const FOR_AGENTS = 'For my agents.md'
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'arrive', 'enlarge',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge',
   'create', 'type', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -159,8 +159,8 @@ export class App {
   enlarge: () => void = () => {}
   /** The heading that a link asked for, the words to show, or where the line of a task starts. The preview goes there. */
   goal: string | Sight | number = ''
-  /** How far down the preview is, and where Back wants the next one. */
-  depth: () => number = () => 0
+  /** How far down the preview is, or is to be, and where Back wants the next one. */
+  depth: (top?: number) => number = () => 0
   top = 0
   /** How far down each note was read, as long as this window is open. */
   readonly #places = new Map<string, number>()
@@ -466,7 +466,7 @@ export class App {
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. */
   #back() {
     if (!this.#stays) this.result = undefined
-    const { show, id, top = 0 } = history.state ?? {}
+    const { show, id, top } = history.state ?? {}
     this.show = show ?? (this.scope === 'log' ? 'page' : 'list')
     const stays = this.#stays || narrow() && this.show === 'list'
     this.#stays = false
@@ -474,9 +474,9 @@ export class App {
     if (note && note.trashed === undefined && note.id !== this.open) {
       this.setScope(location.pathname.startsWith('/log') && folder(note.path) === this.store.server.logs ? 'log' : 'all')
       this.select(note.id)
-      this.top = top
+      this.top = top ?? 0
       this.goal = '' // the note that was left may not be drawn yet
-    }
+    } else if (note && this.reading && top !== undefined) this.depth(top)
     this.#mark()
   }
 
@@ -628,15 +628,18 @@ export class App {
     this.arrive(note, target.includes('#') ? target.slice(target.indexOf('#')) : '', apart)
   }
 
+  /** Before another note, or another place in this one. Back leads here again. */
+  step(id = this.open) {
+    const { state } = history
+    record('replaceState', { ...state, top: this.depth() })
+    record('pushState', { show: 'page', id, steps: state?.steps && state.steps + 1 })
+  }
+
   /** Opens that note at this place in it. In a window of its own, only a heading can be one. */
   arrive(note: Note, goal: string | Sight | number = '', apart = false) {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
-    if (note.id !== this.open && this.store.note(note.id)) {
-      const { state } = history
-      record('replaceState', { ...state, top: this.depth() })
-      record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
-    }
+    if (this.store.note(note.id) && (note.id !== this.open || goal && this.reading)) this.step(note.id)
     this.result = undefined
     this.#visit(note)
     if (typeof goal === 'number') this.reading = true
@@ -658,9 +661,7 @@ export class App {
     if (!path || this.linked(target, from)) return this.follow(target, from) // it came from somewhere else meanwhile
     const start = `# ${fileName(path)}\n\n`, id = this.store.create(path, start)
     this.#sync.typed()
-    const { state } = history
-    record('replaceState', { ...state, top: this.depth() })
-    record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
+    this.step(id)
     this.#visit(this.store.note(id)!)
     this.reading = false
     this.focusEditor(start.length)

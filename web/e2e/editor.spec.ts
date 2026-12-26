@@ -556,7 +556,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
-  harbor.write('Long.md', `# Long\n\n${part('Lights')}\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\nx\n\n${part('Crew')}`)
+  harbor.write('Long.md', `# Long\n\n${part('Lights')}\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
   harbor.write('Other.md', '# Other\n\nSee [[Long]]\n')
   const HEADINGS = ['Long', 'Lights', '1. The old pier', 'Ropes', 'Crew']
   const laptop = await harbor.device()
@@ -593,6 +593,12 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect(small.getByRole('combobox')).not.toBeFocused() // the keyboard would cover the list
   await small.getByRole('option', { name: 'Ropes' }).tap()
   await expect(small.locator('article h3')).toBeInViewport()
+  await small.locator('article a', { hasText: 'Crew' }).tap()
+  await expect(small.locator('article h3')).not.toBeInViewport()
+  await small.goBack() // to where the jump began, and not to the list
+  await expect(small.locator('article h3')).toBeInViewport()
+  await small.goBack()
+  await expect(small.locator('article h1').first()).toBeInViewport()
   expect(laptop.problems).toEqual([])
 })
 

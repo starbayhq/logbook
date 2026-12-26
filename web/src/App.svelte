@@ -248,8 +248,10 @@
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
     const range = document.createRange()
     range.selectNodeContents(part)
-    if (app.reading) reader?.match({ range, at: 0 })
-    else editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
+    if (app.reading) {
+      app.step()
+      reader?.match({ range, at: 0 })
+    } else editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
     part.scrollIntoView()
   }
 

@@ -192,6 +192,26 @@ func TestAgentCannotDestroyANote(t *testing.T) {
 	c.file("trash/b.md", diary)
 }
 
+// An answer can get lost, and then an agent tries again.
+func TestTheSameIsNotAddedTwice(t *testing.T) {
+	c := start(t, map[string]string{"Plan.md": "# Plan\n\n- [ ] sail\n\n# Notes\nnone\n", "w.md": "one\r\n"}).agent(Agent{})
+	for i := range 2 {
+		for _, in := range []m{{"path": "Plan.md", "append": "- [ ] row\n", "heading": "Plan"}, {"path": "Plan.md", "append": "later\n\nmore"}, {"path": "w.md", "append": "\r\ntwo\r\nthree"}} {
+			if got := c.do("edit", in); strings.HasPrefix(got, "Nothing was changed in") != (i == 1) || strings.Contains(got, "not added again") != (i == 1) {
+				t.Error(got)
+			}
+		}
+		c.file("Plan.md", "# Plan\n\n- [ ] sail\n- [ ] row\n\n# Notes\nnone\n\nlater\n\nmore\n")
+		c.file("w.md", "one\r\n\r\ntwo\r\nthree\r\n")
+	}
+	c.do("edit", m{"path": "Plan.md", "append": "ore"}) // only the end of a line
+	c.do("edit", m{"path": "Plan.md", "append": "- [ ] row"})
+	c.file("Plan.md", "# Plan\n\n- [ ] sail\n- [ ] row\n\n# Notes\nnone\n\nlater\n\nmore\n\nore\n\n- [ ] row\n")
+	if changes, _ := c.state.changes(); len(changes) != 5 {
+		t.Error(changes)
+	}
+}
+
 func TestAgentKeepsLineEnds(t *testing.T) {
 	c := start(t, map[string]string{"w.md": "one\r\ntwo\r\n"}).agent(Agent{})
 	c.do("edit", m{"path": "w.md", "edits": []m{{"find": "one\ntwo", "replace": "1\n2"}}, "append": "three"})

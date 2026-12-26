@@ -758,10 +758,16 @@ func (d *desk) edit(in struct {
 			}
 			text = strings.Replace(text, find, replace, 1)
 		}
+		again := ""
 		if in.Append != "" {
-			if text, err = add(text, in.Append, in.Heading); err != nil {
+			longer, err := add(text, in.Append, in.Heading)
+			if err != nil {
 				return "", err
 			}
+			if longer == text {
+				again = " The text to append is there already, at the end, so it was not added again."
+			}
+			text = longer
 		}
 		if windows {
 			text = strings.ReplaceAll(text, "\n", "\r\n")
@@ -774,10 +780,12 @@ func (d *desk) edit(in struct {
 		if err != nil {
 			return "", err
 		}
+		did := "Nothing was changed in"
 		if saved.Step != "" {
 			d.changed("edited", in.Path)
+			did = "Changed"
 		}
-		return fmt.Sprintf("Changed %s, version %s.", in.Path, version(saved)), nil
+		return fmt.Sprintf("%s %s, version %s.%s", did, in.Path, version(saved), again), nil
 	}
 }
 
@@ -984,7 +992,8 @@ func unix(text string) (string, bool) {
 }
 
 // add puts more at the end of the text, or of one section. Items of a list
-// stay together. Anything else gets an empty line before it.
+// stay together. Anything else gets an empty line before it. What is there
+// already stays as it is, so an agent that got no answer can try again.
 func add(text, more, heading string) (string, error) {
 	lines := strings.SplitAfter(text, "\n")
 	to := len(lines)
@@ -996,6 +1005,9 @@ func add(text, more, heading string) (string, error) {
 	}
 	before, after := strings.TrimRight(strings.Join(lines[:to], ""), " \t\n"), strings.Join(lines[to:], "")
 	more = strings.Trim(strings.ReplaceAll(more, "\r\n", "\n"), "\n")
+	if end := strings.TrimRight(more, " \t\n"); end != "" && strings.HasSuffix("\n"+before, "\n"+end) {
+		return text, nil
+	}
 	last := before[strings.LastIndex(before, "\n")+1:]
 	switch {
 	case before == "":

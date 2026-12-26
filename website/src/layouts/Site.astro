@@ -39,13 +39,17 @@ const facts = {
     <meta name="description" content={description} />
     <meta name="author" content={site.maker.name} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={address} />}
-    {/* The drawings are lazy, so without this the one on screen would start late. */}
-    {home && drawings.map(({ scheme, wide, phone }) => (
-      <Fragment>
-        <link rel="preload" as="image" fetchpriority="high" href={wide} media={`(prefers-color-scheme: ${scheme}) and (width >= ${wideFrom})`} />
-        <link rel="preload" as="image" fetchpriority="high" href={phone} media={`(prefers-color-scheme: ${scheme}) and (width < ${wideFrom})`} />
-      </Fragment>
-    ))}
+    {/* Ask early for the one drawing the page will show, also when a saved theme overrides the device. */}
+    {home && <script define:vars={{ drawings, wideFrom }}>
+      const theme = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      const chosen = drawings.find(one => one.scheme === theme);
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.fetchPriority = 'high';
+      link.href = matchMedia('(width >= ' + wideFrom + ')').matches ? chosen.wide : chosen.phone;
+      document.head.append(link);
+    </script>}
     <Font cssVariable="--font-fraunces" preload />
     <Font cssVariable="--font-literata" preload />
     <Font cssVariable="--font-jetbrains-mono" />

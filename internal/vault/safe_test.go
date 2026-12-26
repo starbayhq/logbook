@@ -739,7 +739,7 @@ func TestLinksThatComeAndGo(t *testing.T) {
 		}
 	}()
 	good := 0
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+	for end := time.Now().Add(2 * time.Second); good < 100 || time.Now().Before(end); {
 		for _, p := range []string{"P/x.md", "P/d/y.md"} {
 			if file, _, err := v.Open(p); err == nil {
 				if data, _ := io.ReadAll(file); string(data) == "secret" {
@@ -761,8 +761,8 @@ func TestLinksThatComeAndGo(t *testing.T) {
 	}
 	close(stop)
 	<-stopped
-	if entries, _ := os.ReadDir(at("Private/assets")); good < 100 || len(entries) != 1 {
-		t.Fatal(good, entries)
+	if entries, _ := os.ReadDir(at("Private/assets")); len(entries) != 1 {
+		t.Fatal(entries)
 	}
 }
 

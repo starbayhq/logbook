@@ -965,6 +965,25 @@ for (const lost of [false, true]) test(`a note that is emptied during a save goe
   expect(harbor.read('trash/' + ENTRY)).toBe('original and new words\n')
 })
 
+test('a stale window cannot trash words that it never saw', async ({ harbor }) => {
+  harbor.write(ENTRY, 'template\n')
+  const laptop = await harbor.device()
+  const a = await laptop.signIn()
+  const { b, busy } = await deaf(laptop)
+  await expect(field(b)).toHaveValue('template')
+  await busy(true)
+  harbor.write(ENTRY, 'Meeting with the team\n')
+  await wake(a)
+  await expect(field(a)).toHaveValue('Meeting with the team')
+  await command(b, 'd')
+  await expect(b.locator('.toast')).toBeVisible()
+  await busy(false)
+  await command(a, 'r')
+  await expect(a.getByText('The trash is empty.').or(a.locator('dialog .row').first())).toBeVisible()
+  expect(harbor.files()).toEqual([ENTRY])
+  await expect(b.locator('.toast')).toContainText('changed')
+})
+
 test('a window that did not hear of a possible move cannot trash the other note', async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
   const laptop = await harbor.device()

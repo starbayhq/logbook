@@ -428,7 +428,7 @@ export class Store {
   /** Puts a note in the trash, if may says yes to it as it is stored now. A note that
    *  never had anything in it is only forgotten, and then this is false. */
   async trash(id: string, may = (_: Note) => true): Promise<boolean> {
-    await this.flush()
+    if (!await this.flush()) throw new Error('The device is full')
     const [kept] = await this.change([id], ([note]) => [note && may(note) ? discarded(note, Date.now()) : undefined])
     return Boolean(kept)
   }

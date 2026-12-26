@@ -37,6 +37,7 @@ export function why(error: unknown): string {
     path: 'The server does not take this name.',
     folder: 'This folder cannot go there.',
     review: 'A note in this folder has changes that the server does not have, so nothing was moved. Open that note first.',
+    changed: 'This note changed somewhere else. Look at it again first.',
     gone: 'This note was removed or renamed somewhere else.',
     conflict: 'It is not there any more. Something else moved it.',
     choose: 'This note was also changed somewhere else. Choose which version to keep first.',
@@ -781,8 +782,9 @@ export class App {
     this.#sync.retry()
   }
 
-  async trash(id = this.open, path = id && this.store.note(id)?.path) {
-    if (!id) return
+  async trash(page = this.page) {
+    if (!page) return
+    const { id, path } = page
     if (!this.store.note(id)) return this.say(MISSING)
     if (this.#listTimer) this.#refresh() // it may not have this note yet
     const at = this.list.findIndex(note => note.id === id)
@@ -790,6 +792,7 @@ export class App {
       const kept = await this.store.trash(id, note => {
         // Another window may only have guessed where this note went.
         if (note.path !== path) throw new Refused(409, 'gone')
+        if (!seen(note, page)) throw new Refused(409, 'changed')
         return true
       })
       this.#refresh()

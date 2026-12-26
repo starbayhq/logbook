@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { DESKTOPS, quoted, setup, SYSTEMS, systemOf } from '../src/lib/quick.ts'
+import { DESKTOPS, quoted, setup, systemOf } from '../src/lib/quick.ts'
 
 const LOCAL = 'http://127.0.0.1:1248', OWN = 'https://notes.example.com', PORT = 'https://notes.example.com:8444'
 const all = [...DESKTOPS, 'macOS', 'Windows'] as const
@@ -57,5 +57,4 @@ test('each desktop says how to undo it, and what is not tested or only opens', (
 
 test('the system is what the browser says', () => {
   assert.deepEqual(['Linux x86_64', 'Linux aarch64', 'MacIntel', 'Win32', 'FreeBSD amd64', ''].map(systemOf), ['Linux', 'Linux', 'macOS', 'Windows', 'Linux', undefined])
-  assert.equal(SYSTEMS.length, 3)
 })

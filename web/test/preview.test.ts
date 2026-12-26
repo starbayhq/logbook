@@ -15,7 +15,6 @@ const around = {
   find: (target: string, from: string) => linked(target.startsWith('#') ? from : target, from, notes),
   text: textOf,
   address: (name: string, from: string) => `/file/${name}?${from}`,
-  frames: true,
 }
 const show = (text: string, frames = true) => render(text, 'Plans/Harbor.md', { ...around, frames }).trim()
 /** The words that are left, and nothing of how they look. */

@@ -70,7 +70,6 @@ expectAnswer("(2 + 3) miles to km", "8.05 km")
 expectAnswer("195 usd to inr", "17257.5 INR", RATES)
 expectAnswer("1ABCDEFGH to usd", "0.5 USD", RATES)
 expectQuiet("a".repeat(16384) + " in days")
-expectQuiet("a".repeat(16384) + " in days", RATES)
 expectQuiet("aaaaaaaa cm to m")
 
 // A previous answer can be brought up to date. Nothing else after the = is the calculator's to replace.

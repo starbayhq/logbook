@@ -1,5 +1,32 @@
 [
   {
+    "target": "🌊/Crew.md",
+    "others": ["ＡＢ/Crew.md"],
+    "cases": [["a.md", "[[Crew]]", 1]]
+  },
+  {
+    "target": "ＡＢ/Crew.md",
+    "others": ["🌊/Crew.md"],
+    "cases": [["a.md", "[[Crew]]", 0]]
+  },
+  {
+    "target": "Crew.md",
+    "others": [],
+    "cases": [
+      ["a.md", "[[\ufeffCrew]]", 1],
+      ["b.md", "[name\u00a0]: Crew.md", 0],
+      ["c.md", "-\u00a0one\n\n    [[Crew]]", 3],
+      ["d.md", "`abc\u2028[[Crew]]`", 1],
+      ["e.md", "[[Crew|[]]]", 1],
+      ["f.md", "\u00a0- one\n\n    [[Crew]]", 0]
+    ]
+  },
+  {
+    "target": "Maps/ΟΔΟΣ.md",
+    "others": [],
+    "cases": [["a.md", "[[ΟΔΟΣ]]", 1], ["b.md", "[[οδος]]", 1], ["c.md", "[map](Maps/ΟΔΟΣ.md)", 1]]
+  },
+  {
     "target": "Projects/Crew.md",
     "others": ["Letters/Crew.md"],
     "cases": [

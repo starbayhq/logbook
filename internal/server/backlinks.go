@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -53,7 +54,7 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int) (string, err
 			return more(i)
 		}
 		// A Markdown address can spell even a whole name in percent escapes.
-		if !strings.Contains(note.Text, "%") && !strings.Contains(strings.ToLower(note.Text), name) {
+		if !strings.Contains(note.Text, "%") && !strings.Contains(small(note.Text), name) {
 			continue
 		}
 		line, text := firstLink(note.Text, func(to string) bool { return leads(to, note.Path) })
@@ -73,8 +74,11 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int) (string, err
 	return out.String(), nil
 }
 
+// small is for comparing. Greek has two small letters for one capital, and the app knows which one is meant.
+func small(s string) string { return strings.ReplaceAll(strings.ToLower(s), "ς", "σ") }
+
 func bareName(p string) string {
-	p = strings.ToLower(p)
+	p = small(p)
 	if end := path.Ext(p); end == ".md" || end == ".markdown" {
 		return strings.TrimSuffix(p, end)
 	}
@@ -85,12 +89,10 @@ func bareName(p string) string {
 // can mean it. Remember the shortest note with each such name, so thousands
 // of notes called Index don't need another walk for every [[Index]].
 func linksTo(target string, notes []vault.Note) func(string, string) bool {
-	length := func(p string) int {
-		n := 0
-		for _, r := range p {
-			n += utf16.RuneLen(r)
-		}
-		return n
+	// The app compares both lengths and letters as UTF-16.
+	earlier := func(a, b string) bool {
+		left, right := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
+		return cmp.Or(cmp.Compare(len(left), len(right)), slices.Compare(left, right)) < 0
 	}
 	goal := bareName(target)
 	exact, short := map[string]string{}, map[string]string{}
@@ -107,7 +109,7 @@ func linksTo(target string, notes []vault.Note) func(string, string) bool {
 			key := name + end
 			if strings.HasSuffix("/"+goal, "/"+name) {
 				old := short[key]
-				if old == "" || cmp.Or(cmp.Compare(length(note.Path), length(old)), strings.Compare(note.Path, old)) < 0 {
+				if old == "" || earlier(note.Path, old) {
 					short[key] = note.Path
 				}
 			}
@@ -119,7 +121,7 @@ func linksTo(target string, notes []vault.Note) func(string, string) bool {
 		}
 	}
 	return func(name, from string) bool {
-		name = strings.TrimSpace(name)
+		name = strings.TrimFunc(name, linkSpace)
 		if fileLink.MatchString(name) {
 			return false
 		}
@@ -148,7 +150,7 @@ func linksTo(target string, notes []vault.Note) func(string, string) bool {
 		if p := exact[want+end]; p != "" {
 			return p == target
 		}
-		near := strings.ToLower(path.Join(dir, path.Base(want)))
+		near := small(path.Join(dir, path.Base(want)))
 		if p := exact[near+end]; p != "" && path.Dir(p) == dir && strings.HasSuffix("/"+near, "/"+want) {
 			return p == target
 		}
@@ -159,11 +161,16 @@ func linksTo(target string, notes []vault.Note) func(string, string) bool {
 // The same three forms as changeLinks in web/src/lib/rename.ts. A reference
 // definition counts on the line that gives its address. A footnote doesn't.
 var (
+	listLine   = linkPattern(`^ {0,3}(?:[-*+]|\d{1,9}[.)])[\s]`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
-	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:[^\[\]]|\[[^\[\]])+)?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
+	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:(?:\[?[^\[\]])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
 	noteLink   = regexp.MustCompile(`(?i)^[^:]+\.(?:md|markdown)(?:#.*)?$`)
 	fileLink   = regexp.MustCompile(`(?i)\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$`) // the app always takes these for files
 )
+
+func linkSpace(r rune) bool {
+	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
+}
 
 // In these character classes `\s` includes the same spaces as in JavaScript.
 func linkPattern(pattern string) *regexp.Regexp {
@@ -201,7 +208,7 @@ func firstLink(text string, leads func(string) bool) (int, string) {
 	blank, code, list := true, false, false
 	for line := range strings.SplitSeq(text, "\n") {
 		number++
-		trim := strings.TrimSpace(line)
+		trim := strings.TrimFunc(line, linkSpace)
 		before := open
 		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
 			part := fence.FindStringSubmatch(trim)
@@ -214,7 +221,7 @@ func firstLink(text string, leads func(string) bool) (int, string) {
 		indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
 		code = before == "" && indented && (blank || code) && !list
 		if !indented && trim != "" {
-			list = item.MatchString(line) || list && !blank
+			list = listLine.MatchString(line) || list && !blank
 		}
 		blank = trim == ""
 		if before != "" || open != "" || code || !strings.Contains(line, "]") {
@@ -222,7 +229,7 @@ func firstLink(text string, leads func(string) bool) (int, string) {
 		}
 		if pos := definition.FindStringSubmatchIndex(line); pos != nil {
 			key := line[pos[2]:pos[3]]
-			if !strings.HasPrefix(key, "^") && strings.TrimRight(key, " \t") == key && plain(line[pos[4]:pos[5]]) {
+			if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && plain(line[pos[4]:pos[5]]) {
 				return number, clip(line, pos[4])
 			}
 		}
@@ -256,6 +263,9 @@ func codeSpan(rest string, ticks int) int {
 	for i, units := 0, 0; i < len(rest) && units <= 5000; {
 		if rest[i] != '`' {
 			r, n := utf8.DecodeRuneInString(rest[i:])
+			if r == '\u2028' || r == '\u2029' { // a line end in JavaScript
+				return 0
+			}
 			i += n
 			units += utf16.RuneLen(r)
 			continue

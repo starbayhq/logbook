@@ -3,7 +3,7 @@
 import { named } from './files.ts'
 import { textOf, titleOf, type Note } from './model.ts'
 import { changeLinks, last, meant } from './rename.ts'
-import { linked, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
+import { bare, linked, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
 
 interface Link { /** As it is written. */ target: string; name: string; line: string }
 
@@ -55,7 +55,7 @@ function* look(path: string, notes: Note[]): Generator<void, From[]> {
     if (names.includes(name) && note.path !== path) some.push(note)
   }
   if (!some.length) return []
-  const called = notes.filter(note => note.path.toLowerCase().includes(name) && last(note.path) === name) // a link can mean only these
+  const called = notes.filter(note => bare(note.path).endsWith(name) && last(note.path) === name) // a link can mean only these
   const found: From[] = []
   for (const note of some) {
     if (!links.has(note)) yield

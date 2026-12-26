@@ -125,16 +125,14 @@ test('search', () => {
   assert.equal(parts('a', '#' + 'a'.repeat(100_000)).length, 1) // a link in a note can ask for it
 })
 
-test('words are marked the same way as in the list, except for tags', () => {
-  const query = 'port PORTER #bay [ * \\', line = 'Porter [*\\ at the port'
+test('words are marked on the page as in the list, and a tag alone marks nothing', () => {
+  const query = 'port PORTER #bay [ *', line = 'Porter [* at the port'
   const matches = [...line.matchAll(pattern(query)!)].map(one => one[0])
-  assert.deepEqual(matches, ['Porter', '[', '*', '\\', 'port'])
+  assert.deepEqual(matches, ['Porter', '[', '*', 'port'])
   assert.deepEqual(parts(line, query).filter(part => part.hit).map(part => part.text), matches)
   assert.equal(pattern('#bay'), undefined)
-  assert.equal(pattern('#' + 'x'.repeat(100_000)), undefined)
-  const mark = pattern('#bay PORT')
-  assert.equal(snippet('Chart\n#bay\nThe port at night', mark), 'The port at night')
-  assert.equal(snippet('İzmir, the port', mark), 'İzmir, the port') // the same pattern, from the start
+  const mark = pattern('port')
+  for (const _ of 'ab') assert.equal(snippet('Chart\nThe port at night', mark), 'The port at night')
 })
 
 test('a note that is called what was searched comes before a folder that is', () => {

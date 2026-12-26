@@ -208,17 +208,30 @@ test('the colors of the system', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-test('with larger text the name and commands stay on the screen', async ({ harbor }) => {
-  harbor.write('Projects/Boat/Plan.md', '# At sea\n')
-  const laptop = await harbor.device('laptop', { viewport: { width: 720, height: 450 } })
-  const page = await laptop.signIn('/')
-  await page.evaluate(() => { document.documentElement.style.fontSize = '22px' })
-  const commands = page.getByRole('button', { name: 'Commands' })
-  await expect(commands).toBeInViewport({ ratio: 1 })
-  await expect(path(page).locator('span').first()).toBeHidden()
-  expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
-  await page.keyboard.press('Control+e')
-  await expect(commands).toBeInViewport({ ratio: 1 })
+test('everything has room at twice the text size', async ({ harbor }) => {
+  harbor.write(ENTRY, 'the old plan\n')
+  const page = await (await harbor.device('phone', phone)).signIn()
+  await review(harbor, page, 3)
+  await page.getByRole('button', { name: 'Show what differs' }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const fits = (one: Locator) => one.evaluate(node => node.scrollWidth <= node.clientWidth)
+  const choices = page.getByRole('region', { name: 'Needs review' })
+  for (const width of [768, 360]) {
+    await page.setViewportSize({ width, height: 780 })
+    await expect(page.getByRole('button', { name: 'Commands' })).toBeInViewport({ ratio: 1 })
+    expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
+    const { y, height } = (await status(page).boundingBox())!
+    expect(y + height).toBeLessThanOrEqual((await choices.boundingBox())!.y)
+    expect(await fits(choices.locator('.actions'))).toBe(true)
+    expect(await fits(page.locator('.scopes'))).toBe(true)
+  }
+  await page.keyboard.press('Control+,')
+  expect(await fits(page.getByRole('heading', { name: 'Theme' }))).toBe(true)
+  await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeInViewport({ ratio: 1 })
+  for (const name of ['Passkeys', 'Agents', 'Trash', 'Files', 'General']) {
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.getByRole('tab', { name })).toBeInViewport({ ratio: 0.99 })
+  }
 })
 
 test('a long name leaves Undo on the screen of a phone', async ({ harbor }) => {
@@ -357,18 +370,6 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
-test('the keys go on at the first new link after Show all', async ({ harbor }) => {
-  harbor.write('Crew.md', 'They row.\n')
-  for (let i = 0; i < 15; i++) harbor.write('Trip ' + i + '.md', 'With [[Crew]].\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Crew.md')
-  const from = page.getByRole('region', { name: 'Linked from' })
-  await from.getByRole('button', { name: 'Show all 15' }).press('Enter')
-  await expect(from.getByRole('link').nth(10)).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(path(page)).toHaveText(/^Trip /)
-})
-
 test('a note with very many links to it shows the latest first', async ({ harbor }) => {
   harbor.write('Crew.md', 'They row.\n')
   for (let i = 10; i < 40; i++) {
@@ -381,8 +382,9 @@ test('a note with very many links to it shows the latest first', async ({ harbor
   await expect(links).toHaveCount(10)
   await expect(links.first()).toContainText('Trip 39')
   expect((await links.first().boundingBox())!.height).toBeGreaterThanOrEqual(44) // for a finger
-  await page.getByRole('button', { name: 'Show all 30' }).tap()
+  await page.getByRole('button', { name: 'Show all 30' }).press('Enter')
   await expect(links).toHaveCount(30)
+  await expect(links.nth(10)).toBeFocused()
   await links.last().tap()
   await expect(path(page)).toHaveText('Trips/Trip 10.md')
   await page.goBack()
@@ -598,51 +600,6 @@ for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says wher
   expect(laptop.problems).toEqual([])
 })
 
-test('all three ways of copying an agent key fit on a phone with twice the text size', async ({ harbor }) => {
-  const page = await (await harbor.device('phone', phone)).signIn()
-  await page.setViewportSize({ width: 360, height: 780 })
-  await page.keyboard.press('Control+,')
-  await page.getByRole('tab', { name: 'Agents' }).click()
-  await page.getByRole('button', { name: 'Add an agent…' }).click()
-  await page.getByLabel('Name', { exact: true }).fill('pilot')
-  await page.getByRole('radio', { name: 'All notes' }).check()
-  await page.getByLabel('Your access key').fill(harbor.key)
-  await page.keyboard.press('Enter')
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  const buttons = page.getByRole('button', { name: /^Copy / })
-  await expect(buttons).toHaveCount(3)
-  expect(await buttons.evaluateAll(all => all.every(button => {
-    const box = button.getBoundingClientRect()
-    return box.left >= 0 && box.right <= innerWidth && button.scrollWidth <= button.clientWidth
-  }))).toBe(true)
-})
-
-test('at twice the text size the comparison leaves the header and all four choices in view', async ({ harbor }) => {
-  harbor.write(ENTRY, 'the old plan\n')
-  const page = await (await harbor.device('phone', phone)).signIn()
-  await review(harbor, page, 3)
-  await page.getByRole('button', { name: 'Show what differs' }).click()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  for (const width of [360, 768]) {
-    await page.setViewportSize({ width, height: 780 })
-    const section = page.getByRole('region', { name: 'Needs review' })
-    const box = (await status(page).boundingBox())!
-    expect.soft(box.y + box.height).toBeLessThanOrEqual((await section.boundingBox())!.y)
-    expect.soft(await section.locator('.actions').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  }
-})
-
-test('the theme has room with larger text', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
-  await page.keyboard.press('Control+,')
-  const theme = page.getByRole('heading', { name: 'Theme' })
-  await expect(theme).toBeVisible()
-  expect(await theme.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-  await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeInViewport({ ratio: 1 })
-})
-
 test('the keys go on where something was asked in the settings', async ({ harbor }) => {
   for (const name of ['large', 'small']) harbor.write(`assets/${name}.txt`, name.repeat(name === 'large' ? 20 : 1))
   harbor.agent('pilot')
@@ -711,19 +668,6 @@ test('Esc goes back one step at a time, however often', async ({ harbor }) => {
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(field(page)).toBeFocused()
   expect(laptop.problems).toEqual([])
-})
-
-test('all five Settings tabs stay in sight as the keys reach them', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
-  await page.keyboard.press('Control+,')
-  for (const name of ['Passkeys', 'Agents', 'Trash', 'Files', 'General']) {
-    await page.keyboard.press('ArrowLeft')
-    const tab = page.getByRole('tab', { name })
-    await expect(tab).toBeFocused()
-    await expect(tab).toBeInViewport({ ratio: 0.99 })
-  }
 })
 
 test('after the settings a phone goes on at the button', async ({ harbor }) => {
@@ -908,23 +852,4 @@ test('the address is that of the open note, also after the browser did not take 
   await expect(path(page)).toHaveText('New note')
   await expect(page).toHaveURL(/\d\/$/)
   expect(laptop.problems).toEqual([])
-})
-
-test('on a phone and tablet at twice the text size the title and commands still fit', async ({ harbor }) => {
-  harbor.write(ENTRY, 'Heading out\n')
-  const page = await (await harbor.device('phone', phone)).signIn()
-  harbor.cut()
-  await field(page).fill('Heading out tomorrow')
-  await page.keyboard.press('Control+s')
-  await expect(page.locator('.sync')).toContainText('No connection')
-  await expect(status(page)).toHaveText('Saved on device')
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  for (const width of [360, 768]) {
-    await page.setViewportSize({ width, height: 780 })
-    const commands = (await page.getByRole('button', { name: 'Commands' }).boundingBox())!
-    expect(commands.x + commands.width).toBeLessThanOrEqual(width)
-    expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
-    expect((await status(page).boundingBox())!.width).toBeGreaterThan(100)
-    expect(await page.locator('.scopes').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  }
 })

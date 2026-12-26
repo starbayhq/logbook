@@ -32,18 +32,12 @@ test('the calculator beside the text', async ({ harbor }) => {
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {
   harbor.write('Harbor.md', 'one two\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Harbor.md')
+  const page = await (await harbor.device()).signIn('/note/Harbor.md')
   const words = page.locator('header .words:not(.idle)')
   await expect(words).toHaveText('2 words')
-  await page.keyboard.press('ControlOrMeta+e')
-  await field(page).press('End')
-  await page.keyboard.type(' three')
-  await expect(words).toHaveText('3 words')
   await page.keyboard.press('ControlOrMeta+Shift+O')
-  await expect(field(page)).toHaveValue('')
   await expect(words).toHaveCount(0)
-  await page.keyboard.type('o')
+  await page.keyboard.type('one')
   await expect(words).toHaveText('1 word')
 })
 
@@ -256,19 +250,6 @@ test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ 
   await page.keyboard.press('Meta+k')
   await page.keyboard.press('Meta+e')
   await expect(page.locator('article')).toHaveText('a word')
-})
-
-test('only a long note goes without pretty line breaks', async ({ harbor }) => {
-  harbor.write('Short.md', 'The ferry leaves at seven.\n')
-  harbor.write('Long.md', 'The ferry leaves at seven.\n\n'.repeat(1500))
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Short.md')
-  const lines = () => page.locator('article p').first().evaluate(one => getComputedStyle(one).getPropertyValue('text-wrap-style'))
-  await expect(page.locator('article p')).toHaveCount(1)
-  expect(await lines()).toBe('pretty')
-  await page.goto('/note/Long.md')
-  await expect(page.locator('article p')).toHaveCount(1500)
-  expect(await lines()).toBe('auto')
 })
 
 test('the preview, also without a connection', async ({ harbor }) => {

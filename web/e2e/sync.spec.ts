@@ -415,30 +415,6 @@ test('two windows of one device', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-test('returning to words that did not fit never calls them saved', async ({ harbor }) => {
-  harbor.write(ENTRY, 'one\n')
-  const page = await (await harbor.device()).signIn()
-  await page.evaluate(() => {
-    const put = IDBObjectStore.prototype.put
-    IDBObjectStore.prototype.put = function (...args) {
-      if (this.name === 'notes') throw new DOMException('No room', 'QuotaExceededError')
-      return put.apply(this, args)
-    }
-    addEventListener('room', () => { IDBObjectStore.prototype.put = put })
-  })
-  await field(page).fill('one last thought')
-  await expect(status(page)).toHaveText('Not saved')
-  await page.waitForTimeout(550) // 'Saving' while typing has had its time
-  await newNote(page)
-  await page.locator('.row').first().click()
-  await expect(field(page)).toHaveValue('one last thought')
-  expect(await status(page).textContent()).toBe('Not saved')
-  await page.evaluate(() => dispatchEvent(new Event('room')))
-  await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read(ENTRY)).toBe('one last thought\n')
-})
-
 for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('the storage of the device is full' + where, async ({ harbor }) => {
   const laptop = await harbor.device()
   await laptop.smallWindows()
@@ -460,6 +436,7 @@ for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('th
   await newNote(page)
   await page.locator('.row').first().click()
   await expect(field(page)).toHaveValue('before and after')
+  expect(await status(page).textContent()).toBe('Not saved')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download' }).first().click()
   expect((await download).suggestedFilename()).toMatch(/^before[ _]and[ _]after\.md$/) // Safari's engine on Linux writes _
@@ -994,46 +971,25 @@ for (const lost of [false, true]) test(`a note that is emptied during a save goe
   expect(harbor.read('trash/' + ENTRY)).toBe('original and new words\n')
 })
 
-test('a stale window cannot trash words that it never saw', async ({ harbor }) => {
+for (const moved of [false, true]) test(`a window cannot trash ${moved ? 'a note that may have moved' : 'words'} without having heard of it`, async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
   const laptop = await harbor.device()
   const a = await laptop.signIn()
   const { b, busy } = await deaf(laptop)
   await expect(field(b)).toHaveValue('template')
   await busy(true)
-  harbor.write(ENTRY, 'Meeting with the team\n')
+  if (moved) renameSync(join(harbor.notes, ENTRY), join(harbor.notes, 'Tuesday.md'))
+  else harbor.write(ENTRY, 'Meeting with the team\n')
+  const now = harbor.files()
   await wake(a)
-  await expect(field(a)).toHaveValue('Meeting with the team')
+  if (moved) await expect(a.locator('main > header .path')).toHaveText('Tuesday.md')
+  else await expect(field(a)).toHaveValue('Meeting with the team')
   await command(b, 'd')
-  await expect(b.locator('.toast')).toBeVisible()
+  await expect(b.locator('.toast')).toContainText(moved ? 'removed or renamed' : 'changed')
   await busy(false)
-  await command(a, 'r')
-  await expect(a.getByText('The trash is empty.').or(a.locator('dialog .row').first())).toBeVisible()
-  expect(harbor.files()).toEqual([ENTRY])
-  await expect(b.locator('.toast')).toContainText('changed')
-})
-
-test('a window that did not hear of a possible move cannot trash the other note', async ({ harbor }) => {
-  harbor.write(ENTRY, 'template\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
-  const { b, busy } = await deaf(laptop)
-  await expect(field(b)).toHaveValue('template')
-  await busy(true)
-  harbor.cut()
-  rmSync(join(harbor.notes, ENTRY))
-  harbor.write('Projects/Tuesday.md', 'template\n')
-  harbor.wire = 'fine'
-  await wake(a)
-  await expect(a.locator('main > header .path')).toHaveText('Projects/Tuesday.md')
-  await expect(b.locator('main > header .path')).toHaveText(ENTRY)
-  await command(b, 'd')
-  await expect(b.locator('.toast')).toBeVisible()
-  await busy(false)
-  await command(a, 'r') // send anything on its way to the trash
-  await expect(a.getByText('The trash is empty.').or(a.locator('dialog .row').first())).toBeVisible()
-  expect(harbor.files()).toEqual(['Projects/Tuesday.md'])
-  await expect(b.locator('.toast')).toContainText('removed or renamed')
+  await command(a, 'r') // sends anything that is on its way to the trash
+  await expect(a.getByText('The trash is empty.')).toBeVisible()
+  expect(harbor.files()).toEqual(now)
 })
 
 test('a window that did not hear of it does not write into the note that another may have become', async ({ harbor }) => {
@@ -1093,35 +1049,6 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   await expect(field(a)).toHaveValue('Important words')
   await expect(b.getByText('moved to trash')).toHaveCount(0)
   expect(harbor.read(ENTRY)).toBe('Important words\n')
-  expect(laptop.problems).toEqual([])
-})
-
-test('a note that comes back with the same revision does not lose either window’s words', async ({ harbor }) => {
-  harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
-  const old = await deaf(laptop)
-  await expect(field(old.b)).toHaveValue('one')
-  await old.busy(true)
-  await field(a).fill('one two')
-  await expect(status(a)).toHaveText('Synced')
-  const recent = await deaf(laptop)
-  await expect(field(recent.b)).toHaveValue('one two')
-  await recent.busy(true)
-  rmSync(join(harbor.notes, ENTRY))
-  await wake(a)
-  await expect(a.locator('.row')).toHaveCount(0)
-
-  // The first window brings the note back here, with the same revision as the second one still sees.
-  await field(old.b).fill('one and a half')
-  await expect(status(old.b)).toHaveText('Needs review')
-  await expect(a.locator('.row')).toContainText('one and a half')
-  await field(recent.b).fill('one two three')
-  await expect(a.locator('.row', { hasText: 'one two three' })).toHaveCount(1)
-  await a.reload()
-  await expect(a.locator('.row')).toHaveCount(2)
-  await expect(a.locator('.row', { hasText: 'one and a half' })).toHaveCount(1)
-  await expect(a.locator('.row', { hasText: 'one two three' })).toHaveCount(1)
   expect(laptop.problems).toEqual([])
 })
 

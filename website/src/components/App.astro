@@ -6,7 +6,7 @@ import notePhoneDay from '../assets/pictures/note-phone-day.webp';
 import noteDawn from '../assets/pictures/note-dawn.webp';
 import noteDay from '../assets/pictures/note-day.webp';
 
-const note = 'Logbook with folders in a list on the left and a note about a weekend on an island beside it, as a finished page with tasks, a table and a quote.';
+const note = 'Logbook with folders in a list on the left and a note about a weekend on an island beside it, as a finished page with tasks, a table and a quote. Below it is the note that links to it.';
 const notePhone = 'The same note about a weekend on an island, on a phone.';
 ---
 <section id="app" class="wrap" aria-labelledby="app-title">
@@ -25,7 +25,11 @@ const notePhone = 'The same note about a weekend on an island, on a phone.';
     </div>
     <div>
       <h3>Notes</h3>
-      <p>Everything else, in folders you make.</p>
+      <p>Everything else, in folders you make. Write <code>[[Tides]]</code> to link to a note. Each note lists the ones that link to it.</p>
+    </div>
+    <div>
+      <h3>Search</h3>
+      <p>It looks through all your notes on the device, so it needs no connection. A result opens at the words it found.</p>
     </div>
     <div>
       <h3>Quick Log</h3>
@@ -39,7 +43,7 @@ const notePhone = 'The same note about a weekend on an island, on a phone.';
   @media (width < 40rem) { .wide { display: none; } }
   @media (width >= 40rem) { .small { display: none; } }
   .parts { display: grid; gap: 1.5rem 2.5rem; margin-block-start: 2rem; }
-  @media (width >= 48rem) { .parts { grid-template-columns: repeat(3, 1fr); } }
+  @media (width >= 48rem) { .parts { grid-template-columns: repeat(2, 1fr); } }
   h3 { margin-block-end: 0.375rem; }
   p { font-size: 1.0625rem; }
 </style>

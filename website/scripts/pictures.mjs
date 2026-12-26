@@ -62,7 +62,7 @@ The ferry leaves from pier 4 on **Saturday at 9:30**. Ines has the key to the ca
 
 If the wind turns, there is a later boat on Monday.
 `],
-  ['Trips/Tides.md', '2026-12-18T19:00:00Z', '# Tides\n\nLow water on Sunday at 11:40. The path to the lighthouse is dry for two hours.\n'],
+  ['Trips/Tides.md', '2026-12-18T19:00:00Z', '# Tides\n\nLow water on Sunday at 11:40, in time for the [[Island weekend]].\nThe path to the lighthouse is dry for two hours.\n'],
   ['Trips/Packing list.md', '2026-10-02T10:00:00Z', '# Packing list\n\nFor any trip shorter than a week.\n'],
   ['Boat/Hull and paint.md', '2026-11-28T15:00:00Z', '# Hull and paint\n\nSand in March, paint in April.\n'],
   ['Boat/Rigging.md', '2026-11-15T15:00:00Z', '# Rigging\n\nReplace the port shroud.\n'],
@@ -121,7 +121,7 @@ try {
     await desk.getByRole('heading', { name: 'Island weekend' }).first().waitFor();
     for (const name of ['Boat', 'Garden', 'Recipes']) await desk.locator('aside').getByRole('button', { name, exact: true }).click();
     await desk.locator('article').focus();
-    await desk.mouse.move(720, 850);
+    await desk.mouse.move(1400, 450);
     await shoot(desk, `note-${theme}`);
     await desk.context().close();
 

@@ -8,7 +8,7 @@ const text = `# ${site.name}
 
 > ${tagline.join(' ')} ${site.description}
 
-Logbook is one Go program without a database. It serves a folder of Markdown files as a web app that people install from the browser. Quick notes are Logs, in the order of time. All others are Notes, in folders. The app keeps a copy of all notes on each device and works offline. Pictures and PDFs need a connection. When two devices change the same note, the app shows both versions and asks.
+Logbook is one Go program without a database. It serves a folder of Markdown files as a web app that people install from the browser. Quick notes are Logs, in the order of time. All others are Notes, in folders. \`[[Name]]\` links to a note, and each note lists the notes that link to it. The app keeps a copy of all notes on each device, searches them there and works offline. Pictures and PDFs need a connection. When two devices change the same note, the app shows both versions and asks.
 
 This is version 0.1, and it is young. It is for one owner. It has no chat of its own.
 

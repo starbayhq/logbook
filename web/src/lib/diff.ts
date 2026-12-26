@@ -1,4 +1,5 @@
 // What differs between two versions of a note, for the owner to see before choosing.
+import { isBlank } from './text.ts'
 
 type Kind = ' ' | '-' | '+'
 
@@ -13,7 +14,8 @@ const SHOWN = 1000
 /** Lines that are the same around one that is not. */
 const AROUND = 2
 
-/** The shortest way from one list to the other. It takes what it compares off the pairs that are left. */
+/** A short way from one list to the other. Lines with words stay rather than empty ones.
+ *  It takes what it compares off the pairs that are left. */
 function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][] {
   let top = 0, end = 0
   while (top < a.length && top < b.length && a[top] === b[top]) top++
@@ -24,9 +26,10 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   const few = old.length * fresh.length <= left.pairs
   if (few) left.pairs -= old.length * fresh.length
   // How much of the rest is the same, from each place on.
+  const worth = old.map(text => isBlank(text) ? 1 : 99)
   const rest = new Uint32Array(few ? (old.length + 1) * wide : 0)
   if (few) for (let i = old.length - 1; i >= 0; i--) for (let j = fresh.length - 1; j >= 0; j--) {
-    rest[i * wide + j] = old[i] === fresh[j] ? rest[(i + 1) * wide + j + 1] + 1 : Math.max(rest[(i + 1) * wide + j], rest[i * wide + j + 1])
+    rest[i * wide + j] = old[i] === fresh[j] ? rest[(i + 1) * wide + j + 1] + worth[i] : Math.max(rest[(i + 1) * wide + j], rest[i * wide + j + 1])
   }
   for (let i = 0, j = 0; i < old.length || j < fresh.length;) {
     if (few && i < old.length && old[i] === fresh[j]) { out.push([' ', old[i++]]); j++ }

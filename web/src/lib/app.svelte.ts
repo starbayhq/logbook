@@ -1278,8 +1278,9 @@ export async function serviceWorker(app: App) {
   void navigator.serviceWorker.ready.then(() => { app.shell = true })
   const installed = await navigator.serviceWorker.register('/sw.js')
   const offer = () => {
-    const { waiting } = installed
-    if (waiting && navigator.serviceWorker.controller) app.update = () => { asked = true; waiting.postMessage('use-now') }
+    const { waiting } = installed, { controller } = navigator.serviceWorker
+    // On the first visit, Safari can say for a moment that one version is both.
+    if (waiting && controller && waiting !== controller) app.update = () => { asked = true; waiting.postMessage('use-now') }
   }
   offer()
   installed.addEventListener('updatefound', () => installed.installing?.addEventListener('statechange', offer))

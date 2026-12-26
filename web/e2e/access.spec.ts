@@ -598,6 +598,40 @@ for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says wher
   expect(laptop.problems).toEqual([])
 })
 
+test('all three ways of copying an agent key fit on a phone with twice the text size', async ({ harbor }) => {
+  const page = await (await harbor.device('phone', phone)).signIn()
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.keyboard.press('Control+,')
+  await page.getByRole('tab', { name: 'Agents' }).click()
+  await page.getByRole('button', { name: 'Add an agent…' }).click()
+  await page.getByLabel('Name', { exact: true }).fill('pilot')
+  await page.getByRole('radio', { name: 'All notes' }).check()
+  await page.getByLabel('Your access key').fill(harbor.key)
+  await page.keyboard.press('Enter')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const buttons = page.getByRole('button', { name: /^Copy / })
+  await expect(buttons).toHaveCount(3)
+  expect(await buttons.evaluateAll(all => all.every(button => {
+    const box = button.getBoundingClientRect()
+    return box.left >= 0 && box.right <= innerWidth && button.scrollWidth <= button.clientWidth
+  }))).toBe(true)
+})
+
+test('at twice the text size the comparison leaves the header and all four choices in view', async ({ harbor }) => {
+  harbor.write(ENTRY, 'the old plan\n')
+  const page = await (await harbor.device('phone', phone)).signIn()
+  await review(harbor, page, 3)
+  await page.getByRole('button', { name: 'Show what differs' }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 780 })
+    const section = page.getByRole('region', { name: 'Needs review' })
+    const box = (await status(page).boundingBox())!
+    expect.soft(box.y + box.height).toBeLessThanOrEqual((await section.boundingBox())!.y)
+    expect.soft(await section.locator('.actions').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
 test('the theme has room with larger text', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()

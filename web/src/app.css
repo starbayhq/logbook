@@ -58,6 +58,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: var(--control); padding: 0 0.875rem;
   border: 1px solid var(--border); background: var(--raised); color: var(--heading); white-space: nowrap; }
+.actions .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .button.main { background: var(--accent); border-color: var(--accent); color: var(--background); font-weight: 600; }
 .icon { display: inline-grid; place-items: center; width: var(--control); height: var(--control); flex: none; color: var(--secondary); }
 .link { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }

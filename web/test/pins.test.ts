@@ -22,9 +22,9 @@ test('each line that begins with a link pins a note, in that order', () => {
   assert.match(change(text, sharp), /cannot be pinned/) // no link can say this name
 
   // However somebody writes it. A link in a sentence is no pin, and nor is one in code.
-  text = 'Ask [[Map.png.md]] about it\n[[projects/plan]]: read this first\n1. [this](Plan.md#goals)\n2. [[Plan]]\n3. [[Nowhere]]\n```\n2. [[Plan]]'
+  text = 'Ask [[Map.png.md]] about it\n[a page](https://example.test "of [[Map.png.md]]")\n[[projects/plan]]: read this first\n1. [this](Plan.md#goals)\n2. [[Plan]]\n3. [[Nowhere]]\n```\n2. [[Plan]]'
   assert.deepEqual(from(text), [other, plan])
-  assert.equal(change(text, plan), 'Ask [[Map.png.md]] about it\n[[projects/plan]]: read this first\n3. [[Nowhere]]\n```\n2. [[Plan]]')
+  assert.equal(change(text, plan), 'Ask [[Map.png.md]] about it\n[a page](https://example.test "of [[Map.png.md]]")\n[[projects/plan]]: read this first\n3. [[Nowhere]]\n```\n2. [[Plan]]')
   assert.match(change(text, other), /more in the line/) // and that is not ours to remove
   assert.match(change(text, map), /middle of code/)
 })

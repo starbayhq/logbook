@@ -286,10 +286,10 @@
     if (row.note) keepKeys() // not after a folder, which can take a while, or one more Delete would hit the open note
   }
 
-  /** The row that had the keys may be gone. */
+  /** The row that had the keys may be gone, and the one of its note far down where no row is yet. */
   function keepKeys() {
     flushSync()
-    if (document.activeElement === document.body) document.getElementById(app.row)?.focus()
+    if (document.activeElement === document.body) (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()
   }
 
   function pin(note?: Note) {

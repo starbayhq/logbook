@@ -8,8 +8,8 @@ import { isBlank, linked, NOTE_LINK } from './text.ts'
 
 export const START = '# Pinned\n\nThese notes are at the top of the list, in this order.'
 
-/** A line that begins with a link pins a note. What comes after that is a remark of the owner. */
-const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\([^)]*\))\s*(.*)/
+/** A line that begins with a link to a note pins it. What comes after that is a remark of the owner. */
+const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\(<?[^:()]+\.(?:md|markdown)(?:#[^()]*)?>?\))\s*(.*)/i
 
 /** The lines that pin a note, and which one. */
 function pins(text: string, notes: Note[]): [line: string, note: Note][] {

@@ -196,7 +196,8 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       if (old && !old.has(line) && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
       // A link that every app can follow stays one.
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
-      if ((note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
+      const pin = goal !== now(goal) && hasPins({ path: now(path) }) // it gets the whole path, see shortest
+      if (!pin && (note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
       if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
       const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
       return short ? write(short) : target

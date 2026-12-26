@@ -56,6 +56,7 @@ test('links still lead to a note with a new name', () => {
 test('a link that still leads there stays as it is', () => {
   const to = relinker(notes, 'Projects/Harbor.md', 'Garden/Harbor.md')
   assert.equal(to('[[Harbor]] [[Projects/Harbor]] [x](Harbor.md)', 'Logs/a.md'), '[[Harbor]] [[Harbor]] [x](Harbor.md)')
+  assert.equal(to('- [[Harbor]]', 'Pinned.md'), '- [[Garden/Harbor]]') // or another Harbor could become the pinned one later
 })
 
 test('a link that other apps can follow stays one', () => {

@@ -11,6 +11,6 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 15_000 },
   reporter: 'line',
-  // WebKit on Linux now and then fails to open a page or to keep a file. The report then calls the test flaky.
+  // WebKit on Linux now and then fails to keep a file. The report then calls the test flaky.
   retries: process.env.BROWSER === 'webkit' ? 1 : 0,
 })

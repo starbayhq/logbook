@@ -510,7 +510,7 @@ func TestAppFiles(t *testing.T) {
 		if status != want {
 			t.Errorf("%s = %d", p, status)
 		}
-		if h.Get("Content-Security-Policy") == "" {
+		if h.Get("Content-Security-Policy") == "" || h.Get("Cross-Origin-Opener-Policy") != "same-origin" {
 			t.Errorf("%s has no policy", p)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -881,6 +882,97 @@ func TestAnExportHasWhatMovesMeanwhile(t *testing.T) {
 		if !slices.Contains(names, p) {
 			t.Errorf("%s is missing in %q", p, names)
 		}
+	}
+}
+
+// An editor saves in place after the first part has gone out.
+func TestAnExportNeverHasHalfAFile(t *testing.T) {
+	for _, size := range []int{3, 1 << 20} {
+		v, dir := open(t, map[string]string{"plan.pdf": strings.Repeat("x", 1<<20)})
+		out := &during{work: func() {
+			put(t, dir, "plan.pdf", strings.Repeat("y", size))
+			at := time.Unix(1, 0) // another time, also on a disk with a slow clock
+			if err := os.Chtimes(filepath.Join(dir, "plan.pdf"), at, at); err != nil {
+				t.Fatal(err)
+			}
+		}}
+		if err := v.Export(out); !errors.Is(err, ErrExport) || out.work != nil {
+			t.Errorf("after a save of %d bytes: %v", size, err)
+		}
+		if _, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len())); err == nil {
+			t.Error("a failed export looks complete")
+		}
+	}
+}
+
+// Two moves while a file goes out can leave a note out, or not. A save never does.
+func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
+	for name, one := range map[string]struct {
+		work func(v *Vault) error
+		want map[string]string // nil if it has to stop
+	}{
+		// A.md is in the ZIP already, and Z.md is not. Its text would be missing.
+		"moves":    {func(v *Vault) error { return errors.Join(v.Move("A.md", "B.md"), v.Move("Z.md", "A.md")) }, nil},
+		"one move": {func(v *Vault) error { return v.Move("A.md", "B.md") }, map[string]string{"A.md": "first", "B.md": "first", "Z.md": "last"}},
+		"saves": {func(v *Vault) error {
+			_, err := v.Save("A.md", hashOf([]byte("first")), "first and more")
+			_, other := v.Save("Z.md", hashOf([]byte("last")), "last and more")
+			return errors.Join(err, other)
+		}, map[string]string{"A.md": "first", "Z.md": "last and more"}},
+	} {
+		v, dir := open(t, map[string]string{"A.md": "first", "M.pdf": strings.Repeat("x", 1<<20), "Z.md": "last"})
+		old := time.Now().Add(-time.Hour)
+		for _, p := range files(t, dir) {
+			if err := os.Chtimes(filepath.Join(dir, p), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := &during{work: func() {
+			if err := one.work(v); err != nil {
+				t.Fatal(name, err)
+			}
+		}}
+		err := v.Export(out)
+		if one.want == nil {
+			if !errors.Is(err, ErrExport) {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		pack, bad := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil || bad != nil {
+			t.Errorf("%s: %v %v", name, err, bad)
+			continue
+		}
+		got := map[string]string{}
+		for _, f := range pack.File {
+			if isNote(f.Name) {
+				in, _ := f.Open()
+				data, _ := io.ReadAll(in)
+				got[f.Name] = string(data)
+			}
+		}
+		if !maps.Equal(got, one.want) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestAnExportSharesItsBuffer(t *testing.T) {
+	files := map[string]string{}
+	for i := range 128 {
+		files[fmt.Sprintf("picture-%d.png", i)] = "x"
+	}
+	v, _ := open(t, files)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if err := v.Export(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&after)
+	// A new buffer for each file would take 4 MB by itself.
+	if used := after.TotalAlloc - before.TotalAlloc; used > 2<<20 {
+		t.Fatalf("to export 128 bytes took %d", used)
 	}
 }
 

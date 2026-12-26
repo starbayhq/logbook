@@ -722,9 +722,13 @@ func (s *Server) pack(w http.ResponseWriter, _ *http.Request, _ string) {
 	w.Header().Set("Content-Disposition", "attachment") // the app names it, by the clock of the device
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Hour))
 	if err := s.vault.Export(w); err != nil {
-		var system syscall.Errno
-		errors.As(err, &system)
-		s.log.Warn("an export stopped", "reason", system.Error())
+		reason := err
+		if !errors.Is(err, vault.ErrExport) { // without the path it was about
+			var system syscall.Errno
+			errors.As(err, &system)
+			reason = system
+		}
+		s.log.Warn("an export stopped", "reason", reason.Error())
 		panic(http.ErrAbortHandler) // the browser says that it failed
 	}
 }

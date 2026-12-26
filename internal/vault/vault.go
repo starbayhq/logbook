@@ -107,6 +107,8 @@ var (
 	// ErrFolder is for a folder that has to stay where it is, or cannot go there.
 	ErrFolder = errors.New("a folder cannot go there")
 	ErrFull   = errors.New("there is something in the folder")
+	// ErrExport is for an export that would miss something without saying so.
+	ErrExport = errors.New("a file changed or moved during the export")
 )
 
 // Conflict reports that a file is not what the change was made from.
@@ -682,20 +684,21 @@ func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
 // trash. What cannot be read is named in a file of its own there. After any other
 // error it has no end, so nobody takes it for a whole one.
 func (v *Vault) Export(to io.Writer) error {
-	out := zip.NewWriter(to)
+	out, buf, begun := zip.NewWriter(to), make([]byte, 32<<10), time.Now()
 	// It takes no lock, and what moves meanwhile can get to where it has looked
 	// already. So it looks again until there is nothing new.
-	done, closed := map[string]bool{}, map[string]bool{}
+	done, closed := map[string]fs.FileInfo{}, map[string]bool{}
 	for before := -1; before < len(done); {
 		before = len(done)
-		if err := v.export(out, done, closed); err != nil {
+		if err := v.export(out, done, closed, buf, begun); err != nil {
 			return err
 		}
 	}
-	maps.DeleteFunc(closed, func(p string, _ bool) bool { return done[p] }) // it could be read later
+	packed := func(p string) bool { return done[p] != nil }
+	maps.DeleteFunc(closed, func(p string, _ bool) bool { return packed(p) }) // it could be read later
 	if len(closed) > 0 {
 		name := "NOT IN THIS EXPORT.txt"
-		for done[name] {
+		for packed(name) {
 			name = "_" + name
 		}
 		into, err := out.Create(name)
@@ -711,21 +714,39 @@ func (v *Vault) Export(to io.Writer) error {
 
 // export adds what is not done yet, and notes what cannot be read. A name that Logbook
 // does not take stays as it is.
-func (v *Vault) export(out *zip.Writer, done, closed map[string]bool) error {
+func (v *Vault) export(out *zip.Writer, done map[string]fs.FileInfo, closed map[string]bool, buf []byte, begun time.Time) error {
 	return v.each(func(p string, d fs.DirEntry, why string) error {
 		if why == "read" {
 			closed[p+"/"] = true
 			return nil
 		}
-		if done[p] {
-			return nil
+		if was := done[p]; was != nil {
+			// Who saves here goes on in a new file, and the ZIP has the text from before. An older
+			// one came from where this had yet to look, and would be missing under both names.
+			info, err := d.Info()
+			if err != nil || os.SameFile(was, info) || d.IsDir() || info.ModTime().After(begun.Add(-2*time.Second)) { // some clocks are coarse
+				return nil
+			}
+			for _, one := range done {
+				if os.SameFile(one, info) {
+					return nil
+				}
+			}
+			return ErrExport
 		}
 		// Windows takes a backslash for a folder, also for one outside. A name that has
 		// %5C already becomes %255C, that one %25255C, and so on. Any other % stays.
 		name := strings.ReplaceAll(escaped.ReplaceAllString(p, "%25${1}"), `\`, "%5C")
 		if d.IsDir() {
-			done[p] = true
-			_, err := out.Create(name + "/")
+			info, err := d.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			done[p] = info
+			_, err = out.Create(name + "/")
 			return err
 		}
 		file, info, err := v.open(p) // also one with a path that is too long for anything else
@@ -737,7 +758,7 @@ func (v *Vault) export(out *zip.Writer, done, closed map[string]bool) error {
 			return nil
 		}
 		defer file.Close()
-		done[p] = true
+		done[p] = info
 		entry := &zip.FileHeader{Name: name, Modified: info.ModTime(), Method: zip.Store} // most files are packed already
 		if isNote(p) {
 			entry.Method = zip.Deflate
@@ -746,7 +767,15 @@ func (v *Vault) export(out *zip.Writer, done, closed map[string]bool) error {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(into, file)
+		size, err := io.CopyBuffer(into, io.LimitReader(file, info.Size()), buf)
+		if err != nil {
+			return err
+		}
+		// An editor that writes into the file itself can leave half of it here.
+		now, err := file.Stat()
+		if err == nil && (size != info.Size() || now.Size() != size || !now.ModTime().Equal(info.ModTime())) {
+			err = ErrExport
+		}
 		return err
 	})
 }

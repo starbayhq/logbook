@@ -194,7 +194,9 @@ It can show only those that no note uses, and move a file to the trash. A file
 that a note names in any way counts as used, also in code or in a comment.
 
 **Export** in Settings saves all notes and files as one ZIP file, without the
-trash. It has the same files and folders as the server.
+trash. It has the same files and folders as the server. You can write on
+meanwhile. If another program writes into a file at that moment, the download can
+stop, so that you never get half a file. Export again then.
 
 Logbook leaves out hidden files, symbolic links, notes over 2 MB, notes that are
 not UTF-8 and notes with a path of more than 3,000 bytes. It also leaves out names

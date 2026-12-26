@@ -8,7 +8,7 @@
   import { fullDate } from './lib/dates.ts'
   import { sizeName, uses } from './lib/files.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
-  import { bytesOf, type Note } from './lib/model.ts'
+  import { bytesOf } from './lib/model.ts'
   import { folder, PDF, PICTURE, summary } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
 
@@ -16,19 +16,20 @@
   const PAGE = 80
   let list = $state<HTMLElement>()
   let all = $state.raw<Asset[] | null>(null)
-  let used = $state.raw(new Map<string, Note[]>())
+  const used = $derived.by(() => {
+    if (!all) return uses([], [])
+    void app.counts // another window may have changed a note since this list opened
+    return uses(all, app.store.all().filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
+  })
   let unused = $state(false)
   let limit = $state(PAGE)
   let leaving = $state<string | null>(null)
   const was = new Left()
   const work = new Work(untrack(() => app))
-  const rows = $derived((all ?? []).filter(one => !unused || !used.has(one.path)))
+  const rows = $derived((all ?? []).filter(one => !unused || !used.has(one.path)).sort((a, b) => b.size - a.size))
   const skipped = $derived(app.store.server.skipped.length)
 
-  const load = () => work.ask(() => app.files(), files => {
-    used = uses(files, app.store.all().filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
-    all = files.sort((a, b) => b.size - a.size)
-  }, true)
+  const load = () => work.ask(() => app.files(), files => { all = files }, true)
   void load()
 
   function filter(only: boolean) {

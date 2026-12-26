@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, field, test } from './harbor.ts'
+import { expect, field, status, test } from './harbor.ts'
 
 const gap = 'The next day.\n\n'.repeat(35)
 const entry = 'Logs/2026-12-12-072300.md'
@@ -173,6 +173,15 @@ test('a phone steps through a log without opening the keyboard, even without hig
     await nearTop(page, name === 'Next match' ? 'First' : 'Last')
     await expect(field(page)).not.toBeFocused()
   }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(status(page)).toBeHidden() // that all is well leaves its room to the title
+  expect((await page.locator('main > header .path').boundingBox())!.width).toBeGreaterThan(40)
+  harbor.cut()
+  await page.keyboard.press('Control+s')
+  const problem = page.locator('main > header').getByText('No connection')
+  await expect(problem).toBeVisible()
+  expect(await problem.evaluate(one => one.getBoundingClientRect().right <= innerWidth && one.parentElement!.scrollWidth <= one.parentElement!.clientWidth)).toBe(true)
+  await expect(page.getByRole('button', { name: 'Commands' })).toBeInViewport({ ratio: 1 })
   expect(device.problems).toEqual([])
 })
 

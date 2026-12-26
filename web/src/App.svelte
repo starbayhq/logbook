@@ -421,7 +421,7 @@
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
-          <span class={['status', { bad: app.status.bad }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
+          <span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onclick={() => show('menu')}><Icon name="more" /></button>
@@ -548,15 +548,17 @@
   .broken h1 { font-size: 1.125rem; }
 
   @container (max-width: 27rem) {
-    main > header:has(.steps) { gap: 0.25rem; padding-inline: 0.25rem; }
+    /* What went wrong has a row of its own. That all is well does not need one. */
+    main > header:has(.steps) { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
     header:has(.steps) .path span:first-child:not(:last-child) { width: 0; }
-    header:has(.steps) .state { min-width: 0; overflow: hidden; }
+    header:has(.steps) .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
+    header:has(.steps) .calm { display: none; }
   }
   @container (max-width: 30rem) { .words { display: none; } }
   @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }
   @container (max-width: 16rem) {
     main > header { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
-    .state { order: 1; flex-basis: 100%; }
+    .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
   }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }

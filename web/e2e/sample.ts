@@ -1,5 +1,5 @@
 // Made-up notes for tests, pictures and the trial.
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const HOUR = 3_600_000
@@ -21,6 +21,7 @@ export const SAMPLE: [path: string, hoursAgo: number, text: string][] = [
 export function writeSample(dir: string, now = Date.now()) {
   for (const [path, hours, text] of SAMPLE) {
     const file = join(dir, path)
+    if (existsSync(file)) continue // the words of somebody who tries it
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)
     const at = new Date(now - hours * HOUR)

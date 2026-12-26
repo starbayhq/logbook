@@ -7,14 +7,13 @@
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
-  import { folders } from './lib/rename.ts'
   import { fileName, folder, isTimed, summary } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
 
   let { app, onclose, ontrash }: { app: App; onclose: (change?: number) => void; ontrash: () => void } = $props()
   const DID = { wrote: 'Written', edited: 'Edited', added: 'File added', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
-  const every = folders(untrack(() => app.store.paths()))
+  const every = untrack(() => app.folders())
   let all = $state.raw<Agents | null>(null)
   let view = $state<'list' | 'add' | 'key'>('list')
   let leaving = $state<string | null>(null)
@@ -161,7 +160,7 @@
     </div>
   </form>
 {:else}
-  <p>Each has its own key. What an agent reads goes to the company that runs its model.</p>
+  <p>Each has its own key. What an agent reads goes to whoever runs its model.</p>
   {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
   <div class="list" bind:this={list}>
     {#if all}

@@ -1,5 +1,5 @@
-// The calls to the server, and nothing else. A path or a note is only ever in
-// the body of a request, never in its address. Only the name of a new file is.
+// The calls to the server, and nothing else. What a note says is never in the address
+// of a request, and its path only where the browser itself asks for a file in it.
 import type { Listed, Version } from './model.ts'
 import type { Skipped } from './store.ts'
 

@@ -45,7 +45,7 @@
 <section>
   <h2>Your notes</h2>
   <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
-  <p>Export saves all notes and files as one ZIP file.</p>
+  <p>Export saves all notes and files that the server has as one ZIP file.</p>
   <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}</p>
   {#if skipped.length}
     <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>

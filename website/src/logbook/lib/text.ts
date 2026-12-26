@@ -115,17 +115,18 @@ export function linked<N extends { path: string }>(target: string, from: string,
 
 /** What the list shows. A note with a name of its own goes by its heading or
  *  that name. An entry, named after the moment it was made, goes by its first line. */
-export function summary(raw: string, path: string): { title: string; preview: string } {
+export function summary(raw: string, path: string, withPreview = true): { title: string; preview: string } {
   const start = raw.slice(0, 4096).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const lines: string[] = []
   for (const [line] of start.slice(frontMatter(start)).matchAll(/\S.*/g)) {
-    if (!/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) && lines.push(line.trimEnd()) === 2) break
+    if (!/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) && lines.push(line.trimEnd()) === (withPreview ? 2 : 1)) break
   }
-  const name = fileName(path)
   const first = lines[0] ?? ''
-  const heading = /^#{1,6}\s/.test(first)
-  if (heading || (first && isTimed(path))) return { title: plain(first), preview: plain(lines[1] ?? '') }
-  return { title: name, preview: plain(first) }
+  const titled = /^#{1,6}\s/.test(first) || (first && isTimed(path))
+  return {
+    title: titled ? plain(first) : fileName(path),
+    preview: withPreview ? plain(titled ? lines[1] ?? '' : first) : '',
+  }
 }
 
 /** A line without its Markdown, for a list that shows text only. */
@@ -173,7 +174,7 @@ export function assetName(name: string, type: string, at: Date, random: string):
 
 /** A name for a download: the title, without what a file name cannot have. */
 export function exportName(raw: string, path: string): string {
-  const name = summary(raw, path).title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ')
+  const name = summary(raw, path, false).title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ')
     .slice(0, 60).replace(/^[.\s]+|[.\s]+$/g, '')
   return (name || fileName(path) || 'note') + '.md'
 }

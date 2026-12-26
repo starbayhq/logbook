@@ -43,7 +43,7 @@ const titles = new WeakMap<Note, string>()
 /** The first line of a note, which is looked up once. */
 export function titleOf(note: Note): string {
   let title = titles.get(note)
-  if (title === undefined) titles.set(note, title = summary(bytesOf(note), note.path).title)
+  if (title === undefined) titles.set(note, title = summary(bytesOf(note), note.path, false).title)
   return title
 }
 

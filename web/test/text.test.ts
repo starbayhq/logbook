@@ -34,6 +34,9 @@ test('titles', () => {
   assert.deepEqual(summary('# Harbor\r\n\r\nLights at *dusk*\r\n', 'P/x.md'), { title: 'Harbor', preview: 'Lights at dusk' })
   assert.deepEqual(summary('Some text\n', 'Projects/Harbor.md'), { title: 'Harbor', preview: 'Some text' })
   assert.deepEqual(summary('---\ntags: [a]\n---\n# After\n', 'x.md'), { title: 'After', preview: '' })
+  // Search and link suggestions need only the title of every note.
+  assert.deepEqual(summary('# Harbor\n\nThe pier\n', 'P/x.md', false), { title: 'Harbor', preview: '' })
+  assert.deepEqual(summary('The pier\n', 'P/x.md', false), { title: 'x', preview: '' })
   assert.deepEqual(summary('', entry), { title: '2026-12-23-101530', preview: '' })
   assert.deepEqual(summary('see [the map](https://x.example)\n', entry).title, 'see the map')
   assert.equal(summary('- _The Sea_ and snake_case_name, 2 * 3 * 4\n', entry).title, 'The Sea and snake_case_name, 2 * 3 * 4')

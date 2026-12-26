@@ -571,32 +571,24 @@ test('Undo with the keys, and in time', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says where the note is if the answer got lost' : 'also works after the server has done it'), async ({ harbor }) => {
+test('Undo of the trash says where the note is if the answer got lost', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  harbor.write('Logs/2026-12-01-070000.md', 'before\n')
-  utimesSync(join(harbor.notes, 'Logs/2026-12-01-070000.md'), 1, 1)
-  if (lost) harbor.write('trash/' + ENTRY, 'long ago\n')
+  harbor.write('trash/' + ENTRY, 'long ago\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(field(page)).toHaveValue('one')
   await command(page, 'd')
   await undo.focus() // so it stays
-  if (lost) harbor.wire = 'lose answers'
+  harbor.wire = 'lose answers'
   await expect.poll(() => harbor.files().includes(ENTRY), { timeout: 20_000 }).toBe(false)
   const files = harbor.files()
   harbor.wire = 'fine'
   await page.evaluate(() => dispatchEvent(new Event('online')))
   await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it. Synced is only about words
   await undo.press('Enter')
-  if (lost) {
-    await expect(page.getByText('It is in the trash by now. Open the trash to take it back.')).toBeVisible()
-    expect(harbor.files()).toEqual(files)
-  } else {
-    await expect(field(page)).toHaveValue('one')
-    await expect(page.getByText('Taken back from the trash.')).toBeVisible()
-    expect(harbor.files()).toEqual(['Logs/2026-12-01-070000.md', ENTRY])
-  }
+  await expect(page.getByText('It is in the trash by now. Open the trash to take it back.')).toBeVisible()
+  expect(harbor.files()).toEqual(files)
   expect(laptop.problems).toEqual([])
 })
 
@@ -821,6 +813,7 @@ test('Undo takes back what went to the trash, and not an earlier version', async
   await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['trash/Logs/2026-12-01-080000-2.md', 'trash/' + ENTRY])
   await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it
   await undo.press('Enter')
+  await expect(page.getByText('Taken back from the trash.')).toBeVisible()
   await expect(field(page)).toHaveValue('now')
   expect(harbor.files()).toEqual([ENTRY, 'trash/' + ENTRY])
   expect(harbor.read(ENTRY)).toBe('now\n')

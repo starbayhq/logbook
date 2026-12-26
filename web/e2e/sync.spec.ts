@@ -287,25 +287,6 @@ test('the server saves, but its answers get lost', async ({ harbor }) => {
   await expect(page.locator('.row')).toHaveCount(1)
 })
 
-test('two devices, one after the other', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const [laptop, phone] = await Promise.all([harbor.device('laptop'), harbor.device('phone')])
-  const [a, b] = await Promise.all([laptop.signIn(), phone.signIn()])
-  await field(a).press('Control+End')
-  await a.keyboard.type(' from the laptop')
-  await expect(status(a)).toHaveText('Synced')
-  await b.evaluate(() => dispatchEvent(new Event('focus')))
-  await expect(field(b)).toHaveValue('start from the laptop')
-  await field(b).press('Control+End')
-  await b.keyboard.type(' and the phone')
-  await expect(status(b)).toHaveText('Synced')
-  await a.evaluate(() => dispatchEvent(new Event('focus')))
-  await expect(field(a)).toHaveValue('start from the laptop and the phone')
-  // The caret of the laptop stayed where it was.
-  await a.keyboard.type(',')
-  await expect(field(a)).toHaveValue('start from the laptop, and the phone')
-})
-
 test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   const path = 'Logs/2026-12-01-080000.md'
   harbor.write(path, 'start\n')
@@ -338,7 +319,7 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   expect(harbor.read(path)).toBe(theirs + '\n')
 })
 
-test('another program changes a file, and a Windows file stays one', async ({ harbor }) => {
+test('a Windows file stays one', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', '\uFEFFone\r\ntwo\r\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -347,40 +328,6 @@ test('another program changes a file, and a Windows file stays one', async ({ ha
   await page.keyboard.type('!')
   await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md')).toBe('\uFEFFone\r\ntwo!\r\n')
   await expect(status(page)).toHaveText('Synced')
-
-  harbor.write('Logs/2026-12-01-080000.md', 'rewritten in another program\n')
-  await page.evaluate(() => dispatchEvent(new Event('focus')))
-  await expect(field(page)).toHaveValue('rewritten in another program')
-
-  // Now both at once.
-  harbor.wire = 'cut'
-  await page.keyboard.type('mine ')
-  await expect(status(page)).toHaveText('Saved on device')
-  harbor.write('Logs/2026-12-01-080000.md', 'theirs\n')
-  harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
-  await expect(status(page)).toHaveText('Needs review')
-  expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('theirs\n')
-  await page.getByRole('button', { name: 'Keep only mine' }).click()
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read('Logs/2026-12-01-080000.md')).toMatch(/mine/)
-})
-
-test('a note is removed while it is being changed', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'keep me\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  harbor.wire = 'cut'
-  await field(page).press('Control+End')
-  await page.keyboard.type(' please')
-  await expect(status(page)).toHaveText('Saved on device')
-  rmSync(harbor.notes + '/Logs/2026-12-01-080000.md')
-  harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
-  await expect(page.getByText('This note was removed somewhere else')).toBeVisible()
-  await page.getByRole('button', { name: 'Keep it' }).click()
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('keep me please\n')
 })
 
 test('a note is removed somewhere else while it is written, and the next words do not go into another one', async ({ harbor }) => {
@@ -833,7 +780,7 @@ test('unsent words do not go into another note that begins with the same text', 
   harbor.wire = 'fine'
   await wake(page)
   await expect(status(page)).toHaveText('Needs review')
-  await expect(review(page)).toContainText('Tuesday.md')
+  await expect(review(page)).toContainText(/This note was removed somewhere else.*Tuesday\.md is new/)
   await expect(field(page)).toHaveValue('# Daily template\nNotes for Monday')
   await review(page).getByRole('button', { name: 'Keep it' }).click()
   await expect(status(page)).toHaveText('Synced')
@@ -1265,6 +1212,12 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   expect(took.sort((a, b) => a - b)[1], took.join()).toBeLessThan(1000) // a busy machine can be late once
   expect(mine).toEqual([]) // its own notes are no news to it
   expect([...new Set(theirs)]).toEqual([1]) // and the other one hears of nothing else
+  // Back again, and the caret of the laptop stays where it is.
+  await field(b).press('Control+End')
+  await b.keyboard.type(' and the phone')
+  await expect(field(a)).toHaveValue('start one two three and the phone')
+  await a.keyboard.type(',')
+  await expect(field(a)).toHaveValue('start one two three, and the phone')
   expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 

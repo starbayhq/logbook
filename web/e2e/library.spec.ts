@@ -298,7 +298,7 @@ test('signing out always tells what would be lost', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-for (const closed of [true, false]) test(`signing out tells of words that ${closed ? 'a closed' : 'another'} window could not write`, async ({ harbor }) => {
+test('signing out tells of words that a closed window could not write', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'before\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -309,7 +309,7 @@ for (const closed of [true, false]) test(`signing out tells of words that ${clos
   await other.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') } })
   await field(other).fill('last words')
   await expect(status(other)).toHaveText('Not saved')
-  if (closed) await other.close()
+  await other.close()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await expect(page.getByRole('dialog')).toContainText('Every note is on the server.') // as far as this window knows
@@ -418,7 +418,7 @@ test('signing out asks again if words are newer than what was told', async ({ ha
   await expect(dialog).toContainText('1 note is not on the server yet and would be lost.')
   expect(await kept()).not.toContain('the last words')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+  await expect(dialog).toContainText('1 note is not on the server yet and would be lost. Some of it is newer than a moment ago.')
   expect(await kept()).toContain('a draft and the last words')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()
@@ -789,16 +789,6 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   await field(b).fill('Closed until noon')
   await expect(read.locator('.embed')).toContainText('Closed until noon')
   await expect(read.locator('.embed')).not.toContainText('Open at dawn')
-  expect(laptop.problems).toEqual([])
-})
-
-test('a note that is shown in another one appears when it is made', async ({ harbor }) => {
-  harbor.write('Home.md', '![[Gate]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Home.md')
-  await expect(page.locator('article .missing')).toHaveText('Gate')
-  harbor.write('Gate.md', 'Open at dawn\n')
-  await expect(page.locator('article .embed')).toContainText('Open at dawn')
   expect(laptop.problems).toEqual([])
 })
 

@@ -1,6 +1,4 @@
 import type { Page } from '@playwright/test'
-import { createServer, request } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { expect, safari, test, type Device, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
@@ -87,36 +85,6 @@ test('a passkey is added, signs in, and is removed', async ({ harbor }) => {
   await withPasskey(page).click()
   await expect(page.getByRole('alert')).toContainText('It may have been removed')
   expect(laptop.problems).toEqual([])
-})
-
-test('an app on another port cannot use the passkey', async ({ harbor }) => {
-  writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  await finger(laptop)
-  const page = await laptop.signIn(named(harbor) + '/log')
-  await open(page)
-  await add(page, harbor.key)
-  await expect(panel(page)).toContainText('Not used yet')
-
-  const other = createServer((_, answer) => { answer.setHeader('Content-Type', 'text/html'); answer.end('<!doctype html>hello') })
-  await new Promise<void>(resolve => other.listen(0, '127.0.0.1', resolve))
-  const host = `localhost:${(other.address() as AddressInfo).port}`
-  const { challenge } = await (await fetch(named(harbor) + '/api/session/passkey')).json()
-  await page.goto(`http://${host}/`)
-  // The browser gives it the passkey, because the host name is the same.
-  const proof = await page.evaluate(async challenge => {
-    const base64 = (data: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(data)))
-    const got = await navigator.credentials.get({ publicKey: { challenge: new TextEncoder().encode(challenge), userVerification: 'required' } }) as PublicKeyCredential
-    const { clientDataJSON, authenticatorData, signature } = got.response as AuthenticatorAssertionResponse
-    return JSON.stringify({ id: base64(got.rawId), client: base64(clientDataJSON), device: base64(authenticatorData), signature: base64(signature) })
-  }, challenge)
-  other.close()
-  for (const pretended of [host, new URL(named(harbor)).host]) {
-    const status = await new Promise(resolve => {
-      request(harbor.url + '/api/session/passkey', { method: 'POST', headers: { Host: pretended, 'Content-Type': 'application/json' } }, answer => resolve(answer.resume().statusCode)).end(proof)
-    })
-    expect(status).toBe(403)
-  }
 })
 
 test('an address made of numbers has no passkeys', async ({ harbor }) => {

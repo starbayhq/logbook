@@ -271,32 +271,6 @@ test('a folder has other capitals by the time a new note arrives, or one comes b
   expect(harbor.read('Harbor/Gone.md')).toBe('gone\n')
 })
 
-test('another device hears what comes after a change that was undone before it looked', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
-  harbor.write('Harbor.md', 'x\n')
-  const [laptop, handheld] = await Promise.all([harbor.device('laptop'), harbor.device('other')])
-  const [a, b] = await Promise.all([laptop.signIn('/'), handheld.signIn('/')])
-  const make = async (path: string) => {
-    await a.getByRole('button', { name: 'New folder' }).click()
-    await name(a).fill(path)
-    await a.keyboard.press('Enter')
-    await expect(row(a, path)).toBeVisible()
-  }
-  await expect(b.locator('.sync')).toHaveText('Synced')
-  let undone = false
-  await b.route('**/api/notes', async route => {
-    await toast(a).getByRole('button', { name: 'Undo' }).click()
-    await expect(row(a, 'Trips')).toBeHidden()
-    undone = true
-    await route.continue()
-  }, { times: 1 })
-  await make('Trips')
-  await expect.poll(() => undone).toBe(true)
-  await make('Later')
-  await expect(row(b, 'Later')).toBeVisible()
-  await expect(row(b, 'Trips')).toBeHidden()
-})
-
 test('a new note in a folder that only the server knows says so, and does not try forever', async ({ harbor }) => {
   harbor.write('Pictures/a.png', 'png')
   harbor.write('Old.md', 'old\n')

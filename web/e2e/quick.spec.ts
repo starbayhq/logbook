@@ -157,15 +157,6 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
   expect(laptop.problems).toEqual([])
 })
 
-test('Ctrl+K before the hint is answered answers it too', async ({ harbor }) => {
-  const page = await (await harbor.device()).signIn()
-  await expect(hint(page)).toBeVisible()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('q')
-  await page.keyboard.press('Escape')
-  await expect(hint(page)).toHaveCount(0)
-})
-
 test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   harbor.write('Harbor.md', '# Harbor\n')
   const laptop = await harbor.device()

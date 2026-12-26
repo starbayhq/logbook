@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { linkedFrom, shown, sightOf } from '../src/lib/backlinks.ts'
 import type { Note } from '../src/lib/model.ts'
-import { leadsTo } from '../src/lib/rename.ts'
+import { leadsTo, relinker } from '../src/lib/rename.ts'
 
 let n = 0
 const note = (path: string, raw = '', modified = ++n): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
@@ -42,6 +42,17 @@ test('nothing is missed that a move would change', () => {
     const one = note('a.md', `Line\n\n${link}\n`)
     assert.ok(leadsTo(crew.path, [crew, one])(one.raw, one.path), link)
     assert.deepEqual(paths(crew.path, [crew, one]), ['a.md'], link)
+  }
+})
+
+test('spaces around a Markdown address leave it a link, also after a move', () => {
+  for (const target of [' Crew.md ', '\tCrew.md', ' <Crew.md> "The team"']) {
+    const text = `Ask [the team](${target}).`
+    const [crew, home] = [note('Crew.md'), note('Home.md', text)]
+    const all = [crew, home]
+    assert.deepEqual(paths(crew.path, all), ['Home.md'])
+    assert.deepEqual(shown(from(crew.path, all)[0]).line, ['Ask ', 'the team', '.'])
+    assert.equal(relinker(all, crew.path, 'Pilots.md')(text, home.path), text.replace('Crew.md', 'Pilots.md'))
   }
 })
 

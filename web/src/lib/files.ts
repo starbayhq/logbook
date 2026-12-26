@@ -20,14 +20,24 @@ export function named(text: string): string[] {
 }
 
 const last = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-const size = (text: string) => new TextEncoder().encode(text).length
+const encoder = new TextEncoder()
+
+// The server takes the shortest path, in bytes. A move can change the order of
+// two equally short ones. It visits the folders in name order, one level at a time.
+function byPath(a: Asset, b: Asset, moved: boolean): number {
+  const left = encoder.encode(a.path), right = encoder.encode(b.path)
+  if (!moved || left.length !== right.length) return left.length - right.length
+  const order = (byte: number) => byte === 47 ? 0 : byte // the end of a name comes before any other letter
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return order(left[i]) - order(right[i])
+  return 0
+}
 
 /** Finds the file that the note at from means by a name, as Find in vault.go
  *  does. Files are in the order of the server. */
-export function finder(files: Asset[]): (name: string, from: string) => Asset | undefined {
+export function finder(files: Asset[], moved = false): (name: string, from: string) => Asset | undefined {
   const all = new Map(files.map(file => [file.path, file]))
   const called = Map.groupBy(files, file => same(last(file.path)))
-  for (const some of called.values()) if (some.length > 1) some.sort((a, b) => size(a.path) - size(b.path))
+  for (const some of called.values()) if (some.length > 1) some.sort((a, b) => byPath(a, b, moved))
   return (name, from) => {
     const way = beside('', name)
     return all.get(beside(from, name)) ?? all.get(way) ?? all.get('assets/' + way) ??

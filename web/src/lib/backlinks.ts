@@ -3,7 +3,7 @@
 import { named } from './files.ts'
 import { textOf, titleOf, type Note } from './model.ts'
 import { changeLinks, last, meant } from './rename.ts'
-import { linked, plain, wordAt, type Sight } from './text.ts'
+import { linked, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
 
 interface Link { /** As it is written. */ target: string; name: string; line: string }
 
@@ -17,7 +17,7 @@ function linksOf(note: Note): Link[] {
   if (!all) {
     const found: Link[] = all = []
     changeLinks(textOf(note), (target, plain, line) => {
-      found.push({ target, name: meant(target, plain), line })
+      if (!plain || NOTE_LINK.test(target)) found.push({ target, name: meant(target, plain), line })
       return target
     })
     links.set(note, all)
@@ -63,7 +63,7 @@ const WIKI = /!?\[\[([^[\]|\n]+?)\\?(?:\|((?:\[(?!\[)|[^[\]\n])+))?\]\]/g
 /** A line as it reads, in three parts: before the link, what the link says, and after it. */
 function parts(line: string, target = ''): [before: string, link: string, after: string] {
   const start = Math.max(0, line.indexOf(target) - 500) // a line can be as long as a note
-  line = line.slice(start, start + 1000).replaceAll(MARK, '')
+  line = line.slice(start, start + 1000).replaceAll(MARK, '').replace(/\]\([ \t]+/g, '](')
   const to = target ? Math.max(line.indexOf('](' + target), line.indexOf('](<' + target)) : -1
   const from = line.lastIndexOf('[', to) + 1
   if (to > 0 && from) line = line.slice(0, from) + MARK + line.slice(from, to) + MARK + line.slice(to)

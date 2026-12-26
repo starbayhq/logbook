@@ -125,6 +125,13 @@ test('a note that moves alone still shows the same files', () => {
   assert.equal(to('C# 100%/a.md', 'B/a.md')('![](map.png) ![](<map.png>)'), '![](../C%23%20100%25/map.png) ![](<../C%23 100%25/map.png>)')
 })
 
+test('the first of two files with equally long paths may come last after a move', () => {
+  const files = ['A/plan.zip', 'B/plan.zip'].map(path => ({ path, size: 1, modified: 1 }))
+  const notes = [{ path: 'Home.md' }]
+  assert.equal(relinker(notes, 'A', 'C', files)('[[plan.zip]]', 'Home.md'), '[[C/plan.zip]]')
+  assert.equal(relinker(notes, 'B', '0', files)('[[plan.zip]]', 'Home.md'), '[[A/plan.zip]]')
+})
+
 test('the lines that say where a [name] leads are links too', () => {
   const to = relinker(notes, 'Projects/Harbor.md', 'Garden/New pier.md')
   const text = (path: string, angle: string) => `[plan][p], ![x][q] and [r]\n\n[p]: ${path} "Plan"\n> [q]:<${angle}>\n- [r]:  ${path}#Lights\n`
@@ -219,4 +226,11 @@ test('a line of backticks does not hold the app up', () => {
   assert.equal(changeLinks(line + ' [[a]]', () => 'b'), line + ' [[b]]')
   assert.ok(performance.now() - from < 2000)
   assert.equal(changeLinks('`[[a]]` ``[[a]] ` `` [[a]] ```[[a]]``', () => 'b'), '`[[a]]` ``[[a]] ` `` [[b]] ```[[b]]``')
+})
+
+test('a new neighbour can hide even the whole path of a note', () => {
+  const all = ['A/Home.md', 'A/Crew.md', 'B/Crew.md', 'Other/Crew.md'].map(path => ({ path }))
+  for (const move of [relinker(all, 'Other/Crew.md', 'A/B/Crew.md'), relinker(all, 'Other', 'A/B')]) {
+    assert.equal(move('[team](B/Crew.md#Night)', 'A/Home.md'), '[team](../B/Crew.md#Night)')
+  }
 })

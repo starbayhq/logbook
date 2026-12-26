@@ -663,6 +663,22 @@ test('a note that goes to another folder still shows the same pictures and files
   expect(laptop.problems).toEqual([])
 })
 
+test('moving a folder past another keeps the right file when the paths are equally long', async ({ harbor }) => {
+  harbor.write('Home.md', '[[plan.zip]]\n')
+  harbor.write('A/Here.md', 'here\n')
+  harbor.write('A/plan.zip', 'plan of A')
+  harbor.write('B/plan.zip', 'plan of B')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Home.md')
+  expect(await shows(page)).toEqual(['plan of A'])
+  await page.locator('.row[title="A"]').press('F2')
+  await page.getByRole('textbox', { name: /^Folder/ }).fill('C')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeHidden()
+  await expect.poll(() => shows(page)).toEqual(['plan of A'])
+  await expect.poll(() => harbor.read('Home.md')).toBe('[[C/plan.zip]]\n')
+})
+
 test('a note shows its pictures from where it is now, also if its text stays the same', async ({ harbor }) => {
   harbor.write('A/a.md', '![](map.svg)\n')
   for (const [file, place] of [['A/map.svg', 'A'], ['map.svg', 'all']]) harbor.write(file, `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>map of ${place}</title></svg>`)

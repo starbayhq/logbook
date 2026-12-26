@@ -60,7 +60,7 @@ export function pathProblem(path: string, old: string, others: string[], logs: s
 
 /** Code, [[a wiki link|with a label]] or [a link](to/a.md). Code has a limit, or a
  *  long line of backticks takes minutes. */
-const LINK = /(?<!`)(`+)(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\((<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
+const LINK = /(?<!`)(`+)(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
 
 /** [name]: to/a.md on a line of its own says where [x][name] leads. */
 const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]:[ \t]*(<[^<>]+>|[^\s<]\S*)(?=\s*$|\s+["'(])/
@@ -85,6 +85,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   return text.split('\n').map(line => {
     const before = inside
     inside = after(line, inside)
+    if (before === 'top' || before === '---') return line // the note begins after the front matter
     // Four spaces are code too, but not in a list or in the middle of a paragraph.
     code = !before && /^(?: {4}|\t)/.test(line) && (blank || code) && !list
     if (/^ {0,3}\S/.test(line)) list = isListLine(line, 0) || (list && !blank)
@@ -141,8 +142,12 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   const end = noteEnd(path)
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
-  return ends.flatMap(end => way.map((_, i) => way.slice(-1 - i).join('/') + end))
-    .find(name => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path)
+  const leads = (name: string) => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path
+  const short = ends.flatMap(end => way.map((_, i) => way.slice(-1 - i).join('/') + end)).find(leads)
+  if (short || !plain && end.toLowerCase() === '.md') return short
+  // Even the whole path may lead to a nearer note. Start in the folder of the link.
+  const relative = between(from, path)
+  return leads(relative) ? relative : undefined
 }
 
 /** Keeps links working when the note or the folder at from goes to to. Notes and
@@ -157,7 +162,8 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   const then = Map.groupBy(notes, note => last(note.path))
   const after = Map.groupBy(here ?? notes.map(({ path }) => ({ path: now(path) })), note => last(note.path))
   const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
-  const find = finder(files), findNow = finder(files.map(file => ({ ...file, path: now(file.path) })))
+  const find = finder(files)
+  const findNow = files.some(file => within(file.path, from)) ? finder(files.map(file => ({ ...file, path: now(file.path) })), true) : find
   return (text, path, before) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
     return changeLinks(text, (target, plain, line) => {

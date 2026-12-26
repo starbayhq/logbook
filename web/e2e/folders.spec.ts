@@ -787,7 +787,7 @@ test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
   await dialog(page).getByRole('button', { name: 'Garden' }).tap()
   await dialog(page).getByRole('button', { name: 'Save' }).tap()
   await expect(toast(page)).toContainText('Moved to Garden.')
-  await expect(page.getByText('Your entries will be here.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Write your first entry' })).toBeVisible()
   expect(harbor.read('Garden/Fog until ten.md')).toBe('Fog until ten\n')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
   expect(device.problems).toEqual([])

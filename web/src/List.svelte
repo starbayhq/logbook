@@ -93,9 +93,7 @@
       {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
       {:else if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.
       {:else if !app.complete}Getting your notes.
-      {:else if !app.counts.all}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.
-      {:else if app.scope === 'log'}Your entries will be here.
-      {:else}Your notes will be here.{/if}
+      {:else}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.{/if}
     </p>
     {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
     {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}

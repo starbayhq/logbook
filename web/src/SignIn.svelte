@@ -30,7 +30,7 @@
     <img src="/icons/icon-192.png" alt="" width="56" height="56">
     <h1><span>Starbay</span> Logbook</h1>
     {#if app.sync === 'offline' && !problem}<p>There is no connection to the server. Signing in needs one.</p>
-    {:else}<p>Enter the access key once on each device. <code>logbook key</code> on the server makes a new one.</p>{/if}
+    {:else}<p>Enter the access key once on each device. If you lost it, <code>logbook key --state DIR</code> on the server makes a new one, and signs out all devices.</p>{/if}
     <label for="key">Access key</label>
     <input class="hidden" type="text" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true" readonly>
     <!-- svelte-ignore a11y_autofocus -->

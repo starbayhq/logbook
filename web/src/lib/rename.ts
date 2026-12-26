@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
-import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, noteEnd, NOTE_LINK, same, TIME_NAME, within } from './text.ts'
+import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -139,6 +139,9 @@ function between(from: string, to: string): string {
 /** The shortest [[name]] that leads from one note to the other, or name.md for a plain link.
  *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
 export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
+  // [[Map.png]] opens a picture. Only [[Map.png.md]] opens the note.
+  const stem = bare(path)
+  if (PICTURE.test(stem) || PDF.test(stem)) plain = true
   const end = noteEnd(path)
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]

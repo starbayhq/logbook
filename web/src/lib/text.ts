@@ -102,6 +102,7 @@ export function beside(from: string, target: string): string {
  *  only meant if the link says so, or if no .md file has the name. */
 export function linked<N extends { path: string }>(target: string, from: string, notes: N[]): N | undefined {
   const name = target.replace(/#.*/, '').trim()
+  if (PICTURE.test(name) || PDF.test(name)) return // Preview always opens these as files.
   const end = noteEnd(name).toLowerCase()
   const exact = end || name.startsWith('.') ? bare(beside(from, name)) : ''
   const want = bare(name.replace(/^(?:\.{0,2}\/)+/, ''))

@@ -10,5 +10,6 @@
   ["Projects/Crew.md", "Letters/Crew.md", "a.md", "`[[Projects/Crew]]`\n\n```\n[[Projects/Crew]]\n```\n\n    [[Projects/Crew]]", 0],
   ["Projects/Crew.md", "Letters/Crew.md", "a.md", "\ufeff---\r\nup: [[Projects/Crew]]\r\n---\r\nour [[/Projects/Crew]]", 4],
   ["Å/Crew 100%.md", "East/Crew 100%.md", "East/a.md", "[[Å/Crew%20100%25]]\n[x](../%C3%85/Crew%20100%25.md)", 2],
-  ["Maps/ΟΔΟΣ.md", "Crew.md", "a.md", "[[οδος]]", 1]
+  ["Maps/ΟΔΟΣ.md", "Crew.md", "a.md", "[[οδος]]", 1],
+  ["Maps/Bay.png.md", "Crew.md", "a.md", "[[Bay.png]] is a picture\n[[Bay.png.md]]", 2]
 ]

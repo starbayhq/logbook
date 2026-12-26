@@ -129,11 +129,13 @@
     return range.getBoundingClientRect().bottom - 12
   }
 
-  /** What stands at the top of the screen, for the preview. Null: it is the start of the note. */
+  /** Words for the preview to show at the same height: those at the caret, or if that is out of
+   *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes further down. */
   export function sight(): Sight | null {
-    if (scroller.scrollTop < 1) return null
-    const { top } = scroller.getBoundingClientRect()
+    const { top, bottom } = scroller.getBoundingClientRect(), caret = field.value ? height(field.selectionEnd) : 0, start = scroller.scrollTop < 1
     let from = 0, to = field.value.length
+    if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) from = to = Math.max(0, field.selectionEnd - 100)
+    else if (start) return null
     while (from < to) {
       const middle = (from + to) >> 1
       if (height(middle) < top) from = middle + 1

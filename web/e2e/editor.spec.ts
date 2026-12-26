@@ -537,13 +537,14 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(field(page)).toHaveValue(/\n## Year 1853!\n/)
 
   // Each note keeps its place while another one is read.
+  const typed = page.locator('article').getByRole('heading', { name: 'Year 1853!' })
   await page.keyboard.press('Control+e')
-  await expect(heading).toBeInViewport()
+  await expect(typed).toBeInViewport()
   await page.locator('.row', { hasText: 'Map' }).click()
   const picture = page.locator('article img')
   await picture.evaluate(async (node: HTMLImageElement) => { await node.decode(); node.scrollIntoView() })
   await page.locator('.row', { hasText: 'Long' }).click()
-  await expect(heading).toBeInViewport()
+  await expect(typed).toBeInViewport()
   await page.locator('.row', { hasText: 'Map' }).click()
   await expect(picture).toBeInViewport()
   // A picture has no place in the text, so the first words after it count.

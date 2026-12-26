@@ -130,7 +130,7 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 
 var tools = []tool{
 	define("search", true,
-		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. "- [ ]" lists open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. Pin with a [[path]] line in Pinned.md. For backlinks give a path in linksTo instead of query. `+careful,
+		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. "- [ ]" lists open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
@@ -146,7 +146,7 @@ var tools = []tool{
 		`"text":{"type":"string"},"path":{"type":"string","description":"For example Projects/Harbor.md"},"version":{"type":"string"}`,
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
-		`Apply edits together. Each find must occur once in the note. Append adds to the end of the note or the section under heading.`,
+		`Apply edits in order, all or none. Each find must occur once in the note. Append adds to the end of the note or the section under heading.`,
 		`"path":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
 		[]string{"path"}, (*desk).edit),
 	define("add", false,
@@ -162,7 +162,7 @@ var tools = []tool{
 		`"path":{"type":"string"}`,
 		[]string{"path"}, (*desk).folder),
 	define("trash", false,
-		`Move a note to the trash, or a folder with everything in it. An empty folder is removed.`,
+		`Move a note to the trash, or a folder with everything in it. An empty folder is removed at once.`,
 		`"path":{"type":"string"},"notes":{"type":"integer","description":"For a folder give its note count. Omit to ask how many"}`,
 		[]string{"path"}, (*desk).trash),
 	define("restore", false,
@@ -195,7 +195,7 @@ func (s *Server) explain(err error) string {
 	case errors.Is(err, vault.ErrText):
 		return "The text is longer than 2 MB or not UTF-8."
 	case errors.Is(err, syscall.ENOSPC):
-		return "The server's disk is full. Nothing was changed. Tell the owner."
+		return "The server's disk is full. Tell the owner, and look at what was saved before you try again."
 	}
 	system, _ := errors.AsType[syscall.Errno](err)
 	s.log.Error("a note could not be read or written", "reason", system.Error())
@@ -228,6 +228,9 @@ func (d *desk) tools() []tool {
 	all[0].Description += d.first()
 	if logs := d.vault.Logs(); logs != "" && d.may(logs+"/x.md") {
 		all[0].Description += " Quick notes are in " + logs + "/."
+	}
+	if !d.agent.ReadOnly && d.may("Pinned.md") {
+		all[0].Description += " Pin a note with a [[path]] line in Pinned.md."
 	}
 	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with %20 for spaces and #Heading for a section."
 	return all

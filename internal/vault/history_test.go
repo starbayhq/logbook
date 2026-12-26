@@ -132,7 +132,25 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 
-	if err := v.Forget("P/a.md"); err != nil {
+	put(t, dir, "P/a.md", " \n")
+	text = " \n"
+	save("owner", "nine\n") // nobody needs a blank page back
+	versions, err := v.History("P/a.md")
+	if err != nil || versions[1].Hash != hashOf([]byte("by an editor\n")) {
+		t.Fatal(versions, err)
+	}
+	last := versions[1].ID
+	var conflict *Conflict
+	if err := v.Forget("P/b.md", last); !errors.As(err, &conflict) { // the owner looked at the history of another note
+		t.Fatal(err)
+	}
+	save("pilot", "ten\n")
+	if err := v.Forget("P/a.md", last); err != nil {
+		t.Fatal(err)
+	}
+	want("pilot: now", "owner: nine\n")
+	versions, _ = v.History("P/a.md")
+	if err := v.Forget("P/a.md", versions[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	want(": now")
@@ -200,6 +218,32 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	if got := said(t, v, "trash/R/S/b.md"); len(got) != 2 {
 		t.Fatalf("%q", got)
 	}
+	// Or it goes on, and the history could not follow yet.
+	put(t, dir, "P/a.md", "one")
+	if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("one")), "two"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.depart("P/a.md", "P/b.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "P/a.md"), filepath.Join(dir, "P/b.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("two")), "three"); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"pilot: now", "pilot: two", ": one"}) {
+		t.Fatalf("%q", got)
+	}
+	// A note without a history does not get that of another one that had its new name.
+	put(t, dir, "P/new.md", "new")
+	os.Remove(filepath.Join(dir, "P/b.md"))
+	if err := v.Move("P/new.md", "P/b.md"); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{": now"}) {
+		t.Fatalf("%q", got)
+	}
 }
 
 func TestSweep(t *testing.T) {
@@ -208,13 +252,17 @@ func TestSweep(t *testing.T) {
 	written := []struct {
 		hours int
 		by    string
-	}{{24*70 + 4, ""}, {24*70 + 3, ""}, {24*70 + 2, "pilot"}, {24*70 + 1, ""}, {24 * 70, "pilot"}, {24*31 + 1, "pilot"}, {24 * 31, "pilot"}, {24*8 + 2, "claude"}, {24*8 + 1, "pilot"}, {24 * 8, "pilot"}, {3, "pilot"}, {2, "pilot"}, {1, "pilot"}, {0, "pilot"}}
+	}{{24*70 + 4, ""}, {24*70 + 3, ""}, {24*70 + 2, "pilot"}, {24*70 + 1, ""}, {24 * 70, "pilot"}, {24*31 + 1, "pilot"}, {24 * 31, "pilot"}, {24*8 + 2, "claude"}, {24*8 + 1, "pilot"}, {24 * 8, "pilot"}, {3, "pilot"}, {2, "pilot"}, {1, "pilot"},
+		{24*100 + 1, "pilot"}, {0, "pilot"}, {24 * 100, "pilot"}, {0, "pilot"}} // what another program puts there can have an old date
+	kept := written[0].hours
 	for i, next := range written[1:] {
 		hours := fmt.Sprint(written[i].hours)
 		at := now.Add(-time.Duration(written[i].hours) * time.Hour).UnixMilli()
 		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by}); err != nil {
 			t.Fatal(err)
 		}
+		kept = min(kept, next.hours)
+		later(t, v, "P/a.md", time.Since(now.Add(-time.Duration(kept)*time.Hour)))
 	}
 	hours := func(p string) (all []string) {
 		ids, _ := v.versions(p)
@@ -228,7 +276,7 @@ func TestSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What an agent replaced stays for good, if no agent wrote it.
-	if got := hours("P/a.md"); !slices.Equal(got, []string{"1683", "1681", "1680", "744", "194", "192", "3", "2", "1"}) {
+	if got := hours("P/a.md"); !slices.Equal(got, []string{"1683", "1681", "1680", "744", "194", "192", "3", "2", "1", "2401", "0", "2400"}) {
 		t.Fatalf("%q", got)
 	}
 	// Another program removes the note. It is back in time, and then it is gone for good.
@@ -236,7 +284,7 @@ func TestSweep(t *testing.T) {
 		there bool
 		days  time.Duration
 		left  int
-	}{{false, 0, 9}, {true, 40, 1}, {false, 0, 1}, {false, 29, 1}, {false, 31, 0}, {false, 31, 0}} {
+	}{{false, 0, 12}, {true, 40, 1}, {false, 0, 1}, {false, 29, 1}, {false, 31, 0}, {false, 31, 0}} {
 		os.Remove(filepath.Join(dir, "P/a.md"))
 		if step.there {
 			put(t, dir, "P/a.md", "text")

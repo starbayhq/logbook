@@ -26,11 +26,14 @@
   let whole = $state(false)
   let leaving = $state(false)
   const now = $derived.by(() => { void app.counts; return textOf(app.store.note(note.id) ?? note) })
+  /** What the note said when these versions came. */
+  let then = ''
   const rows = $derived(all.slice(0, limit).map((one, i) => ({ ...one, ...when(one.modified, new Date()), more: one.lines - (all[i + 1] ?? one).lines })))
   const by = (one: Past) => one.owner ? 'You' : one.agent ?? ''
 
   void work.ask(() => app.versions(note.id), async found => {
     all = found
+    then = now
     const older = found.slice(at ? found.findIndex(one => one.modified <= at) + 1 : 1)
     const first = at && older.find(one => !one.agent) || older[0] // what the agent took away, and not only its last step
     if (first && (at || wide.matches)) {
@@ -55,10 +58,11 @@
     else onclose()
   }
   function bringBack() {
+    if (now !== then) return void (work.problem = 'This note changed. Open its history again.')
     app.bringBack(note, shown!.text)
     onclose()
   }
-  const forget = () => work.ask(() => app.forget(note.path), () => {
+  const forget = () => work.ask(() => app.forget(note.path, all[1].id!), () => {
     app.say('The earlier versions are deleted.')
     onclose()
   })
@@ -99,7 +103,7 @@
         <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>
       {:else}<Differences from={shown.text} to={now} />{/if}
       <div class="actions">
-        <button class="button main" onclick={bringBack}>Bring this version back</button>
+        <button class="button main" disabled={shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
         <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
       </div>
     </section>

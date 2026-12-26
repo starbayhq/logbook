@@ -1183,7 +1183,7 @@ export class App {
   /** What a note said before, and the text of one of these versions. */
   versions = (id: string) => this.#sync.versions(id)
   version = async (path: string, id: string) => toEditor(await version(this.store.server.vault!, path, id))
-  forget = (path: string) => forget(this.store.server.vault!, path)
+  forget = (path: string, id: string) => forget(this.store.server.vault!, path, id)
 
   /** The note says again what it said in an earlier version. */
   bringBack({ id, path }: Note, text: string) {

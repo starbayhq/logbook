@@ -117,11 +117,14 @@ func (v *Vault) newest(p string) (last Version, err error) {
 // remember keeps what the note at p says now, before the text next with this hash takes its place.
 // The history of a new note begins with a version that says nothing, and so tells who made it.
 func (v *Vault) remember(p string, now *Content, hash, next string, by Writer) error {
+	if err := v.follow(); err != nil { // what is still to come here would push this version aside
+		return err
+	}
 	last, err := v.newest(p)
 	if err != nil {
 		return err
 	}
-	if now == nil {
+	if now == nil || strings.TrimSpace(now.Text) == "" { // a blank note says nothing either
 		now = &Content{}
 	}
 	since := time.Since(last.kept)
@@ -160,8 +163,13 @@ func (v *Vault) depart(from, to string) error {
 	if err := v.follow(); err != nil {
 		return err
 	}
-	if _, err := v.past.root.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+	none := func(p string) bool { _, err := v.past.root.Lstat(p); return errors.Is(err, fs.ErrNotExist) }
+	if none(from) && none(to) {
 		return nil
+	}
+	// A note without a history must not get that of another one that had its new name.
+	if err := v.past.folders(from); err != nil {
+		return err
 	}
 	return v.past.write(onItsWay, []byte(from+"\n"+to), nil)
 }
@@ -239,14 +247,25 @@ func (v *Vault) Said(p, id string) (text string, err error) {
 	return text, err
 }
 
-// Forget removes the history of the note at p, also from the disk. The note stays.
-func (v *Vault) Forget(p string) error {
+// Forget removes the version with this ID and all before it, also from the disk. The note stays.
+func (v *Vault) Forget(p, id string) error {
 	if !validNote(p) {
 		return ErrPath
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.past.root.RemoveAll(p)
+	ids, err := v.versions(p)
+	if err != nil {
+		return err
+	}
+	last, found := slices.BinarySearch(ids, id)
+	if !found {
+		return &Conflict{} // another note has this name now
+	}
+	for _, id := range ids[:last+1] {
+		err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
+	}
+	return err
 }
 
 // Sweep thins the history out. Everything of the last 7 days stays, then the last version of each
@@ -295,7 +314,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 			span = "2006-01"
 		}
 		span = at.Format(span) + fmt.Sprint(one.Writer)
-		if seen[span] && now.Sub(at) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
+		if seen[span] && now.Sub(one.kept) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
 			err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
 		}
 		seen[span] = true

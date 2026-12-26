@@ -99,7 +99,7 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("POST /api/read", s.owner(s.read))
 	mux.HandleFunc("POST /api/save", s.owner(s.save))
 	mux.HandleFunc("POST /api/history", s.owner(s.history))
-	mux.HandleFunc("POST /api/history/forget", s.owner(s.folder(s.vault.Forget)))
+	mux.HandleFunc("POST /api/history/forget", s.owner(s.forget))
 	mux.HandleFunc("POST /api/trash", s.owner(s.trash))
 	mux.HandleFunc("POST /api/move", s.owner(s.move))
 	mux.HandleFunc("POST /api/folder", s.owner(s.folder(s.vault.MakeFolder)))
@@ -435,6 +435,18 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]any{"versions": versions, "text": text})
 }
 
+func (s *Server) forget(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Path, ID string }
+	if !s.receive(w, r, &body) {
+		return
+	}
+	if err := s.vault.Forget(body.Path, body.ID); err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, struct{}{})
+}
+
 func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Path, Base string }
 	if !s.receive(w, r, &body) {
@@ -495,7 +507,7 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]string{"path": body.To})
 }
 
-// folder makes an empty folder or removes one, or the history of a note.
+// folder makes an empty folder or removes one.
 func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *http.Request, string) {
 	return func(w http.ResponseWriter, r *http.Request, _ string) {
 		var body struct{ Path string }

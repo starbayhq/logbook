@@ -248,10 +248,11 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	if len(versions) != 3 || versions[0].(m)["agent"] != "pilot" || versions[0].(m)["id"] != nil || versions[1].(m)["owner"] != true || versions[2].(m)["owner"] != nil {
 		t.Fatal(versions)
 	}
-	if out := history(m{"id": versions[1].(m)["id"]}); out["text"] != "my secret\n" {
+	id := versions[1].(m)["id"]
+	if out := history(m{"id": id}); out["text"] != "my secret\n" {
 		t.Fatal(out)
 	}
-	if status, out, _ := f.do("POST", "/api/history/forget", m{"path": "P/a.md"}); status != 200 || len(history(m{})["versions"].([]any)) != 1 {
+	if status, out, _ := f.do("POST", "/api/history/forget", m{"path": "P/a.md", "id": id}); status != 200 || len(history(m{})["versions"].([]any)) != 1 {
 		t.Fatal(status, out)
 	}
 	reads(day(vault.Note{Modified: time.Now().UnixMilli()}))

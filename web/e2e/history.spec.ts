@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { command, expect, field, phone, test } from './harbor.ts'
+import { command, expect, field, hold, phone, test } from './harbor.ts'
 
 const FILE = 'Projects/Harbor.md', FIRST = '# Harbor\n\nThe ferry leaves at dusk.\n'
 const history = (page: Page) => page.getByRole('dialog', { name: 'History of Harbor' })
@@ -24,7 +24,11 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(rows(page)).toHaveText([/You.*now/, /pilot.*\+2/, /^\D*\d\d:\d\d\s*$/])
   await expect(history(page)).toContainText('pilot wrote this version')
   await expect(differs(page).locator('b')).toHaveText(' Call first.')
+  const { asked, go } = hold(harbor, '/api/history')
   await page.keyboard.press('ArrowDown')
+  await asked
+  await expect(page.getByRole('button', { name: 'Bring this version back' })).toBeDisabled() // the last one is still there to read
+  go()
   await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
   await page.getByRole('button', { name: 'Show all of it' }).click()
   await expect(page.getByRole('region', { name: 'All of this version' })).toHaveText(FIRST.trim())
@@ -64,7 +68,10 @@ test('on a phone, first come the versions and then one of them', async ({ harbor
   await page.getByRole('button', { name: 'Back to all versions' }).tap()
   await expect(differs(page)).toHaveCount(0)
   await rows(page).nth(1).tap()
-  await expect(differs(page)).toBeVisible()
+  harbor.write(FILE, 'Another note has this name now.\n')
+  await expect(differs(page)).toContainText('Another note')
+  await page.getByRole('button', { name: 'Bring this version back' }).tap()
+  await expect(history(page).getByRole('alert')).toHaveText('This note changed. Open its history again.')
   await page.keyboard.press('Escape')
   await expect(rows(page).first()).toBeVisible()
   await page.keyboard.press('Escape')

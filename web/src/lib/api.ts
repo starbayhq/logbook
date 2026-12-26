@@ -140,7 +140,8 @@ export const save = (vault: string, path: string, base: string, text: string) =>
 export interface Past { id?: string; modified: number; lines: number; owner?: boolean; agent?: string }
 export const versions = async (vault: string, path: string) => (await change<{ versions: Past[] }>(vault, '/api/history', { path })).versions
 export const version = async (vault: string, path: string, id: string) => (await change<{ text: string }>(vault, '/api/history', { path, id })).text
-export const forget = (vault: string, path: string) => change<unknown>(vault, '/api/history/forget', { path })
+/** Deletes the version with this ID and all before it. */
+export const forget = (vault: string, path: string, id: string) => change<unknown>(vault, '/api/history/forget', { path, id })
 /** Base is empty for a file that is not a note. */
 export const trash = (vault: string, path: string, base: string) =>
   change<{ path: string }>(vault, '/api/trash', { path, base })

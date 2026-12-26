@@ -209,6 +209,9 @@ were, and only what you changed yourself has changed. What you deleted is in
 `trash/`. A note whose path is so long that it could not come back from there
 does not go to the trash. Give it a shorter one first.
 
+If a move stops with a disk error, look in both places before trying again.
+The same file can still have both names.
+
 **What may run beside it on the same folder.** Other editors may. Logbook
 notices what they change and keeps both versions if you changed the note too.
 Close a note there before you write in it here, because the other editor may not

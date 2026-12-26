@@ -440,6 +440,29 @@ func TestAMoveNeverTakesTheSaveOfAnEditor(t *testing.T) {
 	})
 }
 
+// A name that the disk has not confirmed yet must not be the only one.
+func TestAMoveKeepsTheOldNameUntilTheNewOneIsSynced(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read everything")
+	}
+	v, dir := open(t, map[string]string{"Work/a.md": "words"})
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	afterLink(t, func(_, to string) {
+		if to == "b.md" {
+			// The new name is there, but the folder cannot open for Sync.
+			if err := os.Chmod(dir, 0o300); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err := v.Move("Work/a.md", "b.md"); !errors.Is(err, os.ErrPermission) {
+		t.Fatal(err)
+	}
+	if get(t, dir, "Work/a.md") != "words" {
+		t.Fatal("lost the original")
+	}
+}
+
 // A file system without a second name for a file refuses before anything has moved.
 func TestAMoveWithoutLinksChangesNothing(t *testing.T) {
 	v, dir := open(t, map[string]string{"a.md": "a"})

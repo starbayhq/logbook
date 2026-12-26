@@ -1658,6 +1658,10 @@ func (v *Vault) rename(from, to, hash string) error {
 	if err := link(v.root, mine, to); err != nil {
 		return err
 	}
+	// Only give up the old name once the disk has kept the new one.
+	if err := v.syncDir(path.Dir(to)); err != nil {
+		return err
+	}
 	if !v.same(mine, to) { // another program saved there already, so this is its name
 		return ErrName
 	}
@@ -1681,7 +1685,7 @@ func (v *Vault) rename(from, to, hash string) error {
 			return err
 		}
 	}
-	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
+	return v.syncDir(path.Dir(from))
 }
 
 // taken tells whether something else than what is at from has the name p. Up to 1000 names

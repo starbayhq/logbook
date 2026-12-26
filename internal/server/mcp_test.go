@@ -334,7 +334,7 @@ func TestAgentAsksTooMuch(t *testing.T) {
 	c.refused("1 to 50", "read", m{"paths": slices.Repeat([]string{"two.md"}, 51)})
 	c.refused("1 to 50", "read", m{"paths": []string{}})
 
-	for folder, want := range map[string]string{"many": `no room for \d+ more notes`, "long.md": `no room for \d+ more lines`} {
+	for folder, want := range map[string]string{"many": `no room for \d+ more notes`, "long.md": `\n39000 more lines match\.`} {
 		found := c.do("search", m{"query": "whale", "folder": folder, "limit": 1_000_000, "lines": 1_000_000})
 		if len(found) > maxAnswer+500 || !regexp.MustCompile(want).MatchString(found) {
 			t.Errorf("%s: %d bytes, ending in %q", folder, len(found), found[len(found)-100:])
@@ -1017,6 +1017,14 @@ func TestAnExcerptOfManyLines(t *testing.T) {
 		if got := c.do("search", m{"query": query}); !strings.HasSuffix(got, ")\n"+want) {
 			t.Errorf("%q: %s", query, got)
 		}
+	}
+}
+
+func TestAgentAsksForVeryManyLines(t *testing.T) {
+	c := start(t, map[string]string{"a.md": strings.Repeat("x\n", 5000) + strings.Repeat("x y\n", 5000)}).agent(Agent{})
+	got := c.do("search", m{"query": "x y", "lines": 5000})
+	if !strings.Contains(got, "\n5001: x y\n") || !strings.HasSuffix(got, "\n6000: x y\n9000 more lines match.\n") {
+		t.Error(got[:200], got[len(got)-200:])
 	}
 }
 

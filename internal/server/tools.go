@@ -358,6 +358,7 @@ func (d *desk) search(in struct {
 	if in.Lines <= 0 {
 		in.Lines = 3
 	}
+	in.Lines = min(in.Lines, 1000) // more would hardly fit, and each one takes its place among all the others
 	if len(in.Query) > maxQuery {
 		return "", advice("This search is too long. Give at most 20 different words.")
 	}

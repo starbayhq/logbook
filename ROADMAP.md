@@ -22,12 +22,7 @@ Still to do:
 
 - A security review of everything by somebody who did not write it.
 
-## 0.2, faster and easier
-
-- Names of files after `[[` without a connection too. The app has to keep the list
-  of files on the device for that.
-
-## 0.3, a longer memory
+## 0.2, a longer memory
 
 - Agents that only suggest, for notes where you want the last word.
 - Daily notes and templates.

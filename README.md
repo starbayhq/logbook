@@ -117,8 +117,9 @@ there. This works while you read and while you write.
 Notes are Markdown, and some things are quicker to write:
 
 - `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
-  After `[[`, the names of notes and files that fit are there to choose from.
-  After `![[`, which shows a picture or a note in place, the files come first.
+  After `[[`, the names of notes and files that fit are there to choose from,
+  also without a connection. After `![[`, which shows a picture or a note in
+  place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
 - A web address that you paste over chosen words makes them a link.

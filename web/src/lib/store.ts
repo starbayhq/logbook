@@ -1,5 +1,6 @@
 // The notes on this device. What is typed goes to memory at once and to the
 // disk within a moment. Other windows hear about every change.
+import type { Asset } from './api.ts'
 import { ask, Db } from './db.ts'
 import { discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, type Edit, type Listed, type Move, type Note } from './model.ts'
 import { isBlank } from './text.ts'
@@ -418,6 +419,12 @@ export class Store {
   async setLast(name: string, notes: Listed[]): Promise<void> {
     const last: Last = { name, notes: JSON.stringify(notes) }
     await this.#db.run('readwrite', async (_, device) => { device.put(last, 'list') }).catch(() => {})
+  }
+
+  /** The files on the server, as this device last heard of them. */
+  assets = (): Promise<Asset[] | undefined> => this.#db.run('readonly', async (_, device) => ask<Asset[] | undefined>(device.get('assets')))
+  async setAssets(all: Asset[]): Promise<void> {
+    await this.#db.run('readwrite', async (_, device) => { device.put(all, 'assets') })
   }
 
   /** The note to show at the next start. */

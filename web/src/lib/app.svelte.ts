@@ -603,11 +603,19 @@ export class App {
    *  link can only be told when every name is known. Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
     if (!this.#known) return []
-    if (!this.quick && this.sync !== 'offline' && Date.now() - this.#asked > 60_000) {
+    if (!this.quick && Date.now() - this.#asked > 60_000) {
       this.#asked = Date.now()
-      void files().then(all => { this.known = new Files(all) }, () => {}) // without a connection, those from before
+      void this.#files().catch(() => {}) // without a connection, those from before
     }
     return names(this.#all(), typed, this.page?.path ?? '', this.store.server.logs, this.known, shown)
+  }
+
+  async #files() {
+    const kept = this.known ? undefined : await this.store.assets()
+    if (kept) this.known = new Files(kept)
+    const all = await files()
+    this.known = new Files(all)
+    await this.store.setAssets(all)
   }
 
   /** Opens that note, here or apart in a window of its own. */

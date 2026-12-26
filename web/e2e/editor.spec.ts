@@ -638,6 +638,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   const { go } = hold(harbor, '/api/files')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
+  await laptop.readyOffline()
   const names = page.getByRole('option')
   await newNote(page)
   await page.keyboard.type('![[pier')
@@ -652,10 +653,15 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   await page.keyboard.type('\n[[pier')
   await expect(names.first()).toHaveText('Pier')
   await expect(names).toHaveCount(4)
-  harbor.wire = 'cut' // they stay for this window
+  harbor.wire = 'cut' // they stay on this device
   await page.keyboard.type(' plan')
   await page.keyboard.press('Tab')
   await expect(field(page)).toHaveValue('![[pier at dawn.png]]\n[[pier plan.pdf]]')
+  await page.reload()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n![[pier at')
+  await expect(names).toHaveText(['pier at dawn.pngassets'])
+  await page.keyboard.press('Escape')
   harbor.wire = 'fine'
 
   await laptop.smallWindows()

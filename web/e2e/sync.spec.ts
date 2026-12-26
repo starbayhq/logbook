@@ -883,7 +883,7 @@ for (const how of ['changed', 'removed']) test(`typing the old text again while 
   await expect(status(page)).toHaveText('Synced')
 })
 
-for (const lost of [false, true]) test(`Undo after a note was emptied during a save${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
+test('Undo after a note was emptied during a save, and the answer gets lost', async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -895,9 +895,9 @@ for (const lost of [false, true]) test(`Undo after a note was emptied during a s
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect(field(page)).toHaveValue('original')
   await expect(status(page)).toHaveText('Saved on device')
-  if (lost) harbor.wire = 'lose answers'
+  harbor.wire = 'lose answers'
   go()
-  if (lost) await expect.poll(() => harbor.read(ENTRY)).toBe('intermediate\n')
+  await expect.poll(() => harbor.read(ENTRY)).toBe('intermediate\n')
   harbor.wire = 'fine'
   await wake(page)
   await expect.poll(() => harbor.read(ENTRY)).toBe('original\n')

@@ -568,6 +568,21 @@ test('a note with two versions is not renamed until one is chosen', async ({ har
   expect(harbor.read('Projects/One.md')).toBe('one mine\n')
 })
 
+test('renaming does not take another note that has the same text', async ({ harbor }) => {
+  harbor.write(ENTRY, 'template\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  harbor.cut()
+  await page.keyboard.press('F2')
+  await name(page).fill('Archive/Monday')
+  rmSync(join(harbor.notes, ENTRY))
+  harbor.write('Projects/Tuesday.md', 'template\n')
+  harbor.wire = 'fine'
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByRole('alert')).toContainText('removed or renamed')
+  expect(harbor.files()).toEqual(['Projects/Tuesday.md'])
+})
+
 test('both devices rename the same note', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const [a, b] = await Promise.all(['laptop', 'phone'].map(async name => (await harbor.device(name)).signIn()))

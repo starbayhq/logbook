@@ -182,7 +182,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'd', name: 'Move to trash', run: () => app.trash(note.id), keys: 'delete' }]
+    if (note) return [change, { key: 'd', name: 'Move to trash', run: () => app.trash(note.id, path), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },

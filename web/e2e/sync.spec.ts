@@ -943,6 +943,29 @@ for (const lost of [false, true]) test(`a note that is emptied during a save goe
   expect(harbor.read('trash/' + ENTRY)).toBe('original and new words\n')
 })
 
+test('a window that did not hear of a possible move cannot trash the other note', async ({ harbor }) => {
+  harbor.write(ENTRY, 'template\n')
+  const laptop = await harbor.device()
+  const a = await laptop.signIn()
+  const { b, busy } = await deaf(laptop)
+  await expect(field(b)).toHaveValue('template')
+  await busy(true)
+  harbor.cut()
+  rmSync(join(harbor.notes, ENTRY))
+  harbor.write('Projects/Tuesday.md', 'template\n')
+  harbor.wire = 'fine'
+  await wake(a)
+  await expect(a.locator('main > header .path')).toHaveText('Projects/Tuesday.md')
+  await expect(b.locator('main > header .path')).toHaveText(ENTRY)
+  await command(b, 'd')
+  await expect(b.locator('.toast')).toBeVisible()
+  await busy(false)
+  await command(a, 'r') // send anything on its way to the trash
+  await expect(a.getByText('The trash is empty.').or(a.locator('dialog .row').first())).toBeVisible()
+  expect(harbor.files()).toEqual(['Projects/Tuesday.md'])
+  await expect(b.locator('.toast')).toContainText('removed or renamed')
+})
+
 test('a window that did not hear of it does not write into the note that another may have become', async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
   const laptop = await harbor.device()

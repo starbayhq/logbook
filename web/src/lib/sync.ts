@@ -249,12 +249,13 @@ export class Sync {
 
   /** Gives a note another path. An earlier try may have worked without an
    *  answer, so this looks at the list first, which follows the note. */
-  move(id: string, to: string): Promise<void> {
+  move(id: string, from: string, to: string): Promise<void> {
     return this.#alone(async vault => {
       await this.#take()
       await this.#sendOne(id)
-      const note = this.#store.notes.get(id)
-      if (!note || note.trashed !== undefined || note.conflict === 'gone') throw new Refused(409, 'gone')
+      const note = await this.#one(id, now => now)
+      // The list may have found a different note with the same text.
+      if (!note || note.trashed !== undefined || note.conflict === 'gone' || note.path !== from && note.path !== to) throw new Refused(409, 'gone')
       if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
       if (note.path === to) return
       await this.#move(vault, note.path, to)

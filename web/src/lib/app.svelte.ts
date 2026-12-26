@@ -771,13 +771,17 @@ export class App {
     this.#sync.retry()
   }
 
-  async trash(id = this.open) {
+  async trash(id = this.open, path = id && this.store.note(id)?.path) {
     if (!id) return
     if (!this.store.note(id)) return this.say(MISSING)
     if (this.#listTimer) this.#refresh() // it may not have this note yet
     const at = this.list.findIndex(note => note.id === id)
     try {
-      const kept = await this.store.trash(id)
+      const kept = await this.store.trash(id, note => {
+        // Another window may only have guessed where this note went.
+        if (note.path !== path) throw new Refused(409, 'gone')
+        return true
+      })
       this.#refresh()
       if (id !== this.open) return void (this.#offerUndo('Moved to trash', id), this.#sync.soon(0))
       const next = at < 0 ? undefined : this.list[at] ?? this.list[at - 1]
@@ -786,7 +790,7 @@ export class App {
       else this.#showFirst()
       if (kept) this.#offerUndo('Moved to trash', id)
       this.#sync.soon(0)
-    } catch { this.say('This device could not save that. Its storage may be full.') }
+    } catch (error) { this.say(why(error)) }
   }
 
   /** Every folder, also those with nothing in them. */
@@ -856,7 +860,8 @@ export class App {
       } else if (before?.done && (id === undefined && within(from, before.from) || within(to, before.from))) {
         return 'An earlier move went through after all. Look at the names again.'
       } else {
-        if (id !== undefined) moving.from = from = this.store.note(id)?.path ?? from // it may have moved since the owner saw it, and the links with it
+        // Only a move we asked for can change the place that the owner saw.
+        if (id !== undefined && before?.done && before.id === id) moving.from = from = before.to
         this.#moving = links || id !== undefined ? moving : null
         if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
         if (this.#moving && this.store.server.etag && !this.#sync.partly) {
@@ -868,7 +873,7 @@ export class App {
         }
         await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
         if (id === undefined) await this.#sync.moveFolder(from, to)
-        else if (!await this.store.rename(id, to)) await this.#sync.move(id, to)
+        else if (!await this.store.rename(id, to)) await this.#sync.move(id, from, to)
         else this.#sync.soon(0) // the server may take it under this name
         await this.#relink()
         await this.store.flush() // the next move, here or in another window, begins with the new links

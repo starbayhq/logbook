@@ -32,6 +32,14 @@ In Claude Code:
 
 ${code(connect)}
 
+In Codex, the same goes at the end of \`~/.codex/config.toml\`:
+
+\`\`\`toml
+[mcp_servers.logbook]
+url = "https://ADDRESS/mcp"
+http_headers = { Authorization = "Bearer KEY" }
+\`\`\`
+
 Most other agents take the same two things in a JSON file:
 
 \`\`\`json

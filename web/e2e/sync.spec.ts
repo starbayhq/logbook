@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 /** How many notes there are in each list that the server sends to this page. */
 function listed(page: Page): number[] {
@@ -99,7 +99,6 @@ test('closing before a full device can say no warns about the last words', async
 test('the last letters are there when the page goes away while they are typed', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  await expect(page.locator('.sync')).toHaveText('Synced')
   let all = ''
   // Before the first write, in the middle of one, and after it.
   for (const pause of [0, 1, 3, 8, 20, 60]) {
@@ -122,7 +121,7 @@ test('the last letters are there when the page goes away while they are typed', 
   expect(laptop.problems).toEqual([])
 })
 
-test('words typed before all notes were read are there when the page goes away', async ({ harbor }) => {
+for (const hidden of [false, true]) test(`words typed before all notes were read are ${hidden ? 'sent when the window is hidden by then' : 'there when the page goes away'}`, async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await page.keyboard.type('One')
@@ -132,31 +131,18 @@ test('words typed before all notes were read are there when the page goes away',
   await expect(field(page)).toHaveValue('One')
   await field(page).press('Control+End')
   await page.keyboard.type(' and two')
-  await page.reload()
-  await expect(field(page)).toHaveValue('One and two')
-  await readAll(page)
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
-  expect(laptop.problems).toEqual([])
-})
-
-test('words typed before all notes were read are sent when the window is hidden by then', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  await page.keyboard.type('One')
-  await expect(status(page)).toHaveText('Synced')
-  await holdNotes(page)
-  await page.reload()
-  await expect(field(page)).toHaveValue('One')
-  await field(page).press('Control+End')
-  await page.keyboard.type(' and two')
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await readAll(page, 'notes')
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([]) // they are in the note
-  expect(harbor.read(harbor.files()[0])).toBe('One\n')
+  if (hidden) {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await readAll(page, 'notes')
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([]) // they are in the note
+    expect(harbor.read(harbor.files()[0])).toBe('One\n')
+  } else {
+    await page.reload()
+    await expect(field(page)).toHaveValue('One and two')
+  }
   await readAll(page)
   await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
   expect(laptop.problems).toEqual([])
@@ -205,8 +191,9 @@ test('what a window left while the device was full becomes one note, and only on
   await field(a).fill('start and more there')
   await expect(status(a)).toHaveText('Saved on device')
   await b.reload() // it takes over what it left, and has no room for it yet
-  await b.waitForTimeout(500)
+  await expect(status(b)).toHaveText('Not saved')
   await b.evaluate(() => { window.name = '' })
+  await expect(status(b)).toHaveText('Saved on device') // if the server had the other words by now, the owner would be asked
   const files = () => harbor.files().map(file => harbor.read(file)).sort()
   harbor.wire = 'fine'
   await expect.poll(files, { timeout: 20_000 }).toEqual(['start and more here\n', 'start and more there\n'])
@@ -230,13 +217,10 @@ test('what a window left and nobody can read does not keep Logbook from starting
 
 test('a proxy that changes every tag does not keep a device asking', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
-  const { page } = await harbor.device()
+  const laptop = await harbor.device()
   let asked = 0
-  await page.route('**/api/wait', route => route.fulfill({ status: 204, headers: { etag: `"${asked++}"` } }))
-  await page.goto('/log')
-  await page.getByLabel('Access key').fill(harbor.key)
-  await page.keyboard.press('Enter')
-  await expect(page.locator('.sync')).toHaveText('Synced')
+  await laptop.page.route('**/api/wait', route => route.fulfill({ status: 204, headers: { etag: `"${asked++}"` } }))
+  const page = await laptop.signIn()
   await page.waitForTimeout(4000)
   expect(asked).toBeLessThan(4)
 })
@@ -249,12 +233,9 @@ test('a change that was undone before this device asked for it does not end the 
   const page = await laptop.signIn('/')
   const names = page.locator('.row .name')
   await expect.poll(() => harbor.waits).toBe(1)
-  let go = () => {}
-  const undone = new Promise<void>(resolve => { go = resolve })
-  let asked = false
-  harbor.before = path => { if (path === '/api/notes') { asked = true; return undone } }
+  const { asked, go } = hold(harbor, '/api/notes')
   await use('write', 'Pier.md')
-  await expect.poll(() => asked).toBe(true)
+  await asked
   await use('trash', 'Pier.md')
   go()
   await expect.poll(() => harbor.waits).toBe(1)
@@ -279,7 +260,7 @@ test('the server saves, but its answers get lost', async ({ harbor }) => {
   await page.keyboard.type(' three')
   await page.waitForTimeout(300)
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.files()).toHaveLength(1)
   expect(harbor.read(harbor.files()[0])).toBe('one two three\n')
@@ -467,8 +448,10 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
     await page.getByRole('button', { name: 'Move to trash' }).click()
     await expect(page.getByText('The server has a problem. Try again later.')).toBeVisible()
     expect(harbor.read('Shut/Plan.md')).toBe('one\n')
-    await page.waitForTimeout(3000)
-    if (!safari) expect(tries).toBeLessThan(4) // the waits grow
+    if (!safari) {
+      await page.waitForTimeout(3000)
+      expect(tries).toBeLessThan(4) // the waits grow
+    }
   } finally { chmodSync(shut, 0o755) }
   await page.getByRole('button', { name: 'Try now' }).click()
   await expect.poll(() => harbor.read('Shut/Plan.md')).toBe('one two\n')
@@ -595,9 +578,6 @@ test('the trash, and taking it back', async ({ harbor }) => {
   await expect(page.locator('.row')).toHaveCount(1)
 })
 
-const ENTRY = 'Logs/2026-12-01-080000.md'
-const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
-const command = async (page: Page, key: string) => { await page.keyboard.press('Control+k'); await page.keyboard.press(key) }
 const review = (page: Page) => page.getByRole('region', { name: 'Needs review' })
 
 /** Another window. While it is busy, it hears of nothing from the first one, and leaves the sync to it. */
@@ -626,16 +606,6 @@ async function deaf(laptop: Awaited<ReturnType<Harbor['device']>>) {
   })
   const b = await laptop.window()
   return { b, busy: (now: boolean) => b.evaluate(now => (globalThis as unknown as { busy: (now: boolean) => void }).busy(now), now) }
-}
-
-/** Holds one kind of request until it is let go. */
-function hold(harbor: Harbor, path: string) {
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
-  const asked = new Promise<void>(resolve => {
-    harbor.before = url => { if (url === path) { resolve(); return held } }
-  })
-  return { asked, go }
 }
 
 for (const lost of [false, true]) test(`writing in one window while the other moves the note to the trash${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
@@ -788,7 +758,7 @@ test('unsent words do not go into another note that begins with the same text', 
   expect(harbor.read(ENTRY)).toBe('# Daily template\nNotes for Monday\n')
 })
 
-test('Quick Log asks which version to keep, and does not compare them', async ({ harbor }) => {
+for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a note outside Logs that a log may have become' : 'Quick Log asks which version to keep, and does not compare them', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
   await laptop.smallWindows()
@@ -798,29 +768,13 @@ test('Quick Log asks which version to keep, and does not compare them', async ({
   harbor.cut()
   await field(page).fill('one two')
   await expect(status(page)).toHaveText('Saved on device')
-  harbor.write(ENTRY, 'one three\n')
+  if (moved) rmSync(join(harbor.notes, ENTRY))
+  harbor.write(moved ? 'Projects/One.md' : ENTRY, moved ? 'one\n' : 'one three\n')
   harbor.wire = 'fine'
   await wake(page)
-  await expect(review(page).getByRole('button')).toHaveText(['Keep both', 'Keep only mine', 'Keep only the other'])
-})
-
-test('Quick Log does not write to a note outside Logs that a log may have become', async ({ harbor }) => {
-  harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  await laptop.smallWindows()
-  const page = await laptop.signIn('/log?small')
-  await page.locator('.row').first().click()
-  await expect(field(page)).toHaveValue('one')
-  harbor.cut()
-  await field(page).fill('one two')
-  await expect(status(page)).toHaveText('Saved on device')
-  rmSync(join(harbor.notes, ENTRY))
-  harbor.write('Projects/One.md', 'one\n')
-  harbor.wire = 'fine'
-  await wake(page)
-  await expect(status(page)).toHaveText('Needs review')
+  await expect(review(page).getByRole('button')).toHaveText(moved ? ['Keep it', 'Remove it here too'] : ['Keep both', 'Keep only mine', 'Keep only the other'])
+  if (!moved) return
   await expect(page.locator('.scopes button', { hasText: 'Notes' })).toHaveText('Notes 2')
-  await expect(review(page).getByRole('button')).toHaveText(['Keep it', 'Remove it here too'])
   // A full window can.
   const full = await laptop.context.newPage()
   await full.goto('/log')
@@ -830,14 +784,19 @@ test('Quick Log does not write to a note outside Logs that a log may have become
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const how of ['arrives late', 'gets lost', 'gets lost and the page is loaded again']) test(`taking a change back while it is being saved, and the answer ${how}`, async ({ harbor }) => {
+for (const how of ['the answer arrives late', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('intermediate')
   await asked
-  await field(page).fill('original')
+  await field(page).fill(how.includes('Undo') ? '' : 'original')
+  if (how.includes('Undo')) {
+    await page.keyboard.press('Control+Shift+o')
+    await page.getByRole('button', { name: 'Undo' }).last().click()
+    await expect(field(page)).toHaveValue('original')
+  }
   await expect(status(page)).toHaveText('Saved on device')
   if (how.includes('lost')) harbor.wire = 'lose answers'
   go()
@@ -881,29 +840,6 @@ for (const how of ['changed', 'removed']) test(`typing the old text again while 
   await review(page).getByRole('button', { name: how === 'removed' ? 'Keep it' : 'Keep only mine' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('original\n')
   await expect(status(page)).toHaveText('Synced')
-})
-
-test('Undo after a note was emptied during a save, and the answer gets lost', async ({ harbor }) => {
-  harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  const { asked, go } = hold(harbor, '/api/save')
-  await field(page).fill('intermediate')
-  await asked
-  await field(page).fill('')
-  await page.keyboard.press('Control+Shift+o')
-  await page.getByRole('button', { name: 'Undo' }).last().click()
-  await expect(field(page)).toHaveValue('original')
-  await expect(status(page)).toHaveText('Saved on device')
-  harbor.wire = 'lose answers'
-  go()
-  await expect.poll(() => harbor.read(ENTRY)).toBe('intermediate\n')
-  harbor.wire = 'fine'
-  await wake(page)
-  await expect.poll(() => harbor.read(ENTRY)).toBe('original\n')
-  await expect(status(page)).toHaveText('Synced')
-  await expect(field(page)).toHaveValue('original')
-  expect(harbor.saves[0].text).toBe('intermediate\n')
 })
 
 for (const lost of [false, true]) test(`a note that is emptied during a save goes to the trash with its last words${lost ? ', also if the answer gets lost' : ''}`, async ({ harbor }) => {
@@ -1178,7 +1114,7 @@ test('a new version of the app arrives while a note is not synced', async ({ har
   await page.waitForSelector('meta[name=next]', { state: 'attached' })
   await expect(field(page)).toHaveValue('unsynced text more')
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(harbor.files()[0])).toBe('unsynced text more\n')
 })

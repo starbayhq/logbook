@@ -328,6 +328,48 @@ func TestAgentSaysTooLittle(t *testing.T) {
 	c.do("write", m{"path": "empty.md", "text": ""})
 }
 
+// With its version an agent can replace a whole note, so it comes only with the end of one.
+func TestAgentReplacesOnlyWhatItRead(t *testing.T) {
+	c := start(t, map[string]string{
+		"long.md": strings.Repeat(strings.Repeat("x", 99)+"\n", 1000) + "the end\n",
+		"line.md": "short\n" + strings.Repeat("x", 2*maxAnswer),
+		"plan.md": "# Now\none\n# Later\ntwo\n",
+	}).agent(Agent{})
+	for _, one := range []struct {
+		what    string
+		args    m
+		version bool
+	}{
+		{"a whole note", m{"paths": []string{"plan.md"}}, true},
+		{"its last lines", m{"paths": []string{"plan.md"}, "line": 3}, true},
+		{"the last section", m{"paths": []string{"plan.md"}, "heading": "Later"}, false},
+		{"the start of a long note", m{"paths": []string{"long.md"}}, false},
+		{"the end of it", m{"paths": []string{"long.md"}, "line": 900}, true},
+		{"a line that is too long", m{"paths": []string{"line.md"}, "line": 2}, false},
+	} {
+		if got := c.do("read", one.args); strings.Contains(got, "(version ") != one.version {
+			t.Errorf("%s: %q", one.what, got[:min(len(got), 200)])
+		}
+	}
+
+	version := c.version("long.md")
+	if got := c.do("edit", m{"path": "long.md", "append": "more"}); got != "Changed long.md." {
+		t.Error(got)
+	}
+	for _, version := range []string{version, ""} {
+		why := "read all of it"
+		if version != "" {
+			why = "another version now. Read it again"
+		}
+		c.refused(why, "write", m{"path": "long.md", "text": "new", "version": version})
+		if got, _ := c.try("write", m{"path": "long.md", "text": "new", "version": version}); strings.Contains(got, c.version("long.md")) {
+			t.Error("the version is there without the text:", got)
+		}
+	}
+	c.do("write", m{"path": "long.md", "text": "new", "version": c.version("long.md")})
+	c.file("long.md", "new")
+}
+
 func TestAgentAsksTooMuch(t *testing.T) {
 	files := map[string]string{"long.md": strings.Repeat("whale\n", 40_000), "two.md": strings.Repeat("c", 3000) + "END\n", "trash/huge.md": strings.Repeat("whale\n", 400_000)}
 	for i := range 300 {

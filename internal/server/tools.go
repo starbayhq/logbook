@@ -68,7 +68,7 @@ var tools = []tool{
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"folder":{"type":"string","description":"Only this folder. Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
-		`Read notes together. Each note starts with the same random code and ===. To replace it, write needs its version. To see what links here, use search with linksTo. For a PNG, JPEG, GIF, WebP or PDF give its name as in the note. `+careful,
+		`Read notes together. Each note starts with the same random code and ===. To replace it, write needs the version that comes with its end. To see what links here, use search with linksTo. For a PNG, JPEG, GIF, WebP or PDF give its name as in the note. `+careful,
 		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"}`,
 		[]string{"paths"}, (*desk).read),
 	define("download", true,
@@ -697,7 +697,7 @@ func (d *desk) read(in struct {
 			return "", err
 		}
 		from = max(from, max(1, in.Line)-1)
-		end, size := from, out.Len()
+		end, size, whole := from, out.Len(), in.Heading == ""
 		for end < to && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
 			end++
@@ -710,8 +710,13 @@ func (d *desk) read(in struct {
 			// One line that is longer than an answer.
 			lines[end] = strings.ToValidUTF8(lines[end][:maxAnswer], "") + "… (This line goes on. Search shows the part of it around a word.)\n"
 			end++
+			whole = false
 		}
-		fmt.Fprintf(&out, "%s %s  (version %s, %s, ", mark, p, version(note.Note), day(note.Note))
+		fmt.Fprintf(&out, "%s %s  (", mark, p)
+		if whole && end == len(lines) { // who stopped before the end must not replace what comes there
+			fmt.Fprintf(&out, "version %s, ", version(note.Note))
+		}
+		fmt.Fprintf(&out, "%s, ", day(note.Note))
 		if from > 0 || end < len(lines) {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
@@ -739,7 +744,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 				return "", err
 			}
 			if len(in.Version) < 10 || !strings.HasPrefix(found.Hash, in.Version) {
-				return "", advice("The note is at version " + version(found.Note) + " now. Read it again before you replace it.")
+				return "", advice("The note has another version now. Read it again before you replace it.")
 			}
 			base = found.Hash
 		}
@@ -750,7 +755,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 				in.Path = path.Join(d.vault.Logs(), fmt.Sprintf("%s-%d.md", d.now().Format("2006-01-02-150405"), i))
 				continue
 			}
-			return "", advice("There is a note at " + in.Path + " already. Use edit to change it, or read it and give its version to replace it.")
+			return "", advice("There is a note at " + in.Path + " already. Use edit to change it, or read all of it and give its version to replace it.")
 		}
 		if err != nil {
 			return "", err
@@ -824,7 +829,7 @@ func (d *desk) edit(in struct {
 			d.changed("edited", in.Path)
 			did = "Changed"
 		}
-		return fmt.Sprintf("%s %s, version %s.%s", did, in.Path, version(saved), again), nil
+		return fmt.Sprintf("%s %s.%s", did, in.Path, again), nil
 	}
 }
 

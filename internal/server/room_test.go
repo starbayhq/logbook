@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -32,7 +33,7 @@ func TestWhatCountsForAnAgent(t *testing.T) {
 	c := start(t, map[string]string{"a.md": "one\n", "b.md": "two\n"}).agent(Agent{})
 	now := time.Now()
 	c.inner.now = func() time.Time { return now }
-	long := strings.Repeat("x", 100_000)
+	long := strings.Repeat(strings.Repeat("x", 99)+"\n", 999) + strings.Repeat("x", 100)
 	for _, one := range []struct {
 		what string
 		run  func()
@@ -73,9 +74,21 @@ func TestWhatCountsForAnAgent(t *testing.T) {
 	}
 }
 
+// version reads a note up to its end, where an agent learns the version.
 func (c *client) version(p string) string {
 	c.t.Helper()
-	return regexp.MustCompile(`version (\w+)`).FindStringSubmatch(c.do("read", m{"paths": []string{p}}))[1]
+	line := "1"
+	for {
+		text := c.do("read", m{"paths": []string{p}, "line": json.Number(line)})
+		if found := regexp.MustCompile(`=== .*\(version (\w+)`).FindStringSubmatch(text); found != nil {
+			return found[1]
+		}
+		next := regexp.MustCompile(`=== To read on, use line (\d+)\.\n$`).FindStringSubmatch(text)
+		if next == nil {
+			c.t.Fatalf("%s ends without a version: %q", p, text[:min(len(text), 200)])
+		}
+		line = next[1]
+	}
 }
 
 // refusedAll tries everything that changes something, and then what still has to work.

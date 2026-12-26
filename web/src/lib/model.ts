@@ -154,6 +154,8 @@ export const sending = (note: Note, hash: string): Note =>
  *  keeps the time it was written, so the list does not change its order. */
 export function accepted(note: Note, hash: string, text: string): Note {
   const { agent: _agent, sent: _sent, ...rest } = note
+  // Meanwhile the owner was asked about somebody else's words. They are in this text too, so now it is the other version.
+  if (note.conflict && note.conflict !== 'gone') return { ...rest, conflict: { hash, text, modified: note.conflict.modified } }
   return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
 }
 

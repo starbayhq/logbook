@@ -85,6 +85,9 @@ test('writing while a change comes in', () => {
   assert.deepEqual(edited(both, { text: 'a 1 2\nb', at: 6, from: typed }, id, none).map(textOf), ['a 1 2\nB'])
   const clash = edited(both, { text: 'a 1\nb 2', at: 6, from: typed }, id, none)
   assert.deepEqual(clash.map(one => [one.draft, one.conflict]), [['a 1\nb 2', { ...other, modified: 5, agent: undefined }]])
+  // Meanwhile a save brings both to the server. That settles nothing, and the next list neither.
+  const saved = version('a 1\nB\n', 5), late = accepted(clash[0], saved.hash, saved.text)
+  for (const asks of [late, received(late, saved)]) assert.deepEqual([asks.draft, asks.conflict], ['a 1\nb 2', saved])
   // The same, but the change was this device's own save.
   const own = accepted({ ...before, draft: 'x', rev: 4 }, '#x\n', 'x\n')
   assert.equal(edited(own, { text: 'x y', at: 5, from: { ...before, draft: 'x', rev: 4 } }, id, none)[0].conflict, undefined)

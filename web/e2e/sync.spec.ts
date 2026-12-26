@@ -448,10 +448,8 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
     await page.getByRole('button', { name: 'Move to trash' }).click()
     await expect(page.getByText('The server has a problem. Try again later.')).toBeVisible()
     expect(harbor.read('Shut/Plan.md')).toBe('one\n')
-    if (!safari) {
-      await page.waitForTimeout(3000)
-      expect(tries).toBeLessThan(4) // the waits grow
-    }
+    await page.waitForTimeout(3000) // or the second try comes just before the click
+    if (!safari) expect(tries).toBeLessThan(4) // the waits grow
   } finally { chmodSync(shut, 0o755) }
   await page.getByRole('button', { name: 'Try now' }).click()
   await expect.poll(() => harbor.read('Shut/Plan.md')).toBe('one two\n')

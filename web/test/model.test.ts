@@ -100,8 +100,12 @@ test('what a closed window left is written only once', () => {
   assert.equal(unwritten(both, edit), null)
   assert.equal(unwritten(page, edit), edit)
   // Then the owner took it back, and that was only in memory.
-  const left = unwritten(both, { text: 'a', at: 5.2, from: page }, edit)
-  assert.deepEqual(edited(both, left!, id, none).map(textOf), ['a\n- theirs'])
+  const back = { text: 'a', at: 5.2, from: page }
+  assert.deepEqual(edited(both, unwritten(both, back, edit)!, id, none).map(textOf), ['a\n- theirs'])
+  // Another window took over something newer before this one was heard of.
+  const later = received(both, version('a\n- theirs\n- more\n', 99))
+  assert.equal(unwritten(later, edit), null)
+  assert.deepEqual(edited(later, unwritten(later, back, edit)!, id, none).map(textOf), ['a\n- theirs\n- more'])
 })
 
 test('two windows of one device', () => {

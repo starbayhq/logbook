@@ -24,6 +24,8 @@ export interface Note {
    *  is only a guess where the note went. */
   rev: number
   modified: number
+  /** The last edit that is in it, see Edit. */
+  typed?: number
   /** Hashes that went to the server without an answer. If the server turns out
    *  to have one of them, that is this device's own work and not a conflict. */
   sent?: string[]
@@ -77,7 +79,7 @@ export function isDue(note: Note, now: number): boolean {
 }
 
 export function newNote(id: string, path: string, text: string, now: number): Note {
-  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now }
+  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now, typed: now }
 }
 
 function clean(note: Note): Note {
@@ -110,10 +112,10 @@ export interface Edit { text: string; /** No other edit has the same. */ at: num
 /** Puts an edit into the note as it is stored now, which can be newer than the
  *  one the edit was made in. The second note is a copy that keeps both. */
 export function edited(stored: Note | undefined, edit: Edit, newId: () => string, taken: () => Iterable<string>): Note[] {
-  const { text, at, from } = edit
-  const gone = (more: Partial<Note>): Note => ({ ...clean(from), draft: text, rev: from.rev + 1, modified: at, conflict: 'gone', ...more })
+  const { text, at, from } = edit, when = { modified: at, typed: at }
+  const gone = (more: Partial<Note>): Note => ({ ...clean(from), draft: text, rev: from.rev + 1, ...when, conflict: 'gone', ...more })
   if (!stored) {
-    if (from.base === null) return [{ ...from, draft: text, rev: from.rev + 1, modified: at }]
+    if (from.base === null) return [{ ...from, draft: text, rev: from.rev + 1, ...when }]
     // It was removed on the server while the owner was writing in it.
     return [gone({})]
   }
@@ -126,13 +128,13 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   const now = textOf(stored), both = same || now === text ? text : stored.trashed || stored.conflict ? null : together(textOf(from), text, now)
   if (both !== null) {
     const { refused: _refused, ...rest } = stored
-    const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, both)
+    const next = withDraft({ ...rest, rev: stored.rev + 1, ...when }, both)
     if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === both) return [adopted(next, next.conflict)]
     return [next]
   }
   if (!stored.trashed && (stored.draft === null || now === together(toEditor(from.raw), textOf(from), toEditor(stored.raw)))) {
     // All of it is on the server or in these words, so nothing else can get lost.
-    return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, modified: at,
+    return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, ...when,
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
   return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
@@ -143,10 +145,10 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
 export const after = (note: Note, { text, from }: Omit<Edit, 'at'>): Note => textOf(note) === text ? note : { ...from, draft: text }
 
 /** What is still to write of an edit that a window left when it closed. Before is the one that was being
- *  written at that moment. The time in the note tells which of them got there. Null: all of it did. */
+ *  written at that moment. The note tells which of them got there. Null: all of it did. */
 export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Edit, 'from'>): Edit | null {
   if (!stored) return edit
-  const done = [before, edit].find(one => one?.at === stored.modified)
+  const done = [before, edit].find(one => one?.at === stored.typed)
   if (textOf(stored) === edit.text || done?.text === edit.text) return null
   return done ? { ...edit, from: after(stored, { ...done, from: edit.from }) } : edit
 }

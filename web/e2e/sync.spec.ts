@@ -190,7 +190,7 @@ test('what a window left while the device was full becomes one note, and only on
   await laptop.context.addInitScript(() => {
     const put = IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put = function (...args) {
-      if (name === 'full' && this.name === 'notes') throw new DOMException('No room', 'QuotaExceededError')
+      if (window.name === 'full' && this.name === 'notes') throw new DOMException('No room', 'QuotaExceededError')
       return put.apply(this, args)
     }
   })
@@ -199,14 +199,14 @@ test('what a window left while the device was full becomes one note, and only on
   await expect(field(b)).toHaveValue('start')
   await laptop.readyOffline()
   harbor.cut()
-  await b.evaluate(() => { name = 'full' })
+  await b.evaluate(() => { window.name = 'full' })
   await field(b).fill('start and more here')
   await expect(status(b)).toHaveText('Not saved')
   await field(a).fill('start and more there')
   await expect(status(a)).toHaveText('Saved on device')
   await b.reload() // it takes over what it left, and has no room for it yet
   await b.waitForTimeout(500)
-  await b.evaluate(() => { name = '' })
+  await b.evaluate(() => { window.name = '' })
   const files = () => harbor.files().map(file => harbor.read(file)).sort()
   harbor.wire = 'fine'
   await expect.poll(files, { timeout: 20_000 }).toEqual(['start and more here\n', 'start and more there\n'])

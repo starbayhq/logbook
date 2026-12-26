@@ -1,5 +1,6 @@
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Page } from '@playwright/test'
 import { expect, field, holdNotes, newNote, readAll, safari, status, test } from './harbor.ts'
 import { writeSample } from './sample.ts'
 

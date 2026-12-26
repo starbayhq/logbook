@@ -276,7 +276,7 @@ for (const words of ['newer\n', '']) test('another note is opened before the fil
   await page.locator('.row', { hasText: 'older' }).click()
   await expect(field(page)).toHaveValue('older')
   await page.evaluate(() => dispatchEvent(new Event('read-it')))
-  const others = () => harbor.files().filter(file => file.endsWith('.md') && file !== older).map(file => harbor.read(file).replace(/-\w{4}\.zip\]\]\n+$/, ''))
+  const others = () => harbor.files().filter(file => file.endsWith('.md') && file !== older).map(file => harbor.read(file)!.replace(/-\w{4}\.zip\]\]\n+$/, ''))
   await expect.poll(others).toEqual([words + '[[late'])
   expect(harbor.read(older)).toBe('older\n')
   await expect(field(page)).toHaveValue('older')

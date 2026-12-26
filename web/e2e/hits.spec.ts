@@ -13,8 +13,8 @@ async function nearTop(page: Page, word: string) {
   const line = page.locator('article').getByText(word, { exact: true }).or(
     page.locator('.scroll:not([hidden]) :is(.md-bold, .md-italic)').filter({ hasText: new RegExp(word) }))
   await expect.poll(() => line.evaluate(one => {
-    const box = one.closest('article, .scroll')!.getBoundingClientRect(), line = one.getBoundingClientRect()
-    return (line.top + line.height / 2 - box.top) / box.height
+    const box = one.closest('article, .scroll')?.getBoundingClientRect(), line = one.getBoundingClientRect()
+    return box ? (line.top + line.height / 2 - box.top) / box.height : -1 // the page was painted again in between
   })).toBeCloseTo(0.25, 1)
 }
 

@@ -438,11 +438,15 @@ export class Store {
     return Boolean(note)
   }
 
-  /** Gives a note another path, if the server never heard of it. False: it did. */
-  async rename(id: string, path: string): Promise<boolean> {
+  /** Gives a note another path if the server never heard of it and it is still where the owner saw it. */
+  async rename(id: string, from: string, path: string): Promise<'local' | 'server' | 'gone'> {
     if (!await this.flush()) throw new Error('The device is full')
-    const [note] = await this.change([id], ([note]) => [note && isLocal(note) ? { ...note, path, refused: undefined } : undefined])
-    return Boolean(note)
+    const [note] = await this.change([id], ([note]) => {
+      if (!note || !isLocal(note)) return [note]
+      if (note.path !== from || note.trashed !== undefined) return [undefined]
+      return [{ ...note, path, refused: undefined }]
+    })
+    return !note ? 'gone' : isLocal(note) ? 'local' : 'server'
   }
 
   /** Reads the waiting files again. Another window may have added one. */

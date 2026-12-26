@@ -885,8 +885,12 @@ export class App {
         }
         await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
         if (id === undefined) await this.#sync.moveFolder(from, to)
-        else if (!await this.store.rename(id, to)) await this.#sync.move(id, from, to)
-        else this.#sync.soon(0) // the server may take it under this name
+        else {
+          const where = await this.store.rename(id, from, to)
+          if (where === 'gone') throw new Refused(409, 'gone')
+          if (where === 'server') await this.#sync.move(id, from, to)
+          else this.#sync.soon(0) // the server may take it under this name
+        }
         await this.#relink()
         await this.store.flush() // the next move, here or in another window, begins with the new links
       }

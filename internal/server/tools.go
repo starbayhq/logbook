@@ -505,14 +505,24 @@ func excerpt(text string, words []string, most, room int) string {
 		one := match{line: line, number: number, at: len(line)}
 		if len(words) > 0 {
 			lower := strings.ToLower(line)
+			at := len(lower)
 			for _, word := range words {
-				if at := strings.Index(lower, word); at >= 0 {
+				if i := strings.Index(lower, word); i >= 0 {
 					one.words++
-					one.at = min(one.at, at)
+					at = min(at, i)
 				}
 			}
 			if one.words == 0 {
 				continue
+			}
+			one.at = at
+			if len(lower) != len(line) { // a small letter can be longer or shorter than its capital
+				letters := utf8.RuneCountInString(lower[:at])
+				for one.at = range line {
+					if letters--; letters < 0 {
+						break
+					}
+				}
 			}
 		} else if strings.TrimSpace(line) == "" {
 			continue

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/starbayhq/logbook/internal/vault"
 )
@@ -397,6 +398,16 @@ func TestAgentReadsPastTheEnd(t *testing.T) {
 	text := c.do("read", m{"paths": []string{"short.md", "long.md"}, "line": 3})
 	if !strings.Contains(text, "=== short.md: This note ends at line 2.") || !strings.Contains(text, "# Crew\nhere") {
 		t.Error(text)
+	}
+}
+
+// A small letter can be longer or shorter than its capital, and İstanbul begins with one.
+func TestAnExcerptShowsTheWordInALongLine(t *testing.T) {
+	for _, letter := range []string{"İ", "Ⱥ", "\u212a", "x"} {
+		line := strings.Repeat(letter, 400) + " harbor " + strings.Repeat("灯", 400)
+		if got := excerpt(line, []string{"harbor"}, 1, maxAnswer); !strings.Contains(got, "harbor") || !utf8.ValidString(got) {
+			t.Errorf("%s: %s", letter, got)
+		}
 	}
 }
 

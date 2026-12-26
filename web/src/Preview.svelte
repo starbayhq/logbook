@@ -38,6 +38,14 @@
     return { ...told(one), note: one.note, where: isTimed(path) ? shortDate(modified, new Date()) : folder(path) }
   }))
 
+  /** When Show all goes away, the next link takes its place. */
+  async function showAll() {
+    every = note.id
+    all = true
+    await tick()
+    page.querySelectorAll<HTMLAnchorElement>('.from a')[FEW]?.focus()
+  }
+
   /** The addresses of files on this page that wait on this device, by name. */
   let waiting = new Map<string, string>()
 
@@ -267,7 +275,7 @@
           </li>
         {/each}
       </ul>
-      {#if from.length > rows.length}<button class="link" onclick={() => { every = note.id; all = true }}>Show all {from.length.toLocaleString()}</button>{/if}
+      {#if from.length > rows.length}<button class="link" onclick={showAll}>Show all {from.length.toLocaleString()}</button>{/if}
     </section>
   {/if}
 </article>

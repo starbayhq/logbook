@@ -345,6 +345,18 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
+test('the keys go on at the first new link after Show all', async ({ harbor }) => {
+  harbor.write('Crew.md', 'They row.\n')
+  for (let i = 0; i < 15; i++) harbor.write('Trip ' + i + '.md', 'With [[Crew]].\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Crew.md')
+  const from = page.getByRole('region', { name: 'Linked from' })
+  await from.getByRole('button', { name: 'Show all 15' }).press('Enter')
+  await expect(from.getByRole('link').nth(10)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(path(page)).toHaveText(/^Trip /)
+})
+
 test('a note with very many links to it shows the latest first', async ({ harbor }) => {
   harbor.write('Crew.md', 'They row.\n')
   for (let i = 10; i < 40; i++) {

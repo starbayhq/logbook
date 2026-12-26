@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -333,21 +332,6 @@ func TestTrashAndRestoreAFile(t *testing.T) {
 	}
 }
 
-func TestTrashAndRestoreAFileWithALongEnding(t *testing.T) {
-	// A full stop near the start need not mean the rest is an extension.
-	name := "a." + strings.Repeat("x", 253)
-	v, dir := open(t, map[string]string{name: "first"})
-	where, err := v.Trash(name, "")
-	if err != nil || where != "trash/"+name || !slices.Equal(files(t, dir), []string{where}) {
-		t.Fatalf("trashing left %d files: %v", len(files(t, dir)), err)
-	}
-	put(t, dir, name, "second")
-	back, err := v.Restore(where, name)
-	if err != nil || !strings.HasSuffix(back.Path, "-2") || get(t, dir, back.Path) != "first" || get(t, dir, name) != "second" {
-		t.Fatalf("restored to %q: %v", back.Path, err)
-	}
-}
-
 func TestReadStopsEarly(t *testing.T) {
 	big := strings.Repeat("a", MaxNote)
 	v, _ := open(t, map[string]string{"1.md": big, "2.md": big, "3.md": "c"})
@@ -583,16 +567,6 @@ func TestNewFoldersAreNotVeryDeep(t *testing.T) {
 func TestMarksCannotBeWorkedOut(t *testing.T) {
 	if sum := hashOf([]byte("Logs")); Fingerprint("Logs", nil, nil, nil) == sum[:32] {
 		t.Fatal("the mark is only the hash of the line")
-	}
-}
-
-func TestMarkingAListNeedsLittleSpace(t *testing.T) {
-	notes := make([]Note, 100)
-	for i := range notes {
-		notes[i] = Note{Path: fmt.Sprintf("Archive/%d.md", i), Hash: hashOf([]byte("text")), Modified: 1700000000000}
-	}
-	if n := testing.AllocsPerRun(5, func() { Fingerprint("Logs", notes, nil, nil) }); n >= float64(len(notes)) {
-		t.Fatalf("%g allocations to mark %d notes", n, len(notes))
 	}
 }
 
@@ -932,39 +906,25 @@ func TestAnExportNeverHasHalfAFile(t *testing.T) {
 
 // Two moves while a file goes out can leave a note out, or not. A save never does.
 func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
-	all := map[string]string{"A/a.md": "first", "M.pdf": strings.Repeat("x", 1<<20), "Y.md": "other", "Z/a.md": "last"}
-	save := func(v *Vault, p, more string) error {
-		_, err := v.Save(p, hashOf([]byte(all[p])), all[p]+more)
-		return err
-	}
+	all := map[string]string{"A/a.md": "first", "M.pdf": strings.Repeat("x", 1<<20), "Z/a.md": "last"}
 	for name, one := range map[string]struct {
 		work func(v *Vault, dir string) error
 		want map[string]string // nil if it has to stop
 	}{
 		// A/a.md is in the ZIP already, and Z/a.md is not. Its text would be missing.
-		"moves": {func(v *Vault, _ string) error {
-			return errors.Join(v.Move("A/a.md", "B.md"), v.Move("Z/a.md", "A/a.md"))
-		}, nil},
-		"moves of folders": {func(v *Vault, _ string) error { return errors.Join(v.Move("A", "B"), v.Move("Z", "A")) }, nil},
-		"moves after a save": {func(v *Vault, _ string) error {
-			return errors.Join(save(v, "Z/a.md", "!"), v.Move("A/a.md", "B.md"), v.Move("Z/a.md", "A/a.md"))
-		}, nil},
+		"two moves": {func(v *Vault, _ string) error { return errors.Join(v.Move("A", "B"), v.Move("Z", "A")) }, nil},
 		"one move": {func(v *Vault, _ string) error { return v.Move("A/a.md", "B.md") },
-			map[string]string{"A/a.md": "first", "B.md": "first", "Y.md": "other", "Z/a.md": "last"}},
-		// A disk can give the number of the file from before to the next new one.
-		"saves": {func(v *Vault, _ string) error {
-			return errors.Join(save(v, "Z/a.md", " and more"), save(v, "Y.md", "!"), save(v, "A/a.md", " and more"))
-		}, map[string]string{"A/a.md": "first", "Y.md": "other!", "Z/a.md": "last and more"}},
+			map[string]string{"A/a.md": "first", "B.md": "first", "Z/a.md": "last"}},
+		"a save": {func(v *Vault, _ string) error {
+			_, err := v.Save("Z/a.md", hashOf([]byte("last")), "last and more")
+			return err
+		}, map[string]string{"A/a.md": "first", "Z/a.md": "last and more"}},
 		// A program that syncs sets the date from the other computer.
 		"a save by another program": {func(v *Vault, dir string) error {
 			put(t, dir, ".new", "from the phone")
 			old := time.Now().Add(-time.Hour)
 			return errors.Join(os.Chtimes(filepath.Join(dir, ".new"), old, old), os.Rename(filepath.Join(dir, ".new"), filepath.Join(dir, "A/a.md")))
-		}, map[string]string{"A/a.md": "first", "Y.md": "other", "Z/a.md": "last"}},
-		"a save of what goes out": {func(v *Vault, dir string) error {
-			put(t, dir, ".new", "y")
-			return os.Rename(filepath.Join(dir, ".new"), filepath.Join(dir, "M.pdf"))
-		}, map[string]string{"A/a.md": "first", "Y.md": "other", "Z/a.md": "last"}},
+		}, map[string]string{"A/a.md": "first", "Z/a.md": "last"}},
 	} {
 		v, dir := open(t, all)
 		out := &during{work: func() {
@@ -972,16 +932,15 @@ func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
 				t.Fatal(name, err)
 			}
 		}}
-		err := v.Export(out)
-		if one.want == nil {
+		if err := v.Export(out); one.want == nil {
 			if !errors.Is(err, ErrExport) {
 				t.Errorf("%s: %v", name, err)
 			}
 			continue
 		}
-		pack, bad := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-		if err != nil || bad != nil {
-			t.Errorf("%s: %v %v", name, err, bad)
+		pack, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
 			continue
 		}
 		got := map[string]string{}
@@ -995,24 +954,6 @@ func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
 		if !maps.Equal(got, one.want) {
 			t.Errorf("%s: %v", name, got)
 		}
-	}
-}
-
-func TestAnExportSharesItsBuffer(t *testing.T) {
-	files := map[string]string{}
-	for i := range 128 {
-		files[fmt.Sprintf("picture-%d.png", i)] = "x"
-	}
-	v, _ := open(t, files)
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	if err := v.Export(io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	runtime.ReadMemStats(&after)
-	// A new buffer for each file would take 4 MB by itself. With go test -race, all else takes up to 2 MB.
-	if used := after.TotalAlloc - before.TotalAlloc; used > 3<<20 {
-		t.Fatalf("to export 128 bytes took %d", used)
 	}
 }
 

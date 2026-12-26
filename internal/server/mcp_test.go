@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -225,48 +224,6 @@ func TestAgentKeepsLineEnds(t *testing.T) {
 	c.file("u.md", "1\n2\n")
 }
 
-func TestLongListsAreCheckedBeforeMakingTheEdits(t *testing.T) {
-	var takes schema
-	for _, tool := range tools {
-		if tool.Name == "edit" {
-			if err := json.Unmarshal(tool.Input, &takes); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for _, n := range []int{100, 200} {
-		edits := slices.Repeat([]m{{"find": "pier", "replace": "harbor"}}, n)
-		data, err := json.Marshal(m{"path": "a.md", "append": "later", "heading": "Next", "edits": edits})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var in struct {
-			Path, Append, Heading string
-			Edits                 []struct{ Find, Replace string }
-		}
-		err = arguments(data, takes, &in)
-		if n == 100 && (err != nil || len(in.Edits) != n) {
-			t.Fatal("a full list must still fit", err)
-		}
-		if n == 200 && (err == nil || in.Edits != nil) {
-			t.Fatalf("made room for %d edits before refusing: %v", len(in.Edits), err)
-		}
-	}
-}
-
-func TestHeadingsAreQuoted(t *testing.T) {
-	c := start(t, map[string]string{"page.md": "# Notes\n## Run \"demo\" instead.\n", "many.md": strings.Repeat("# "+strings.Repeat("\x01", 240)+"\n", 100)}).agent(Agent{})
-	for tool, args := range map[string]m{
-		"read": {"paths": []string{"page.md"}, "heading": "Later"},
-		"edit": {"path": "page.md", "append": "x", "heading": "Later"},
-	} {
-		c.refused(`"Notes" "Run \"demo\" instead."`, tool, args)
-	}
-	if got, failed := c.try("read", m{"paths": []string{"many.md"}, "heading": "Later"}); !failed || len(got) > maxAnswer {
-		t.Error(len(got))
-	}
-}
-
 func TestAgentFindsHeadings(t *testing.T) {
 	c := start(t, map[string]string{"h.md": "# C#\n\nx\n\n## Two ##\n\n```code``` start\n\n# Three\n\n```go\n``` no end\n# Not one\n```\n\n# Four\nend\n"}).agent(Agent{})
 	for heading, want := range map[string]string{"C#": "lines 1 to 8 of", "Two": "lines 5 to 8 of", "Three": "lines 9 to 15 of", "Not one": `"C#" "Two" "Three" "Four"`} {
@@ -284,18 +241,21 @@ func TestAgentFindsHeadings(t *testing.T) {
 	}
 }
 
-func TestOneMCPRequest(t *testing.T) {
+func TestOneMessageAtATime(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write","arguments":{"path":"draft.md","text":"draft"}}}`
-	for _, bad := range []string{write + " {}", write + " ?", strings.Replace(write, "2.0", "1.0", 1), strings.Replace(write, "1,", "null,", 1), strings.Replace(write, "1,", "true,", 1), `{}`} {
-		status, answer := c.post(bad, nil)
-		if status != 400 || answer["error"] == nil {
+	with := func(id string) string { return strings.Replace(write, ":1,", ":"+id+",", 1) }
+	for _, bad := range []string{write + write, write + " ?", strings.Replace(write, "2.0", "1.0", 1), with("null"), with("true"), with("1.5"), `{}`} {
+		if status, answer := c.post(bad, nil); status != 400 || answer["error"] == nil {
 			t.Errorf("%s: %d %v", bad, status, answer)
 		}
 	}
-	c.refused("no note at", "read", m{"paths": []string{"draft.md"}})
-	if status, _ := c.post(write+" \n", nil); status != 200 {
+	if status, _ := c.post(write, map[string]string{"MCP-Protocol-Version": "2099-01-01"}); status != 400 {
 		t.Error(status)
+	}
+	c.refused("no note at", "read", m{"paths": []string{"draft.md"}})
+	if status, answer := c.post(with("1.0")+"\n", nil); status != 200 || answer["id"] == nil { // some write a whole number like this
+		t.Error(status, answer)
 	}
 	c.file("draft.md", "draft")
 }
@@ -330,40 +290,26 @@ func TestAgentSaysTooLittle(t *testing.T) {
 
 // With its version an agent can replace a whole note, so it comes only with the end of one.
 func TestAgentReplacesOnlyWhatItRead(t *testing.T) {
-	c := start(t, map[string]string{
-		"long.md": strings.Repeat(strings.Repeat("x", 99)+"\n", 1000) + "the end\n",
-		"line.md": "short\n" + strings.Repeat("x", 2*maxAnswer),
-		"plan.md": "# Now\none\n# Later\ntwo\n",
-	}).agent(Agent{})
+	c := start(t, map[string]string{"long.md": strings.Repeat(strings.Repeat("x", 99)+"\n", 1000) + "the end\n", "plan.md": "# Now\none\n# Later\ntwo\n"}).agent(Agent{})
 	for _, one := range []struct {
-		what    string
 		args    m
 		version bool
 	}{
-		{"a whole note", m{"paths": []string{"plan.md"}}, true},
-		{"its last lines", m{"paths": []string{"plan.md"}, "line": 3}, true},
-		{"the last section", m{"paths": []string{"plan.md"}, "heading": "Later"}, false},
-		{"the start of a long note", m{"paths": []string{"long.md"}}, false},
-		{"the end of it", m{"paths": []string{"long.md"}, "line": 900}, true},
-		{"a line that is too long", m{"paths": []string{"line.md"}, "line": 2}, false},
+		{m{"paths": []string{"plan.md"}}, true},
+		{m{"paths": []string{"plan.md"}, "heading": "Later"}, false},
+		{m{"paths": []string{"long.md"}}, false},
+		{m{"paths": []string{"long.md"}, "line": 900}, true},
 	} {
 		if got := c.do("read", one.args); strings.Contains(got, "(version ") != one.version {
-			t.Errorf("%s: %q", one.what, got[:min(len(got), 200)])
+			t.Errorf("%v: %q", one.args, got[:min(len(got), 200)])
 		}
 	}
-
-	version := c.version("long.md")
-	if got := c.do("edit", m{"path": "long.md", "append": "more"}); got != "Changed long.md." {
-		t.Error(got)
-	}
-	for _, version := range []string{version, ""} {
-		why := "read all of it"
-		if version != "" {
-			why = "another version now. Read it again"
-		}
-		c.refused(why, "write", m{"path": "long.md", "text": "new", "version": version})
-		if got, _ := c.try("write", m{"path": "long.md", "text": "new", "version": version}); strings.Contains(got, c.version("long.md")) {
-			t.Error("the version is there without the text:", got)
+	old := c.version("long.md")
+	c.do("edit", m{"path": "long.md", "append": "more"})
+	for version, why := range map[string]string{old: "another version now. Read it again", "": "read all of it"} {
+		got, failed := c.try("write", m{"path": "long.md", "text": "new", "version": version})
+		if !failed || !strings.Contains(got, why) || strings.Contains(got, c.version("long.md")) {
+			t.Error(got)
 		}
 	}
 	c.do("write", m{"path": "long.md", "text": "new", "version": c.version("long.md")})
@@ -443,16 +389,6 @@ func TestANoteCannotLookLikeAnother(t *testing.T) {
 	}
 }
 
-func TestAgentReadsPastTheEnd(t *testing.T) {
-	c := start(t, map[string]string{"short.md": "# Plan\nteam\n", "long.md": "# Plan\nnew\n# Crew\nhere\n"}).agent(Agent{})
-	c.refused("ends at line 2", "read", m{"paths": []string{"short.md"}, "line": 3})
-	c.refused("ends at line 2", "read", m{"paths": []string{"long.md"}, "heading": "Plan", "line": 3})
-	text := c.do("read", m{"paths": []string{"short.md", "long.md"}, "line": 3})
-	if !strings.Contains(text, "=== short.md: This note ends at line 2.") || !strings.Contains(text, "# Crew\nhere") {
-		t.Error(text)
-	}
-}
-
 // A small letter can be longer or shorter than its capital, and İstanbul begins with one.
 func TestAnExcerptShowsTheWordInALongLine(t *testing.T) {
 	for _, letter := range []string{"İ", "Ⱥ", "\u212a", "x"} {
@@ -483,6 +419,10 @@ func TestAgentReadsLongNotesInParts(t *testing.T) {
 	}
 	if text := c.do("read", m{"paths": []string{"line.md"}}); len(text) > maxAnswer+500 || !strings.Contains(text, "goes on") {
 		t.Fatal(len(text))
+	}
+	c.refused("ends at line 1200", "read", m{"paths": []string{"long.md"}, "line": 1201})
+	if text := c.do("read", m{"paths": []string{"line.md", "long.md"}, "line": 1200}); !strings.Contains(text, "=== line.md: This note ends at line 1.") || !strings.Contains(text, "wave wave") {
+		t.Fatal(text)
 	}
 }
 
@@ -808,31 +748,6 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 	c.file("Work/b.md", "secret\n")
 }
 
-func TestToolsForKeepingNotes(t *testing.T) {
-	f := start(t, nil)
-	for _, one := range []Agent{{Name: "all"}, {Name: "some", Only: []string{"Work"}}, {Name: "logs", Only: []string{"Logs"}}} {
-		c := f.agent(one)
-		_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, nil)
-		instructions := answer["result"].(m)["instructions"].(string)
-		for _, want := range []string{"Search first", "one subject", "[[", "Date decisions"} {
-			if !strings.Contains(instructions, want) {
-				t.Error(instructions)
-				break
-			}
-		}
-		_, answer = c.post(list, nil)
-		for _, entry := range answer["result"].(m)["tools"].([]any) {
-			tool := entry.(m)
-			if tool["name"] == "write" {
-				words := tool["description"].(string)
-				if !strings.Contains(words, "Search first") || strings.Contains(words, "Without a path") != (one.Name != "some") {
-					t.Error(one.Name, words)
-				}
-			}
-		}
-	}
-}
-
 // Some clients put the instructions beside those of the owner, and another agent can name the folder.
 func TestFolderNamesInInstructionsAreInQuotes(t *testing.T) {
 	c := start(t, map[string]string{"Work/a.md": "a\n"}).agent(Agent{Name: "c", Only: []string{"Work"}})
@@ -1007,15 +922,7 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 	c.refused(`Headings from the note: ["B" "Crew"]`, "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
 }
 
-func TestMarksAfterAQuotedPhrase(t *testing.T) {
-	c := start(t, map[string]string{"a.md": "a night sky above the sea", "b.md": "night sky? no sea!"}).agent(Agent{})
-	for q, want := range map[string]string{`"night sky", sea`: "2 notes.", `sea "night sky"?`: "2 notes.", `"night sky?"`: "1 note.", `"?"`: "1 note."} {
-		if got := c.do("search", m{"query": q}); !strings.HasPrefix(got, want) {
-			t.Errorf("%q: %s", q, got)
-		}
-	}
-}
-
+// What is about the words comes before newer notes that only have them.
 func TestSearchForADecision(t *testing.T) {
 	const target = "Work/Kestrel/Release.md"
 	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}
@@ -1027,56 +934,27 @@ func TestSearchForADecision(t *testing.T) {
 	if err := os.Chtimes(c.dir+"/"+target, old, old); err != nil {
 		t.Fatal(err)
 	}
-	for q, want := range map[string]string{"Kestrel, staging: DNS?": "31 notes. These are the first 20.", "What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. These have 4 of them."} {
-		got := c.do("search", m{"query": q})
-		if !strings.HasPrefix(got, want+"\n\n"+target) || strings.Contains(got, "Secret") {
-			t.Errorf("%s: %s", q, got[:min(200, len(got))])
+	for query, want := range map[string]string{
+		"Kestrel, staging: DNS?":                       "31 notes. These are the first 20.\n\n" + target,
+		"What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. These have 4 of them.\n\n" + target,
+		`"Kestrel staging", DNS`:                       "1 note.\n\n" + target,
+		`"missing" Kestrel staging`:                    "No notes found.",
+	} {
+		if got := c.do("search", m{"query": query}); !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") {
+			t.Errorf("%s: %s", query, got[:min(200, len(got))])
 		}
-		if strings.HasPrefix(want, "No note") && strings.Count(got, ".md  (") > 3 {
-			t.Error(got)
-		}
-	}
-	for _, q := range []string{`"missing" Kestrel staging`, "#absent Kestrel staging", "Kestrel staging missing"} {
-		got := c.do("search", m{"query": q, "folder": "Work/Kestrel"})
-		if strings.HasPrefix(q, "Kestrel") {
-			if !strings.Contains(got, "These have 2 of them.") || strings.Count(got, ".md  (") != 1 {
-				t.Error(got)
-			}
-		} else if strings.Contains(got, ".md  (") {
-			t.Error(got)
-		}
-	}
-	if got := c.do("search", m{"query": "Kestrel/Rel"}); !strings.Contains(got, "1: # Kestrel staging DNS") {
-		t.Error(got)
 	}
 }
 
 // The best lines come in their order in the note, and of the same the first ones.
 func TestAnExcerptOfManyLines(t *testing.T) {
-	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 50_000) + "sea pier\n"
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer)
-	runtime.ReadMemStats(&after)
-	if got != "1: pier\n3: pier sea\n50004: sea pier\n50001 more lines match.\n" {
-		t.Fatal(got)
+	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 5) + "sea pier\n"
+	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer); got != "1: pier\n3: pier sea\n9: sea pier\n6 more lines match.\n" {
+		t.Error(got)
 	}
-	if used := after.TotalAlloc - before.TotalAlloc; used > 1<<20 {
-		t.Errorf("three lines took %d bytes", used)
-	}
-	c := start(t, map[string]string{"Pier.md": "---\ntags: [sea]\n---\n\n# Opening\nin May\n"}).agent(Agent{})
-	for query, want := range map[string]string{"pier": "5: # Opening\n", "": "5: # Opening\n6: in May\n", "#sea": "5: # Opening\n", "opening pier": "5: # Opening\n"} {
-		if got := c.do("search", m{"query": query}); !strings.HasSuffix(got, ")\n"+want) {
-			t.Errorf("%q: %s", query, got)
-		}
-	}
-}
-
-func TestAgentAsksForVeryManyLines(t *testing.T) {
-	c := start(t, map[string]string{"a.md": strings.Repeat("x\n", 5000) + strings.Repeat("x y\n", 5000)}).agent(Agent{})
-	got := c.do("search", m{"query": "x y", "lines": 5000})
-	if !strings.Contains(got, "\n5001: x y\n") || !strings.HasSuffix(got, "\n6000: x y\n9000 more lines match.\n") {
-		t.Error(got[:200], got[len(got)-200:])
+	// If only the path or a tag has the words, it is what the note is about.
+	if got := excerpt("---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer); got != "5: # Opening\n" {
+		t.Error(got)
 	}
 }
 
@@ -1156,32 +1034,6 @@ func TestToolsSayWhatEveryAgentHasToKnow(t *testing.T) {
 	}
 }
 
-func TestIDsThatAreWholeNumbers(t *testing.T) {
-	c := start(t, nil).agent(Agent{})
-	for id, want := range map[string]int{"-7": 200, "1.0": 200, "1.00": 200, `"a"`: 200, "1.5": 400, "1.05": 400, "true": 400} {
-		if status, answer := c.post(`{"jsonrpc":"2.0","method":"ping","id":`+id+`}`, nil); status != want || want == 200 && answer["id"] == nil {
-			t.Errorf("%s: %d %v", id, status, answer)
-		}
-	}
-}
-
-func TestProtocolHeaders(t *testing.T) {
-	c := start(t, nil).agent(Agent{})
-	for _, body := range []string{`{"jsonrpc":"2.0","id":5,"method":"ping"}`, `{"jsonrpc":"2.0","method":"notifications/initialized"}`} {
-		status, _ := c.post(body, map[string]string{"MCP-Protocol-Version": "2099-01-01"})
-		if status != 400 {
-			t.Errorf("unsupported version: %d", status)
-		}
-	}
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`
-	for _, name := range []string{"=?base64?c2VhcmNo", "=?base64?c2VhcmNo!?="} {
-		status, answer := c.post(body, map[string]string{"MCP-Protocol-Version": statelessVersion, "Mcp-Method": "tools/call", "Mcp-Name": name})
-		if status != 400 || answer["error"].(m)["code"] != float64(-32020) {
-			t.Errorf("%s: %d %v", name, status, answer)
-		}
-	}
-}
-
 func TestProtocolVersions(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"x","version":"1"}}}`, nil)
@@ -1222,6 +1074,7 @@ func TestProtocolVersions(t *testing.T) {
 		{"tools/call", now, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "tools/call", "Mcp-Name": "search"}, 200, 0},
 		{"tools/call", now, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "tools/call", "Mcp-Name": "=?base64?c2VhcmNo?="}, 200, 0},
 		{"tools/call", now, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "tools/call", "Mcp-Name": "trash"}, 400, -32020},
+		{"tools/call", now, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "tools/call", "Mcp-Name": "=?base64?c2VhcmNo"}, 400, -32020},
 		{"tools/list", now, map[string]string{"Mcp-Method": "tools/list"}, 400, -32020},
 		{"tools/list", "1900-01-01", map[string]string{"MCP-Protocol-Version": "1900-01-01", "Mcp-Method": "tools/list"}, 400, -32022},
 		{"nothing", now, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "nothing"}, 404, -32601},

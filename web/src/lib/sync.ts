@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
+import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
@@ -279,6 +279,13 @@ export class Sync {
 
   /** What the note says and what it said before. */
   versions = (id: string): Promise<Past[]> => this.#alone(async vault => versions(vault, (await this.#agreed(id)).path))
+
+  /** The note says again what it said in the version with this ID, if the server still has what it says here. */
+  bringBack = ({ path, base }: Note, id: string): Promise<string> => this.#alone(async vault => {
+    const text = await version(vault, path, id, base!).catch(error => { throw error.current ? new Refused(409, 'changed') : error })
+    await this.#take()
+    return text
+  })
 
   /** Asks for a move. This is written down first, as the answer may never arrive. The next list tells how it went. */
   async #move(vault: string, from: string, to: string) {

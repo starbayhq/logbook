@@ -139,8 +139,8 @@ export const save = (vault: string, path: string, base: string, text: string) =>
  *  knows who wrote it. */
 export interface Past { id?: string; modified: number; lines: number; owner?: boolean; agent?: string }
 export const versions = async (vault: string, path: string) => (await change<{ versions: Past[] }>(vault, '/api/history', { path })).versions
-/** Back: it comes back now, so the next save keeps what it replaces. */
-export const version = async (vault: string, path: string, id: string, back = false) => (await change<{ text: string }>(vault, '/api/history', { path, id, back })).text
+/** With a base, the note says it again, if it still has that hash. */
+export const version = async (vault: string, path: string, id: string, base?: string) => (await change<{ text: string }>(vault, '/api/history', { path, id, base })).text
 /** Deletes the version with this ID and all before it. */
 export const forget = (vault: string, path: string, id: string) => change<unknown>(vault, '/api/history/forget', { path, id })
 /** Base is empty for a file that is not a note. */

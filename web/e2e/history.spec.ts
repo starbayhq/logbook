@@ -32,7 +32,8 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(history(page)).toContainText('pilot wrote this version')
   await expect(differs(page).locator('b')).toHaveText(' Call first.')
   await page.getByRole('button', { name: 'Bring this version back' }).click()
-  await expect.poll(() => harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch.\n')
+  await expect(history(page)).toHaveCount(0)
+  expect(harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch.\n')
   await command(page, 'y')
   await expect(differs(page).locator('b')).toHaveText(' Call first.') // what it replaced is kept, although that is little
   await expect(rows(page)).toHaveCount(4)

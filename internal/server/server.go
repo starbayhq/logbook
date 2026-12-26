@@ -425,12 +425,10 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, note)
 }
 
-// history answers with the versions of a note, or with the text of the one with this ID.
+// history answers with the versions of a note, or with the text of the one with this ID. With a base,
+// that comes back.
 func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct {
-		Path, ID string
-		Back     bool
-	}
+	var body struct{ Path, ID, Base string }
 	if !s.receive(w, r, &body) {
 		return
 	}
@@ -440,7 +438,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
 	if body.ID == "" {
 		versions, err = s.vault.History(body.Path)
 	} else {
-		text, err = s.vault.Said(body.Path, body.ID, body.Back)
+		text, err = s.vault.Said(body.Path, body.ID, body.Base)
 	}
 	if err != nil {
 		s.problem(w, r, err)

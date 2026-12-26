@@ -998,23 +998,25 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 // empty base means the note is new. Repeating a save that already worked is
 // not a conflict, so a lost answer can be retried.
 func (v *Vault) Save(p, base, text string) (Note, error) {
-	return v.save(p, base, text, Writer{Owner: true})
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.save(p, base, text, Writer{Owner: true}, false)
 }
 
 // SaveByAgent is Save for a program. The history keeps what it replaces, see remember.
 func (v *Vault) SaveByAgent(agent, p, base, text string) (Note, error) {
-	return v.save(p, base, text, Writer{Agent: agent})
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.save(p, base, text, Writer{Agent: agent}, false)
 }
 
-func (v *Vault) save(p, base, text string, by Writer) (Note, error) {
+func (v *Vault) save(p, base, text string, by Writer, back bool) (Note, error) {
 	if !validNote(p) || v.inTrash(p) {
 		return Note{}, ErrPath
 	}
 	if len(text) > MaxNote || !utf8.ValidString(text) {
 		return Note{}, ErrText
 	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
 	current, err := v.read(p)
 	if errors.Is(err, ErrPath) {
 		return Note{}, ErrName // something is there, and it is not a note
@@ -1035,7 +1037,7 @@ func (v *Vault) save(p, base, text string, by Writer) (Note, error) {
 			return Note{}, err
 		}
 	}
-	if err := v.remember(p, current, hash, text, by); err != nil {
+	if err := v.remember(p, current, hash, text, by, back); err != nil {
 		return Note{}, err
 	}
 	if err := v.write(p, []byte(text), current); errors.Is(err, ErrPath) {

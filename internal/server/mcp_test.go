@@ -191,7 +191,7 @@ func TestAgentCannotDestroyANote(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := versions[len(versions)-1]
-	if text, err := c.notes.Said("b.md", first.ID, false); text != diary || first.Agent != "" {
+	if text, err := c.notes.Said("b.md", first.ID, ""); text != diary || first.Agent != "" {
 		t.Fatal(versions, err)
 	}
 }

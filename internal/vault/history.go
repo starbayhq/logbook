@@ -116,12 +116,15 @@ func (v *Vault) newest(p string) (last Version, err error) {
 
 // remember keeps what the note at p says now, before the text next with this hash takes its place.
 // The history of a new note begins with a version that says nothing, and so tells who made it.
-func (v *Vault) remember(p string, now *Content, hash, next string, by Writer) error {
+// If next is an earlier version that comes back, what it replaces is kept however little that is.
+func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, back bool) error {
 	if err := v.follow(); err != nil { // what is still to come here would push this version aside
 		return err
 	}
 	if now == nil {
-		v.shelve(p)
+		if err := v.shelve(p); err != nil {
+			return err
+		}
 	}
 	last, err := v.newest(p)
 	if err != nil {
@@ -131,7 +134,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer) e
 		now = &Content{}
 	}
 	since := time.Since(last.kept)
-	if by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece {
+	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece {
 		return nil
 	}
 	head, err := json.Marshal(Version{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash, Next: hash, NextBy: by})
@@ -179,7 +182,12 @@ func (v *Vault) depart(from, to string) error {
 }
 
 // shelve puts the history aside that another note with this name had, see Sweep.
-func (v *Vault) shelve(p string) { v.past.root.Rename(p, hidden(path.Dir(p), "")) }
+func (v *Vault) shelve(p string) error {
+	if err := v.past.root.Rename(p, hidden(path.Dir(p), "")); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
 
 // follow takes the history to where its note or folder is now, if that has moved.
 func (v *Vault) follow() error {
@@ -241,9 +249,9 @@ func (v *Vault) History(p string) ([]Version, error) {
 	return all, err
 }
 
-// Said is what the note at p said in the version with this ID. Back says that it comes back now. Then
-// the next save keeps what it replaces, however little that is.
-func (v *Vault) Said(p, id string, back bool) (text string, err error) {
+// Said is what the note at p said in the version with this ID. With a base, the note says it again, if
+// it still has that hash.
+func (v *Vault) Said(p, id, base string) (text string, err error) {
 	if _, bad := time.Parse(versionName, id); bad != nil || !validNote(p) {
 		return "", ErrPath
 	}
@@ -253,10 +261,8 @@ func (v *Vault) Said(p, id string, back bool) (text string, err error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		err = &Conflict{}
 	}
-	if back && err == nil {
-		last, _ := v.newest(p)
-		long := time.Now().Add(-pause) // see remember
-		err = v.past.root.Chtimes(path.Join(p, last.ID), long, long)
+	if base != "" && err == nil {
+		_, err = v.save(p, base, text, Writer{Owner: true}, true)
 	}
 	return text, err
 }

@@ -22,7 +22,7 @@ func said(t *testing.T, v *Vault, p string) (all []string) {
 	for _, one := range versions {
 		text := "now"
 		if one.ID != "" {
-			if text, err = v.Said(p, one.ID, false); err != nil {
+			if text, err = v.Said(p, one.ID, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -107,11 +107,13 @@ func TestHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	back, err := v.Said("P/a.md", versions[1].ID, true)
-	if err != nil {
+	var conflict *Conflict
+	if _, err := v.Said("P/a.md", versions[1].ID, versions[1].Hash); !errors.As(err, &conflict) || get(t, dir, "P/a.md") != text { // it says something else now
 		t.Fatal(err)
 	}
-	save("owner", back)
+	if text, err = v.Said("P/a.md", versions[1].ID, versions[0].Hash); err != nil || get(t, dir, "P/a.md") != text {
+		t.Fatal(err)
+	}
 	agents = append([]string{"owner: seven!!\n"}, agents...)
 	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
 
@@ -153,8 +155,7 @@ func TestHistory(t *testing.T) {
 		t.Fatal(versions, err)
 	}
 	last := versions[1].ID
-	var conflict *Conflict
-	_, err = v.Said("P/b.md", last, true)
+	_, err = v.Said("P/b.md", last, hashOf([]byte("another one")))
 	if !errors.As(err, &conflict) || !errors.As(v.Forget("P/b.md", last), &conflict) { // the owner looked at the history of another note
 		t.Fatal(err)
 	}
@@ -173,7 +174,7 @@ func TestHistory(t *testing.T) {
 			t.Fatal(p, "is still there")
 		}
 	}
-	if _, err := v.Said("P/a.md", "../b.md", false); !errors.Is(err, ErrPath) {
+	if _, err := v.Said("P/a.md", "../b.md", ""); !errors.Is(err, ErrPath) {
 		t.Fatal(err)
 	}
 }
@@ -284,7 +285,7 @@ func TestSweep(t *testing.T) {
 	for i, next := range written[1:] {
 		hours := fmt.Sprint(written[i].hours)
 		at := now.Add(-time.Duration(written[i].hours) * time.Hour).UnixMilli()
-		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by}); err != nil {
+		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by}, false); err != nil {
 			t.Fatal(err)
 		}
 		kept = min(kept, next.hours)
@@ -293,7 +294,7 @@ func TestSweep(t *testing.T) {
 	hours := func(p string) (all []string) {
 		ids, _ := v.versions(p)
 		for _, id := range ids {
-			text, _ := v.Said(p, id, false)
+			text, _ := v.Said(p, id, "")
 			all = append(all, text)
 		}
 		return all

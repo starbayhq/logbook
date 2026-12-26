@@ -1184,16 +1184,15 @@ export class App {
 
   /** What a note said before, and the text of one of these versions. */
   versions = (id: string) => this.#sync.versions(id)
-  version = async (path: string, id: string, back?: boolean) => toEditor(await version(this.store.server.vault!, path, id, back))
+  version = async (path: string, id: string) => toEditor(await version(this.store.server.vault!, path, id))
   forget = (path: string, id: string) => forget(this.store.server.vault!, path, id)
 
   /** The note says again what it said in an earlier version. */
   async bringBack({ id, path }: Note, version: string) {
-    const text = await this.version(path, version, true)
     const now = this.store.note(id)
-    if (!now) return this.#apart(path, text)
+    if (!now?.base) throw new Refused(409, 'gone')
     const last = textOf(now)
-    this.#put(id, text)
+    const text = toEditor(await this.#sync.bringBack(now, version))
     this.say('This version is back.', 'Undo', () => {
       const note = this.store.note(id)
       if (note && textOf(note) === text) this.#put(id, last)

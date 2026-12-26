@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,7 +68,7 @@ var tools = []tool{
 		`"query":{"type":"string"},"folder":{"type":"string","description":"Only this folder. Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Most notes to show (20)"},"lines":{"type":"integer","description":"Most lines to show from each note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
-		`Read one or more notes in one call. Answers with each note's version, which write needs to replace it. Shows pictures and PDFs too: give the name of a PNG, JPEG, GIF, WebP or PDF file as the note has it. `+careful,
+		`Read one or more notes in one call. Each starts with this answer's code and ===. To replace it, write needs its version. Shows pictures and PDFs too: give the name of a PNG, JPEG, GIF, WebP or PDF file as the note has it. `+careful,
 		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"}`,
 		[]string{"paths"}, (*desk).read),
 	define("download", true,
@@ -173,6 +174,21 @@ func (d *desk) may(p string) bool {
 	return len(d.agent.Only) == 0 || slices.ContainsFunc(d.agent.Only, func(dir string) bool { return within(p, dir) || within(below, dir) })
 }
 
+// still makes sure that the agent is there and has the same folders as when this call began, which
+// can be seconds ago. The owner may have removed it since, or another folder has the name of its own.
+func (d *desk) still() error {
+	now, err := d.Server.agent(d.agent.Hash)
+	switch {
+	case err != nil:
+		return err
+	case now == nil:
+		return advice("This did not work, because this agent was removed.")
+	case !slices.Equal(now.Only, d.agent.Only):
+		return advice("This did not work, because a folder of yours was moved at this moment. Look for its new path with search.")
+	}
+	return nil
+}
+
 func within(p, dir string) bool { return dir == "" || p == dir || strings.HasPrefix(p, dir+"/") }
 
 // open reads one note. A note the agent may not see is a note that is not there.
@@ -199,6 +215,9 @@ func (d *desk) place(p string) error {
 func version(n vault.Note) string { return n.Hash[:10] }
 
 func day(n vault.Note) string { return time.UnixMilli(n.Modified).Format("2006-01-02 15:04") }
+
+// maxQuery is far more than 20 words need. To take one of some megabytes apart needs a hundred times that.
+const maxQuery = 10_000
 
 var quoted = regexp.MustCompile(`"([^"]+)"|\S+`)
 
@@ -316,6 +335,9 @@ func (d *desk) search(in struct {
 	}
 	if in.Lines <= 0 {
 		in.Lines = 3
+	}
+	if len(in.Query) > maxQuery {
+		return "", advice("This search is too long. Give at most 20 different words.")
 	}
 	var words, tags []string
 	for _, found := range quoted.FindAllStringSubmatch(strings.ToLower(in.Query), -1) {
@@ -524,6 +546,9 @@ func (d *desk) look(name string) (string, error) {
 // maxAnswer keeps one answer within what clients pass on to a model whole.
 const maxAnswer = 48 << 10
 
+// maxLooked is how much text one answer goes through, because a part of 50 long notes can take minutes.
+const maxLooked = 8 << 20
+
 // maxLinks is how many links to files a move looks at. Each may need a look at every path.
 const maxLinks = 1000
 
@@ -536,6 +561,8 @@ func (d *desk) read(in struct {
 		return "", advice("Give 1 to 50 paths.")
 	}
 	var out strings.Builder
+	looked := 0
+	mark := rand.Text()[:6] + " ===" // or a note could have a line that looks like the start of another one
 	for i, p := range in.Paths {
 		var note *vault.Content
 		var err error
@@ -548,15 +575,19 @@ func (d *desk) read(in struct {
 		}
 		var missing advice
 		if errors.As(err, &missing) && len(in.Paths) > 1 {
-			fmt.Fprintf(&out, "=== %s\n", missing)
+			fmt.Fprintf(&out, "%s %s\n", mark, missing)
 			continue
 		}
 		if err != nil {
 			return "", err
 		}
 		if file {
-			fmt.Fprintf(&out, "=== %s\n", seen)
+			fmt.Fprintf(&out, "%s %s\n", mark, seen)
 			continue
+		}
+		if looked += len(note.Text); looked > maxLooked && i > 0 {
+			fmt.Fprintf(&out, "\n%s There was no room for: %s\n", mark, strings.Join(in.Paths[i:], ", "))
+			break
 		}
 		text, _ := unix(note.Text)
 		lines := strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n")
@@ -564,7 +595,7 @@ func (d *desk) read(in struct {
 		if in.Heading != "" {
 			from, to, err = section(lines, in.Heading)
 			if errors.As(err, &missing) && len(in.Paths) > 1 {
-				fmt.Fprintf(&out, "=== %s: %s\n", p, clip(string(missing), 0))
+				fmt.Fprintf(&out, "%s %s: %s\n", mark, p, clip(string(missing), 0))
 				continue
 			}
 			if err != nil {
@@ -579,20 +610,20 @@ func (d *desk) read(in struct {
 		}
 		if end == from && end < to {
 			if size > 0 {
-				fmt.Fprintf(&out, "\nThere was no room for: %s\n", strings.Join(in.Paths[i:], ", "))
+				fmt.Fprintf(&out, "\n%s There was no room for: %s\n", mark, strings.Join(in.Paths[i:], ", "))
 				break
 			}
 			// One line that is longer than an answer.
 			lines[end] = strings.ToValidUTF8(lines[end][:maxAnswer], "") + "… (This line goes on. Search shows the part of it around a word.)\n"
 			end++
 		}
-		fmt.Fprintf(&out, "=== %s  (version %s, %s, ", p, version(note.Note), day(note.Note))
+		fmt.Fprintf(&out, "%s %s  (version %s, %s, ", mark, p, version(note.Note), day(note.Note))
 		if from > 0 || end < len(lines) {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
 		fmt.Fprintf(&out, "%d lines)\n%s\n", len(lines), strings.TrimSuffix(strings.Join(lines[from:end], ""), "\n"))
 		if end < to {
-			fmt.Fprintf(&out, "=== To read on, use line %d.\n", end+1)
+			fmt.Fprintf(&out, "%s To read on, use line %d.\n", mark, end+1)
 		}
 	}
 	return out.String(), nil
@@ -932,6 +963,9 @@ func section(lines []string, heading string) (from, to int, err error) {
 	open, level := "", 0
 	from, to = -1, len(lines)
 	for i, line := range lines {
+		if start := strings.TrimLeft(line, " "); start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
+			continue // as most are, and the patterns take long for many lines
+		}
 		if mark := fence.FindStringSubmatch(line); mark != nil {
 			// ```code``` in one line opens nothing, and a fence closes with nothing after it.
 			if open == "" && !(mark[1][0] == '`' && strings.Contains(mark[2], "`")) {
@@ -960,12 +994,21 @@ func section(lines []string, heading string) (from, to int, err error) {
 	case len(names) == 0:
 		return 0, 0, advice("The note has no headings.")
 	case len(found) == 0:
-		if len(names) > 100 {
-			names = append(names[:100], "and more")
-		}
-		return 0, 0, advice("There is no such heading. The headings are: " + strings.Join(names, " | "))
+		return 0, 0, advice("There is no such heading. The headings are: " + few(names, " | "))
 	case len(found) > 1:
-		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(found, ", ") + ". Use line or edits instead.")
+		return 0, 0, advice("More than one heading has this name, at lines " + few(found, ", ") + ". Use line or edits instead.")
 	}
 	return from, to, nil
+}
+
+// few joins at most 100 of them, and only the start of a long one.
+func few(all []string, between string) string {
+	some := slices.Clone(all[:min(len(all), 100)])
+	for i, one := range some {
+		some[i] = clip(one, 0)
+	}
+	if len(all) > len(some) {
+		some = append(some, "and more")
+	}
+	return strings.Join(some, between)
 }

@@ -70,7 +70,7 @@ func TestAgentReadsAPDF(t *testing.T) {
 	c := start(t, map[string]string{"assets/tide table.pdf": "%PDF-1", "assets/pier.png": "a pier", "a.md": "a\n", "trash/old.pdf": "old"}).agent(Agent{ReadOnly: true})
 	found := c.content(nil, "a.md", "pier.png", "tide table.pdf")
 	text := found[0].(m)["text"].(string)
-	if len(found) != 3 || !strings.Contains(text, "=== pier.png is picture 1 below.\n=== tide table.pdf is PDF 2 below.") {
+	if len(found) != 3 || !strings.Contains(plain(text), "=== pier.png is picture 1 below.\n=== tide table.pdf is PDF 2 below.") {
 		t.Fatal(found)
 	}
 	if got := fmt.Sprint(found[2]); got != "map[resource:map[blob:JVBERi0x mimeType:application/pdf uri:logbook:///assets/tide%20table.pdf] type:resource]" {
@@ -371,7 +371,7 @@ func TestAFileAndAFolderAtOnce(t *testing.T) {
 	}()
 	io.WriteString(more, "ab")
 	wait(t, "the half file", func() bool { return len(c.all()) == 3 })
-	if err := c.state.leave("Work", "New", 1); err != nil { // nobody can say where that one is
+	if _, err := c.state.leave("Work", "New", 1); err != nil { // nobody can say where that one is
 		t.Fatal(err)
 	}
 	// First the end of the file waits for the vault, and then the move does.

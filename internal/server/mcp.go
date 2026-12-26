@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Agents talk to Logbook over MCP, at one address and without sessions. Two
@@ -52,10 +54,47 @@ func (s *Server) known(w http.ResponseWriter, r *http.Request) *Agent {
 	return agent
 }
 
+const (
+	// atOnce is how many calls of one agent are at work at the same time. The others wait. An
+	// agent that runs wild could keep the owner from saving otherwise, or fill the memory with
+	// answers that it does not take.
+	atOnce = 4
+	// turnTime is how long one waits.
+	turnTime = 30 * time.Second
+)
+
+// turn waits until the agent with this hash of a key may do one more thing, and returns what
+// to call at the end, or nil if that took too long.
+func (s *Server) turn(ctx context.Context, hash string) (end func()) {
+	s.mu.Lock()
+	turns := s.turns[hash]
+	if turns == nil {
+		turns = make(chan bool, atOnce)
+		s.turns[hash] = turns
+	}
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, turnTime)
+	defer cancel()
+	select {
+	case turns <- true:
+		return func() { <-turns }
+	case <-ctx.Done():
+		return nil
+	}
+}
+
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
-	if s.known(w, r) == nil {
+	first := s.known(w, r)
+	if first == nil {
 		return
 	}
+	end := s.turn(r.Context(), first.Hash) // before the body, which can be large too
+	if end == nil {
+		w.Header().Set("Retry-After", "10")
+		fail(w, http.StatusTooManyRequests, "wait")
+		return
+	}
+	defer end()
 	if !plainHost.MatchString(r.Host) {
 		fail(w, http.StatusBadRequest, "host")
 		return
@@ -143,6 +182,11 @@ func (s *Server) answer(d *desk, req *rpcRequest) (map[string]any, *rpcError) {
 				continue
 			}
 			text, err := one.run(d, req.Params.Arguments)
+			if one.Hints.ReadOnly || err != nil { // the others look before they change something, in charge
+				if bad := d.still(); bad != nil {
+					err, d.attached = bad, nil // an error can have words of a note in it too
+				}
+			}
 			s.log.Info("an agent used a tool", "agent", d.agent.Name, "tool", one.Name, "worked", err == nil)
 			if err != nil {
 				text = s.explain(err)

@@ -54,9 +54,10 @@ type Server struct {
 	used    map[string]int64 // challenges, until they end anyway
 	seal    string           // makes them, until the server stops
 
-	handovers map[string]handover // by the hash of their secret
-	spent     map[string]spent    // by the hash of the agent's key, until the server stops
-	free      func() float64      // bytes on the disk
+	handovers map[string]handover  // by the hash of their secret
+	spent     map[string]spent     // by the hash of the agent's key, until the server stops
+	free      func() float64       // bytes on the disk
+	turns     map[string]chan bool // by the hash of the agent's key, one for each call at work
 
 	moves   sync.Mutex // held while a folder moves, until the limits of agents have followed
 	waiting waiting
@@ -79,7 +80,7 @@ func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
 		log.Error("the state folder could not be read or written")
 	}
 	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{},
-		spent: map[string]spent{}, free: v.Free}
+		spent: map[string]spent{}, free: v.Free, turns: map[string]chan bool{}}
 }
 
 func (s *Server) handler(web fs.FS) (http.Handler, error) {

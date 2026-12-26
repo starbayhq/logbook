@@ -32,6 +32,9 @@ type spent struct {
 // takes the reason and forgets it again, but not after an error of the system, because a
 // part of it may be there then.
 func (d *desk) charge(p string, size int64) (back func(error), err error) {
+	if err := d.still(); err != nil {
+		return nil, err
+	}
 	size += int64(1+min(strings.Count(p, "/"), deepest)) * least
 	if d.free() < reserve+maxFile { // the same for every size, or an agent could find out how much is left
 		d.log.Warn("the disk is nearly full, so agents can change nothing")

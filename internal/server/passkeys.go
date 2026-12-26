@@ -177,8 +177,12 @@ func without(all []Passkey, id []byte) []Passkey {
 // signInWith returns the secret of a new session if good says yes to the passkey
 // with this ID, and "" if not.
 func (s *State) signInWith(id []byte, good func(*Passkey) bool, now time.Time) (secret string, err error) {
+	this := func(one Passkey) bool { return bytes.Equal(one.ID, id) }
+	if all, err := s.Passkeys(); err != nil || !slices.ContainsFunc(all, this) {
+		return "", err
+	}
 	err = s.update(func(f *stateFile) error {
-		at := slices.IndexFunc(f.Passkeys, func(one Passkey) bool { return bytes.Equal(one.ID, id) })
+		at := slices.IndexFunc(f.Passkeys, this)
 		if at < 0 {
 			return nil
 		}

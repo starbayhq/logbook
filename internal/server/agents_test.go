@@ -189,6 +189,51 @@ func TestARemovedAgentDoesNotFinish(t *testing.T) {
 	c.file("late.md", "")
 }
 
+// A call can take seconds. Meanwhile another folder can get the name of the agent's own, or the agent is removed.
+func TestALimitThatChangesDuringACall(t *testing.T) {
+	c := start(t, map[string]string{"Projects/x.md": "x", "Private/diary.md": "# private words"}).agent(Agent{Only: []string{"Projects"}})
+	agent, err := c.state.agent(c.key, time.Now()) // as it was when the call began
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := func(why, tool, arguments string) {
+		t.Helper()
+		var req rpcRequest
+		req.Method, req.Params.Name, req.Params.Arguments = "tools/call", tool, json.RawMessage(arguments)
+		result, _ := c.inner.answer(&desk{Server: c.inner, agent: *agent, room: maxPictures}, &req)
+		if text, _ := json.Marshal(result); result["isError"] != true || !strings.Contains(string(text), why) || strings.Contains(string(text), "private") {
+			t.Errorf("%s: %s", tool, text)
+		}
+	}
+	all := func(why string) {
+		t.Helper()
+		use(why, "read", `{"paths":["Projects/diary.md"]}`)
+		use(why, "read", `{"paths":["Projects/diary.md"],"heading":"other"}`)
+		use(why, "search", `{"query":"words"}`)
+		use(why, "edit", `{"path":"Projects/diary.md","append":"more","heading":"other"}`)
+		use(why, "edit", `{"path":"Projects/diary.md","append":"more"}`)
+		use(why, "write", `{"path":"Projects/new.md","text":"new"}`)
+		use(why, "folder", `{"path":"Projects/New"}`)
+		use(why, "move", `{"from":"Projects/diary.md","to":"Projects/b.md"}`)
+		use(why, "trash", `{"path":"Projects/diary.md"}`)
+		if there, _ := os.ReadDir(filepath.Join(c.dir, "Projects")); len(there) != 1 {
+			t.Error(there)
+		}
+		c.file("Projects/diary.md", "# private words")
+	}
+	for _, one := range [][2]string{{"Projects", "Old"}, {"Private", "Projects"}} {
+		if err := c.inner.relocate(one[0], one[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all("was moved")
+	if text := c.do("read", m{"paths": []string{"Old/x.md"}}); !strings.HasSuffix(text, "\nx\n") {
+		t.Fatal(text)
+	}
+	c.state.RemoveAgent("pilot")
+	all("was removed")
+}
+
 func TestLastUsedIsWrittenOnceAnHour(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	now := time.Now().UTC().Truncate(time.Second)
@@ -342,7 +387,7 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.state.leave("Work", "New", info.Sys().(*syscall.Stat_t).Ino); err != nil {
+		if _, err := f.state.leave("Work", "New", info.Sys().(*syscall.Stat_t).Ino); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -419,7 +464,7 @@ func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
 	for p, body := range map[string]m{"/api/move": {"from": "Work", "to": "New"}, "/api/folder/trash": {"path": "Work"}} {
 		f, c = begin()
 		leave := f.notes.Leaving
-		f.notes.Leaving = func(from, to string, number uint64) error {
+		f.notes.Leaving = func(from, to string, number uint64) (bool, error) {
 			defer os.Chmod(state(f), 0o500)
 			return leave(from, to, number)
 		}

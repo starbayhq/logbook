@@ -87,6 +87,11 @@ func inBin(p, end string) (string, error) {
 	return to, nil
 }
 
+// Binned is where the folder p is after it went to the trash as a whole at this time.
+func Binned(p string, at time.Time) string {
+	return trashDir + "/" + dated.ReplaceAllString(p, " ((${1}))${2}") + at.Format(binned)
+}
+
 func offBin(p string) string { return marked.ReplaceAllString(p, " (${1})${2}") }
 
 var (
@@ -150,9 +155,9 @@ type Skipped struct {
 }
 
 type Vault struct {
-	// Leaving hears of a folder right before it goes to another path. If it fails, the folder
-	// stays. The number is the folder's own, whatever its path is, see Went.
-	Leaving func(from, to string, number uint64) error
+	// Leaving hears of a folder right before it goes to another path, and says if an agent has a
+	// limit there. If it fails, the folder stays. The number is the folder's own, whatever its path is, see Went.
+	Leaving func(from, to string, number uint64) (limited bool, err error)
 
 	root *os.Root
 	logs string
@@ -309,6 +314,11 @@ func (v *Vault) Below(p string) string {
 	return offBin(from)
 }
 
+// asFolder is what to open for the folder at p. With the dot, the system opens nothing else.
+// Another program can put a pipe there at any time, and opening that waits until somebody
+// writes to it, which would hold up everything for good.
+func asFolder(p string) string { return p + "/." }
+
 // tree is the vault for fs.WalkDir. The one that os.Root has refuses a name that is
 // not UTF-8, and then nothing at all could be listed.
 type tree struct{ *os.Root }
@@ -316,7 +326,7 @@ type tree struct{ *os.Root }
 func (t tree) Open(p string) (fs.File, error) { return t.Root.Open(p) }
 
 func (t tree) ReadDir(p string) ([]fs.DirEntry, error) {
-	dir, err := t.Root.Open(p)
+	dir, err := t.Root.Open(asFolder(p))
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +512,7 @@ func (v *Vault) down(p string) (*os.File, fs.FileInfo, error) {
 		var below *os.Root
 		var opened fs.FileInfo
 		if err == nil && deeper {
-			below, err = dir.OpenRoot(name)
+			below, err = dir.OpenRoot(asFolder(name))
 			if err == nil {
 				opened, err = below.Stat(".")
 			}
@@ -1051,7 +1061,7 @@ var link = func(root *os.Root, from, to string) error {
 // what is at temp then can go. Another program may save after the last look at p. So
 // the two change places in one step, and what came out tells what was replaced.
 func (v *Vault) replace(temp, p, old, fresh string) (spare bool, err error) {
-	dir, err := v.root.Open(path.Dir(p))
+	dir, err := v.root.Open(asFolder(path.Dir(p)))
 	if err != nil {
 		return true, err
 	}
@@ -1094,7 +1104,7 @@ func (v *Vault) rescue(temp, p string) error {
 }
 
 func (v *Vault) syncDir(dir string) error {
-	d, err := v.root.Open(dir)
+	d, err := v.root.Open(asFolder(dir))
 	if err != nil {
 		return err
 	}
@@ -1126,19 +1136,19 @@ func (v *Vault) AddFile(in, p string, data io.Reader, sure func(p string) error)
 		return File{}, err
 	}
 	// Everything goes through this one folder, also when another gets its name or a link does.
-	folder, err := v.root.OpenRoot(dir)
+	into, err := v.root.OpenRoot(asFolder(dir))
 	if err != nil {
 		return File{}, err
 	}
-	defer folder.Close()
+	defer into.Close()
 	temp := hidden("", ".tmp")
-	file, err := folder.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := into.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return File{}, err
 	}
 	defer func() {
 		file.Close()
-		folder.Remove(temp)
+		into.Remove(temp)
 	}()
 	// Nothing is locked while the bytes come in, which can take minutes.
 	sum := sha256.New()
@@ -1159,13 +1169,13 @@ func (v *Vault) AddFile(in, p string, data io.Reader, sure func(p string) error)
 	if err != nil {
 		return File{}, err
 	}
-	if here, err := folder.Stat("."); err != nil || !os.SameFile(here, there) {
+	if here, err := into.Stat("."); err != nil || !os.SameFile(here, there) {
 		return File{}, cmp.Or(err, fs.ErrNotExist)
 	}
 	if err := v.makeRoom(p, ""); err != nil {
 		return File{}, err
 	}
-	if err := link(folder, temp, name); errors.Is(err, ErrName) {
+	if err := link(into, temp, name); errors.Is(err, ErrName) {
 		if same, err := v.hasBytes(p, size, sum.Sum(nil)); err != nil {
 			return File{}, err
 		} else if !same {
@@ -1197,7 +1207,7 @@ func (v *Vault) assets(in string) (string, error) {
 		}
 	}
 	in = path.Clean(in)
-	entries, err := fs.ReadDir(v.root.FS(), in)
+	entries, err := tree{v.root}.ReadDir(in)
 	if err != nil {
 		return "", err
 	}
@@ -1246,7 +1256,7 @@ func (v *Vault) makeRoom(p, from string) error {
 	parent, missing := ".", ""
 	parts := strings.Split(p, "/")
 	for i, name := range parts {
-		entries, err := fs.ReadDir(v.root.FS(), parent)
+		entries, err := tree{v.root}.ReadDir(parent)
 		if errors.Is(err, fs.ErrNotExist) {
 			if len(parts) > maxDepth && !v.inTrash(p) {
 				return ErrPath
@@ -1401,7 +1411,11 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 		return err
 	}
 	if v.Leaving != nil {
-		if err := v.Leaving(from, to, numberOf(info)); err != nil {
+		limited, err := v.Leaving(from, to, numberOf(info))
+		if err == nil && limited {
+			err = v.setAside(to)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -1517,16 +1531,49 @@ func (v *Vault) TrashFolder(p string, sure func(Folder) bool) (Folder, error) {
 	if !sure(gone) {
 		return gone, ErrFull
 	}
+	gone.Path, err = v.bin(p, to, info)
+	gone.Modified = binnedAt(gone.Path).UnixMilli()
+	return gone, err
+}
+
+// bin gives the folder at p the path to, with the time at its end.
+func (v *Vault) bin(p, to string, info fs.FileInfo) (where string, err error) {
 	at := time.Now()
 	for range 1000 {
-		gone.Path = to + at.Format(binned)
-		if err = v.moveFolder(p, gone.Path, info); !errors.Is(err, ErrName) || errors.Is(err, errAbove) {
+		where = to + at.Format(binned)
+		if err = v.moveFolder(p, where, info); !errors.Is(err, ErrName) || errors.Is(err, errAbove) {
 			break
 		}
 		at = at.Add(time.Second) // another one with this name went there in the same second
 	}
-	gone.Modified = binnedAt(gone.Path).UnixMilli()
-	return gone, err
+	return where, err
+}
+
+// setAside is for a folder that comes to p with the limit of an agent. Single notes that went to
+// the trash from there are from an earlier folder with this name, and Below would take them for
+// the agent's. So they become a whole folder in the trash, as if that one had gone there now.
+func (v *Vault) setAside(p string) error {
+	if v.inTrash(p) {
+		return nil
+	}
+	places := []string{trashDir + "/" + p}
+	if entry, ok := strings.CutPrefix(p, v.logs+"/"); ok {
+		places = append(places, v.logs+"/"+trashDir+"/"+entry)
+	}
+	for _, old := range places {
+		old = dated.ReplaceAllString(old, " ((${1}))${2}")
+		info, err := v.lstat(old)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) || err == nil && !info.IsDir() {
+			continue
+		}
+		if err == nil {
+			_, err = v.bin(old, old, info)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RestoreFolder takes a whole folder out of the trash, back to the path to or a free
@@ -1625,9 +1672,13 @@ func (v *Vault) keep(note *Content) error {
 	if err != nil {
 		return err
 	}
+	looks := 0
 	_, err = firstFree(to, path.Ext(note.Path), func(to string) error {
-		if v.taken(to, "") && !v.is(to, note.Hash) {
-			return ErrName
+		// Each look reads a whole note while everybody waits, and one copy too many does no harm.
+		if v.taken(to, "") {
+			if looks++; looks > 10 || !v.is(to, note.Hash) {
+				return ErrName
+			}
 		}
 		if err := v.makeRoom(to, ""); err != nil {
 			return err
@@ -1667,7 +1718,7 @@ func firstFree(to, ext string, put func(string) error) (string, error) {
 // removeTemps clears what a crash in the middle of a write left behind. A note can be
 // what another program saved in that moment, so it is kept.
 func (v *Vault) removeTemps() {
-	fs.WalkDir(v.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	fs.WalkDir(tree{v.root}, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == "." {
 			return nil
 		}

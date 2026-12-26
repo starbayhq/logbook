@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/starbayhq/logbook/internal/vault"
 )
 
 // sessionLife is how long a device stays signed in without being used. It is
@@ -33,6 +35,7 @@ const (
 type State struct {
 	dir       string
 	recording sync.Mutex
+	updating  sync.Mutex // before the lock of the file, where everybody who waits takes a thread of the system
 }
 
 type stateFile struct {
@@ -58,6 +61,17 @@ type leaving struct {
 // holds says if this limit of the agent is about that folder, or about one in it.
 func (l leaving) holds(a Agent, dir string) bool {
 	return within(dir, l.From) && slices.Contains(l.Agents, a.Name)
+}
+
+// takes says if this limit is about a folder that is no more, as an empty one is just removed,
+// and that folder comes to its name. It was not given to the agent.
+func (l leaving) takes(a Agent, dir string) bool {
+	return within(dir, l.To) && slices.Contains(l.Agents, a.Name)
+}
+
+// noMore is what such a limit becomes: a folder in the trash with a time that none there has.
+func (l leaving) noMore(dir string) string {
+	return vault.Binned(l.To, time.Time{}) + dir[len(l.To):]
 }
 
 type session struct {
@@ -136,8 +150,11 @@ func (s *State) write(path string, value any) error {
 }
 
 // update changes the file under a lock, because `logbook key` can run while
-// the server does.
+// the server does. A request gets here only after it has shown that it may, so that
+// strangers cannot hold up everybody else.
 func (s *State) update(change func(*stateFile) error) error {
+	s.updating.Lock()
+	defer s.updating.Unlock()
 	// No link is followed, because root gives the file away below.
 	lock, err := os.OpenFile(filepath.Join(s.dir, "lock"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -236,6 +253,9 @@ func (s *State) isKey(key string) (bool, error) {
 
 // signIn returns the secret of a new session if key is right, and "" if it is not.
 func (s *State) signIn(key string, now time.Time) (secret string, err error) {
+	if good, err := s.isKey(key); err != nil || !good {
+		return "", err
+	}
 	err = s.update(func(f *stateFile) error {
 		if !f.isKey(key) {
 			return nil
@@ -292,6 +312,10 @@ func (s *State) check(pass string, now time.Time) (vault string, err error) {
 
 func (s *State) signOut(pass string) error {
 	hash := digest(pass)
+	f, err := s.load()
+	if err != nil || !slices.ContainsFunc(f.Sessions, func(one session) bool { return one.Hash == hash }) {
+		return err
+	}
 	return s.update(func(f *stateFile) error {
 		kept := []session{}
 		for _, one := range f.Sessions {
@@ -353,20 +377,21 @@ func (f *stateFile) remove(name string) bool {
 // leave writes down that a folder is about to go, if agents have a limit there. If a name
 // turns out to be taken, this comes again with the next one. The folder is still at from
 // then, so what was written before does not count.
-func (s *State) leave(from, to string, number uint64) error {
-	return s.update(func(f *stateFile) error {
+func (s *State) leave(from, to string, number uint64) (limited bool, err error) {
+	err = s.update(func(f *stateFile) error {
 		f.Leaving = slices.DeleteFunc(f.Leaving, func(l leaving) bool { return l.From == from && l.Number == number })
 		one := leaving{From: from, To: to, Number: number}
 		for _, a := range f.Agents {
-			if slices.ContainsFunc(a.Only, func(dir string) bool { return within(dir, from) }) {
+			if slices.ContainsFunc(a.Only, func(dir string) bool { return within(dir, from) || within(dir, to) }) {
 				one.Agents = append(one.Agents, a.Name)
 			}
 		}
-		if one.Agents != nil {
+		if limited = one.Agents != nil; limited {
 			f.Leaving = append(f.Leaving, one)
 		}
 		return nil
 	})
+	return limited, err
 }
 
 // settle lets the limits of agents go along with the folders that went. Another folder may
@@ -383,8 +408,12 @@ func (s *State) settle(went func(from, to string, number uint64) (yes, sure bool
 			}
 			for _, a := range f.Agents {
 				for i, dir := range a.Only {
-					if yes && l.holds(a, dir) && !slices.ContainsFunc(open, func(old leaving) bool { return old.holds(a, dir) }) {
+					switch {
+					case !yes || slices.ContainsFunc(open, func(old leaving) bool { return old.holds(a, dir) }):
+					case l.holds(a, dir):
 						a.Only[i] = l.To + dir[len(l.From):]
+					case l.takes(a, dir):
+						a.Only[i] = l.noMore(dir)
 					}
 				}
 			}

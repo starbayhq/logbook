@@ -731,6 +731,52 @@ func TestLinksThatComeAndGo(t *testing.T) {
 	}
 }
 
+// A pipe waits for somebody who writes to it. Nobody does, so what opens one never ends, and
+// nobody can use the vault any more if it is held meanwhile.
+func TestAFolderThatBecomesAPipe(t *testing.T) {
+	canSwap(t)
+	for name, use := range map[string]func(*Vault){
+		"read":    func(v *Vault) { v.Read([]string{"P/x.md"}) },
+		"list":    func(v *Vault) { v.List() },
+		"scan":    func(v *Vault) { v.Scan([]Note{{Path: "P/x.md"}}, func(int, []byte) {}) },
+		"trashed": func(v *Vault) { v.TrashFolder("P", func(Folder) bool { return false }) },
+		"add":     func(v *Vault) { v.assets("P") },
+		"make":    func(v *Vault) { v.Save("P/new/y.md", "none", "y"); v.makeRoom("P/y.md", "") },
+		"sync":    func(v *Vault) { v.syncDir("P") },
+		"start":   func(v *Vault) { v.removeTemps() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			v, dir := open(t, map[string]string{"P/x.md": "x", "P/assets/z": "z"})
+			if err := syscall.Mkfifo(filepath.Join(dir, ".pipe"), 0o600); err != nil {
+				t.Skip("no pipes here:", err)
+			}
+			top, err := os.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer top.Close()
+			end, done := time.Now().Add(time.Second), make(chan bool)
+			go func() {
+				for time.Now().Before(end) {
+					exchange(top, "P", ".pipe")
+				}
+			}()
+			go func() {
+				for time.Now().Before(end) {
+					use(v)
+				}
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("it waits for the pipe")
+			}
+		})
+	}
+}
+
 // The folder for files is replaced while a file comes in.
 func TestAFolderThatChangesDuringAFile(t *testing.T) {
 	for name, put := range map[string]func(dir string){
@@ -753,6 +799,39 @@ func TestAFolderThatChangesDuringAFile(t *testing.T) {
 		if err == nil || len(was) != 1 || len(private) != 1 || len(now) != 0 {
 			t.Error(name, err, was, private, now)
 		}
+	}
+}
+
+// The vault is held while an agent's change is saved, so the versions that are in the trash already are not all read.
+func TestManyKeptVersionsCostLittle(t *testing.T) {
+	files := map[string]string{"a.md": "the last one"}
+	for i := range 300 {
+		files["trash/a"+strings.TrimSuffix(fmt.Sprintf("-%d", i+1), "-1")+".md"] = fmt.Sprintf("%05d", i) + strings.Repeat("x", 500_000)
+	}
+	files["trash/a.md"] = "the first one"
+	v, dir := open(t, files)
+	start := time.Now()
+	if _, err := v.SaveByAgent("a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
+		t.Fatal(err)
+	}
+	long := time.Since(start)
+	if get(t, dir, "trash/a-301.md") != "the last one" {
+		t.Fatal("no copy")
+	}
+	// One that is there already is still found if there are few.
+	put(t, dir, "a.md", "the first one")
+	if _, err := v.SaveByAgent("a.md", hashOf([]byte("the first one")), "of an agent again"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "trash/a-302.md")); err == nil {
+		t.Fatal("a second copy")
+	}
+	begin := time.Now()
+	for i := range 300 {
+		v.is("trash/a-"+fmt.Sprint(i+2)+".md", "")
+	}
+	if all := time.Since(begin); long > all/3 {
+		t.Fatalf("it took %v, and to read all of them %v", long, all)
 	}
 }
 

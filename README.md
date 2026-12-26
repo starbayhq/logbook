@@ -65,7 +65,7 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search the logs or all notes, whichever the list shows |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Between reading and editing |
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
-| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make this line a task, tick it or untick it |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make the line, or all chosen lines, a task. Again ticks and unticks it |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
 | <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
@@ -114,13 +114,14 @@ In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Ty
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes
 there. This works while you read and while you write.
 
-Notes are Markdown, and two things are quicker to write:
+Notes are Markdown, and some things are quicker to write:
 
 - `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
   After `[[`, the names of notes and files that fit are there to choose from.
   After `![[`, which shows a picture or a note in place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
+- A web address that you paste over chosen words makes them a link.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on
 this device, even offline. Pinned notes come first, then the latest ones. Tick a

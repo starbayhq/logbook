@@ -4,9 +4,10 @@
      Based on the notes editor in Starbay Pilot. MIT License. -->
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { clipping } from './lib/clip.ts'
   import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
-  import { blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
+  import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
   import { wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
@@ -165,7 +166,19 @@
   }
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
-  export const task = () => { const [v, s] = at(); apply(toggleTask(v, s)) }
+  /** Makes this line a task, or ticks it. Of several, those that are none become tasks first, and then all are ticked together. */
+  export function task() {
+    const [v, s, e] = at(), last = e > s && v[e - 1] === '\n' ? e - 1 : e
+    if (!v.slice(s, last).includes('\n')) return apply(toggleTask(v, s))
+    const from = s && v.lastIndexOf('\n', s - 1) + 1, to = (v + '\n').indexOf('\n', last)
+    const lines = v.slice(from, to).split('\n'), changes = lines.map(line => line.trim() ? toggleTask(line, 0) : undefined)
+    const make = changes.some(one => one && one.from === one.to), tick = changes.some(one => one?.insert === 'x') ? 'x' : ' '
+    const insert = lines.map((line, i) => {
+      const one = changes[i]
+      return !one || make && one.from !== one.to ? line : line.slice(0, one.from) + (make ? one.insert : tick) + line.slice(one.to)
+    }).join('\n')
+    apply({ from, to, insert, select: [from, from + insert.length] })
+  }
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
   export const mark = (marker: string) => { const [v, s, e] = at(); apply(toggleMarker(v, s, e, marker)) }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
@@ -186,6 +199,17 @@
     look(offer)
   }
 
+  /** Whether this place is in a block of code, where everything stays as it is typed. */
+  function inCode(at: number) {
+    for (const part of parts) {
+      if (at > part.text.length) { at -= part.text.length; continue }
+      let inside = part.inside
+      for (const line of part.text.slice(0, at).split('\n').slice(0, -1)) inside = after(line, inside)
+      return !!inside
+    }
+    return false
+  }
+
   /** Works out the line that has the caret. */
   export function look(offer = false): boolean {
     if (offer || (names.length && !offered())) offerNames()
@@ -194,7 +218,7 @@
     const end = v.indexOf('\n', s)
     const line = v.slice(start, end < 0 ? v.length : end)
     const found = line.length < 2000 ? lineAnswer(line) : null
-    answer = found && line.slice(found.head.length).trimEnd() !== found.tail ? found.answer : null
+    answer = found && !inCode(s) && line.slice(found.head.length).trimEnd() !== found.tail ? found.answer : null
     return answer !== null
   }
 
@@ -261,8 +285,14 @@
   function before(event: InputEvent) {
     const [v, s, e] = at()
     const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
+    if ((enter || event.data === ' ') && inCode(s)) return
     const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked]) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
     if (!change) return
+    // After the last item comes an empty line, or the next words would still belong to it.
+    if (enter && !change.insert && change.from && isListLine(v, s) && isListLine(v, change.from - 1)) {
+      if (!/^\n(?:\n|$)/.test(v.slice(s, s + 2))) change.insert = '\n'
+      change.select = [change.from + 1, change.from + 1]
+    }
     if (event.cancelable && !event.isComposing) {
       event.preventDefault()
       apply(change)
@@ -278,7 +308,7 @@
     const change = pending
     pending = null
     // The line break or the space is there already, just after where the caret was.
-    if (change.insert.startsWith('\n')) apply({ from: field.selectionStart, to: field.selectionStart, insert: change.insert.slice(1), select: [change.select[0], change.select[0]] })
+    if (change.from === change.to && change.insert.startsWith('\n')) apply({ from: field.selectionStart, to: field.selectionStart, insert: change.insert.slice(1), select: [change.select[0], change.select[0]] })
     else apply({ ...change, to: change.to + 1 })
   }
 
@@ -294,6 +324,7 @@
     }
     if (event.key !== 'Tab') return
     const [v, s, e] = at()
+    if (inCode(s)) return
     // At the end of a line it takes the result that is shown there, like any suggestion.
     if (!event.shiftKey && s === e && /^[ \t]*(\n|$)/.test(v.slice(s)) && look() && insertAnswer()) return event.preventDefault()
     // Outside a list, Tab leaves the field, as it does everywhere.
@@ -302,12 +333,23 @@
     apply(shiftLines(v, s, e, event.shiftKey))
   }
 
-  /** A picture was pasted. Text goes in as ever, also if a picture of it came along. */
+  /** A web address that is pasted over words gives them a link, but not in code or in another link. */
+  function linked(url: string): boolean {
+    const [v, s, e] = at(), words = v.slice(s, e)
+    if (!/^https?:\/\/[^\s<>]+$/i.test(url) || !words.trim() || /[\n`]|:\/\/|www\.|\]\(|\[\[/i.test(words)) return false
+    const from = s + words.search(/\S/), to = s + words.trimEnd().length
+    if ([from + 1, to].some(at => spot(at)[0].parentElement!.closest('.md-code, .md-codeblock, .md-front, .md-link, .md-url'))) return false
+    const insert = clipping({ title: words, url })
+    apply({ from, to, insert, select: [from + insert.length, from + insert.length] })
+    return true
+  }
+
+  /** A picture was pasted, or an address. Other text goes in as ever, also if a picture of it came along. */
   function paste(event: ClipboardEvent) {
-    const files = [...event.clipboardData?.files ?? []]
-    if (!files.length || event.clipboardData!.getData('text/plain')) return
+    const text = event.clipboardData?.getData('text/plain').trim(), files = [...event.clipboardData?.files ?? []]
+    if (text ? !linked(text) : !files.length) return
     event.preventDefault()
-    onfiles(files)
+    if (!text) onfiles(files)
   }
 
   // Letters that are being composed in Chinese, Japanese or Korean are shown by

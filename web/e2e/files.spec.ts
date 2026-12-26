@@ -26,18 +26,18 @@ async function pick(page: Page, ...files: { name: string; mimeType: string; buff
 }
 
 /** Puts something on the clipboard of this browser and presses the key for paste. */
-async function paste(page: Page, kinds: ('text' | 'picture')[]) {
+async function paste(page: Page, kinds: ('text' | 'picture')[], text = 'pasted\n**text**') {
   await page.context().grantPermissions(safari ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'])
-  await page.evaluate(async kinds => {
+  await page.evaluate(async ([kinds, text]) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 8
     canvas.getContext('2d')!.fillRect(0, 0, 4, 4)
     const picture = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)))
     await navigator.clipboard.write([new ClipboardItem({
-      ...kinds.includes('text') && { 'text/plain': 'pasted\n**text**' },
+      ...kinds.includes('text') && { 'text/plain': text },
       ...kinds.includes('picture') && { 'image/png': picture },
     })])
-  }, kinds)
+  }, [kinds, text] as const)
   await page.keyboard.press('Control+v')
 }
 
@@ -79,7 +79,7 @@ test('Esc in the small window waits for a file that was just pasted', async ({ h
   expect(laptop.problems).toEqual([])
 })
 
-test('text is pasted as before', async ({ harbor }) => {
+test('text is pasted as it is, and an address gives words a link', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await page.keyboard.type('one two')
@@ -90,6 +90,14 @@ test('text is pasted as before', async ({ harbor }) => {
     await page.keyboard.press('Control+z')
     await expect(field(page)).toHaveValue('one two')
     await page.keyboard.press('Control+End')
+  }
+  // Only an address over words makes a link of them, but not in code.
+  const url = 'https://sea.example/tide(2)'
+  for (const [before, after] of [['the pier', '[the pier](https://sea.example/tide%282%29)'], ['~~~\nthe pier', '~~~\n' + url], ['https://old.example', url]]) {
+    await field(page).fill(before)
+    await page.keyboard.press('Shift+Home')
+    await paste(page, ['text'], url)
+    await expect(field(page)).toHaveValue(after)
   }
   await expect(waiting(page)).toHaveText('Synced')
   expect(assets(harbor)).toEqual([])

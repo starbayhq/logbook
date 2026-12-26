@@ -134,7 +134,7 @@
     { key: 'l', name: app.tree ? 'Latest notes first' : 'Notes in folders', run: () => app.toggleTree(), quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
     ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
-    { key: 't', name: 'Task on this line', run: () => editor?.task(), keys: 'mod+enter', quick: true },
+    { key: 't', name: 'Make or tick tasks', run: () => editor?.task(), keys: 'mod+enter', quick: true },
     { key: '=', name: 'Insert the result', run: () => editor?.insertAnswer(), keys: 'tab', quick: true },
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },

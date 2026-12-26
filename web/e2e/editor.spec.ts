@@ -46,23 +46,24 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.type('- [ ] one\ntwo\n')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n- [ ] ')
   await page.keyboard.press('Enter')
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\n')
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Control+Enter')
   await page.keyboard.press('Tab')
-  await expect(field(page)).toHaveValue('- [ ] one\n  - [x] two\n')
+  await expect(field(page)).toHaveValue('- [ ] one\n  - [x] two\n\n')
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\n')
   await page.keyboard.press('Control+Home')
   await page.keyboard.press('Control+Shift+ArrowRight')
   await page.keyboard.press('Control+End')
   await page.keyboard.type('word')
   await page.keyboard.press('Control+Shift+ArrowLeft')
   await page.keyboard.press('Control+b')
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n**word**')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\n**word**')
   await page.keyboard.press('Control+b')
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\nword')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\nword')
 
   await newNote(page)
   await page.keyboard.type('second')
@@ -93,6 +94,46 @@ test('keys', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('a list ends with an empty line, several tasks change together, and code stays as it is typed', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  for (const last of ['1. a', '- a\n  - [ ] b']) {
+    await field(page).fill(last + '\n')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Enter')
+    const next = await field(page).inputValue()
+    await page.keyboard.press('Enter')
+    await expect(field(page)).toHaveValue(last + '\n\n') // or the next words would be a part of the last item
+    await page.keyboard.press('Control+z')
+    await expect(field(page)).toHaveValue(next)
+  }
+  await field(page).fill('- a\n- \n- c')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('b')
+  await expect(field(page)).toHaveValue('- a\n\nb\n- c')
+
+  await field(page).fill('pack\n\n  - bring\n- [x] done')
+  await page.keyboard.press('Control+a')
+  for (const boxes of ['- [ ] pack\n\n  - [ ] bring\n- [x] done', '- [x] pack\n\n  - [x] bring\n- [x] done', '- [ ] pack\n\n  - [ ] bring\n- [ ] done']) {
+    await page.keyboard.press('Control+Enter')
+    await expect(field(page)).toHaveValue(boxes)
+  }
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(/^- \[x\] pack\n\n {2}- \[x\] bring/)
+
+  const code = '~~~sh\n[] words\n> status\n- one\n2 + 2 ='
+  await field(page).fill('')
+  await page.keyboard.type(code)
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toHaveValue(code)
+  await field(page).focus()
+  await page.keyboard.type('\n~~~\n[] milk')
+  await expect(field(page)).toHaveValue(code + '\n~~~\n- [ ] milk')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a quick box', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -101,11 +142,11 @@ test('a quick box', async ({ harbor }) => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await page.keyboard.type('[] ')
-  await expect(field(page)).toHaveValue('- [ ] milk\n- [ ] ')
+  await expect(field(page)).toHaveValue('- [ ] milk\n\n- [ ] ')
   await page.keyboard.press('Control+z') // Undo gives back what was typed
-  await expect(field(page)).toHaveValue('- [ ] milk\n[]')
+  await expect(field(page)).toHaveValue('- [ ] milk\n\n[]')
   await page.keyboard.type('!') // and the caret
-  await expect(field(page)).toHaveValue('- [ ] milk\n[]!')
+  await expect(field(page)).toHaveValue('- [ ] milk\n\n[]!')
 })
 
 test('names of notes after [[', async ({ harbor }) => {

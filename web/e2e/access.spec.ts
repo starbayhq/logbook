@@ -1,7 +1,7 @@
 // Logbook with the keys only, with the colors of the system, and with little room.
 import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, field, type Harbor, kept, safari, status, test } from './harbor.ts'
 
 const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
@@ -266,6 +266,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const from = page.getByRole('region', { name: 'Linked from' }), links = from.getByRole('link')
+  const line = page.locator('article a[data-note]', { hasText: 'the rowers' }) // the list says the same words
   await page.goto('/note/Pier.md')
   await expect(page.locator('article')).toContainText('Nobody leads here')
   await expect(from).toHaveCount(0)
@@ -281,7 +282,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   // To the line with the link, and back to where it was clicked. From there it is one key to write in that line.
   await links.filter({ hasText: 'The plan' }).click()
   await expect(path(page)).toHaveText('Projects/Plan.md')
-  await expect(page.locator('article a', { hasText: 'the rowers' })).toBeInViewport({ ratio: 1 })
+  await expect(line).toBeInViewport({ ratio: 1 })
   await expect(page.locator('article')).toBeFocused()
   await page.goBack()
   await expect(path(page)).toHaveText('Projects/Crew.md')
@@ -290,7 +291,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   await expect(path(page)).toHaveText('Projects/Plan.md')
   await page.goBack()
   await links.filter({ hasText: 'The plan' }).press('Enter')
-  await expect(page.locator('article a', { hasText: 'the rowers' })).toBeInViewport()
+  await expect(line).toBeInViewport()
   await page.keyboard.press('Control+e')
   await expect(field(page)).toBeFocused()
   await expect(page.locator('.paint').getByText('the rowers')).toBeInViewport()
@@ -350,6 +351,50 @@ test('the keys scroll the note that a link led to', async ({ harbor }) => {
   await page.keyboard.press('ArrowDown')
   await expect.poll(top).toBeGreaterThan(0)
   await expect(path(page)).toHaveText('Harbor.md') // and not the next one in the list
+  expect(laptop.problems).toEqual([])
+})
+
+/** Follows a link, and does what Back does as early as it can come: the name of the next note is there, and its text is not. Gives back what was on the page then. */
+const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new Promise<string>(resolve => {
+  const { state } = history, { pathname } = location
+  new MutationObserver((_, seen) => {
+    seen.disconnect()
+    resolve(document.querySelector('article')!.textContent!)
+    history.replaceState(state, '', pathname)
+    dispatchEvent(new PopStateEvent('popstate', { state }))
+  }).observe(document.querySelector('main > header')!, { subtree: true, childList: true, characterData: true })
+  link.click()
+}))
+
+test('Back before the next note is drawn shows the note that it leads to', async ({ harbor }) => {
+  harbor.write('Harbor.md', '- [ ] Ask the [[Crew]]\n')
+  harbor.write('Crew.md', '- [ ] Row\n- [ ] Sing\n')
+  for (let i = 10; i < 40; i++) harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] for the ${i}th time\n`)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const article = page.locator('article')
+  await page.goto('/note/Crew.md') // so nothing has to load any more
+  await expect(article).toContainText('Sing')
+  await page.goto('/note/Harbor.md')
+  expect(await backAtOnce(article.getByRole('link', { name: 'Crew' }))).toContain('Ask the Crew')
+  await expect(path(page)).toHaveText('Harbor.md')
+  await page.waitForTimeout(300) // the other one would come now
+  await expect(article).toHaveText(/^\s*Ask the Crew\s*$/)
+  await article.locator('input').click()
+  await expect.poll(() => harbor.read('Harbor.md')).toBe('- [x] Ask the [[Crew]]\n')
+
+  // The list of all that link to a note stays as long as that note, or the place in it would be lost.
+  await page.goto('/note/Crew.md')
+  await page.getByRole('button', { name: 'Show all 31' }).click()
+  const last = article.getByRole('link').last()
+  await last.scrollIntoViewIfNeeded()
+  const top = await article.evaluate(node => node.scrollTop)
+  expect(top).toBeGreaterThan(500)
+  expect((await backAtOnce(last)).match(/Out with/g)).toHaveLength(30)
+  await expect(path(page)).toHaveText('Crew.md')
+  await page.waitForTimeout(300)
+  expect(await article.evaluate(node => node.scrollTop)).toBe(top)
+  await expect(last).toBeInViewport()
   expect(laptop.problems).toEqual([])
 })
 

@@ -442,6 +442,7 @@ export class App {
       this.setScope(location.pathname.startsWith('/log') && folder(note.path) === this.store.server.logs ? 'log' : 'all')
       this.select(note.id)
       this.top = top
+      this.goal = '' // the note that was left may not be drawn yet
     }
     this.#mark()
   }

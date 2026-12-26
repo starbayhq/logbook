@@ -16,6 +16,8 @@
   untrack(() => app).depth = () => page?.scrollTop ?? 0
   /** What the page shows now. */
   let shown = { id: '', path: '', text: '', complete: false, round: 0 }
+  /** What it is to show, which can be the next one before the last one is drawn. */
+  let wanted = shown
   /** The notes that it embeds, as they are on the page. */
   let embedded: Note[] = []
   /** What it asked for, and where that is. */
@@ -28,9 +30,10 @@
   /** The notes that link to this one, and how many of them are there at first. */
   let from = $state.raw<From[]>([])
   const FEW = 10
-  /** The note where the owner wanted all of them. */
-  let every = $state('')
-  const rows = $derived((every === note.id ? from : from.slice(0, FEW)).map(one => {
+  /** The note where the owner wanted all of them, and whether the page shows that one. */
+  let every = ''
+  let all = $state(false)
+  const rows = $derived((all ? from : from.slice(0, FEW)).map(one => {
     const { path, modified } = one.note
     return { ...told(one), note: one.note, where: isTimed(path) ? shortDate(modified, new Date()) : folder(path) }
   }))
@@ -70,10 +73,10 @@
   $effect(() => {
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
-    const now = { id: note.id, path: note.path, text, complete: app.complete, round }
+    const now = wanted = { id: note.id, path: note.path, text, complete: app.complete, round }
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async ({ render }) => {
-      if (!page) return // it was closed meanwhile
+      if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
       const other = now.id !== shown.id
       shown = now
       const before = waiting
@@ -82,6 +85,7 @@
       asked = []
       lost = false
       html = render(now.text, now.path, around)
+      all = every === now.id
       from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there
       await tick()
       forget(before)
@@ -263,7 +267,7 @@
           </li>
         {/each}
       </ul>
-      {#if from.length > rows.length}<button class="link" onclick={() => { every = note.id }}>Show all {from.length.toLocaleString()}</button>{/if}
+      {#if from.length > rows.length}<button class="link" onclick={() => { every = note.id; all = true }}>Show all {from.length.toLocaleString()}</button>{/if}
     </section>
   {/if}
 </article>

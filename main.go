@@ -159,7 +159,7 @@ func agent(args []string) error {
 		fmt.Println(key)
 		hint := ""
 		if one.ReadOnly {
-			hint = " To let it change them too, add it again with --write."
+			hint = " To let it change them too, run the same command again with --write."
 		}
 		fmt.Fprintf(os.Stderr, "%s.%s\n", may(one), hint) // apart from the key, for whoever hands that on
 		return nil

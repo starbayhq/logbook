@@ -10,6 +10,17 @@ const lines = (whose: string, count = 60) => Array.from({ length: count }, (_, i
 const path = (page: Page) => page.locator('main > header .path')
 const command = async (page: Page, key: string) => { await page.keyboard.press('Control+k'); await page.keyboard.press(key) }
 const atEnd = (page: Page) => page.locator('pre').evaluate(node => node.scrollTop > 0 && node.scrollTop + node.clientHeight > node.scrollHeight - 2)
+/** Waits until it no longer scrolls. A key that comes before that can get lost. */
+const still = (node: Element) => new Promise<void>(done => {
+  let was = -1, same = 0
+  const look = () => {
+    same = node.scrollTop === was ? same + 1 : 0
+    was = node.scrollTop
+    if (same > 5) done()
+    else requestAnimationFrame(look)
+  }
+  look()
+})
 
 /** Two long versions of one note, and the page that asks which one to keep. */
 async function review(harbor: Harbor, page: Page, count?: number) {
@@ -52,8 +63,10 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
   await expect(both).toBeFocused()
   await page.keyboard.press('PageDown')
   await expect.poll(() => both.evaluate(node => node.scrollTop)).toBeGreaterThan(100)
+  await both.evaluate(still)
   await page.keyboard.press('End')
   await expect.poll(() => atEnd(page)).toBe(true)
+  await both.evaluate(still)
   await page.keyboard.press('ArrowUp') // scrolls it, and does not go through the list
   await expect.poll(() => atEnd(page)).toBe(false)
   await expect(path(page)).toHaveText(ENTRY)

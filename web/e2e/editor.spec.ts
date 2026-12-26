@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
@@ -464,6 +464,8 @@ test('unfolding in the middle of a sentence', async ({ harbor }) => {
 
 test('the same words stay in sight between writing and reading', async ({ harbor }) => {
   harbor.write('Long.md', '# Long\n\n' + Array.from({ length: 300 }, (_, i) => `## Year ${1700 + i}\n\nThe **harbor** in ${1700 + i} was [[Crew|busy]]. ${'It rained for days. '.repeat(i % 7)}\n`).join('\n'))
+  copyFileSync('public/icons/icon-192.png', join(harbor.notes, 'map.png'))
+  harbor.write('Map.md', '# Map\n\n' + 'Near.\n\n'.repeat(30) + '![[map.png]]\n\n| Pier |\n| --- |\n| Blue |\n\n' + 'Far away.\n\n'.repeat(80))
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await page.goto('/note/Long.md')
@@ -492,6 +494,21 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(field(page)).toBeFocused()
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(/\n## Year 1853!\n/)
+
+  // Each note keeps its place while another one is read.
+  await page.keyboard.press('Control+e')
+  await expect(heading).toBeInViewport()
+  await page.locator('.row', { hasText: 'Map' }).click()
+  const picture = page.locator('article img')
+  await picture.evaluate(async (node: HTMLImageElement) => { await node.decode(); node.scrollIntoView() })
+  await page.locator('.row', { hasText: 'Long' }).click()
+  await expect(heading).toBeInViewport()
+  await page.locator('.row', { hasText: 'Map' }).click()
+  await expect(picture).toBeInViewport()
+  // A picture has no place in the text, so the first words after it count.
+  await page.keyboard.press('Control+e')
+  await page.keyboard.type('Here')
+  await expect(field(page)).toHaveValue(/^[^]*Here[^]*Blue/)
   expect(laptop.problems).toEqual([])
 })
 

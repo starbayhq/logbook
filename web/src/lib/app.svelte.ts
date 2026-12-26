@@ -164,6 +164,8 @@ export class App {
   /** How far down the preview is, and where Back wants the next one. */
   depth: () => number = () => 0
   top = 0
+  /** How far down each note was read, as long as this window is open. */
+  readonly #places = new Map<string, number>()
   /** What was in sight while this note was written, so that it is there to read. */
   sight: Sight | null = null
 
@@ -426,6 +428,7 @@ export class App {
   #sheet: { id: string | null } = { id: null }
 
   #show(id: string | null, atPin = false) {
+    if (this.open && this.reading) this.#places.set(this.open, this.depth())
     this.#sheet = { id }
     this.#atPin = atPin
     this.#wants()
@@ -436,7 +439,7 @@ export class App {
     this.#blank = id === null
     if (!id) this.reading = false // a blank page is for writing
     this.into = null
-    this.top = 0
+    this.top = id ? this.#places.get(id) ?? 0 : 0
     this.sight = null
     if (this.shared) {
       const text = this.shared
@@ -537,6 +540,7 @@ export class App {
     if (this.reading && this.fixed()) this.#refuse()
     else {
       this.result = undefined
+      this.top = 0 // the preview shows what was in sight in the editor
       this.reading = !this.reading && Boolean(this.page)
     }
   }
@@ -632,6 +636,7 @@ export class App {
     this.#visit(note)
     if (typeof goal === 'number') this.reading = true
     this.goal = this.reading ? goal : ''
+    this.top = 0 // a link leads to the start, or to its own place
   }
 
   /** Where a note belongs that only a link knows yet: beside the note with the link, but not among the logs. '': nowhere. */

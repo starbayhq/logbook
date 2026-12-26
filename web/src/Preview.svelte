@@ -227,13 +227,13 @@
   function placeAt(x: number, y: number): number {
     const spot = document.caretPositionFromPoint?.(x, y), range = spot ? null : document.caretRangeFromPoint(x, y) // Safari
     const end = spot?.offsetNode ?? range?.startContainer, offset = spot?.offset ?? range?.startOffset ?? 0
+    if (!(end instanceof Text)) return 0 // a picture has no place in the text
     let before = ''
     for (const one of words()) {
       if (one === end) break
       before += one.data
     }
-    const here = end instanceof Text ? end.data : ''
-    return shownAt(text, before + here.slice(0, offset), here.slice(offset))
+    return shownAt(text, before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
   /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */

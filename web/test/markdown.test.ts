@@ -121,7 +121,7 @@ test('search', () => {
   assert.equal(snippet('Buy rope\nfor the Harbor\nx', harbor), 'for the Harbor')
   assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', harbor, 'The Harbor'), 'ask the harbor office')
   assert.equal(snippet('# Harbor\n\nnothing', harbor, 'Harbor'), '') // the title is there already
-  assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), harbor), '…' + 'x '.repeat(15) + 'harbor ' + ('y '.repeat(57)).trim())
+  assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), harbor), '…' + 'x '.repeat(4) + 'harbor ' + ('y '.repeat(57)).trim())
   assert.deepEqual(parts('a.b a+b', pattern('A+B', true)).map(p => p.hit), [false, true])
   assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), true)).length, 1) // a link in a note can ask for it
 })

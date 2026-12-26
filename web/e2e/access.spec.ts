@@ -251,6 +251,18 @@ test('an empty notebook leads straight to the first note', async ({ harbor }) =>
   await expect(page.locator('.row')).toContainText('At sea')
 })
 
+test('Enter tries all notes before making a log', async ({ harbor }) => {
+  harbor.write(ENTRY, 'Yesterday\n')
+  harbor.write('Field recorder.md', '# Kit\n\nTwo microphones.\n')
+  const page = await (await harbor.device()).signIn()
+  await page.getByRole('searchbox').fill('field rec')
+  await expect(page.getByText('make it a new note')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article')).toContainText('Two microphones.')
+  await expect(page.locator('.row')).toContainText('Kit Field recorder') // it says why it was found
+  await expect(page.locator('.scopes [aria-pressed="true"]')).toContainText('Notes')
+})
+
 test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()

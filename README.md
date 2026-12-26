@@ -104,7 +104,9 @@ Back leads to where you were. A link to a note that is not there yet offers to
 make it.
 
 In the search, <kbd>Enter</kbd> opens the first note it found. The arrow keys lead
-to the others. A note that is called what you searched for comes first.
+to the others. A note that is called what you searched for comes first. If no log has
+the words, <kbd>Enter</kbd> looks in all notes, and only if there is none either, they
+become a new note.
 A result opens at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd>
 goes to the next match, with <kbd>Shift</kbd> to the one before.
 

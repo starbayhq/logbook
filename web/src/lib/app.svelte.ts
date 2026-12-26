@@ -769,9 +769,14 @@ export class App {
     if (narrow() ? this.show === 'page' : !this.rail) this.toggleRail()
   }
 
+  /** A miss in Logs may still have a match in Notes. */
+  elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) && search(this.#all(), this.query).length > 0)
+
   /** Enter in the search: on to the note that was chosen with the arrow keys, or to the first
    *  one that was found. If there is none, the words become a new note. */
   found() {
+    if (this.elsewhere) this.setScope('all')
+    if (!this.list.length && !this.complete) return
     if (!this.list.length && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()
       this.create()

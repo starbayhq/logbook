@@ -5,7 +5,7 @@
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, shortDate, when } from './lib/dates.ts'
   import { parts, pattern, snippet } from './lib/search.ts'
-  import { folder, isBlank, summary } from './lib/text.ts'
+  import { fileName, folder, isBlank, isTimed, summary } from './lib/text.ts'
   import { near, rowId, type Row } from './lib/tree.ts'
   import Icon from './Icon.svelte'
 
@@ -40,8 +40,9 @@
       return {
         note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
-        preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-        place: app.scope === 'log' ? '' : pin ? near(note) : folder(note.path),
+        found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
+        // The search looks at names of files too, and one can have another title.
+        place: app.scope === 'log' ? '' : pin ? near(note) : searching && !isTimed(note.path) && fileName(note.path) !== title ? note.path.replace(/\.\w+$/, '') : folder(note.path),
       }
     })
   })
@@ -68,7 +69,7 @@
     </div>
   {/if}
   <ul>
-    {#each rows as { note, title, group, id, row, mark, preview, place } (id)}
+    {#each rows as { note, title, group, id, row, mark, preview, place, found } (id)}
       <li class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}
         <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
@@ -78,7 +79,7 @@
           {#if note.conflict}<span class="flag">Needs review</span>
           {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           {#if !row.pin && (place || preview)}
-            <span class="preview">{#if place}<span class="place">{place}</span>{#if preview}{' · '}{/if}{/if}{@render marked(preview)}</span>
+            <span class="preview">{#if place}<span class={{ place: true, found }}>{@render marked(place)}</span>{#if preview && !found}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}
         </button>
         {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)}><Icon name="more" /></button>{/if}
@@ -95,8 +96,8 @@
       {:else if app.scope === 'log'}Your entries will be here.
       {:else}Your notes will be here.{/if}
     </p>
-    {#if searching && app.complete && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
-    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onclick={() => app.setScope('all')}>Search all notes</button></p>{/if}
+    {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
+    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
   {/if}
 </nav>
 
@@ -118,6 +119,8 @@
   .row[aria-current] .title { color: var(--accent); }
   .preview { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
   .place { color: var(--sea); }
+  /* The words that were found get a line of their own, or a long folder would push them out of sight. */
+  .place.found { display: block; overflow: hidden; text-overflow: ellipsis; }
   mark { background: none; color: var(--accent); font-weight: 650; }
   .empty { padding: 1.5rem 1rem 0; color: var(--secondary); }
   .empty + .empty { padding-top: 0.5rem; }

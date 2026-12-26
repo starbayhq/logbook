@@ -343,56 +343,54 @@ fresh 'no Hyprland'
 : >"$dir/no-hyprland"
 no '\n' $A; says 'does not answer here'; same
 
+# Puts what comes in where the script looks for one of its tools. The real one keeps its name, as those of
+# Ubuntu do not work under another.
+mkdir "$dir/real"
+instead_of() { mv "$dir/bin/$1" "$dir/real"; cat >"$dir/bin/$1"; chmod +x "$dir/bin/$1"; }
+real() { for one; do mv "$dir/real/$one" "$dir/bin"; done; }
+
 # From here on something goes wrong on the way. The program and the settings are then as they were.
 fresh 'someone saved between reading and replacing the file'
-mv "$dir/bin/ln" "$dir/link"
-cat >"$dir/bin/ln" <<'EOS'
+instead_of ln <<'EOS'
 #!/bin/sh
-"$dir/link" "$@" || exit 1
+"$dir/real/ln" "$@" || exit 1
 case $1 in */bindings.lua) echo '-- new work' >>"$1" ;; esac
 EOS
-chmod +x "$dir/bin/ln"
 no '\n' $A
 grep -q '^-- new work$' "$hypr/bindings.lua" || fail 'the new work is gone'
 [ ! -e "$program" ] || fail 'a program was installed'
-mv "$dir/link" "$dir/bin/ln"
+real ln
 
 fresh 'the backup could not be finished'
 # On a disk without hard links, even a copy may stop in the middle.
-mv "$dir/bin/ln" "$dir/link"; mv "$dir/bin/cp" "$dir/copy"
-printf '#!/bin/sh\nexit 1\n' >"$dir/bin/ln"
-cat >"$dir/bin/cp" <<'EOS'
+printf '#!/bin/sh\nexit 1\n' | instead_of ln
+instead_of cp <<'EOS'
 #!/bin/sh
 case $3 in
   *quick-log-old*|*/copy) echo 'only half the file' >"$3"; exit 1 ;;
-  *) exec "$dir/copy" "$@" ;;
+  *) exec "$dir/real/cp" "$@" ;;
 esac
 EOS
-chmod +x "$dir/bin/ln" "$dir/bin/cp"
 no '\n' $A; same
-mv "$dir/copy" "$dir/bin/cp"
+real cp
 : >"$dir/refuses"
 no '\n' $A; same
-mv "$dir/link" "$dir/bin/ln"
+real ln
 
 fresh 'the new program must work as soon as it arrives'
-mv "$dir/bin/mv" "$dir/move"
-cat >"$dir/bin/mv" <<'EOS'
+instead_of mv <<'EOS'
 #!/bin/sh
-"$dir/move" "$@" || exit 1
+"$dir/real/mv" "$@" || exit 1
 case $3 in */logbook-entry) [ -x "$3" ] || exit 1 ;; esac
 EOS
-chmod +x "$dir/bin/mv"
 ok '\n' --program; installed
-mv "$dir/move" "$dir/bin/mv"
+real mv
 ok '\n' --remove; same
 
 fresh 'only the first lines of the program fit'
-mv "$dir/bin/cat" "$dir/cat"
-printf '#!/bin/sh\nsed -n "1,3p"\nexit 1\n' >"$dir/bin/cat"
-chmod +x "$dir/bin/cat"
+printf '#!/bin/sh\nsed -n "1,3p"\nexit 1\n' | instead_of cat
 no '\n' --program; says 'could not be unpacked'; same
-mv "$dir/cat" "$dir/bin/cat"
+real cat
 
 mine() { { cat "$here/logbook-entry"; echo '# mine'; } >"$program"; chmod +x "$program"; keep; }
 

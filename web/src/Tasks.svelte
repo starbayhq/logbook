@@ -12,11 +12,14 @@
   const all = untrack(() => openTasks(app.store.all(), app.pinned))
   let groups = $state<TaskGroup[]>([])
   let done = $state(false)
+  let turn = $state(0)
   function more() {
-    for (let n = 0; n < 16;) {
+    turn++
+    const end = performance.now() + 100 // then the app gets a turn, however long the notes of an agent take
+    for (let n = 0; n < 16 && performance.now() < end;) {
       const next = all.next()
       if (next.done) { done = true; break }
-      groups.push(next.value)
+      if (next.value.rows.length) groups.push(next.value)
       n += next.value.rows.length
     }
   }
@@ -44,8 +47,8 @@
           <button {id} onclick={() => open(group, at)}>{@html html}</button>
         </div>
       {/each}
-    {:else}<p>There are no open tasks.</p>{/each}
-    {#if !done}{#key groups.length}<div {@attach atEnd(more)}></div>{/key}{/if}
+    {:else}{#if done}<p>There are no open tasks.</p>{/if}{/each}
+    {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}{/if}
   </div>
   {@render children()}
 </dialog>

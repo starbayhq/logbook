@@ -286,7 +286,8 @@ export function render(text: string, path: string, around: Around): string {
 export interface TaskGroup { note: Note; text: string; rows: { at: number; box: number; html: string }[] }
 
 /** Only boxes the reader can tick. An embedded note has its own place in the list.
- *  Stop after a screenful, so even a large notebook opens at once. */
+ *  Stop after a screenful, so even a large notebook opens at once. A note can take a while
+ *  and have none of them, so it comes without rows then. */
 export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
   const around = { find: () => undefined, address: () => '', text: () => '', frames: false }
   const order = new Map(pins.map(({ id }, i) => [id, i]))
@@ -298,6 +299,6 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
       at: Number(at), box: text.indexOf('[', Number(at)) + 1,
       html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim() || 'Untitled task',
     }))
-    if (rows.length) yield { note, text, rows: rows.sort((a, b) => a.at - b.at) }
+    yield { note, text, rows: rows.sort((a, b) => a.at - b.at) }
   }
 }

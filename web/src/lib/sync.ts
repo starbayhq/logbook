@@ -653,9 +653,9 @@ export class Sync {
     const here = this.#here()
     const ids = versions.map(one => here.get(one.path) ?? this.#store.missing.get(one.path)?.id ?? crypto.randomUUID())
     await this.#store.change(ids, notes => notes.map((note, i) => {
-      const { path, hash, text, modified } = versions[i]
-      return note ? received(note, { hash, text, modified })
-        : { id: ids[i], path, base: hash, raw: text, draft: null, rev: 0, modified }
+      const { path, hash, text, modified, agent } = versions[i]
+      return note ? received(note, { hash, text, modified, agent })
+        : { id: ids[i], path, base: hash, raw: text, agent, draft: null, rev: 0, modified }
     }))
     return ids
   }

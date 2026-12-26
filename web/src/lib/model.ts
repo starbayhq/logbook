@@ -3,8 +3,8 @@
 // talks to the server.
 import { freePath, fromEditor, isBlank, summary, toEditor, within } from './text.ts'
 
-/** One version of a note on the server. */
-export interface Version { hash: string; text: string; modified: number }
+/** One version of a note on the server, and the agent that wrote it, if it was one. */
+export interface Version { hash: string; text: string; modified: number; agent?: string }
 
 export interface Note {
   /** Only for this device. A path can change, this cannot. */
@@ -15,6 +15,8 @@ export interface Note {
   base: string | null
   /** The exact text of that version. */
   raw: string
+  /** The agent that wrote it, if it was one. */
+  agent?: string
   /** What the editor has. Null only if the server has it for certain, see withDraft. */
   draft: string | null
   /** Goes up when the text changes, but not when the server accepts it. Also when it
@@ -78,7 +80,7 @@ export function newNote(id: string, path: string, text: string, now: number): No
 }
 
 function clean(note: Note): Note {
-  const { sent: _sent, conflict: _conflict, place: _place, trashed: _trashed, refused: _refused, ...rest } = note
+  const { agent: _agent, sent: _sent, conflict: _conflict, place: _place, trashed: _trashed, refused: _refused, ...rest } = note
   return rest
 }
 
@@ -121,7 +123,7 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   if (stored.draft === null && !stored.trashed) {
     // The server's new version came in while the owner was writing.
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, modified: at,
-      conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified } }]
+      conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
   // Another window of this device wrote in it at the same time.
   return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
@@ -142,7 +144,7 @@ export const sending = (note: Note, hash: string): Note =>
 /** The server took this text. The owner may have written more since. The note
  *  keeps the time it was written, so the list does not change its order. */
 export function accepted(note: Note, hash: string, text: string): Note {
-  const { sent: _sent, ...rest } = note
+  const { agent: _agent, sent: _sent, ...rest } = note
   return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
 }
 
@@ -152,7 +154,7 @@ export function received(note: Note, version: Version): Note {
   if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text)
   if (note.draft === null) {
     // Something else changed it after it was put in the trash here: keep it.
-    return { ...clean(note), base: version.hash, raw: version.text, rev: note.rev + 1, modified: version.modified }
+    return { ...clean(note), base: version.hash, raw: version.text, agent: version.agent, rev: note.rev + 1, modified: version.modified }
   }
   if (toEditor(version.text) === note.draft) return adopted(note, version)
   const { trashed: _trashed, sent: _sent, ...rest } = note
@@ -231,7 +233,7 @@ export function resolved(note: Note, choice: Choice, newId: () => string, taken:
   if (choice === 'mine') {
     return [withDraft({ ...rest, base: conflict.hash, raw: conflict.text, rev: note.rev + 1, modified: now }, textOf(note))]
   }
-  const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, draft: null, rev: note.rev + 1, modified: conflict.modified }
+  const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, agent: conflict.agent, draft: null, rev: note.rev + 1, modified: conflict.modified }
   if (choice === 'theirs') return [theirs]
   return [theirs, newNote(newId(), freePath(note.path, taken()), textOf(note), now)]
 }

@@ -128,8 +128,9 @@ type Note struct {
 
 type Content struct {
 	Note
-	Text string `json:"text"`
-	file stamp
+	Agent string `json:"agent,omitempty"` // who wrote it, if somebody looked that up, see WrittenBy
+	Text  string `json:"text"`
+	file  stamp
 }
 
 // File is a file that is not a note, such as a picture.
@@ -610,7 +611,7 @@ func (v *Vault) read(p string) (*Content, error) {
 	if !utf8.Valid(data) {
 		return nil, ErrPath
 	}
-	return &Content{Note{Path: p, Hash: hashOf(data), Modified: info.ModTime().UnixMilli()}, string(data), stampOf(info)}, nil
+	return &Content{Note: Note{Path: p, Hash: hashOf(data), Modified: info.ModTime().UnixMilli()}, Text: string(data), file: stampOf(info)}, nil
 }
 
 // is tells whether the note at p has this hash.

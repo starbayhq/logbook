@@ -22,7 +22,7 @@
 
 <section aria-label="Needs review">
   {#if other}
-    <p><strong>This note was also changed somewhere else.</strong> Below is what you wrote here. Nothing is synced until you choose.</p>
+    <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Below is what you wrote here. Nothing is synced until you choose.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>
       {#if !app.quick}<button class="button" aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}

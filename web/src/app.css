@@ -102,7 +102,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .dot { margin-inline-start: 0.5rem; width: 0.375rem; height: 0.375rem; align-self: center; background: var(--gold); }
 @media (forced-colors: active) { .dot { background: CanvasText; } }
 .flag { margin-inline-start: 0.5rem; font-size: 0.75rem; color: var(--red); }
-/* Where a pinned note belongs. */
+/* Where a pinned note belongs, or which agent wrote one last. */
 .near { margin-inline-start: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--secondary); }
 
 /* The one box that has the reader's attention. */
@@ -162,7 +162,7 @@ button:disabled { cursor: default; opacity: 0.5; }
   .field [type="password"] { font-family: var(--mono); }
   .row > :nth-child(2) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
 }
-@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .empty, footer) .link { padding: 0.75rem; margin: -0.75rem; } .panel .field input { font-size: max(1rem, 16px); } }
+@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .empty, footer, .state) .link { padding: 0.75rem; margin: -0.75rem; } .panel .field input { font-size: max(1rem, 16px); } }
 
 /* On paper there is only the note, and all of it, in the light colors. */
 @media print {

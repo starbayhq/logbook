@@ -205,6 +205,9 @@ func (s *Server) problem(w http.ResponseWriter, r *http.Request, err error) {
 	var conflict *vault.Conflict
 	switch {
 	case errors.As(err, &conflict):
+		if conflict.Current != nil {
+			s.sign(conflict.Current)
+		}
 		send(w, r, http.StatusConflict, map[string]any{"error": "conflict", "current": conflict.Current})
 	case errors.Is(err, vault.ErrName):
 		fail(w, http.StatusConflict, "name")
@@ -398,7 +401,15 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request, _ string) {
 		s.problem(w, r, err)
 		return
 	}
+	for i := range notes {
+		s.sign(&notes[i])
+	}
 	send(w, r, http.StatusOK, map[string]any{"notes": notes, "done": done})
+}
+
+// sign adds the name of the agent that wrote the note last, if it was one.
+func (s *Server) sign(note *vault.Content) {
+	note.Agent = s.vault.WrittenBy(note.Path, note.Hash).Agent
 }
 
 func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {

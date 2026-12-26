@@ -177,7 +177,8 @@ export class App {
   /** Another note was opened, and the folders above it may be closed. */
   #unseen = false
 
-  status = $derived.by((): { text: string; bad?: boolean } => {
+  /** Agent: it wrote the note last, and the history shows what. */
+  status = $derived.by((): { text: string; bad?: boolean; agent?: boolean } => {
     const note = this.page
     if (!note || isBlank(textOf(note))) return { text: '' }
     if (this.failed && this.typed) return { text: 'Not saved', bad: true }
@@ -186,6 +187,7 @@ export class App {
     if (this.typing || this.typed) return { text: 'Saving' }
     if (this.unreadable && !isWaiting(note)) return { text: 'Not up to date', bad: true }
     const waits = isWaiting(note) || this.counts.files && [...this.store.files.keys()].some(name => textOf(note).includes(name))
+    if (!waits && note.agent && !this.quick) return { text: `by ${note.agent}`, agent: true }
     return { text: waits ? 'Saved on device' : this.sync === 'offline' ? '' : 'Synced' }
   })
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { command, expect, field, hold, phone, test } from './harbor.ts'
+import { command, expect, field, hold, phone, status, test } from './harbor.ts'
 
 const FILE = 'Projects/Harbor.md', FIRST = '# Harbor\n\nThe ferry leaves at dusk.\n'
 const history = (page: Page) => page.getByRole('dialog', { name: 'History of Harbor' })
@@ -17,9 +17,16 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
 
   await harbor.use(harbor.agent('pilot'), 'edit', { path: FILE, edits: [{ find: 'at dusk', replace: 'at dawn' }], append: 'Bring a torch.\n' })
   await expect(field(page)).toHaveValue(/torch/)
+  const row = page.locator('.row', { hasText: 'Harbor' })
+  await expect(row).toContainText('by pilot')
+  await page.getByRole('button', { name: 'by pilot', exact: true }).click()
+  await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+End')
   await page.keyboard.type(' Call first.')
+  await expect(status(page)).toHaveText('Synced')
+  await expect(row).not.toContainText('by pilot')
   await command(page, 'y') // what was just typed goes to the server first
   await expect(rows(page)).toHaveText([/You.*now/, /pilot.*\+2/, /^\D*\d\d:\d\d\s*$/])
   await expect(history(page)).toContainText('pilot wrote this version')
@@ -43,7 +50,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch.\n')
 
-  await page.locator('.row', { hasText: 'Harbor' }).click({ button: 'right' })
+  await row.click({ button: 'right' })
   await page.keyboard.press('y')
   await expect(rows(page)).not.toHaveCount(0)
   await page.getByRole('button', { name: 'Delete earlier versions…' }).click()

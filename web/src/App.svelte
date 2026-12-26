@@ -470,7 +470,8 @@
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
-          <span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
+          {#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => past(app.page!.modified)}>{app.status.text}</button>
+          {:else}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onclick={() => show('menu')}><Icon name="more" /></button>
@@ -580,6 +581,7 @@
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
   [aria-pressed="true"].icon { color: var(--accent); }
   .status.bad { color: var(--red); font-weight: 600; }
+  .status.link { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
   @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }

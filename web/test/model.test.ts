@@ -36,8 +36,9 @@ test('only one note is a file', () => {
 })
 
 test('a change from elsewhere', () => {
-  const quiet = received(synced('a.md', 'a\n'), version('b\n'))
-  assert.deepEqual([quiet.raw, quiet.draft, quiet.conflict, quiet.rev], ['b\n', null, undefined, 4])
+  const quiet = received(synced('a.md', 'a\n'), { ...version('b\n'), agent: 'pilot' })
+  assert.deepEqual([quiet.raw, quiet.draft, quiet.conflict, quiet.rev, quiet.agent], ['b\n', null, undefined, 4, 'pilot'])
+  for (const own of [received(quiet, version('c\n')), accepted({ ...quiet, draft: 'mine' }, '#mine\n', 'mine\n')]) assert.equal(own.agent, undefined)
 
   const busy = received(synced('a.md', 'a\n', { draft: 'mine' }), version('b\n'))
   assert.deepEqual([busy.raw, busy.draft, busy.conflict], ['a\n', 'mine', version('b\n')])
@@ -55,16 +56,16 @@ test('a new note that one window emptied and another one sent is not forgotten',
   const page = newNote(id(), 'a.md', 'one', 1)
   const stored = accepted({ ...edited(page, { text: 'one two', at: 2, from: page }, id, none)[0], sent: ['x'] }, '#one two\n', 'one two\n')
   const [note] = edited(stored, { text: '', at: 3, from: page }, id, none)
-  assert.deepEqual([note.draft, note.conflict], ['', version('one two\n', 2)])
+  assert.deepEqual([note.draft, note.conflict], ['', { ...version('one two\n', 2), agent: undefined }])
   assert.notEqual(discarded(note, 4), null)
 })
 
 test('writing while a change comes in', () => {
   const before = synced('a.md', 'a\n')
-  const now = received(before, version('b\n'))
+  const now = received(before, { ...version('b\n'), agent: 'pilot' })
   const [note, copy] = edited(now, { text: 'mine', at: 5, from: before }, id, none)
   assert.equal(copy, undefined)
-  assert.deepEqual([note.base, note.raw, note.draft, note.conflict], ['#a\n', 'a\n', 'mine', { hash: '#b\n', text: 'b\n', modified: 9 }])
+  assert.deepEqual([note.base, note.raw, note.draft, note.conflict], ['#a\n', 'a\n', 'mine', { hash: '#b\n', text: 'b\n', modified: 9, agent: 'pilot' }])
   // The same, but the change was this device's own save.
   const own = accepted({ ...before, draft: 'x', rev: 4 }, '#x\n', 'x\n')
   assert.equal(edited(own, { text: 'x y', at: 5, from: { ...before, draft: 'x', rev: 4 } }, id, none)[0].conflict, undefined)

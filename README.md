@@ -135,6 +135,9 @@ Under a note is what it is **linked from**: every other note with a link to it, 
 latest first, with the line that has the link. A click leads to that line. This
 adds nothing to the files.
 
+A note that an agent wrote last says so in the list and above the note, such as **by
+pilot**. Press the words above the note to see what agents changed since you wrote in it.
+
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
 said before: when, who wrote it, and what differs from now. One press brings a version
 back. This needs a connection. A password that you took out of a note is still in there,

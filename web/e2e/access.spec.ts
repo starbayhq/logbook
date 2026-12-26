@@ -875,3 +875,22 @@ test('the address is that of the open note, also after the browser did not take 
   await expect(page).toHaveURL(/\d\/$/)
   expect(laptop.problems).toEqual([])
 })
+
+test('on a phone and tablet at twice the text size the title and commands still fit', async ({ harbor }) => {
+  harbor.write(ENTRY, 'Heading out\n')
+  const page = await (await harbor.device('phone', phone)).signIn()
+  harbor.cut()
+  await field(page).fill('Heading out tomorrow')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('.sync')).toContainText('No connection')
+  await expect(status(page)).toHaveText('Saved on device')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 780 })
+    const commands = (await page.getByRole('button', { name: 'Commands' }).boundingBox())!
+    expect(commands.x + commands.width).toBeLessThanOrEqual(width)
+    expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
+    expect((await status(page).boundingBox())!.width).toBeGreaterThan(100)
+    expect(await page.locator('.scopes').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})

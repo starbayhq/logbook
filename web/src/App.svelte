@@ -427,7 +427,10 @@
 </div>
 
 <style>
-  .app { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .app { display: grid; grid-template-columns: min(17.5rem, 50vw) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  /* With larger text, icons that share a line would push each other out of the window. */
+  .app { --tool: min(var(--control), 48px); }
+  .scopes, main > header, .tools { --control: var(--tool); }
   .app.norail { grid-template-columns: minmax(0, 1fr); }
   .norail aside { display: none; }
   aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
@@ -486,6 +489,10 @@
 
   @container (max-width: 30rem) { .words { display: none; } }
   @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }
+  @container (max-width: 16rem) {
+    main > header { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
+    .state { order: 1; flex-basis: 100%; }
+  }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }
   @media (max-width: 639px) {

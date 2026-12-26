@@ -135,12 +135,14 @@ can change nothing because the disk has only about 1 GB left.
 
 ## Update, and go back
 
-Build and copy the new program as above. Then keep the old one and swap them:
+Run `git pull` and `mise install` in the folder with the code. Build and copy the new
+program as above. Then keep the old one and swap them:
 
 ```sh
 sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
+curl http://127.0.0.1:1248/healthz     # says ok
 ```
 
 What you write during the restart waits on your device. To go back:
@@ -165,13 +167,16 @@ notes. With it your devices also stay signed in. Without it they see another not
 what they had not sent yet must be downloaded from each of them by hand.
 
 To restore on this server or a new one, first install the program and the unit
-as above, but do not start it. Then:
+as above, but do not start it. Then put both folders aside, or what is newer than the
+backup gets mixed into the history of your notes:
 
 ```sh
 sudo systemctl stop logbook
 sudo mv /srv/notes /srv/notes.old       # if there is one
+sudo mv /var/lib/logbook /var/lib/logbook.old   # the same
 sudo tar -C / -xpzf logbook-2027-01-31.tar.gz
-sudo systemctl start logbook
+sudo systemctl enable --now logbook
+curl http://127.0.0.1:1248/healthz     # says ok
 ```
 
 After a restore, every device takes over the restored notes, even where its own
@@ -211,6 +216,11 @@ Logbook skips hidden files and folders such as `.obsidian`, and symbolic links.
 It also skips notes over 2 MB, notes that are not UTF-8, paths longer than
 3,000 bytes, names that are not UTF-8, and files and folders that it may not
 open. Settings names up to five of these last kinds and says why.
+
+If two notes have the same name, say the folder in the link too, as in
+`[[Projects/Crew]]`. Names under `aliases` at the top of a note do not work in links. In
+`[[…]]`, a `#` begins a heading, so a file with one in its name needs a Markdown link,
+such as `![Bay](Images/Bay%20%232.png)`.
 
 When you are happy, stop the trial and give the real folder to `--vault`.
 

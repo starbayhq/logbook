@@ -32,8 +32,8 @@ notes. [ROADMAP.md](ROADMAP.md) says what is missing.
 
 ## Try it
 
-You need [mise](https://mise.jdx.dev), which gets the right versions of Go,
-Node.js and pnpm for this folder.
+You need Git and [mise](https://mise.jdx.dev), which gets the right versions of
+Go, Node.js and pnpm for this folder.
 
 ```sh
 git clone https://github.com/starbayhq/logbook.git && cd logbook
@@ -44,19 +44,25 @@ mkdir -p tmp/notes
 bin/logbook serve --vault tmp/notes --state tmp/state
 ```
 
-The first start prints an access key, once. Open <http://127.0.0.1:1248> and
-sign in with it. If you lose it, `bin/logbook key --state tmp/state` makes a
-new one. For some notes to play with, run
-`mise exec -- node web/e2e/sample.ts tmp/notes` first.
+Leave the last command running. In a terminal, the first start prints an access
+key, once. Keep it in your password manager. Open <http://127.0.0.1:1248> on the
+same computer and sign in. A phone needs [HTTPS](docs/server.md#https).
+<kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and the last command alone starts it
+again.
+
+If you lose the key, run `bin/logbook key --state tmp/state` in another terminal. It
+makes a new one, signs out every device and removes every passkey. For some notes to
+play with, run `mise exec -- node web/e2e/sample.ts tmp/notes` there.
 
 `bin/logbook` is the whole program. It has the app inside it and needs nothing
 else on the server.
 
 ## Keys
 
-<kbd>Ctrl</kbd>+<kbd>K</kbd> opens a menu with every command and its key. They
-are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place of
-<kbd>Ctrl</kbd> and <kbd>⌥</kbd> that of <kbd>Alt</kbd>.
+<kbd>Ctrl</kbd>+<kbd>K</kbd>, or the three dots above a note, opens a menu with
+every command and its key. They are the same on Linux, Windows and a Mac, where
+<kbd>⌘</kbd> takes the place of <kbd>Ctrl</kbd> and <kbd>⌥</kbd> that of
+<kbd>Alt</kbd>.
 
 | Key | Does |
 | --- | --- |
@@ -209,8 +215,9 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **Notes** are the `.md` and `.markdown` files in the folder you give to `--vault`. Logbook
   adds nothing to them and keeps nothing beside them. Other programs can change
   them at any time.
-- **New entries** go to `Logs/` in that folder, named by date and time. Change it
-  with `--entries`, or use `--entries .` for the folder itself.
+- **New notes** are named by date and time. From **Logs** and Quick Log they go to `Logs/`
+  in that folder, and from **Notes** to the folder of the note that is open. Change the
+  first one with `--entries`, or use `--entries .` for the folder itself.
 - **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
@@ -269,8 +276,9 @@ A passkey works only at the address where you added it. Keep the access key: it
 is the way in at another address or on a device without a passkey.
 
 Removing a passkey stops it at once, but devices that are signed in stay signed
-in. If you fear that somebody else got in, run `logbook key` on the server. It
-signs every device out and removes every passkey. Agents keep their keys.
+in. If you fear that somebody else got in, run `logbook key --state DIR` on the
+server, with the folder that Logbook has for its state. It signs every device out and
+removes every passkey. Agents keep their keys.
 
 ## AI agents
 
@@ -305,7 +313,8 @@ new key then. Logbook shows the new key once, with buttons that copy what Claude
 Code, Codex and other agents need to connect. There you also remove an agent, and see
 when each was last used, to the hour, and the last 100 changes that agents made, also
 from where to where one moved a note. A note that one edited opens with its history, at
-what you had written before.
+what you had written before, and **Bring this version back** undoes the edit. A new note
+that you do not want goes to the trash from its menu.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:
@@ -315,6 +324,9 @@ logbook agent add pilot --state DIR --write            # reads and changes all n
 logbook agent add claude --state DIR --only Projects   # only reads, in some folders
 logbook agent remove pilot --state DIR                 # works at once
 ```
+
+After [Try it](#try-it), that is `bin/logbook` and `--state tmp/state`, and
+`https://ADDRESS` below is `http://127.0.0.1:1248`.
 
 For example, in Claude Code:
 

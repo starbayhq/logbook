@@ -2,7 +2,7 @@
 // as text, never run, and only links the reader presses lead anywhere.
 import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
-import type { Note } from './model.ts'
+import { textOf, type Note } from './model.ts'
 import { decoded, ENDING, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
@@ -281,4 +281,23 @@ export function render(text: string, path: string, around: Around): string {
   }
   return (front ? `<pre class="front">${esc(front)}</pre>` : '') +
     page.replace(/disabled aria-label="([^"]*)"> \ufdd0(\d+)\ufdd1/g, 'data-at="$2" aria-label="$1">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
+}
+
+export interface TaskGroup { note: Note; text: string; rows: { at: number; box: number; html: string }[] }
+
+/** Only boxes the reader can tick. An embedded note has its own place in the list.
+ *  Stop after a screenful, so even a large notebook opens at once. */
+export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
+  const around = { find: () => undefined, address: () => '', text: () => '', frames: false }
+  const order = new Map(pins.map(({ id }, i) => [id, i]))
+  for (const note of notes.sort((a, b) => (order.get(a.id) ?? pins.length) - (order.get(b.id) ?? pins.length) || b.modified - a.modified)) {
+    if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
+    const text = textOf(note)
+    const page = render(text, note.path, around)
+    const rows = Array.from(page.matchAll(/<input type="checkbox" data-at="(\d+)" aria-label="[^"]*">([^]*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b)/g), ([, at, words]) => ({
+      at: Number(at), box: text.indexOf('[', Number(at)) + 1,
+      html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim() || 'Untitled task',
+    }))
+    if (rows.length) yield { note, text, rows: rows.sort((a, b) => a.at - b.at) }
+  }
 }

@@ -27,7 +27,7 @@
   let search = $state<HTMLInputElement>()
   let picker = $state<HTMLInputElement>()
   let answer = $state<string | null>(null)
-  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | null>(null)
+  let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | 'tasks' | null>(null)
   let section = $state<Section>('General')
   let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
@@ -126,6 +126,7 @@
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
+    { key: 'x', name: 'Open tasks', run: () => show('tasks') },
     { key: 'h', name: 'Go to a heading', run: contents },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
@@ -332,9 +333,11 @@
   function keys(event: KeyboardEvent) {
     const key = pressed(event)
     finding = key === 'mod+f'
-    if (event.isComposing || event.defaultPrevented || app.phase !== 'ready' || panel) return
-    const by = key.endsWith('arrowdown') ? 1 : -1
+    if (event.isComposing || event.defaultPrevented || app.phase !== 'ready') return
     const at = event.target as Element
+    if (key === 'mod+z' && app.toast?.label === 'Undo' && (panel === 'tasks' || !panel && !at.closest('textarea, input'))) return run(event, act)
+    if (panel) return
+    const by = key.endsWith('arrowdown') ? 1 : -1
     const command = key !== 'tab' && commands.find(one => one.keys === key) // the editor has its own Tab
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
@@ -345,7 +348,6 @@
     else if (count && key === 'escape') run(event, () => { app.result = undefined })
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
     else if (key === 'escape' && app.quick) run(event, leave)
-    else if (key === 'mod+z' && app.toast?.label === 'Undo' && !at.closest('textarea, input')) run(event, act)
     else if (!at.closest('textarea, input, button:not(.row)')) {
       if (event.key === '?') run(event, () => show('menu'))
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
@@ -508,10 +510,14 @@
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={() => closed()} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
+  {:else if panel === 'tasks'}
+    {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euh'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhx'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
+{#if panel !== 'tasks'}{@render message()}{/if}
+{#snippet message()}
 <!-- The box is always there, or a screen reader would not say what comes into it. -->
 <div class="says" role="status">
   {#if app.toast}
@@ -520,6 +526,7 @@
       onfocusin={() => app.linger(true)} onfocusout={() => app.linger(false)}><span>{app.toast.text}</span>{#if app.toast.act}<button class="link" onclick={() => act()}>{app.toast.label}</button>{/if}</div>
   {/if}
 </div>
+{/snippet}
 
 <style>
   .app { display: grid; grid-template-columns: min(17.5rem, 50vw) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/rand"
 	"fmt"
+	"iter"
 	"net/url"
 	"path"
 	"regexp"
@@ -167,22 +168,52 @@ func linkPattern(pattern string) *regexp.Regexp {
 	return regexp.MustCompile(strings.ReplaceAll(pattern, `\s`, `\s\v\pZ\x{feff}`))
 }
 
+// prose gives the lines that are not in the front matter or a block of code, with their numbers.
+func prose(text string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		text := strings.TrimPrefix(text, "\ufeff")
+		if strings.Contains(text, "\r") {
+			text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+		}
+		number := 0
+		if top := atTop.FindStringIndex(text); top != nil {
+			number = strings.Count(text[:top[1]], "\n")
+			text = text[top[1]:]
+		}
+		open := ""
+		blank, code, list := true, false, false
+		for line := range strings.SplitSeq(text, "\n") {
+			number++
+			trim := strings.TrimFunc(line, linkSpace)
+			before := open
+			if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+				part := fence.FindStringSubmatch(trim)
+				if open == "" && (part[1][0] == '~' || !strings.Contains(part[2], "`")) {
+					open = part[1]
+				} else if open != "" && strings.HasPrefix(part[1], open) && part[2] == "" {
+					open = ""
+				}
+			}
+			indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+			code = before == "" && indented && (blank || code) && !list
+			if !indented && trim != "" {
+				list = listLine.MatchString(line) || list && !blank
+			}
+			blank = trim == ""
+			if before == "" && open == "" && !code && !yield(number, line) {
+				return
+			}
+		}
+	}
+}
+
 // firstLink visits each link with its line, line number and place in the line.
 // Stop at the first one wanted and return the words around it.
 func firstLink(text string, leads func(name, line string, number, at int) bool) (int, string) {
 	if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
 		return 0, ""
 	}
-	text = strings.TrimPrefix(text, "\ufeff")
-	if strings.Contains(text, "\r") {
-		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-	}
-	number := 0
-	if top := atTop.FindStringIndex(text); top != nil {
-		number = strings.Count(text[:top[1]], "\n")
-		text = text[top[1]:]
-	}
-	plain := func(s, line string, at int) bool {
+	plain := func(s, line string, number, at int) bool {
 		if strings.HasPrefix(s, "<") {
 			s = s[1 : len(s)-1]
 		}
@@ -195,32 +226,13 @@ func firstLink(text string, leads func(name, line string, number, at int) bool) 
 		}
 		return !strings.Contains(name, "#") && leads(name, line, number, at)
 	}
-	open := ""
-	blank, code, list := true, false, false
-	for line := range strings.SplitSeq(text, "\n") {
-		number++
-		trim := strings.TrimFunc(line, linkSpace)
-		before := open
-		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-			part := fence.FindStringSubmatch(trim)
-			if open == "" && (part[1][0] == '~' || !strings.Contains(part[2], "`")) {
-				open = part[1]
-			} else if open != "" && strings.HasPrefix(part[1], open) && part[2] == "" {
-				open = ""
-			}
-		}
-		indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
-		code = before == "" && indented && (blank || code) && !list
-		if !indented && trim != "" {
-			list = listLine.MatchString(line) || list && !blank
-		}
-		blank = trim == ""
-		if before != "" || open != "" || code || !strings.Contains(line, "]") {
+	for number, line := range prose(text) {
+		if !strings.Contains(line, "]") {
 			continue
 		}
 		if pos := definition.FindStringSubmatchIndex(line); pos != nil {
 			key := line[pos[2]:pos[3]]
-			if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && plain(line[pos[4]:pos[5]], line, pos[4]) {
+			if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && plain(line[pos[4]:pos[5]], line, number, pos[4]) {
 				return number, clip(line, pos[4])
 			}
 		}
@@ -237,7 +249,7 @@ func firstLink(text string, leads func(name, line string, number, at int) bool) 
 					return number, clip(line, start)
 				}
 			case pos[4] >= 0:
-				if plain(line[at+pos[4]:at+pos[5]], line, start) {
+				if plain(line[at+pos[4]:at+pos[5]], line, number, start) {
 					return number, clip(line, start)
 				}
 			default:

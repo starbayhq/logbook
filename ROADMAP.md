@@ -6,8 +6,8 @@ must not make an earlier one slower.
 ## 0.1, now
 
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
-calculator, tasks, names of notes and files to choose from after `[[`, going to
-a heading, the notes that a note is linked from, search, entries, folders,
+calculator, all open tasks in one place, names to choose from after `[[`,
+going to a heading, the notes that a note is linked from, search, entries, folders,
 making, renaming and moving them, pinned notes, trash, the offline app, sync
 that asks only for what changed, changes from elsewhere that appear at once,
 keeping both versions when two devices change one note and showing the words
@@ -31,7 +31,7 @@ Still to do:
 
 - Agents that only suggest, for notes where you want the last word.
 - History of a note.
-- Daily notes, all tasks in one place, templates.
+- Daily notes and templates.
 
 ## Later, maybe
 

@@ -1001,14 +1001,14 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 	f := start(t, map[string]string{
 		"pinned.md":          "# Pinned\n\nAsk [[Old]] about it.\n\n~~~\n[[Old]]\n~~~\n- [[Projects/Harbor|The pier]]\n1. [Crew](./People/Big%20crew.md#names)\n[[harbor]]: read this too\n- [[Projects/Harbor]]\n- [[Gone]]\n[[Twin.markdown]]\n[[Old\n",
 		"Harbor.md":          "all harbors\n",
-		"Projects/Harbor.md": "the pier\nsignal\n",
+		"Projects/Harbor.md": "the pier\nsignal\n~~~\n- [ ] code\n~~~\n1. [ ] paint it\n",
 		"People/Big crew.md": "Sam\n",
 		"People/Old/Crew.md": "Kim\n",
 		"Old.md":             "old\nsignal\n",
 		"Twin.md":            "first\n",
 		"Twin.markdown":      "second\n",
 		"Logs/A.md":          "log\nsignal\n",
-		"Logs/B.md":          "signal\n",
+		"Logs/B.md":          "signal\n- [ ] buy paint\n- [x] rope\n",
 	})
 	listed := func(a Agent, in m) string {
 		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
@@ -1023,6 +1023,9 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 		t.Error(got)
 	}
 	if got := f.agent(Agent{}).do("search", m{"offset": 3, "limit": 1}); !strings.Contains(got, "Twin.markdown  (") || !strings.Contains(got, ", pinned)") || !strings.Contains(got, "use offset 4.") {
+		t.Error(got)
+	}
+	if got := f.agent(Agent{}).do("search", m{"query": "- [ ]"}); !regexp.MustCompile(`^2 notes\.\n\nProjects/Harbor\.md .*\n6: 1\. \[ \] paint it\n\nLogs/B\.md .*\n2: - \[ \] buy paint\n$`).MatchString(got) {
 		t.Error(got)
 	}
 	if got := listed(Agent{}, m{"query": "signal"}); got != "Logs/B\nProjects/Harbor, pinned\nOld\nLogs/A\n" {

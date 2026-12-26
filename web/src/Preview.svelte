@@ -159,11 +159,15 @@
   }
 
   async function jump() {
-    const { heading } = await import('./lib/preview.ts')
-    if (typeof app.goal === 'string') heading(page, app.goal)?.scrollIntoView()
-    else show(app.goal)
+    const { heading } = await import('./lib/preview.ts'), { goal } = app
+    if (typeof goal === 'string') heading(page, goal)?.scrollIntoView()
+    else if (typeof goal === 'number') page.querySelector<HTMLElement>(`[data-at="${goal}"]`)?.focus()
+    else show(goal)
     app.goal = ''
   }
+
+  /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
+  export function arrive() { if (app.goal && note.id === shown.id) void jump() }
 
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {
@@ -240,7 +244,7 @@
     if (link?.dataset.note) {
       event.preventDefault()
       app.follow(link.dataset.note, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path, held(event) || event.button === 1)
-      if (app.goal && note.id === shown.id) void jump()
+      arrive()
     } else if (link?.dataset.id) {
       event.preventDefault()
       const one = from.find(({ note }) => note.id === link.dataset.id)!
@@ -310,11 +314,6 @@
     li::marker { color: var(--accent); }
     li:has(> input, > p > input) { list-style: none; }
     li:has(> input:checked, > p > input:checked) { color: var(--secondary); }
-    input { appearance: none; position: relative; width: 1em; height: 1em; margin: 0 0.52em 0 -1.75em; vertical-align: -0.125em; border: 1px solid var(--accent); cursor: pointer; }
-    input:checked { background: linear-gradient(var(--accent) 0 0) content-box; padding: 0.1875em; }
-    input:disabled { cursor: default; opacity: 0.6; }
-    @media (forced-colors: active) { input { appearance: auto; } }
-    input::after { content: ""; position: absolute; inset: -0.5rem; }
     blockquote { padding-inline-start: 1em; border-inline-start: 4px solid var(--rose); font-style: italic; }
     :is(blockquote, h3) em { font-style: normal; }
     blockquote > :last-child { margin-bottom: 0; }

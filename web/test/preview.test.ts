@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, paint, tasks } from '../src/lib/markdown.ts'
 import { newNote, textOf } from '../src/lib/model.ts'
-import { render } from '../src/lib/preview.ts'
+import { openTasks, render } from '../src/lib/preview.ts'
 import { relinker } from '../src/lib/rename.ts'
 import { linked } from '../src/lib/text.ts'
 
@@ -179,4 +179,16 @@ test('a note cannot stop the app', () => {
     assert.ok(process.cpuUsage(start).user < 5_000_000, text.slice(0, 9)) // one or two seconds
     assert.ok(html.includes('&lt;img src=x onerror=y&gt;') && !html.includes('<img'))
   }
+})
+
+test('open tasks follow pins, then the latest notes, with each box in its own place', () => {
+  const pinned = newNote('p', 'Home.md', '---\n- [ ] no\n---\n- [x] done\n> 1. [ ] Call **Sam**\n\n~~~\n- [ ] code\n~~~\n\n    - [ ] code\n\n- [ ] See [[Port|the pier]]', 1)
+  const recent = newNote('r', 'Port.md', '- [ ] Paint', 3)
+  const old = newNote('o', 'Deck.md', '- [ ] Sand', 2)
+  const gone = { ...old, id: 'g', trashed: 4 }
+  const all = [...openTasks([old, recent, gone, pinned], [{ ...pinned, draft: '- [ ] before the edit' }])]
+  assert.deepEqual(all.map(({ note }) => note.id), ['p', 'r', 'o'])
+  assert.deepEqual(all[0].rows.map(({ at, html }) => [all[0].text.slice(at).split('\n')[0], html]), [
+    ['> 1. [ ] Call **Sam**', 'Call <strong>Sam</strong>'], ['- [ ] See [[Port|the pier]]', 'See <span>the pier</span>'],
+  ])
 })

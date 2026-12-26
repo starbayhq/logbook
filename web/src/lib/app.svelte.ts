@@ -9,6 +9,7 @@ import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
 import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, spelled } from './rename.ts'
+import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
@@ -158,8 +159,8 @@ export class App {
   focusSearch: () => void = () => {}
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
-  /** The heading that a link asked for, or the words to show. The preview goes there. */
-  goal: string | Sight = ''
+  /** The heading that a link asked for, the words to show, or where the line of a task starts. The preview goes there. */
+  goal: string | Sight | number = ''
   /** How far down the preview is, and where Back wants the next one. */
   depth: () => number = () => 0
   top = 0
@@ -619,7 +620,7 @@ export class App {
   }
 
   /** Opens that note at this place in it. In a window of its own, only a heading can be one. */
-  arrive(note: Note, goal: string | Sight = '', apart = false) {
+  arrive(note: Note, goal: string | Sight | number = '', apart = false) {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
     if (note.id !== this.open && this.store.note(note.id)) {
@@ -629,6 +630,7 @@ export class App {
     }
     this.result = undefined
     this.#visit(note)
+    if (typeof goal === 'number') this.reading = true
     this.goal = this.reading ? goal : ''
   }
 
@@ -659,13 +661,37 @@ export class App {
     this.select(note.id)
   }
 
+  /** A change outside the editor, also in a note that is not open. */
+  #put(id: string, text: string) {
+    this.store.edit(id, text)
+    this.#sync.typed()
+  }
+
+  /** Why nobody can tick in this note any more. After a change, the places of the tasks can be those of others. */
+  taskProblem({ note, text }: TaskGroup): string {
+    void this.counts
+    const now = this.store.note(note.id)
+    return !now || now.trashed !== undefined ? 'This note was removed.' : now.conflict ? 'Needs review' :
+      textOf(now) !== text ? 'This note changed. Open the list again.' : ''
+  }
+
   /** Ticks the task on the line that starts at this place. False: not here. */
-  tick(at: number): boolean {
-    if (!this.page) return false
-    if (this.fixed()) return this.#refuse(), false
-    const text = textOf(this.page)
+  tick(at: number, group?: TaskGroup): boolean {
+    const note = group?.note ?? this.page
+    if (!note || group && this.taskProblem(group)) return false
+    if (this.fixed(note.path)) return this.#refuse(), false
+    const text = group?.text ?? textOf(note)
     const { from, to, insert } = toggleTask(text, at)
-    this.type(text.slice(0, from) + insert + text.slice(to))
+    const next = text.slice(0, from) + insert + text.slice(to)
+    if (!group) this.type(next)
+    else {
+      this.#put(note.id, group.text = next)
+      this.say(insert === 'x' ? 'Task done.' : 'Task open again.', 'Undo', () => {
+        const problem = this.taskProblem(group)
+        if (problem) this.say(problem)
+        else this.#put(note.id, group.text = text)
+      })
+    }
     return true
   }
 
@@ -855,14 +881,10 @@ export class App {
     const before = list && textOf(list) || START, next = toggled(before, note, all)
     if (typeof next === 'string') return this.say(next)
     const id = list?.id ?? this.store.create(PINNED, START)
-    const put = (text: string) => {
-      this.store.edit(id, text)
-      this.#sync.typed()
-    }
-    put(next.text)
+    this.#put(id, next.text)
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
       const now = this.store.note(id)
-      if (now && textOf(now) === next.text) put(before)
+      if (now && textOf(now) === next.text) this.#put(id, before)
     })
   }
 

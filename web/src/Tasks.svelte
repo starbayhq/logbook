@@ -1,0 +1,69 @@
+<!-- Keep each task in its place until the list closes, even after a tick. -->
+<script lang="ts">
+  import { untrack, type Snippet } from 'svelte'
+  import type { App } from './lib/app.svelte.ts'
+  import { atEnd } from './lib/atEnd.ts'
+  import { textOf, titleOf } from './lib/model.ts'
+  import { openTasks, type TaskGroup } from './lib/preview.ts'
+  import { folder } from './lib/text.ts'
+  import Icon from './Icon.svelte'
+
+  let { app, onclose, children }: { app: App; onclose: () => void; children: Snippet } = $props()
+  const all = untrack(() => openTasks(app.store.all(), app.pinned))
+  let groups = $state<TaskGroup[]>([])
+  let done = $state(false)
+  function more() {
+    for (let n = 0; n < 16;) {
+      const next = all.next()
+      if (next.done) { done = true; break }
+      groups.push(next.value)
+      n += next.value.rows.length
+    }
+  }
+  more()
+
+  function open(group: TaskGroup, at: number) {
+    const note = app.store.note(group.note.id)
+    if (!note || note.trashed !== undefined) return app.say('This note was removed.')
+    app.arrive(note, textOf(note) === group.text ? at : '')
+    onclose()
+  }
+</script>
+
+<dialog class="sheet" {@attach dialog => dialog.showModal()} aria-labelledby="tasks" {onclose} onclick={event => { if (event.target === event.currentTarget) onclose() }}>
+  <header><h1 id="tasks">Open tasks</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
+  <div class="tasks">
+    {#each groups as group (group.note.id)}
+      {const why = $derived(app.taskProblem(group))}
+      <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{folder(group.note.path)}</span></h2>
+      {#if why}<p class="flag" role="status">{why}</p>{/if}
+      {#each group.rows as { at, box, html } (at)}
+        {const id = $derived(group.note.id + '-' + at)}
+        <div class="item">
+          <input type="checkbox" aria-labelledby={id} disabled={!!why} checked={group.text[box] !== ' '} onclick={event => { if (!app.tick(at, group)) event.preventDefault() }}>
+          <button {id} onclick={() => open(group, at)}>{@html html}</button>
+        </div>
+      {/each}
+    {:else}<p>There are no open tasks.</p>{/each}
+    {#if !done}{#key groups.length}<div {@attach atEnd(more)}></div>{/key}{/if}
+  </div>
+  {@render children()}
+</dialog>
+
+<style>
+  dialog[open] { display: flex; flex-direction: column; }
+  @media (min-width: 640px) { dialog { max-width: 38rem; } }
+  .tasks { overflow: hidden auto; overscroll-behavior: contain; padding: 0 1.25rem 1rem; }
+  h2 { margin: 1rem 0 0.25rem; overflow-wrap: anywhere; font-size: 0.9375rem; }
+  p { color: var(--secondary); margin: 1rem 0; }
+  .flag { color: var(--red); margin: 0; }
+  h2:not(:first-child) { padding-top: 1rem; border-top: 1px solid var(--line); }
+  .near { font-weight: 400; }
+  .item { display: flex; align-items: baseline; padding-inline-start: 1.75em; font: 1rem/1.5 var(--reading); }
+  .item input { flex: none; margin-inline-end: 0.875em; }
+  .item input::after { inset: calc((1em - var(--control)) / 2); }
+  .item button { flex: 1; min-height: var(--control); overflow-wrap: anywhere; }
+  :checked + button { text-decoration: line-through; color: var(--secondary); }
+  button :global(span) { color: var(--sea); }
+  @media (hover: hover) { .item button:hover { color: var(--accent); } }
+</style>

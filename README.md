@@ -66,6 +66,7 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Between reading and editing |
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make this line a task, tick it or untick it |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
 | <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
@@ -118,6 +119,11 @@ Notes are Markdown, and two things are quicker to write:
   After `![[`, which shows a picture or a note in place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
+
+Choose **Open tasks** in the menu with the three dots to see every open task on
+this device, even offline. Pinned notes come first, then the latest ones. Tick a
+box here or press the words to go to that line in the note. A task you tick
+stays crossed out until you close the list.
 
 Under a note is what it is **linked from**: every other note with a link to it, the
 latest first, with the line that has the link. A click leads to that line. This
@@ -316,7 +322,7 @@ A search shows an agent the notes first that have the words in their name or fir
 line. Of equal ones, [pinned notes](#folders) come first and logs last. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
-can also ask only for what changed since a day or a time.
+can also ask only for what changed since a day or a time, and `- [ ]` finds all open tasks.
 
 An agent can follow a link like `[[Launch plan]]` by its name, among the notes it may
 read. It can read a few lines or one section of a long note, and give you a link right

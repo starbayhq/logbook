@@ -3,6 +3,13 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, field, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, type Harbor } from './harbor.ts'
 
+/** How many notes there are in each list that the server sends to this page. */
+function listed(page: Page): number[] {
+  const all: number[] = []
+  page.on('response', async answer => { if (answer.url().endsWith('/api/notes') && answer.status() === 200) all.push((await answer.json()).notes.length) })
+  return all
+}
+
 test('an entry becomes a file', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -1241,12 +1248,12 @@ test('the address has another notebook', async ({ harbor }) => {
 
 test('what one device writes is on the other at once', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
+  harbor.write('other.md', 'other\n')
   const [laptop, phone] = await Promise.all([harbor.device('laptop'), harbor.device('phone')])
   const [a, b] = await Promise.all([laptop.signIn(), phone.signIn()])
   await expect.poll(() => harbor.waits).toBe(2)
-  let lists = 0
+  const mine = listed(a), theirs = listed(b)
   const took: number[] = []
-  a.on('response', answer => { if (answer.url().endsWith('/api/notes') && answer.status() === 200) lists++ })
   for (const words of [' one', ' two', ' three']) {
     await field(a).press('Control+End')
     const saved = a.waitForResponse(answer => answer.url().endsWith('/api/save')).then(() => performance.now())
@@ -1256,8 +1263,40 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await expect(status(a)).toHaveText('Synced')
   }
   expect(took.sort((a, b) => a - b)[1], took.join()).toBeLessThan(1000) // a busy machine can be late once
-  expect(lists).toBe(0) // its own notes are no news to it
+  expect(mine).toEqual([]) // its own notes are no news to it
+  expect([...new Set(theirs)]).toEqual([1]) // and the other one hears of nothing else
   expect(laptop.problems.concat(phone.problems)).toEqual([])
+})
+
+test('a device that was closed only hears what changed since', async ({ harbor }) => {
+  for (let i = 0; i <= 100; i++) harbor.write(i + '.md', `Note ${i}\n`)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const heard = listed(page)
+  await page.goto('about:blank')
+  harbor.write('1.md', 'changed\n')
+  rmSync(join(harbor.notes, '2.md'))
+  await page.goto('/note/1.md')
+  await expect(field(page)).toHaveValue('changed')
+  await expect.poll(() => kept(page)).not.toContain('2.md')
+  await expect.poll(() => heard).toEqual([1])
+  // If the list on the device is wrong, what comes does not add up, and then everything comes again.
+  await page.evaluate(() => new Promise<void>(resolve => {
+    indexedDB.open('logbook').onsuccess = ({ target }) => {
+      const { result: db } = target as IDBOpenDBRequest
+      const device = db.transaction('device', 'readwrite').objectStore('device')
+      const list = device.get('list')
+      list.onsuccess = () => device.put({ ...list.result, notes: '[]' }, 'list')
+      device.transaction.oncomplete = () => { db.close(); resolve() }
+    }
+  }))
+  await page.goto('about:blank')
+  harbor.write('1.md', 'changed again\n')
+  await page.goto('/note/1.md')
+  await expect(field(page)).toHaveValue('changed again')
+  await expect.poll(() => heard).toEqual([1, 1, 100])
+  expect(await kept(page)).toHaveLength(100)
+  expect(laptop.problems).toEqual([])
 })
 
 test('a file that another program changes shows up by itself', async ({ harbor }) => {

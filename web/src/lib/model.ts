@@ -258,6 +258,18 @@ export interface Moved { path: string; sure: boolean }
 
 export interface Listed { path: string; hash: string; modified: number }
 
+/** The server's list, from an older one and what is different since. The older one can be the text that the device
+ *  keeps. Null: that is damaged, or the result does not add up to what the server has. */
+export function whole(older: Listed[] | string, notes: Listed[], gone: string[], sum: number): Listed[] | null {
+  try {
+    const all = new Map((typeof older === 'string' ? JSON.parse(older) as Listed[] : older).map(one => [one.path, one]))
+    for (const path of gone) all.delete(path)
+    for (const one of notes) all.set(one.path, one)
+    const now = [...all.values()]
+    return now.reduce((sum, { hash }) => sum + parseInt(hash.slice(0, 8), 16), 0) === sum ? now : null
+  } catch { return null }
+}
+
 export interface Plan {
   /** Notes whose text has to be fetched. */
   fetch: string[]

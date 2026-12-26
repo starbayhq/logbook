@@ -99,11 +99,19 @@ export async function signOut() {
   localStorage.removeItem(LEAVING)
 }
 
-export interface List { vault: string; folder: string; logs: string; notes: Listed[]; skipped: Skipped[]; empty: string[] | null; etag: string }
+export interface List {
+  vault: string; folder: string; logs: string; notes: Listed[]; skipped: Skipped[]; empty: string[] | null; etag: string
+  /** What the server calls this list. An older server gives no name. */
+  name?: string
+  /** Only in an answer that builds on another list: the notes that are not there any more, and what the
+   *  whole list adds up to. Then notes are just the ones that are new or changed. */
+  gone?: string[]
+  sum?: number
+}
 
-/** Null: nothing changed since the list with this tag. */
-export async function list(etag?: string): Promise<List | null> {
-  const answer = await call('GET', '/api/notes', undefined, etag ? { 'If-None-Match': etag } : {})
+/** Null: nothing changed since the list with this tag. Last is the name of the list that the answer may build on. */
+export async function list(etag?: string, last?: string): Promise<List | null> {
+  const answer = await call('GET', '/api/notes', undefined, { ...etag && { 'If-None-Match': etag }, ...last && { 'X-Logbook-List': last } })
   if (answer.status === 304) return null
   return { ...await json<Omit<List, 'etag'>>(answer), etag: answer.headers.get('ETag') ?? '' }
 }

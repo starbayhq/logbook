@@ -2,8 +2,8 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
+import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type List, type Trash, type TrashedFolder } from './api.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, same, within } from './text.ts'
@@ -24,6 +24,8 @@ const REST = 500
 const BATCH = 500
 /** The newest notes come before the others, so that the list has something to show. */
 const NEWEST = 50
+/** After how many changes the list is written to the device again. That is much for one changed word, and an older one does too. */
+const BEHIND = 100
 /** What did not get through costs data every time, so the waits grow to ten minutes. */
 const longWait = (failures: number, first = 5000) => Math.min(first * 2 ** failures, 600_000)
 /** The clock for waits. The one of the device can be set back by an hour. */
@@ -65,6 +67,9 @@ export class Sync {
   /** The tag of a list that the server called old twice, and the last one that it called old. */
   #old = ''
   #told = ''
+  /** The server's last list, and how many changes the one on the device is behind it. */
+  #last?: { name: string; notes: Listed[] | string }
+  #behind = 0
 
   /** All notes on this device were read. Before that, nothing is synced. */
   #started = false
@@ -513,11 +518,24 @@ export class Sync {
     })
   }
 
+  /** Asks for the server's list. If it still knows the last one, it sends only what is different since. */
+  async #list(etag?: string): Promise<List | null> {
+    const last = this.#last ??= await this.#store.last() ?? { name: '', notes: [] }
+    const now = await list(etag, last.name)
+    const { vault } = this.#store.server
+    if (now && vault && vault !== now.vault) throw new Refused(409, 'vault')
+    if (!now?.name) return now
+    const notes = now.gone ? whole(last.notes, now.notes, now.gone, now.sum!) : now.notes
+    this.#last = notes ? { name: now.name, notes } : { name: '', notes: [] }
+    this.#behind += notes ? now.notes.length + (now.gone?.length ?? 0) : Infinity
+    return notes ? { ...now, notes } : this.#list(etag) // now it sends everything
+  }
+
   /** Takes over what changed on the server, or everything that is there. */
   async #take(everything = false): Promise<void> {
     const store = this.#store
     const server = store.server
-    const listed = await list(everything ? undefined : server.etag)
+    const listed = await this.#list(everything ? undefined : server.etag)
     if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take
     if (!listed) {
       server.pulled = Date.now()
@@ -525,7 +543,6 @@ export class Sync {
       if (server.moving) await store.setServer({ ...server, moving: undefined }) // it never got there
       return
     }
-    if (server.vault && server.vault !== listed.vault) throw new Refused(409, 'vault')
     // Without the tag, a list that is only half taken over is asked for again.
     const next = { vault: listed.vault, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
     if (!server.vault) await store.setServer(next)
@@ -602,6 +619,10 @@ export class Sync {
     if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note))
     this.partly = different
     await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() })
+    if (listed.name && this.#behind > BEHIND) { // not before this, because the notes need the room more
+      this.#behind = 0
+      await store.setLast(listed.name, listed.notes)
+    }
     if (different) this.soon(longWait(this.#odd++, REST))
     else this.#odd = 0
   }

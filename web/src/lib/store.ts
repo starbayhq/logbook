@@ -1,7 +1,7 @@
 // The notes on this device. What is typed goes to memory at once and to the
 // disk within a moment. Other windows hear about every change.
 import { ask, Db } from './db.ts'
-import { discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, type Edit, type Move, type Note } from './model.ts'
+import { discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, type Edit, type Listed, type Move, type Note } from './model.ts'
 import { isBlank } from './text.ts'
 
 export interface Skipped { path: string; reason: string }
@@ -30,6 +30,10 @@ export interface Server {
   moving?: Move
   pulled?: number
 }
+
+/** A list as the server had it, and the name that it has there. The notes are one text. That is read at once,
+ *  and most of the time nobody has to look into it. */
+export interface Last { name: string; notes: string }
 
 /** The longest a keystroke waits in memory before it is written. */
 const PAUSE = 200
@@ -406,6 +410,14 @@ export class Store {
     await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') })
     this.#know(server)
     this.#tell([], true)
+  }
+
+  /** A list that the server sent, so that the next one can build on it. It is not always the latest. If the device
+   *  cannot read or write it, the server sends everything. */
+  last = (): Promise<Last | undefined> => this.#db.run('readonly', async (_, device) => ask<Last | undefined>(device.get('list'))).catch(() => undefined)
+  async setLast(name: string, notes: Listed[]): Promise<void> {
+    const last: Last = { name, notes: JSON.stringify(notes) }
+    await this.#db.run('readwrite', async (_, device) => { device.put(last, 'list') }).catch(() => {})
   }
 
   /** The note to show at the next start. */

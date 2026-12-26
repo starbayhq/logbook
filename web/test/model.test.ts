@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, type Move, type Note } from '../src/lib/model.ts'
+import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, whole, type Move, type Note } from '../src/lib/model.ts'
 
 let n = 0
 const id = () => `id-${++n}`
@@ -245,6 +245,14 @@ test('comparing with the list', () => {
   assert.deepEqual(plan.moved, [{ id: moved.id, path: 'to.md', sure: false }])
   assert.deepEqual(plan.clash, [clash.id])
   assert.deepEqual(plan.over, [])
+})
+
+test('a list from an older one and what is different since', () => {
+  const [a, b, c] = ['0000000a', '0000000b', 'ffffffff'].map((hash, i) => ({ path: i + '.md', hash: hash + '0'.repeat(56), modified: i }))
+  const changed = { ...b, hash: c.hash }
+  assert.deepEqual(whole([a, b], [changed, c], ['0.md', 'never here.md'], 2 * 0xffffffff), [changed, c])
+  assert.equal(whole([a, b], [changed, c], [], 2 * 0xffffffff), null)
+  assert.equal(whole('[', [c], [], 0xffffffff), null)
 })
 
 test('a folder that was moved elsewhere, with notes that have the same text', () => {

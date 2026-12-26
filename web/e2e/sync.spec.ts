@@ -719,6 +719,7 @@ test('two devices move a note to the trash, and one had written in it', async ({
   await page.getByRole('button', { name: 'Download it' }).click()
   expect(readFileSync((await (await download).path())!, 'utf8')).toContain('new words')
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape') // and out of the settings
 
   harbor.write('trash/' + ENTRY, 'before\n')
   rmSync(join(harbor.notes, ENTRY))
@@ -827,6 +828,7 @@ for (const how of ['changed', 'removed']) test(`typing the old text again while 
   await page.getByRole('button', { name: 'Download it' }).click()
   expect(readFileSync((await (await download).path())!, 'utf8')).toContain('original')
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape') // and out of the settings
   // The next list changes nothing about it.
   harbor.write('Logs/other.md', 'other\n')
   await wake(page)

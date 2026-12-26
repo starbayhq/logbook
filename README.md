@@ -228,6 +228,12 @@ with notes to the trash, an agent has to say how many notes are in it, so that a
 misunderstanding does not clear a notebook. They connect to `/mcp` with a key of
 their own.
 
+Several agents can share a memory. What one of them writes down, the next one finds,
+if both may use the folder. Logbook asks every agent that can write to search first,
+to go on in the note that has the subject already, to put a date on decisions and to
+link related notes. Two agents can change one note at the same time, and neither
+undoes what the other wrote.
+
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you
 choose **Read and change**, which an agent that keeps notes for you needs, such as

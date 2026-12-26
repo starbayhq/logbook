@@ -76,7 +76,7 @@ var tools = []tool{
 		`"name":{"type":"string"}`,
 		[]string{"name"}, (*desk).download),
 	define("write", false,
-		`Create a note. Without a path it becomes an entry in the logs, named after the date and time. To replace all of an existing note, give the version you read. Use edit for smaller changes.`,
+		`Search first. Use edit to update a note. Create one by path or replace it in full with the version you read.`,
 		`"text":{"type":"string"},"path":{"type":"string","description":"For example Projects/Harbor.md"},"version":{"type":"string"}`,
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
@@ -149,6 +149,15 @@ type desk struct {
 
 func (d *desk) tools() []tool {
 	all := slices.DeleteFunc(slices.Clone(tools), func(t tool) bool { return d.agent.ReadOnly && !t.Hints.ReadOnly })
+	for i, one := range all {
+		if one.Name == "write" {
+			if d.may(path.Join(d.vault.Logs(), "x.md")) {
+				all[i].Description += " Without a path it makes a dated log entry."
+			} else {
+				all[i].Description += " Give a path in your folders."
+			}
+		}
+	}
 	// Not every client shows its model the instructions, so what it has to know is
 	// here, with search, which comes first.
 	if logs := d.vault.Logs(); logs != "" && d.may(logs+"/x.md") {
@@ -163,7 +172,11 @@ func (d *desk) instructions() string {
 	if len(d.agent.Only) > 0 {
 		text += fmt.Sprintf("You can use only: %q. ", d.agent.Only) // in quotes, because another agent may have named them
 	}
-	return text + "Search first, then read what you need. Keep the owner's wording unless asked to change it."
+	text += "Search first, then read what you need."
+	if d.agent.ReadOnly {
+		return text
+	}
+	return text + " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions and link [[related notes]]."
 }
 
 // may says if the agent may use a path. A deleted note counts as being where

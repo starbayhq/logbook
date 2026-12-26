@@ -745,6 +745,31 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 	c.file("Work/b.md", "secret\n")
 }
 
+func TestToolsForKeepingNotes(t *testing.T) {
+	f := start(t, nil)
+	for _, one := range []Agent{{Name: "all"}, {Name: "some", Only: []string{"Work"}}, {Name: "logs", Only: []string{"Logs"}}} {
+		c := f.agent(one)
+		_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, nil)
+		instructions := answer["result"].(m)["instructions"].(string)
+		for _, want := range []string{"Search first", "one subject", "[[", "Date decisions"} {
+			if !strings.Contains(instructions, want) {
+				t.Error(instructions)
+				break
+			}
+		}
+		_, answer = c.post(list, nil)
+		for _, entry := range answer["result"].(m)["tools"].([]any) {
+			tool := entry.(m)
+			if tool["name"] == "write" {
+				words := tool["description"].(string)
+				if !strings.Contains(words, "Search first") || strings.Contains(words, "Without a path") != (one.Name != "some") {
+					t.Error(one.Name, words)
+				}
+			}
+		}
+	}
+}
+
 // Some clients put the instructions beside those of the owner, and another agent can name the folder.
 func TestFolderNamesInInstructionsAreInQuotes(t *testing.T) {
 	c := start(t, map[string]string{"Work/a.md": "a\n"}).agent(Agent{Name: "c", Only: []string{"Work"}})

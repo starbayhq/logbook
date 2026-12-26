@@ -46,6 +46,7 @@
 *, ::before, ::after { box-sizing: border-box; }
 /* Not every ::selection: with a rule for the page itself, Chrome styles each line of a long note again for every dialog. */
 body *::selection { background: #486356; color: #fff1d8; }
+/* Not with a class that comes later. Safari would not paint them then. */
 main::highlight(matches) { color: var(--accent); }
 main::highlight(current) { color: var(--accent); background-color: var(--tint); text-decoration: underline; }
 html, body { height: 100%; margin: 0; overscroll-behavior: none; }

@@ -402,7 +402,7 @@
     </aside>
 
     <main>
-      <header>
+      <header class={{ stepping: count > 1 }}>
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>
         </button>
@@ -549,10 +549,10 @@
 
   @container (max-width: 27rem) {
     /* What went wrong has a row of its own. That all is well does not need one. */
-    main > header:has(.steps) { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
-    header:has(.steps) .path span:first-child:not(:last-child) { width: 0; }
-    header:has(.steps) .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
-    header:has(.steps) .calm { display: none; }
+    main > .stepping { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
+    .stepping .path span:first-child:not(:last-child) { width: 0; }
+    .stepping .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
+    .stepping .calm { display: none; }
   }
   @container (max-width: 30rem) { .words { display: none; } }
   @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }

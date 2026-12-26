@@ -51,10 +51,12 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   }
   await page.getByRole('button', { name: 'Next match' }).click()
   await nearTop(page, 'rope')
-  const top = await down(page)
+  const top = await down(page), word = page.locator('article em')
+  const marked = await word.screenshot()
   await page.keyboard.press('Escape')
   await expect(count(page)).toBeEmpty()
   expect(await marks(page)).toEqual([])
+  expect(marked.equals(await word.screenshot())).toBe(false) // the browser did paint it
   expect(await down(page)).toBe(top)
   await page.locator('.row').first().click()
   await nearTop(page, 'ROPE')

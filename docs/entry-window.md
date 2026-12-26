@@ -68,7 +68,8 @@ your own Logbook. You can read the script first, at
 
 4. It lets Hyprland read its settings again, and says that it is done only when
    Hyprland lists the shortcut and has no new errors. Otherwise it puts
-   everything back as it was.
+   everything back as it was. If you saved another change in the meantime, it
+   keeps that change and says where to find the old file.
 
 All other lines stay as they are. If a file is a link, as with dotfiles in a
 repository, it stays a link, and what it leads to gets the line.

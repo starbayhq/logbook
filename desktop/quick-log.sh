@@ -205,7 +205,10 @@ swap() {
     # A copy can stop half way. Only a complete one may go back in place of the original.
     ln "$1" "$2/old" 2>/dev/null || { cp -p "$1" "$2/copy" && mv "$2/copy" "$2/old"; } || return 1
   fi
-  cat >"$2/new" && mv -f "$2/new" "$1"
+  cat >"$2/new" || return 1
+  if [ "$1" = "$program" ]; then same_program
+  else can_write || return 1; fi
+  mv -f "$2/new" "$1"
 }
 
 # Puts $line in the place of the old one, or at the end. Without a $line, the old one goes.
@@ -228,9 +231,13 @@ put_program() {
 
 finished() { undo=; }
 
+# A reload can take seconds. A later save belongs to the person who made it.
+unchanged() { [ ! -L "$1" ] && [ -f "$1" ] && cmp -s "$1" "$2"; }
+
 tidy() {
   [ -n "$2" ] || return 0
-  if [ -n "$undo" ] && [ -f "$2/old" ] && [ ! "$2/old" -ef "$1" ] && ! mv -f "$2/old" "$1"; then
+  if [ -n "$undo" ] && [ -f "$2/old" ] && [ ! "$2/old" -ef "$1" ] &&
+    ! { unchanged "$1" "$3" && mv -f "$2/old" "$1"; }; then
     back=
     say "The old $(short "$1") is still in $(short "$2/old")."
     return
@@ -241,10 +248,13 @@ tidy() {
 # Runs at every end. If the work stopped half way, for whatever reason, the old files come back.
 leave() {
   back=1
-  tidy "$real" "$settings_dir" >&2
-  tidy "$program" "$program_dir" >&2
+  tidy "$real" "$settings_dir" "$tmp/settings" >&2
+  tidy "$program" "$program_dir" "$tmp/logbook-entry" >&2
   if [ -n "$undo" ]; then
-    [ -z "$made" ] || rm -f "$program"
+    if [ -n "$made" ] && [ -e "$program" ] && ! { unchanged "$program" "$tmp/logbook-entry" && rm -f "$program"; }; then
+      back=
+      say "$(short "$program") has changed or could not be removed. It stays."
+    fi
     if [ -n "$real" ] && ! reload; then
       back=
       say 'Hyprland could not read the old settings. Log out and in again.'
@@ -275,7 +285,7 @@ open_terminal() {
 # The question can stay on screen for a long time. Only replace or remove what we asked about.
 same_program() {
   if [ -f "$tmp/previous" ]; then
-    [ ! -L "$program" ] && [ -f "$program" ] && cmp -s "$program" "$tmp/previous" && return
+    unchanged "$program" "$tmp/previous" && return
   elif [ ! -e "$program" ] && [ ! -L "$program" ]; then return; fi
   stop "$(short "$program") has changed since. Run this again."
 }

@@ -344,6 +344,19 @@ fresh 'no Hyprland'
 no '\n' $A; says 'does not answer here'; same
 
 # From here on something goes wrong on the way. The program and the settings are then as they were.
+fresh 'someone saved between reading and replacing the file'
+mv "$dir/bin/ln" "$dir/link"
+cat >"$dir/bin/ln" <<'EOS'
+#!/bin/sh
+"$dir/link" "$@" || exit 1
+case $1 in */bindings.lua) echo '-- new work' >>"$1" ;; esac
+EOS
+chmod +x "$dir/bin/ln"
+no '\n' $A
+grep -q '^-- new work$' "$hypr/bindings.lua" || fail 'the new work is gone'
+[ ! -e "$program" ] || fail 'a program was installed'
+mv "$dir/link" "$dir/bin/ln"
+
 fresh 'the backup could not be finished'
 # On a disk without hard links, even a copy may stop in the middle.
 mv "$dir/bin/ln" "$dir/link"; mv "$dir/bin/cp" "$dir/copy"
@@ -378,6 +391,16 @@ no '\n' $A; says 'does not list the shortcut' 'put back as it was'; silent Done;
 fresh 'Hyprland does not read its settings'; mine
 : >"$dir/refuses"
 no '\n' $A; says 'does not accept the line' 'could not read the old settings'; silent Done 'Everything was put back'; same
+
+fresh 'another save while Hyprland reads the settings'
+cp "$dir/bin/hyprctl" "$dir/hyprctl"
+sed '/^    echo reload/i\    [ -s "$dir/calls" ] || { echo "-- added while reloading" >>"$hypr/bindings.lua"; echo "# added since" >>"$HOME/.local/bin/logbook-entry"; }' "$dir/hyprctl" >"$dir/bin/hyprctl"
+: >"$dir/refuses"
+no '\n' $A
+silent 'Everything was put back'
+grep -q 'added while reloading' "$hypr/bindings.lua" && grep -q 'added since' "$program" || fail 'lost a later change'
+says 'still in' 'has changed'
+cat "$dir/hyprctl" >"$dir/bin/hyprctl"
 
 fresh 'no program there before, and none after'
 : >"$dir/deaf"

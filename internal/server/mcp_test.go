@@ -300,6 +300,16 @@ func TestOneMCPRequest(t *testing.T) {
 	c.file("draft.md", "draft")
 }
 
+// Two of three equal lines are there twice, and both have the one in the middle.
+func TestAnEditNeedsOneMatchAlsoWhenTheyOverlap(t *testing.T) {
+	const text = "- check mail\n- check mail\n- check mail\n"
+	c := start(t, map[string]string{"Plan.md": text}).agent(Agent{})
+	c.refused("in the note 2 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check mail\n- check mail", "replace": "- check twice"}}})
+	c.refused("in the note 3 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check mail", "replace": "- check"}}})
+	c.refused("in the note 0 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check the mail", "replace": "- check"}}})
+	c.file("Plan.md", text)
+}
+
 func TestAgentSaysTooLittle(t *testing.T) {
 	c := start(t, map[string]string{"a.md": "keep this\n"}).agent(Agent{})
 	version := regexp.MustCompile(`version (\w+)`).FindStringSubmatch(c.do("read", m{"paths": []string{"a.md"}}))[1]

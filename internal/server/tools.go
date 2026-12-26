@@ -785,11 +785,17 @@ func (d *desk) edit(in struct {
 			if !strings.Contains(find, "\r\n") || !strings.Contains(text, find) { // only a note with both line ends still has \r\n
 				find, replace = strings.ReplaceAll(find, "\r\n", "\n"), strings.ReplaceAll(replace, "\r\n", "\n")
 			}
-			if count := strings.Count(text, find); find == "" || count != 1 {
-				return "", advice(fmt.Sprintf("Nothing was changed. The text to find in edit %d is in the note %d times, and it must be there once. %s",
-					i+1, count, map[bool]string{true: "Copy it exactly from the note.", false: "Add more of the text around it."}[count == 0]))
+			at, count, how := strings.Index(text, find), 0, "Copy it exactly from the note."
+			if at >= 0 {
+				count, how = strings.Count(text, find), "Add more of the text around it."
+				if at != strings.LastIndex(text, find) {
+					count = max(count, 2) // Count leaves out those that share a part
+				}
 			}
-			text = strings.Replace(text, find, replace, 1)
+			if find == "" || count != 1 {
+				return "", advice(fmt.Sprintf("Nothing was changed. The text to find in edit %d is in the note %d times, and it must be there once. %s", i+1, count, how))
+			}
+			text = text[:at] + replace + text[at+len(find):]
 		}
 		again := ""
 		if in.Append != "" {

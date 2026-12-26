@@ -43,8 +43,16 @@ test('two changes of one text', () => {
     ['a\nb', 'A\nb', 'A\nb\nc', 'A\nb\nc'], // one of them is the same
     ['a', 'a\n- mine', 'a\n- theirs', 'a\n- mine\n- theirs'], // both have something new at the end
     ['- a', '- a\n\nMine', '- a\n- theirs', '- a\n- theirs\n\nMine'], ['- a', '- a\n- mine', '- a\n\nTheirs', '- a\n- mine\n\nTheirs'],
-    ['a\nb', 'a and mine\nb', 'a or theirs\nb', null], ['a\nb', 'b', 'A\nb', null], ['a b', 'a\nb', 'a b c', null],
+    ['a\nb', 'a and mine\nb', 'a or theirs\nb', null], ['a\nb', 'b', 'A\nb', null], ['a b', 'a\nb', 'a b c', null], ['a\nb\nc', 'a\nc', 'a\n\nc', null],
+    ['- [ ] a\n- [ ] b', '- [ ] b', '- [ ] a\n- [x] b', '- [x] b'],
+    // Two tasks begin with the same words, and one of them comes or goes. A tick must not get to the other one.
+    ['- [ ] Book\n  ferry\n- [ ] Book\n  hotel', '- [ ] Book\n  hotel', '- [x] Book\n  ferry\n- [ ] Book\n  hotel', null],
+    ['- [ ] Book\n  ferry', '- [ ] Book\n  hotel\n- [ ] Book\n  ferry', '- [x] Book\n  ferry', null],
+    ['- [ ] Book\n  ferry', '- [ ] Book\n  ferry\n- [ ] Book\n  hotel', '- [x] Book\n  ferry', '- [x] Book\n  ferry\n- [ ] Book\n  hotel'],
+    ['- [ ] Book\n- [ ] Book', '- [x] Book\n- [ ] Book', '- [ ] Book\n- [x] Book', '- [x] Book\n- [x] Book'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
+  const long = Array.from({ length: 150_000 }, (_, i) => i % 9).join('\n')
+  assert.ok(merged(long, 'mine\n' + long, long + '\ntheirs') === 'mine\n' + long + '\ntheirs')
 })
 
 test('what is the same is shown only around it', () => {

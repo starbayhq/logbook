@@ -62,40 +62,46 @@ export function placeIn(next: string, old: string, at: number): number {
   return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
 }
 
-interface Part { from: number; to: number; lines: string[] }
+/** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
+ *  ones beside them could be meant as well. Low and high are how far that goes. */
+interface Part { from: number; to: number; low: number; high: number; lines: string[] }
 
-/** Where a text changed: from which of its lines to which, and what is there now. */
 function changes(old: string[], next: string): Part[] {
   const all: Part[] = []
   let at = 0, last: Kind = ' '
   for (const [kind, line] of way(old, next.split('\n'), { pairs: MOST })) {
-    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, lines: [] })
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [] })
     if (kind === '+') all.at(-1)!.lines.push(line)
     else at++
-    if (kind === '-') all.at(-1)!.to = at
+    if (kind === '-') all.at(-1)!.to = all.at(-1)!.high = at
     last = kind
   }
+  all.forEach((one, n) => {
+    if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
+    const said = new Set([...old.slice(one.from, one.to), ...one.lines])
+    const same = (line: string) => isBlank(line) || said.has(line)
+    for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(old[i]); i--) if (!isBlank(old[i])) one.low = i
+    for (let i = one.to; i < (all[n + 1]?.from ?? old.length) && same(old[i]); i++) if (!isBlank(old[i])) one.high = i + 1
+  })
   return all
 }
 
-/** Both changes of a text in one. Null: they are about the same lines. */
+/** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
-  const lines = old.split('\n'), out: string[] = []
+  const lines = old.split('\n'), out: string[][] = []
+  const [a, b] = [mine, theirs].map(text => new Map(changes(lines, text).map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
+  // What both did counts once, and is in nobody's way.
+  const own = [...a].filter(([key]) => !b.has(key)), more = [...b].filter(([key]) => !a.has(key))
+  if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high))) return null
   let at = 0, last: Part | undefined
-  for (const one of [...changes(lines, mine), ...changes(lines, theirs)].sort((a, b) => a.from - b.from || a.to - b.to)) {
-    if (one.from === last?.from && one.to === last.to) {
-      if (one.lines.join('\n') === last.lines.join('\n')) continue // both did the same
-      if (one.to > one.from) return null
-      // Both have something new here. What goes on with the lines above comes first, and a new paragraph later.
-      out.splice(last.lines[0] || !one.lines[0] ? out.length : out.length - last.lines.length, 0, ...one.lines)
-      continue
-    }
-    if (one.from < at) return null
-    out.push(...lines.slice(at, one.from), ...one.lines)
+  for (const one of [...new Map([...a, ...b]).values()].sort((one, other) => one.from - other.from || one.to - other.to)) {
+    // If both have something new here, what goes on with the lines above comes first, and a new paragraph later.
+    if (one.from === last?.from && one.to === last.to) out.splice(last.lines[0] || !one.lines[0] ? out.length : -1, 0, one.lines)
+    else out.push(lines.slice(at, one.from), one.lines)
     at = one.to
     last = one
   }
-  return [...out, ...lines.slice(at)].join('\n')
+  return [...out, lines.slice(at)].flat().join('\n')
 }
 
 const words = (text: string) => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^]/gu) ?? []

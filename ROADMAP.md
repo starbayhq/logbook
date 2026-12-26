@@ -10,8 +10,8 @@ calculator, all open tasks in one place, names to choose from after `[[`,
 going to a heading, the notes that a note is linked from, search, entries, folders,
 making, renaming and moving them, pinned notes, trash, the history of a note, the
 offline app, sync that asks only for what changed, changes from elsewhere that appear at once,
-keeping both versions when two devices change one note and showing the words
-that differ, pictures, PDFs and other files, a list of them that shows which
+putting two changes of one note together, or showing the words that differ and
+asking, pictures, PDFs and other files, a list of them that shows which
 ones no note uses, passkeys, saving pages from the browser and from Android's
 share menu, and agents over MCP, which also look at pictures, read PDFs and add
 files, but cannot fill the disk. One note tells all of them what they should

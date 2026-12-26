@@ -28,7 +28,7 @@ const NEWEST = 50
  *  program takes that back, the list is the old one again, and with its tag this device would never hear of it. */
 const PAST = '"past"'
 /** What did not get through costs data every time, so the waits grow to ten minutes. */
-const longWait = (failures: number) => Math.min(5000 * 2 ** failures, 600_000)
+const longWait = (failures: number, first = 5000) => Math.min(first * 2 ** failures, 600_000)
 /** The clock for waits. The one of the device can be set back by an hour. */
 const clock = () => performance.now()
 
@@ -57,6 +57,8 @@ export class Sync {
   #sending = false
   #filesAt = 0
   #fileFailures = 0
+  /** How often in a row a text was not what the list says. */
+  #odd = 0
   /** Notes that the server did not take, for a reason that Logbook does not know: one file has another
    *  owner there, or a proxy does not like the text. The others go on. Rev is what was sent, and at is when to try again. */
   #stuck = new Map<string, { error: Refused; rev: number; tries: number; at: number }>()
@@ -188,12 +190,13 @@ export class Sync {
     const store = this.#store
     // A proxy may change tags, and then asking again would never end. The first time, a change may have been undone.
     if (store.server.etag !== this.#told) this.#old = this.#told = '' // there was something new
-    if (this.#waiting || this.state !== 'idle' || document.visibilityState !== 'visible' || store.server.etag === this.#old) return
+    if (this.#waiting || this.state !== 'idle' || document.visibilityState !== 'visible' || !store.server.etag || store.server.etag === this.#old) return
     const { signal } = this.#waiting = new AbortController()
     let rest = REST
     try {
       await navigator.locks.request('logbook.wait', { signal }, async () => {
-        const asked = store.server.etag!
+        const asked = store.server.etag
+        if (!asked) return
         const tag = await changed(asked, signal)
         if (tag !== asked) {
           if (this.#told === asked) this.#old = asked
@@ -538,8 +541,8 @@ export class Sync {
     for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freePath(now.path, store.paths()) })
     const had = new Map(store.notes) // news from another window can come in before the plan is carried out
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
-    const when = new Map(listed.notes.map(one => [one.path, one.modified]))
-    const left = new Set(plan.fetch.sort((a, b) => when.get(b)! - when.get(a)!))
+    const byPath = new Map(listed.notes.map(one => [one.path, one]))
+    const left = new Set(plan.fetch.sort((a, b) => byPath.get(b)!.modified - byPath.get(a)!.modified))
     if (!server.etag) {
       const here = this.#here()
       const before = new Map(store.missing)
@@ -575,6 +578,7 @@ export class Sync {
 
     const shown = left.size > 20 || store.missing.size > 0
     const all = listed.notes.length
+    let different = false
     let size = NEWEST
     try {
       while (left.size) {
@@ -584,6 +588,9 @@ export class Sync {
         const answer = read(listed.vault, paths)
         if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
         const { notes, done } = await answer
+        // One may be away or have other words just for this read. If it comes back as it was,
+        // the list has the same tag again, but this device does not have what it says.
+        different ||= notes.length !== done || notes.some(note => note.hash !== byPath.get(note.path)?.hash)
         await this.#keep(notes)
         for (const path of paths.slice(0, Math.max(1, done))) {
           left.delete(path)
@@ -598,8 +605,10 @@ export class Sync {
     const isLost = (note?: Note) => note?.base === null && note.trashed !== undefined && isBlank(note.draft ?? '')
     const lost = [...store.notes.values()].filter(isLost)
     if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note))
-    this.partly = false
-    await store.setServer({ ...next, etag: listed.etag, pulled: Date.now() })
+    this.partly = different
+    await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() })
+    if (different) this.soon(longWait(this.#odd++, REST))
+    else this.#odd = 0
   }
 
   /** The notes here that the server may know, by path. */

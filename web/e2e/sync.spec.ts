@@ -1531,3 +1531,23 @@ test('signing out in the middle of the first sync leaves nothing', async ({ harb
   await page.waitForTimeout(500)
   expect(await kept(page)).toEqual([])
 })
+
+test('a note put back just after the device asked for it is still downloaded', async ({ harbor }) => {
+  harbor.write(ENTRY, 'still here\n')
+  harbor.write('Other.md', 'next batch\n')
+  const file = join(harbor.notes, ENTRY)
+  // On the first read the note is away, on the second the whole list is as it was again.
+  let reads = 0
+  harbor.before = path => {
+    if (path !== '/api/read') return
+    if (++reads === 1) renameSync(file, file + '.away')
+    else if (reads === 2) renameSync(file + '.away', file)
+  }
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/' + ENTRY)
+  expect(await kept(page)).toEqual([ENTRY, 'Other.md'])
+  await laptop.readyOffline()
+  harbor.cut()
+  await page.goto('/log')
+  await expect(field(page)).toHaveValue('still here')
+})

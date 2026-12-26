@@ -1,19 +1,19 @@
 // The names of notes and files to choose from while a [[link]] is being typed.
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
-import type { Change } from './markdown.ts'
-import { titleOf, type Note } from './model.ts'
+import { after, type Change, type Inside } from './markdown.ts'
+import { textOf, titleOf, type Note } from './model.ts'
 import { changeLinks, shortest } from './rename.ts'
-import { bare, ENDING, fileName, folder, frontMatter, isTimed } from './text.ts'
+import { bare, ENDING, fileName, folder, frontMatter, isTimed, plain } from './text.ts'
 
 export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string; /** What it is shown as, if its name is only a moment. */ label?: string }
 
 export const ROWS = 7
 
-/** What was typed of a name between [[ and the caret. Null: this is no link, or it is code. */
+/** What was typed between [[ and the caret. Null: this is no link, or it is code. */
 export function typedName(text: string, caret: number): string | null {
   const line = text.slice(text.lastIndexOf('\n', caret - 1) + 1, caret)
-  const typed = /\[\[([^[\]|#\n]*)$/.exec(line)?.[1]
+  const typed = /\[\[([^[\]|\n]*)$/.exec(line)?.[1]
   if (typed === undefined || caret < frontMatter(text)) return null
   let link = false
   // The ` at the end close code that was only begun on this line.
@@ -79,6 +79,23 @@ export function names(notes: Note[], typed: string, from: string, logs: string, 
   const rest = shown ? ROWS - of.length : ROWS
   const some = noteNames(notes, typed, from, logs, rest)
   return shown ? [...of, ...some] : [...some, ...of.slice(0, ROWS - some.length)]
+}
+
+/** The headings of a note that fit what was typed after the # of a link to it.
+ *  Of two that are the same, a link means the first. */
+export function headings(note: Note, typed: string): Name[] {
+  const start = typed.indexOf('#') + 1, want = typed.slice(start).trimStart().toLowerCase()
+  const text = textOf(note), all = new Set<string>()
+  let inside: Inside = frontMatter(text) ? 'top' : null
+  for (const line of text.split('\n')) {
+    const before = inside
+    inside = after(line, inside)
+    // A link cannot say every character, but only letters and numbers count. Of [[Crew|the crew]] the page shows the label.
+    if (!before && !inside && /^ {0,3}#{1,6}\s/.test(line)) all.add(plain(line).replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim())
+  }
+  return [...all].map(title => ({ title, order: want ? rank(title.toLowerCase(), want) : 0 }))
+    .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)
+    .map(({ title }, i) => ({ id: 'heading-' + i, title, more: '', link: typed.slice(0, start) + title }))
 }
 
 function fileNames(files: Files, typed: string, from: string): Name[] {

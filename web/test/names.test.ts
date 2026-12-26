@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Note } from '../src/lib/model.ts'
-import { Files, names, putName, typedName } from '../src/lib/names.ts'
+import { Files, headings, names, putName, typedName } from '../src/lib/names.ts'
 
 const note = (path: string, modified: number, raw = ''): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
 const notes = [
@@ -67,12 +67,19 @@ test('files come after the notes, and first after ![[', () => {
   assert.deepEqual(names(notes, 'pier', 'a.md', 'Logs', files).map(({ title, more }) => [title, more]), [['pier.png', 'Projects'], ['pier.png', 'assets']])
 })
 
+test('the headings of a note come after its name and a #', () => {
+  const text = '---\n# no\n---\n# The harbor\n## Old **pier**\n```\n# code\n```\n## See [[Crew|the crew]] #1\n### Pier\n## Pier\n## \nx # y\n'
+  const some = (typed: string) => headings(note('Harbor.md', 1, text), typed).map(one => one.link)
+  assert.deepEqual(some('harbor#'), ['harbor#The harbor', 'harbor#Old pier', 'harbor#See the crew 1', 'harbor#Pier'])
+  assert.deepEqual(some('#pi'), ['#Pier', '#Old pier'])
+})
+
 test('where a name is being typed', () => {
   const typed = (text: string) => typedName(text, text.length)
   assert.equal(typed('see [['), '')
   assert.equal(typed('`a` and ![[Old har'), 'Old har')
-  assert.equal(typed('- one\n\n    [[Har'), 'Har')
-  for (const text of ['', '[', '[[Har]]', '[[Har#', '[[Har|', '[[Har\n', '`[[Har', '``[[Har', '``a` [[Har', '```\n[[Har', '\n    [[Har']) {
+  assert.equal(typed('- one\n\n    [[Har#Old p'), 'Har#Old p')
+  for (const text of ['', '[', '[[Har]]', '[[Har|', '[[Har\n', '`[[Har', '``[[Har', '``a` [[Har', '```\n[[Har', '\n    [[Har']) {
     assert.equal(typed(text), null, text)
   }
   assert.equal(typedName('---\nup: [[Har\n---\n', 13), null)

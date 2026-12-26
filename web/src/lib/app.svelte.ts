@@ -5,7 +5,7 @@ import { received } from './clip.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
 import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
-import { Files, names } from './names.ts'
+import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
 import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, spelled } from './rename.ts'
@@ -601,15 +601,21 @@ export class App {
     })
   }
 
-  /** The names to offer for what was typed after [[ in the open note. The shortest
-   *  link can only be told when every name is known. Quick Log offers only notes. */
+  /** The names to offer for what was typed after [[ in the open note, and after a # the
+   *  headings of that one. The shortest link can only be told when every name is known.
+   *  Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
     if (!this.#known) return []
+    const from = this.page?.path ?? ''
+    if (typed.includes('#')) {
+      const note = this.linked(typed, from)
+      return note ? headings(note, typed) : []
+    }
     if (!this.quick && Date.now() - this.#asked > 60_000) {
       this.#asked = Date.now()
       void this.#files().catch(() => {}) // without a connection, those from before
     }
-    return names(this.#all(), typed, this.page?.path ?? '', this.store.server.logs, this.known, shown)
+    return names(this.#all(), typed, from, this.store.server.logs, this.known, shown)
   }
 
   async #files() {

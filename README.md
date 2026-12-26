@@ -118,8 +118,8 @@ Notes are Markdown, and some things are quicker to write:
 
 - `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
   After `[[`, the names of notes and files that fit are there to choose from,
-  also without a connection. After `![[`, which shows a picture or a note in
-  place, the files come first.
+  also without a connection, and after `[[Harbor#` the headings of that note.
+  After `![[`, which shows a picture or a note in place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all

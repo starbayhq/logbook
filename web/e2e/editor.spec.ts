@@ -205,13 +205,15 @@ test('names of notes after [[', async ({ harbor }) => {
   await expect(names).toHaveCount(0)
   await page.keyboard.type('\n[[Harbor')
   await expect(names).toHaveCount(2)
-  await page.keyboard.type('#')
-  await expect(names).toHaveCount(0)
+  await page.keyboard.type('#') // and now its headings
+  await expect(names).toHaveText(['Harbor', 'Lights'])
+  await page.keyboard.type('li')
+  await page.keyboard.press('Enter')
   await page.keyboard.type('\n`[[Harbor')
   await expect(names).toHaveCount(0)
   await page.keyboard.type('`\n```\n[[Harbor')
   await expect(names).toHaveCount(0)
-  await expect(note).toHaveValue('See [[Harbor]], [[Projects/Crew]].\n[[Nobody\n[[Ha\n[[Harbor#\n`[[Harbor`\n```\n[[Harbor')
+  await expect(note).toHaveValue('See [[Harbor]], [[Projects/Crew]].\n[[Nobody\n[[Ha\n[[Harbor#Lights]]\n`[[Harbor`\n```\n[[Harbor')
   // Moving the caret away closes the list.
   await page.keyboard.type('\n```\n[[Har')
   await expect(names).toHaveCount(2)

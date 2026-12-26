@@ -273,11 +273,8 @@
   /** The files are kept on this device first. Then the note gets the links. */
   async function keep(files: File[]) {
     if (app.fixed()) app.create()
-    const id = app.open
     const links = await app.addFiles(files)
     if (!links.length) return
-    // Another note was opened meanwhile. In Quick Log, this one may be no log any more.
-    if (id && id !== app.open && !app.fixed(app.store.note(id)?.path)) return app.append(id, links)
     if (app.fixed()) app.create()
     app.reading = false
     app.focusEditor()

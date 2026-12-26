@@ -362,3 +362,27 @@ test('how it looks', async ({ harbor }) => {
     await device.context.close()
   }
 })
+
+test('a file dropped on a blank page stays there when another note is opened', async ({ harbor }) => {
+  const older = 'Logs/2026-12-01-080000.md'
+  harbor.write(older, 'older\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await newNote(page)
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () {
+      await new Promise(resolve => addEventListener('read', resolve, { once: true }))
+      return read.call(this)
+    }
+  })
+  await drop(page, { name: 'late.zip', type: '', text: 'x' })
+  await page.locator('.row').click()
+  await expect(field(page)).toHaveValue('older')
+  await page.evaluate(() => dispatchEvent(new Event('read')))
+  await expect.poll(() => assets(harbor).length).toBe(1)
+  expect(harbor.read(older)).toBe('older\n')
+  await expect(field(page)).toHaveValue('older')
+  const other = harbor.files().find(path => path !== older && path.endsWith('.md'))!
+  expect(harbor.read(other)).toMatch(/^\[\[late-....\.zip\]\]/)
+})

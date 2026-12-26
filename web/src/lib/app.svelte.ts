@@ -78,7 +78,7 @@ const narrow = () => matchMedia('(max-width: 639px)').matches
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
 const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'arrive', 'enlarge',
-  'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
+  'create', 'type', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
   phase = $state<'start' | 'sign-in' | 'ready' | 'broken'>('start')
@@ -285,6 +285,7 @@ export class App {
         // Another device removed it, and nothing was being written in it. If somebody goes on
         // writing, that does not go into the note that would be shown next.
         if (!this.reading) this.#blank = true
+        this.#sheet = { id: null }
         this.open = null
         this.page = undefined
         this.reading = false
@@ -396,7 +397,11 @@ export class App {
     else if (this.toast?.text === COMING) this.toast = null
   }
 
+  /** A file can take longer to read than the owner stays on a page. A blank one gets its id with the first words. */
+  #sheet: { id: string | null } = { id: null }
+
   #show(id: string | null) {
+    this.#sheet = { id }
     this.#wants()
     this.open = id
     this.page = id ? this.store.note(id) : undefined
@@ -715,13 +720,18 @@ export class App {
     if (next) this.select(next.id)
   }
 
+  #newPath() {
+    const into = this.scope === 'log' || this.quick ? this.store.server.logs : this.into
+    return (into ? into + '/' : '') + entryName(new Date())
+  }
+
   type(text: string) {
     if (this.open) this.store.edit(this.open, text)
     else {
       this.#share('')
       if (isBlank(text)) return
-      const into = this.scope === 'log' || this.quick ? this.store.server.logs : this.into
-      this.#show(this.store.create(freePath((into ? into + '/' : '') + entryName(new Date()), this.store.paths()), text))
+      this.#sheet.id = this.store.create(freePath(this.#newPath(), this.store.paths()), text)
+      this.#show(this.#sheet.id)
       this.typed = true
     }
     this.#wants()
@@ -734,6 +744,7 @@ export class App {
   /** Keeps files on this device and returns the links to them. They are sent
    *  after the note that gets the links. A file that could not be kept has none. */
   async addFiles(files: File[]): Promise<string[]> {
+    const sheet = this.#sheet, path = sheet.id ? '' : this.#newPath()
     const links: string[] = []
     let problem = ''
     for (const file of files) {
@@ -754,15 +765,13 @@ export class App {
       }
     }
     if (problem) this.say(problem)
-    return links
-  }
-
-  /** Puts links at the end of a note that is not open any more. */
-  append(id: string, links: string[]) {
-    const note = this.store.note(id)
-    if (!note) return
-    this.store.edit(id, [textOf(note), ...links].join('\n'))
+    if (!links.length || sheet === this.#sheet || sheet.id && sheet.id === this.open) return links
+    // Leave the note that is open now alone.
+    const note = sheet.id && this.store.note(sheet.id)
+    if (note && !this.fixed(note.path)) this.store.edit(note.id, [textOf(note), ...links].join('\n'))
+    else sheet.id = this.store.create(freePath(path || this.#newPath(), this.store.paths()), links.join('\n') + '\n')
     this.#sync.typed()
+    return []
   }
 
   /** Offers the files that were refused to the server once more. */

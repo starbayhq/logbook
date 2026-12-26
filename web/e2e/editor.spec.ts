@@ -922,6 +922,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
 test('chosen words in a log become a note, and a link takes their place', async ({ harbor }) => {
   const LOG = 'Logs/2026-12-01-080000.md'
   harbor.write(LOG, 'Fog until ten.\n\n## Fuel pump #2\n\nIt leaks. Order a seal.\n\nHome by six.\n')
+  harbor.write('Old/Home by six.md', 'Years ago.\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/log')
   await expect(field(page)).toHaveValue(/^Fog/)
@@ -931,7 +932,7 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await command(page, 'v')
   await expect(field(page)).toHaveValue('Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.')
   await expect(status(page)).toHaveText('Synced')
-  await expect.poll(() => harbor.files().map(path => harbor.read(path))).toEqual(['## Fuel pump #2\n\nIt leaks. Order a seal.\n', 'Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.\n'])
+  await expect.poll(() => harbor.files().map(path => harbor.read(path))).toEqual(['## Fuel pump #2\n\nIt leaks. Order a seal.\n', 'Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.\n', 'Years ago.\n'])
   await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue(/Order a seal/)
   await page.keyboard.press('Control+Shift+z')
@@ -940,15 +941,16 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await page.goBack()
   await expect(field(page)).toHaveValue(/ten\.\n\n\[\[Fuel pump 2\]\]\n\nHome/)
 
-  // Somebody else takes the name while there is no connection. The link still leads to the words.
+  // A note in another folder has the name, and keeps the links to it. Then somebody else takes the next one while there
+  // is no connection. The link still leads to the words.
   harbor.cut()
   await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('Home'), node.value.length))
   await command(page, 'v')
-  await expect(field(page)).toHaveValue(/\n\[\[Home by six\]\]$/)
-  harbor.write('Home by six.md', 'Another home.\n')
+  await expect(field(page)).toHaveValue(/\n\[\[Home by six-2\]\]$/)
+  harbor.write('Home by six-2.md', 'Another home.\n')
   harbor.wire = 'fine'
-  await expect.poll(() => harbor.read(LOG)).toMatch(/\n\[\[Home by six-2\]\]\n$/)
-  expect(harbor.read('Home by six-2.md')).toBe('Home by six.\n')
+  await expect.poll(() => harbor.read(LOG)).toMatch(/\n\[\[Home by six-2-2\]\]\n$/)
+  expect(harbor.read('Home by six-2-2.md')).toBe('Home by six.\n')
   expect(laptop.problems).toEqual([])
 })
 

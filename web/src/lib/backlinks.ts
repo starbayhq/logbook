@@ -27,21 +27,29 @@ function linksOf(note: Note): Link[] {
 
 export interface From { note: Note; link: Link }
 
-/** The notes that lead to the one at this path, the latest first, each with its first link there. Null: to
- *  look at the notes that are new here takes longer than so many milliseconds, so ask again to go on. */
-export function linkedFrom(path: string, notes: Note[], time: number): From[] | null {
-  const name = last(path)
-  let end = 0
-  const late = () => {
-    const now = performance.now()
-    end ||= now + time // from the first one, so there is always one less the next time
-    return now > end
+/** Looks for the notes that lead to this one, a few milliseconds at a time.
+ *  Null means there is more to do. The next call goes on where this one stopped. */
+export function linkedFrom(path: string, notes: Note[]) {
+  const steps = look(path, notes)
+  let next = steps.next()
+  return (time: number): From[] | null => {
+    const end = performance.now() + time
+    while (!next.done) {
+      next = steps.next()
+      if (!next.done && performance.now() >= end) return null
+    }
+    return next.value
   }
+}
+
+/** Latest first, each with its first link there. Pause only before a note we have yet to read. */
+function* look(path: string, notes: Note[]): Generator<void, From[]> {
+  const name = last(path)
   const some: Note[] = []
   for (const note of notes) {
     let names = maybe.get(note)
     if (!names) {
-      if (late()) return null
+      yield
       maybe.set(note, names = [...new Set(named(textOf(note)).map(last))])
     }
     if (names.includes(name) && note.path !== path) some.push(note)
@@ -50,7 +58,7 @@ export function linkedFrom(path: string, notes: Note[], time: number): From[] | 
   const called = notes.filter(note => note.path.toLowerCase().includes(name) && last(note.path) === name) // a link can mean only these
   const found: From[] = []
   for (const note of some) {
-    if (!links.has(note) && late()) return null
+    if (!links.has(note)) yield
     const link = linksOf(note).find(link => last(link.name) === name && linked(link.name, note.path, called)?.path === path)
     if (link) found.push({ note, link })
   }

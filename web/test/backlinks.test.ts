@@ -6,7 +6,7 @@ import { leadsTo, relinker } from '../src/lib/rename.ts'
 
 let n = 0
 const note = (path: string, raw = '', modified = ++n): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
-const from = (path: string, all: Note[]) => linkedFrom(path, all, 1000)!
+const from = (path: string, all: Note[]) => linkedFrom(path, all)(1000)!
 const paths = (path: string, all: Note[]) => from(path, all).map(one => one.note.path)
 /** What the list says about a note with this text and a link to Projects/Crew.md. */
 const told = (raw: string, path = 'Plan.md') => {
@@ -77,10 +77,15 @@ test('the place of the link in its note', () => {
 
 test('thousands of notes hold nothing up', () => {
   const many = Array.from({ length: 5000 }, (_, i) => note(`P${i % 40}/note ${i}.md`, `# Note ${i}\n\n${`The harbor is quiet [[note ${i % 9 ? i + 1 : 0}]] and dark.\n`.repeat(30)}`))
+  let reads = 0
+  const first = many[0]
+  Object.defineProperty(many, 0, { get() { reads++; return first } })
+  const look = linkedFrom('P0/note 0.md', many)
   let turns = 1
-  while (!linkedFrom('P0/note 0.md', many, 0)) turns++ // each does one of them at least
+  while (!look(0)) turns++ // each does one of them at least
   assert.equal(turns, 5000 + 555)
+  assert.equal(reads, 2) // once to find names and once to see which notes have this name
   const start = process.cpuUsage()
-  for (let i = 0; i < 10; i++) assert.equal(linkedFrom('P0/note 0.md', many, 1000)!.length, 555)
+  for (let i = 0; i < 10; i++) assert.equal(linkedFrom('P0/note 0.md', many)(1000)!.length, 555)
   assert.ok(process.cpuUsage(start).user < 500_000)
 })

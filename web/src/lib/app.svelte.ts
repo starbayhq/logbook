@@ -544,20 +544,21 @@ export class App {
     const { counts } = this
     if (!this.loaded) return null
     if (this.#from?.path === path && this.#from.counts === counts) return this.#from.found
-    const found = linkedFrom(path, this.#all(), 2)
+    const look = linkedFrom(path, this.#all())
+    const found = look(2)
     if (found) this.#from = { path, counts, found }
     else if (!this.#looking) {
       this.#looking = true
-      this.#lookOn(path)
+      this.#lookOn(look)
     }
     return found
   }
 
-  #lookOn(path: string) {
+  #lookOn(look: ReturnType<typeof linkedFrom>) {
     idle(() => {
-      if (!linkedFrom(path, this.#all(), 8)) return this.#lookOn(path)
+      if (!look(8)) return this.#lookOn(look)
       this.#looking = false
-      this.#looks++
+      this.#looks++ // look again with the notes as they are now
     })
   }
 

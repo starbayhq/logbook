@@ -204,17 +204,17 @@ while it is connected. Signing out also clears the pictures that the browser kep
 It can show only those that no note uses, and move a file to the trash. A file
 that a note names in any way counts as used, also in code or in a comment.
 
-**Export** in Settings saves all notes and files as one ZIP file, without the
-trash. It has the same files and folders as the server. You can write on
-meanwhile. If another program writes into a file at that moment, the download can
-stop, so that you never get half a file. Export again then.
+**Export** in Settings saves the notes and files as one ZIP file. It leaves out
+the trash, hidden files and folders, and symbolic links. The ZIP also has notes
+that the app cannot show, such as one over 2 MB. It lists what the server could
+not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If another program
+writes into a file as it is copied, the download can stop. Export again then.
 
-Logbook leaves out hidden files, symbolic links, notes over 2 MB, notes that are
-not UTF-8 and notes with a path of more than 3,000 bytes. It also leaves out names
-that are not UTF-8, and files and folders that it may not open. Settings names up to
-five of these, but no hidden files or links, and says why. If a note becomes one of
-them, a device that had it keeps the text from before and says so. What the export
-cannot read is in a list in it, `NOT IN THIS EXPORT.txt`.
+The app skips notes over 2 MB, notes that are not UTF-8 and notes with a path of
+more than 3,000 bytes. It also skips names that are not UTF-8, and files and
+folders that it may not open. Settings names up to five of these and says why.
+If a note becomes one of them, a device that had it keeps the text from before
+and says so. Hidden files, hidden folders and symbolic links stay out of sight.
 
 ## Passkeys
 
@@ -243,7 +243,7 @@ Several agents can share a memory. What one of them writes down, the next one fi
 if both may use the folder. Logbook asks every agent that can write to search first,
 to go on in the note that has the subject already, to put a date on decisions and to
 link related notes. Two agents can change one note at the same time, and neither
-undoes what the other wrote.
+replaces what the other wrote without having read it.
 
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you
@@ -310,8 +310,8 @@ because a page that you saved or a text that you pasted could have one in it.
 
 What agents add goes to `assets/`, like your own files, and never replaces one. An agent
 that is limited to some folders uses an `assets` folder in the first of them instead,
-unless `assets` is one of its folders. So it can read what it added, and hears nothing of
-your other files.
+unless `assets` is one of its folders. It can then read the pictures and PDFs it added,
+and hears nothing of your other files.
 
 An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
 slowly, all of it in a day. A file counts with its size, every save of a note with all of
@@ -320,9 +320,11 @@ while the disk has only about 1 GB left. They can still search and read then, an
 of this holds you up.
 
 Before an agent changes something you wrote, your version is copied to `trash/`.
-An agent can never save over words it has not seen. To replace a whole note, it has
-to name the version it read, and to edit one, the words that it changes. An agent
-that is limited to some folders is not told that others exist. When you or an
+What another agent wrote gets no such copy. To replace a whole note, an agent has to
+give its version, which comes only with the end of the note. To edit a passage, it has
+to give the exact words, and they must be there only once.
+
+An agent that is limited to some folders is not told that others exist. When you or an
 agent rename or move such a folder in Logbook, the limit goes along, also to the
 trash and back. After another program has done that, add the agent again. The same
 goes for a crash in the middle of it, if the log says that it is not clear where the

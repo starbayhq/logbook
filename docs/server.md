@@ -204,8 +204,8 @@ If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
 Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
-files, such as pictures and PDFs, also outside `assets/`. An agent that may read a
-folder may read the files in it too.
+files, also outside `assets/`. In the folders you allow, an agent can read notes,
+PDFs and pictures in PNG, JPEG, GIF and WebP.
 
 Logbook skips hidden files and folders such as `.obsidian`, and symbolic links.
 It also skips notes over 2 MB, notes that are not UTF-8, paths longer than

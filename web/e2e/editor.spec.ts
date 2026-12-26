@@ -1029,7 +1029,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await expect(page.locator('.app button:visible:not(.row)')).toHaveText(['', /^Logs/, /^Notes/, '', '', '', ''])
   expect(await page.locator('.app button[aria-label]:visible:not(.row)').evaluateAll(all => all.map(one => one.ariaLabel))).toEqual(['New note', 'Latest first', 'Hide or show the list', 'Edit', 'Commands'])
   await page.keyboard.press('Control+k')
-  await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest notes first/, /Hide or show the list/, /Open in a full window/])
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest first/, /Hide or show the list/, /Open in a full window/])
   await page.keyboard.press('Escape')
   for (const key of ['Control+,', 'Control+Shift+s', 'Delete']) await page.keyboard.press(key)
   await row('Harbor').press('Delete')

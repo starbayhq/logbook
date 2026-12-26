@@ -131,7 +131,7 @@
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
     { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => app.setScope(app.scope === 'log' ? 'all' : 'log'), quick: true },
-    { key: 'l', name: app.tree ? 'Latest notes first' : 'Notes in folders', run: () => app.toggleTree(), quick: true },
+    { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => app.toggleTree(), quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
     ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
     { key: 't', name: 'Make or tick tasks', run: () => editor?.task(), keys: 'mod+enter', quick: true },

@@ -80,6 +80,7 @@
 
   const address = location.origin + '/mcp'
   const forClaude = () => `claude mcp add --transport http logbook ${address} --header "Authorization: Bearer ${made}"`
+  const forCodex = () => `[mcp_servers.logbook]\nurl = "${address}"\nhttp_headers = { Authorization = "Bearer ${made}" }\n`
   const forOthers = () => JSON.stringify({ mcpServers: { logbook: { url: address, headers: { Authorization: 'Bearer ' + made } } } }, null, 2)
   async function copy(text: string) {
     work.problem = ''
@@ -115,11 +116,11 @@
   <code class="key">{made}</code>
   {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
   <div class="actions">
-    {#each [['Copy for Claude Code', forClaude()], ['Copy as JSON for others', forOthers()]] as [label, text]}
+    {#each [['Copy for Claude Code', forClaude()], ['Copy for Codex', forCodex()], ['Copy as JSON for others', forOthers()]] as [label, text]}
       <button class="button" {@attach label.endsWith('Code') && focus} onclick={() => copy(text)}>{copied === text ? 'Copied' : label}</button>
     {/each}
   </div>
-  <p class="after">For Claude Code it is a command to run in a terminal. Most other agents take the JSON in their settings.</p>
+  <p class="after">For Claude Code it is a command to run in a terminal. For Codex it goes at the end of ~/.codex/config.toml. Most other agents take the JSON in their settings.</p>
 {:else if view === 'add'}
   <form onsubmit={add}>
     <label for="agent-name">Name</label>

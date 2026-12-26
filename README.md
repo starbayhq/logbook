@@ -242,10 +242,9 @@ undoes what the other wrote.
 whether it gets all notes or only some folders. It can only read them, unless you
 choose **Read and change**, which an agent that keeps notes for you needs, such as
 Pilot. To change what an agent may do, add it again with the same name. It gets a
-new key then. Logbook shows the new key once, with a button that copies the
-command for Claude Code and one that copies the JSON for others. There you also
-remove an agent, and see when each was last used, to the hour, and the last 100
-changes that agents made.
+new key then. Logbook shows the new key once, with buttons that copy what Claude
+Code, Codex and other agents need to connect. There you also remove an agent, and see
+when each was last used, to the hour, and the last 100 changes that agents made.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:
@@ -263,7 +262,15 @@ claude mcp add --transport http logbook https://ADDRESS/mcp \
   --header "Authorization: Bearer KEY"
 ```
 
-Most other agents take the same two things in a JSON file:
+In Codex, the same goes at the end of `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.logbook]
+url = "https://ADDRESS/mcp"
+http_headers = { Authorization = "Bearer KEY" }
+```
+
+Most other agents take the two things in a JSON file:
 
 ```json
 { "mcpServers": { "logbook": {

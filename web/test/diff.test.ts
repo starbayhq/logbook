@@ -40,9 +40,9 @@ test('nothing gets lost, and it is quick', () => {
   }
   for (const [a, b] of [[some(50_000, 1e9), some(50_000, 1e9)], [some(1400, 9), some(1400, 9)], [[some(1500, 1e9).join(' ')], [some(1500, 1e9).join(' ')]],
     [some(300, 1e9).map(word => (word + ' ').repeat(60)), some(300, 1e9).map(word => (word + ' ').repeat(60))]]) {
-    const start = performance.now()
+    const start = process.cpuUsage()
     compare(a.join('\n'), b.join('\n'))
-    assert.ok(performance.now() - start < 500)
+    assert.ok(process.cpuUsage(start).user < 500_000)
   }
 })
 

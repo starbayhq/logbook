@@ -29,9 +29,9 @@ test('a .markdown file is offered by its name too', () => {
 test('thousands of names that no link can say do not hold up a letter', () => {
   for (const name of ['harbor#1', 'harbor ']) {
     const many = Array.from({ length: 5000 }, (_, i) => note(`P${i}/${name}.md`, i))
-    const start = performance.now()
+    const start = process.cpuUsage()
     assert.deepEqual(found('harb', 'a.md', many), [])
-    assert.ok(performance.now() - start < 500) // it took 3 seconds
+    assert.ok(process.cpuUsage(start).user < 500_000) // it took 3 seconds
   }
 })
 

@@ -195,6 +195,8 @@ test.describe('without JavaScript', () => {
 
   test('the log shows a finished example, and nothing that would not work', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('#write noscript p')).toContainText('Turn on JavaScript'); // getByText does not look in there
+    for (const live of ['Press Tab', 'Nothing you write']) await expect(page.getByText(live)).toBeHidden();
     await expect(page.locator('#write .paint')).toContainText('232.22 °C');
     await expect(page.locator('#write .hint')).toBeVisible();
     await expect(field(page)).toBeHidden();

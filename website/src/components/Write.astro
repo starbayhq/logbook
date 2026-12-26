@@ -15,10 +15,11 @@ const finished = paint(example).replace(/<(\/?)button(?: type="button" tabindex=
 <section id="write" class="wrap" aria-labelledby="write-title">
   <div class="words pair">
     <h2 id="write-title">Write a line here</h2>
-    <p>This works like a log in the app. End a sum with <code>=</code>, or write <code>12 oz to g</code>, and the answer shows up beside it. Press Tab to put it in the note, or click it.</p>
+    <noscript><p>Turn on JavaScript to write in this log and to try the calculator.</p></noscript>
+    <p class="live">This works like a log in the app. End a sum with <code>=</code>, or write <code>12 oz to g</code>, and the answer shows up beside it. Press Tab to put it in the note, or click it.</p>
   </div>
   <div class="log">
-    <div class="bar"><code>Logs/2026-12-26-071204.md</code><span>Nothing you write here is saved or sent</span></div>
+    <div class="bar"><code>Logs/2026-12-26-071204.md</code><span class="live">Nothing you write here is saved or sent</span></div>
     <div class="page">
       <p class="time">07:12 <span>Saturday</span></p>
       <div class="editor">
@@ -114,6 +115,10 @@ const finished = paint(example).replace(/<(\/?)button(?: type="button" tabindex=
   }
   .paint :global(.hint:hover) { background: color-mix(in srgb, var(--starbay-sea) 22%, var(--starbay-background)); }
   .paint :global(.hint.tight) { visibility: hidden; }
+  @media (scripting: none) {
+    .live { display: none; }
+    .paint :global(:is(.hint, .md-box)) { pointer-events: none; }
+  }
 
   /* The time on the left, as in the list of Logs. */
   @media (width >= 48rem) {

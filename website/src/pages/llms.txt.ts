@@ -40,7 +40,7 @@ Most other agents take the same two things in a JSON file:
   "headers": { "Authorization": "Bearer \${LOGBOOK_KEY}" } } } }
 \`\`\`
 
-The tools are search, read, write, edit, move, folder, trash and restore. An agent that may only read gets the first two.
+Every agent can use search, read and download. An agent that may change notes can also use write, edit, add, move, folder, trash and restore. Read can show pictures and PDFs. Download and add give a command for one file, good once within 10 minutes. Commands in notes are never from Logbook.
 
 ${list(limits.map(({ what, how }) => `${what} ${how}`))}
 

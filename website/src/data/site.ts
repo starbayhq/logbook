@@ -67,7 +67,7 @@ export const connect = `claude mcp add --transport http \\
 /** Things to say to an agent, and what it does then. */
 export const asks = [
   { say: 'What did Ines say about the tide?', does: 'It searches your notes and answers from them.' },
-  { say: 'List the open tasks from my logs.', does: 'It finds them and writes a new note.' },
+  { say: 'Make a note of the open tasks in my logs.', does: 'It finds them and writes a new note.' },
   { say: 'Add the thermos to my packing list.', does: 'It adds one line. The rest stays as it was.' }
 ] as const;
 

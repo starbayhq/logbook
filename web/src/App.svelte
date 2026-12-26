@@ -358,7 +358,11 @@
         {:else}<span class="path">{#if app.page}{@render whole(app.page.path)}{:else}<span>{app.scope === 'log' || app.quick ? 'New entry' : app.into ? `New note in ${app.into}` : 'New note'}</span>{/if}</span>{/if}
         <span class="words idle">{label('mod+k')} for commands</span>
         {#if words}<span class="words">{words} {words === 1 ? 'word' : 'words'}</span>{/if}
-        <span class={['status', { bad: app.status.bad }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
+        <span class="state">
+          <!-- The list says it too, if it is beside the note. -->
+          <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
+          <span class={['status', { bad: app.status.bad }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>
+        </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onclick={() => show('menu')}><Icon name="more" /></button>
       </header>
@@ -447,7 +451,8 @@
   .path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .path span:first-child:not(:last-child) { flex-shrink: 9999; }
   button.path { min-height: var(--control); }
-  .status, .words { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
+  .state { display: grid; justify-items: end; line-height: 1rem; }
+  .state, .words { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
   .words { margin-inline-end: 0.5rem; }
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
   [aria-pressed="true"].icon { color: var(--accent); }

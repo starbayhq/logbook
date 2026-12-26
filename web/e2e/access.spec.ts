@@ -49,6 +49,28 @@ const contrast = (page: Page, selector: string, what: 'color' | 'outlineColor') 
   return (both[0] + 0.05) / (both[1] + 0.05)
 }, what)
 
+test('an open note says when there is no connection, also while writing', async ({ harbor }) => {
+  harbor.write(ENTRY, 'At sea\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  harbor.cut()
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('.sync')).toContainText('No connection')
+  const header = page.locator('main > header')
+  await expect(header.locator('[aria-live="polite"]')).toHaveText('No connection')
+  await expect(header).not.toContainText('Synced')
+  await field(page).fill('At sea again')
+  await expect(status(page)).toHaveText('Saved on device')
+  await expect(header.locator('[aria-live="polite"]')).not.toHaveClass(/hidden/)
+  await page.setViewportSize({ width: 1000, height: 700 }) // the list is beside it, and says so too
+  await expect(page.locator('.sync')).toBeVisible()
+  await expect(header.locator('[aria-live="polite"]')).toHaveClass(/hidden/)
+  harbor.wire = 'fine'
+  await page.keyboard.press('Control+s')
+  await expect(status(page)).toHaveText('Synced')
+  await expect(header).not.toContainText('No connection')
+})
+
 test('a long comparison is read with the keys', async ({ harbor }) => {
   harbor.write(ENTRY, lines('the old') + '\n')
   harbor.write('Logs/2026-11-01-080000.md', 'another one\n')

@@ -78,6 +78,8 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | <kbd>?</kbd> | The menu too, when you are not writing |
 
 There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
+**Saved on device** above a note means that the server does not have the last
+change yet.
 
 ## Quick Log
 

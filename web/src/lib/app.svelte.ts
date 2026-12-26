@@ -170,7 +170,7 @@ export class App {
     if (this.typing || this.typed) return { text: 'Saving' }
     if (this.unreadable && !isWaiting(note)) return { text: 'Not up to date', bad: true }
     const waits = isWaiting(note) || this.counts.files && [...this.store.files.keys()].some(name => textOf(note).includes(name))
-    return { text: waits ? 'Saved on device' : 'Synced' }
+    return { text: waits ? 'Saved on device' : this.sync === 'offline' ? '' : 'Synced' }
   })
 
   /** Where the open note may be now that it was removed, if that can be chosen here. Quick Log writes only logs. */

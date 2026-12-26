@@ -699,7 +699,7 @@ test('without a connection, a new note only leaves its folder if that cannot cha
   const page = await laptop.signIn()
   harbor.cut()
   await wake(page)
-  await expect(page.getByText('No connection')).toBeVisible()
+  await expect(page.locator('.sync')).toContainText('No connection')
   await newNote(page)
   await page.keyboard.type('![[map.png]]')
   await page.waitForTimeout(1500) // it was sent by now, if it was

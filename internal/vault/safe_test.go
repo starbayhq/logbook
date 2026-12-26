@@ -88,7 +88,7 @@ func TestASaveNeverReplacesOneOfAnEditor(t *testing.T) {
 	base := hashOf([]byte("base"))
 	for name, save := range map[string]func(v *Vault) error{
 		"owner": func(v *Vault) error { _, err := v.Save("P/a.md", base, "browser"); return err },
-		"agent": func(v *Vault) error { _, err := v.SaveByAgent("P/a.md", base, "browser"); return err },
+		"agent": func(v *Vault) error { _, err := v.SaveByAgent("pilot", "P/a.md", base, "browser"); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			v, dir := open(t, map[string]string{"P/a.md": "base"})
@@ -237,7 +237,7 @@ func TestWhatACrashLeft(t *testing.T) {
 		put(t, dir, p, "not ours")
 		os.Chtimes(filepath.Join(dir, p), old, old)
 	}
-	v, err := Open(dir, "Logs")
+	v, err := Open(dir, "Logs", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestTheTrashTakesOnlyWhatCanComeBack(t *testing.T) {
 					t.Fatal(err)
 				}
 				// The copy of what an agent replaces has no room either.
-				if _, err := v.SaveByAgent(c.p, saved.Hash, "more"); !errors.Is(err, ErrLong) {
+				if _, err := v.SaveByAgent("pilot", c.p, saved.Hash, "more"); !errors.Is(err, ErrLong) {
 					t.Fatal(err)
 				}
 				if got := files(t, dir); !slices.Equal(got, []string{c.p}) || get(t, dir, c.p) != "words" {
@@ -496,12 +496,12 @@ func TestAnAgentNeverReplacesTheOwnersTextWithoutACopy(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			v, dir := open(t, nil)
-			if _, err := v.SaveByAgent("a.md", "", "plan"); err != nil {
+			if _, err := v.SaveByAgent("pilot", "a.md", "", "plan"); err != nil {
 				t.Fatal(err)
 			}
 			change(t, v, dir)
 			for _, text := range [][2]string{{"plan", "new plan"}, {"new plan", "newer plan"}} {
-				if _, err := v.SaveByAgent("a.md", hashOf([]byte(text[0])), text[1]); err != nil {
+				if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte(text[0])), text[1]); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -639,7 +639,7 @@ func TestATimeInTheNameOfAFolder(t *testing.T) {
 	}
 
 	// The copy of what an agent replaces too.
-	if _, err := v.SaveByAgent(work+"/Team/a.md", hashOf([]byte("a")), "more"); err != nil {
+	if _, err := v.SaveByAgent("pilot", work+"/Team/a.md", hashOf([]byte("a")), "more"); err != nil {
 		t.Fatal(err)
 	}
 	if folders, _ := v.TrashedFolders(); len(folders) != 0 {
@@ -837,7 +837,7 @@ func TestManyKeptVersionsCostLittle(t *testing.T) {
 	files["trash/a.md"] = "the first one"
 	v, dir := open(t, files)
 	long := cost(func() {
-		if _, err := v.SaveByAgent("a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
+		if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -846,7 +846,7 @@ func TestManyKeptVersionsCostLittle(t *testing.T) {
 	}
 	// One that is there already is still found if there are few.
 	put(t, dir, "a.md", "the first one")
-	if _, err := v.SaveByAgent("a.md", hashOf([]byte("the first one")), "of an agent again"); err != nil {
+	if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("the first one")), "of an agent again"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "trash/a-302.md")); err == nil {
@@ -879,9 +879,14 @@ func TestTakenNamesCostNothing(t *testing.T) {
 	}
 	links, before := 0, link
 	t.Cleanup(func() { link = before })
-	link = func(root *os.Root, from, to string) error { links++; return before(root, from, to) }
+	link = func(root *os.Root, from, to string) error {
+		if root == v.root {
+			links++
+		}
+		return before(root, from, to)
+	}
 
-	if _, err := v.SaveByAgent("a.md", hashOf([]byte("mine")), "changed"); err != nil {
+	if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("mine")), "changed"); err != nil {
 		t.Fatal(err)
 	}
 	if kept := get(t, dir, fmt.Sprintf("trash/a-%d.md", names+1)); kept != "mine" || links != 1 {

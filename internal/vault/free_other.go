@@ -4,4 +4,4 @@ package vault
 
 import "math"
 
-func (v *Vault) Free() float64 { return math.Inf(1) }
+func (v *Vault) free() float64 { return math.Inf(1) }

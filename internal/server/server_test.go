@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime"
 	"net/http"
 	"net/http/cookiejar"
@@ -56,11 +57,12 @@ func prepare(t *testing.T, files map[string]string) *fixture {
 			t.Fatal(err)
 		}
 	}
-	v, err := vault.Open(dir, "Logs")
+	private := filepath.Join(t.TempDir(), "state")
+	v, err := vault.Open(dir, "Logs", filepath.Join(private, "history"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := OpenState(filepath.Join(t.TempDir(), "state"))
+	state, err := OpenState(private)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +137,7 @@ type m = map[string]any
 func TestNothingWithoutASession(t *testing.T) {
 	f := start(t, map[string]string{"A.md": "secret"})
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/api/notes"}, {"POST", "/api/read"}, {"POST", "/api/save"}, {"POST", "/api/trash"}, {"POST", "/api/restore"}, {"POST", "/api/move"}, {"POST", "/api/folder"}, {"POST", "/api/folder/remove"}, {"GET", "/api/trashed"}, {"GET", "/api/file/none?name=A.md"},
+		{"GET", "/api/notes"}, {"POST", "/api/read"}, {"POST", "/api/save"}, {"POST", "/api/history"}, {"POST", "/api/history/forget"}, {"POST", "/api/trash"}, {"POST", "/api/restore"}, {"POST", "/api/move"}, {"POST", "/api/folder"}, {"POST", "/api/folder/remove"}, {"GET", "/api/trashed"}, {"GET", "/api/file/none?name=A.md"},
 		{"POST", "/api/file?path=assets/a.png"}, {"GET", "/api/files"}, {"GET", "/api/agents"}, {"POST", "/api/agents"}, {"POST", "/api/agents/remove"},
 		{"GET", "/api/passkeys"}, {"POST", "/api/passkeys"}, {"POST", "/api/passkeys/allow"}, {"POST", "/api/passkeys/remove"},
 	} {
@@ -211,6 +213,48 @@ func TestAWholeRoundTrip(t *testing.T) {
 			t.Fatalf("%q is in the log:\n%s", private, f.logs)
 		}
 	}
+}
+
+// The owner sees what a note said before and who wrote it. An agent only learns who wrote what it reads.
+func TestTheHistoryIsForTheOwner(t *testing.T) {
+	f := start(t, map[string]string{"P/a.md": "old\n"})
+	f.signIn()
+	pilot, claude := f.agent(Agent{Name: "pilot"}), f.agent(Agent{Name: "claude", ReadOnly: true})
+	reads := func(want string) {
+		t.Helper()
+		if text := claude.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, want+", 1 lines)") {
+			t.Fatal(text)
+		}
+	}
+	history := func(more m) m {
+		t.Helper()
+		maps.Copy(more, m{"path": "P/a.md"})
+		status, out, _ := f.do("POST", "/api/history", more)
+		if status != 200 {
+			t.Fatal(status, out)
+		}
+		return out
+	}
+	if status, out, _ := f.do("POST", "/api/save", m{"path": "P/a.md", "base": digest("old\n"), "text": "my secret\n"}); status != 200 {
+		t.Fatal(status, out)
+	}
+	reads(" by the owner")
+	pilot.do("edit", m{"path": "P/a.md", "edits": []m{{"find": "my secret", "replace": "a plan"}}})
+	reads(" by agent pilot")
+	if text := pilot.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, " by you, 1 lines)") {
+		t.Fatal(text)
+	}
+	versions := history(m{})["versions"].([]any)
+	if len(versions) != 3 || versions[0].(m)["agent"] != "pilot" || versions[0].(m)["id"] != nil || versions[1].(m)["owner"] != true || versions[2].(m)["owner"] != nil {
+		t.Fatal(versions)
+	}
+	if out := history(m{"id": versions[1].(m)["id"]}); out["text"] != "my secret\n" {
+		t.Fatal(out)
+	}
+	if status, out, _ := f.do("POST", "/api/history/forget", m{"path": "P/a.md"}); status != 200 || len(history(m{})["versions"].([]any)) != 1 {
+		t.Fatal(status, out)
+	}
+	reads(day(vault.Note{Modified: time.Now().UnixMilli()}))
 }
 
 func TestMoveAndTrashed(t *testing.T) {

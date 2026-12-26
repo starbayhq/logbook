@@ -74,7 +74,7 @@ func (d *desk) save(p, base, text string) (vault.Note, error) {
 	if err != nil {
 		return vault.Note{}, err
 	}
-	saved, err := d.vault.SaveByAgent(p, base, text)
+	saved, err := d.vault.SaveByAgent(d.agent.Name, p, base, text)
 	if saved.Step == "" { // it was refused, or is like this already
 		back(err)
 	}

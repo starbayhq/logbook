@@ -49,7 +49,7 @@ can write to the two folders and nowhere else, and it cannot see the rest of
 the home folders. `journalctl -u logbook` shows its log, which never has a note
 or a key in it.
 
-New notes need hard links, so keep the notes on an ordinary Linux disk, not on
+Logbook needs hard links, so keep both on an ordinary Linux disk, not on
 a FAT stick or a network share.
 
 ## The first key
@@ -160,8 +160,8 @@ every day, and keep the copies on another machine. Logbook can keep running. Wit
 sudo sh -c 'umask 077; tar -C / -czf logbook-$(date +%F).tar.gz srv/notes var/lib/logbook'
 ```
 
-The state is only a few hashes, public keys and the names of notes and files that agents changed, but
-with it your devices stay signed in. Without it they see another notebook, and
+The state has what your notes said before they changed, so keep it as private as the
+notes. With it your devices also stay signed in. Without it they see another notebook, and
 what they had not sent yet must be downloaded from each of them by hand.
 
 To restore on this server or a new one, first install the program and the unit

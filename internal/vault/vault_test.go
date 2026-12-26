@@ -23,7 +23,7 @@ func open(t *testing.T, files map[string]string) (*Vault, string) {
 	for p, text := range files {
 		put(t, dir, p, text)
 	}
-	v, err := Open(dir, "Logs")
+	v, err := Open(dir, "Logs", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestEntriesAtTheTop(t *testing.T) {
 	dir := t.TempDir()
 	put(t, dir, "2026-09-02-221102.md", "entry")
 	put(t, dir, "trash/old.md", "old")
-	v, err := Open(dir, ".")
+	v, err := Open(dir, ".", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,9 +345,12 @@ func TestEntriesAtTheTop(t *testing.T) {
 		t.Fatalf("%q %q", v.Logs(), paths(t, v))
 	}
 	for _, bad := range []string{"..", "/tmp", ".hidden", "a/../.."} {
-		if _, err := Open(dir, bad); err == nil {
+		if _, err := Open(dir, bad, t.TempDir()); err == nil {
 			t.Errorf("Open accepted Logs folder %q", bad)
 		}
+	}
+	if _, err := Open(dir, ".", filepath.Join(dir, "state/history")); err == nil {
+		t.Error("the history is where agents can read it")
 	}
 }
 
@@ -403,7 +406,7 @@ func TestTrashInAnyCapitals(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The copy of a person's version, and then the note itself.
-	saved, err := v.SaveByAgent("Projects/a.md", hashOf([]byte("a")), "b")
+	saved, err := v.SaveByAgent("pilot", "Projects/a.md", hashOf([]byte("a")), "b")
 	if err != nil || get(t, dir, "trash/Projects/a.md") != "a" {
 		t.Fatal(err)
 	}

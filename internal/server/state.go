@@ -30,7 +30,8 @@ const (
 
 // State is the little that Logbook keeps outside the notes: an ID for the
 // vault, the hash of the access key and of each session, and the public half of each
-// passkey. Beside that is the record of what agents changed. Losing it loses no notes.
+// passkey. Beside that is the record of what agents changed, and the history, which only
+// the vault touches. Losing it loses no notes.
 // Sign in again with a new key, and add the agents and passkeys again.
 type State struct {
 	dir       string

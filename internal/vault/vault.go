@@ -165,6 +165,7 @@ type Vault struct {
 
 	root *os.Root
 	logs string
+	past *Vault // the folder with the history, which has none itself
 
 	mu      sync.Mutex // held for every operation, so checks and writes are one step
 	hashes  map[string]hashed
@@ -204,9 +205,34 @@ func (s stamp) anywhere() stamp {
 // Tag changes with the content of a file.
 func Tag(info fs.FileInfo) string { return hashOf(fmt.Append(nil, stampOf(info)))[:32] }
 
-// Open uses the folder at dir. Logs is the folder for new entries,
-// relative to dir, or "." for dir itself.
-func Open(dir, logs string) (*Vault, error) {
+// Open uses the folder at dir. Logs is the folder for new entries, relative to dir,
+// or "." for dir itself. History is the folder for what notes said before, outside of dir.
+func Open(dir, logs, history string) (*Vault, error) {
+	v, err := in(dir, logs)
+	if err != nil {
+		return nil, err
+	}
+	if history, err = filepath.Abs(history); err != nil {
+		return nil, err
+	}
+	if p, err := filepath.Rel(v.Dir(), history); err == nil && validFolder(filepath.ToSlash(p)) {
+		return nil, errors.New("the state must be outside the notes, or agents could read it")
+	}
+	if err := os.MkdirAll(history, 0o700); err != nil {
+		return nil, err
+	}
+	if v.past, err = in(history, "."); err != nil {
+		return nil, err
+	}
+	v.past.removeTemps()
+	if err := v.follow(); err != nil { // the last server may have stopped in the middle of a move
+		return nil, err
+	}
+	v.removeTemps()
+	return v, nil
+}
+
+func in(dir, logs string) (*Vault, error) {
 	logs = path.Clean(logs)
 	if logs != "." && !validFolder(logs) {
 		return nil, fmt.Errorf("the folder for entries, %q, must be a plain folder inside the vault", logs)
@@ -219,12 +245,14 @@ func Open(dir, logs string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]byAgent{}, exports: map[*zip.Writer]map[stamp]bool{}, changed: make(chan struct{})}
-	v.removeTemps()
-	return v, nil
+	return &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]byAgent{}, exports: map[*zip.Writer]map[stamp]bool{}, changed: make(chan struct{})}, nil
 }
 
 func (v *Vault) Close() error { return v.root.Close() }
+
+// Free is how many bytes are left on the disk, or on that of the history if it has less. It is
+// without end if the system does not say.
+func (v *Vault) Free() float64 { return min(v.free(), v.past.free()) }
 
 // Dir is the vault's folder on this machine.
 func (v *Vault) Dir() string { return v.root.Name() }
@@ -978,17 +1006,17 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 // empty base means the note is new. Repeating a save that already worked is
 // not a conflict, so a lost answer can be retried.
 func (v *Vault) Save(p, base, text string) (Note, error) {
-	return v.save(p, base, text, false)
+	return v.save(p, base, text, Writer{Owner: true})
 }
 
 // SaveByAgent is Save for a program. What a person wrote is copied to the
 // trash before it is replaced. What an agent wrote is not, so many small edits
 // leave one copy.
-func (v *Vault) SaveByAgent(p, base, text string) (Note, error) {
-	return v.save(p, base, text, true)
+func (v *Vault) SaveByAgent(agent, p, base, text string) (Note, error) {
+	return v.save(p, base, text, Writer{Agent: agent})
 }
 
-func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
+func (v *Vault) save(p, base, text string, by Writer) (Note, error) {
 	if !validNote(p) || v.inTrash(p) {
 		return Note{}, ErrPath
 	}
@@ -1004,7 +1032,7 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	if !agent {
+	if by.Owner {
 		delete(v.agents, p) // it is the owner's now, also with the same text
 	}
 	hash := hashOf([]byte(text))
@@ -1021,12 +1049,15 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 		}
 	}
 	before := ""
-	if agent && current != nil {
+	if !by.Owner && current != nil {
 		if was := v.agents[p]; was.hashed == (hashed{current.file, current.Hash}) {
 			before = was.before
 		} else if before, err = v.keep(current); err != nil {
 			return Note{}, err
 		}
+	}
+	if err := v.remember(p, current, hash, text, by); err != nil {
+		return Note{}, err
 	}
 	if err := v.write(p, []byte(text), current); errors.Is(err, ErrPath) {
 		return Note{}, ErrName // it is not a note any more
@@ -1037,7 +1068,7 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	if agent {
+	if !by.Owner {
 		v.agents[p] = byAgent{hashed{stampOf(info), hash}, before}
 	}
 	for _, left := range v.exports {
@@ -1323,7 +1354,7 @@ func (v *Vault) hasBytes(p string, size int64, sum []byte) (bool, error) {
 // in the trash may differ so, because deleting has to work, and so may what goes
 // to p from the same folder.
 func (v *Vault) makeRoom(p, from string) error {
-	parent, missing := ".", ""
+	parent := "."
 	parts := strings.Split(p, "/")
 	for i, name := range parts {
 		entries, err := tree{v.root}.ReadDir(parent)
@@ -1331,7 +1362,6 @@ func (v *Vault) makeRoom(p, from string) error {
 			if len(parts) > maxDepth && !v.inTrash(p) {
 				return ErrPath
 			}
-			missing = parent
 			break
 		}
 		if err != nil {
@@ -1352,16 +1382,22 @@ func (v *Vault) makeRoom(p, from string) error {
 		}
 		parent = path.Join(parent, name)
 	}
-	if err := v.root.MkdirAll(path.Dir(p), 0o755); err != nil {
+	return v.folders(path.Dir(p))
+}
+
+// folders makes the folder p and the ones above it, so that no crash takes a new one away again,
+// and what was saved in it.
+func (v *Vault) folders(p string) error {
+	if _, err := v.root.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	// Without this, a crash could take a new folder away, and what was saved in it.
-	for dir := path.Dir(p); missing != "" && within(dir, missing); dir = path.Dir(dir) {
-		if err := v.syncDir(path.Dir(dir)); err != nil {
-			return err
-		}
+	if err := v.folders(path.Dir(p)); err != nil {
+		return err
 	}
-	return nil
+	if err := v.root.Mkdir(p, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return v.syncDir(path.Dir(p))
 }
 
 // Trash moves the note at p to the trash folder if it still has the hash base,
@@ -1444,7 +1480,7 @@ func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/
 // moveFolder takes everything in the folder along in one step, also what is hidden.
 // So a crash leaves it at one of the two places, and a program that has a file in
 // it open goes on in the same file.
-func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
+func (v *Vault) moveFolder(from, to string, info fs.FileInfo) (err error) {
 	// New entries would go on under the old name, and what is in their trash would
 	// come back as notes. Or notes would go into that trash. On a Mac, capitals make
 	// no difference.
@@ -1456,7 +1492,7 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 		return ErrName
 	}
 	deeper, longer := strings.Count(to, "/") > strings.Count(from, "/") && !v.inTrash(to), len(to) > len(from)
-	err := fs.WalkDir(tree{v.root}, from, func(p string, _ fs.DirEntry, err error) error {
+	err = fs.WalkDir(tree{v.root}, from, func(p string, _ fs.DirEntry, err error) error {
 		p = to + p[len(from):]
 		if deeper && strings.Count(p, "/") >= maxDepth || longer && len(p) > maxPath {
 			return ErrFolder
@@ -1489,6 +1525,10 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 			return err
 		}
 	}
+	if err := v.depart(from, to); err != nil {
+		return err
+	}
+	defer func() { err = cmp.Or(err, v.follow()) }()
 	err = v.root.Rename(from, to)
 	if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR) {
 		return ErrName
@@ -1674,7 +1714,7 @@ func (v *Vault) move(from, to, hash string) (string, error) {
 }
 
 // rename moves a note that has this hash, or any file if hash is empty.
-func (v *Vault) rename(from, to, hash string) error {
+func (v *Vault) rename(from, to, hash string) (err error) {
 	if v.taken(to, from) {
 		return ErrName
 	}
@@ -1685,6 +1725,10 @@ func (v *Vault) rename(from, to, hash string) error {
 	if err := v.makeRoom(to, from); err != nil {
 		return err
 	}
+	if err := v.depart(from, to); err != nil {
+		return err
+	}
+	defer func() { err = cmp.Or(err, v.follow()) }()
 	// Other programs can save at from and at to in every moment. What this file is and
 	// where it goes is only told from a second name of it, which they do not know.
 	mine := hidden(path.Dir(from), ".tmp")

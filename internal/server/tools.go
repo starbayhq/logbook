@@ -865,7 +865,7 @@ func (d *desk) read(in struct {
 		if whole && end == len(lines) { // who stopped before the end must not replace what comes there
 			fmt.Fprintf(&out, "version %s, ", version(note.Note))
 		}
-		fmt.Fprintf(&out, "%s, ", day(note.Note))
+		fmt.Fprintf(&out, "%s%s, ", day(note.Note), d.by(note.Note))
 		if from > 0 || end < len(lines) {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
@@ -875,6 +875,20 @@ func (d *desk) read(in struct {
 		}
 	}
 	return out.String(), nil
+}
+
+// by says who changed the note last, if anybody knows.
+func (d *desk) by(n vault.Note) string {
+	switch one := d.vault.WrittenBy(n.Path, n.Hash); {
+	case one.Owner:
+		return " by the owner"
+	case one.Agent == "":
+		return ""
+	case one.Agent == d.agent.Name:
+		return " by you"
+	default:
+		return " by agent " + one.Agent
+	}
 }
 
 func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {

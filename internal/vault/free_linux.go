@@ -5,8 +5,7 @@ import (
 	"syscall"
 )
 
-// Free is how many bytes of the disk are left. It is without end if the system does not say.
-func (v *Vault) Free() float64 {
+func (v *Vault) free() float64 {
 	var disk syscall.Statfs_t
 	if err := syscall.Statfs(v.root.Name(), &disk); err != nil || disk.Blocks == 0 {
 		return math.Inf(1)

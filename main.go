@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -205,7 +206,7 @@ func ignoreHelp(err error) error {
 
 func serve(vaultDir, stateDir, listen, logs string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	notes, err := vault.Open(vaultDir, logs)
+	notes, err := vault.Open(vaultDir, logs, filepath.Join(stateDir, "history"))
 	if err != nil {
 		return err
 	}
@@ -245,6 +246,14 @@ func serve(vaultDir, stateDir, listen, logs string) error {
 		log.Warn("other machines can reach this address, and nothing encrypts what they send. See docs/server.md")
 	}
 	log.Info("Logbook is ready", "address", "http://"+listener.Addr().String(), "version", version())
+	go func() {
+		for ; ; time.Sleep(24 * time.Hour) {
+			if err := notes.Sweep(time.Now()); err != nil {
+				reason, _ := errors.AsType[syscall.Errno](err) // without the path it was about
+				log.Error("the history of the notes could not be tidied up", "reason", reason.Error())
+			}
+		}
+	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

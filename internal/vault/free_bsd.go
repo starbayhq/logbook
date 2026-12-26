@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-func (v *Vault) Free() float64 {
+func (v *Vault) free() float64 {
 	var disk syscall.Statfs_t
 	if err := syscall.Statfs(v.root.Name(), &disk); err != nil || disk.Blocks == 0 {
 		return math.Inf(1)

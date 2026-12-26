@@ -1,0 +1,253 @@
+package vault
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// said is the whole history of a note, the newest first: who wrote each text, and the text.
+func said(t *testing.T, v *Vault, p string) (all []string) {
+	t.Helper()
+	versions, err := v.History(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range versions {
+		text := "now"
+		if one.ID != "" {
+			if text, err = v.Said(p, one.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		who := one.Agent
+		if one.Owner {
+			who = "owner"
+		}
+		all = append(all, who+": "+text)
+	}
+	return all
+}
+
+// later makes the last version of a note look as if it was kept that long ago.
+func later(t *testing.T, v *Vault, p string, by time.Duration) {
+	t.Helper()
+	ids, err := v.versions(p)
+	if err != nil || len(ids) == 0 {
+		t.Fatal(ids, err)
+	}
+	at := time.Now().Add(-by)
+	if err := os.Chtimes(filepath.Join(v.past.Dir(), p, ids[len(ids)-1]), at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	v, dir := open(t, map[string]string{"P/a.md": "from another app\n"})
+	text := "from another app\n"
+	save := func(by, next string) {
+		t.Helper()
+		var err error
+		if by == "owner" {
+			_, err = v.Save("P/a.md", hashOf([]byte(text)), next)
+		} else {
+			_, err = v.SaveByAgent(by, "P/a.md", hashOf([]byte(text)), next)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		text = next
+	}
+	want := func(all ...string) {
+		t.Helper()
+		if got := said(t, v, "P/a.md"); !slices.Equal(got, all) {
+			t.Fatalf("got  %q\nwant %q", got, all)
+		}
+	}
+	want(": now")
+	save("owner", "one\n")
+	first := ": from another app\n"
+	want("owner: now", first)
+	save("owner", "one, two\n") // they only go on
+	want("owner: now", first)
+	long := "one, two, and a long line that is gone soon\n"
+	save("owner", long)
+	want("owner: now", first)
+	save("owner", "one, two\n") // more than a few words are gone
+	want("owner: now", "owner: "+long, first)
+	save("owner", "one, two, three\n")
+	want("owner: now", "owner: "+long, first)
+	later(t, v, "P/a.md", 11*time.Minute)
+	save("owner", "one, two, three, four\n")
+	want("owner: now", "owner: one, two, three\n", "owner: "+long, first)
+	save("owner", "one, two, three\n")
+	want("owner: now", "owner: "+long, first)
+	later(t, v, "P/a.md", -time.Hour) // the clock was wrong
+	save("owner", "one, two, three, four\n")
+	want("owner: now", "owner: one, two, three\n", "owner: "+long, first)
+
+	// Every change by an agent counts, and the first one after it.
+	save("pilot", "one, two, three, four, five\n")
+	save("pilot", "one, two, three, four, five, six\n")
+	save("claude", "seven\n")
+	save("owner", "seven!\n")
+	save("owner", "seven!!\n")
+	agents := []string{"claude: seven\n", "pilot: one, two, three, four, five, six\n", "pilot: one, two, three, four, five\n", "owner: one, two, three, four\n"}
+	rest := []string{"owner: one, two, three\n", "owner: " + long, first}
+	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
+
+	// It goes along with a note, with a folder, to the trash and back.
+	for _, move := range []func() error{
+		func() error { return v.Move("P/a.md", "P/b.md") },
+		func() error { return v.Move("P", "Q/R") },
+		func() error { _, err := v.Trash("Q/R/b.md", hashOf([]byte(text))); return err },
+		func() error { _, err := v.Restore("trash/Q/R/b.md", "P/a.md"); return err },
+	} {
+		if err := move(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
+	if _, err := v.Save("P/b.md", "", "another one"); err != nil { // the name is free, and has no history
+		t.Fatal(err)
+	}
+	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"owner: now"}) {
+		t.Fatalf("%q", got)
+	}
+
+	put(t, dir, "P/a.md", "by an editor\n")
+	text = "by an editor\n"
+	save("pilot", "eight\n")
+	if got := said(t, v, "P/a.md"); got[0] != "pilot: now" || got[1] != "owner: by an editor\n" {
+		t.Fatalf("%q", got)
+	}
+	put(t, dir, "P/a.md", "by an editor again\n") // nobody may take that for the agent's
+	if got := said(t, v, "P/a.md"); got[0] != ": now" {
+		t.Fatalf("%q", got)
+	}
+
+	if err := v.Forget("P/a.md"); err != nil {
+		t.Fatal(err)
+	}
+	want(": now")
+	for _, p := range files(t, v.past.Dir()) {
+		if strings.HasPrefix(p, "P/a.md") {
+			t.Fatal(p, "is still there")
+		}
+	}
+	if _, err := v.Said("P/a.md", "../b.md"); !errors.Is(err, ErrPath) {
+		t.Fatal(err)
+	}
+}
+
+// What cannot be kept is not replaced, and a move that stops in the middle is finished later.
+func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
+	v, dir := open(t, map[string]string{"P/a.md": "mine"})
+	before := link
+	t.Cleanup(func() { link = before })
+	full := func(p string) {
+		link = func(root *os.Root, from, to string) error {
+			if root == v.past.root && strings.Contains(to, p) {
+				return syscall.ENOSPC
+			}
+			return before(root, from, to)
+		}
+	}
+	full(".gz")
+	if _, err := v.Save("P/a.md", hashOf([]byte("mine")), "other"); !errors.Is(err, syscall.ENOSPC) || get(t, dir, "P/a.md") != "mine" {
+		t.Fatal(err)
+	}
+	full(onItsWay)
+	if _, err := v.Save("P/a.md", hashOf([]byte("mine")), "other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Move("P/a.md", "P/b.md"); !errors.Is(err, syscall.ENOSPC) || get(t, dir, "P/a.md") != "other" {
+		t.Fatal(err)
+	}
+	link = before
+
+	// The server stops right after the note has moved, and its history has not.
+	for _, step := range [][3]string{{"P/a.md", "Q/b.md", "Q/b.md"}, {"Q", "R/S", "R/S/b.md"}} {
+		if err := v.depart(step[0], step[1]); err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, step[1])), 0o755)
+		if err := os.Rename(filepath.Join(dir, step[0]), filepath.Join(dir, step[1])); err != nil {
+			t.Fatal(err)
+		}
+		again, err := Open(dir, "Logs", v.past.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := said(t, again, step[2]); !slices.Equal(got, []string{"owner: now", ": mine"}) {
+			t.Fatalf("%q", got)
+		}
+		v = again
+	}
+	// Or before it has.
+	if err := v.depart("R", "T"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Trash("R/S/b.md", hashOf([]byte("other"))); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(t, v, "trash/R/S/b.md"); len(got) != 2 {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestSweep(t *testing.T) {
+	v, dir := open(t, map[string]string{"P/a.md": "text"})
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local)
+	written := []struct {
+		hours int
+		by    string
+	}{{24*70 + 1, ""}, {24 * 70, "pilot"}, {24*31 + 1, "pilot"}, {24 * 31, "pilot"}, {24*8 + 2, "claude"}, {24*8 + 1, "pilot"}, {24 * 8, "pilot"}, {3, "pilot"}, {2, "pilot"}, {1, "pilot"}, {0, "pilot"}}
+	for i, next := range written[1:] {
+		hours := fmt.Sprint(written[i].hours)
+		at := now.Add(-time.Duration(written[i].hours) * time.Hour).UnixMilli()
+		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hours := func(p string) (all []string) {
+		ids, _ := v.versions(p)
+		for _, id := range ids {
+			text, _ := v.Said(p, id)
+			all = append(all, text)
+		}
+		return all
+	}
+	if err := v.Sweep(now); err != nil {
+		t.Fatal(err)
+	}
+	if got := hours("P/a.md"); !slices.Equal(got, []string{"1681", "1680", "744", "194", "192", "3", "2", "1"}) {
+		t.Fatalf("%q", got)
+	}
+	// Another program removes the note. It is back in time, and then it is gone for good.
+	for _, step := range []struct {
+		there bool
+		days  time.Duration
+		left  int
+	}{{false, 0, 8}, {true, 40, 1}, {false, 0, 1}, {false, 29, 1}, {false, 31, 0}, {false, 31, 0}} {
+		os.Remove(filepath.Join(dir, "P/a.md"))
+		if step.there {
+			put(t, dir, "P/a.md", "text")
+		}
+		if err := v.Sweep(time.Now().Add(step.days * day)); err != nil {
+			t.Fatal(err)
+		}
+		if got := hours("P/a.md"); len(got) < step.left || step.left == 0 && len(got) > 0 {
+			t.Fatalf("%v: %q", step, got)
+		}
+	}
+	if left, _ := os.ReadDir(v.past.Dir()); len(left) > 0 {
+		t.Fatal(left, "is left")
+	}
+}

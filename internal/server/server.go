@@ -98,6 +98,8 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("GET /api/wait", s.owner(s.wait))
 	mux.HandleFunc("POST /api/read", s.owner(s.read))
 	mux.HandleFunc("POST /api/save", s.owner(s.save))
+	mux.HandleFunc("POST /api/history", s.owner(s.history))
+	mux.HandleFunc("POST /api/history/forget", s.owner(s.folder(s.vault.Forget)))
 	mux.HandleFunc("POST /api/trash", s.owner(s.trash))
 	mux.HandleFunc("POST /api/move", s.owner(s.move))
 	mux.HandleFunc("POST /api/folder", s.owner(s.folder(s.vault.MakeFolder)))
@@ -412,6 +414,27 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, note)
 }
 
+// history answers with the versions of a note, or with the text of the one with this ID.
+func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct{ Path, ID string }
+	if !s.receive(w, r, &body) {
+		return
+	}
+	var versions []vault.Version
+	var text string
+	var err error
+	if body.ID == "" {
+		versions, err = s.vault.History(body.Path)
+	} else {
+		text, err = s.vault.Said(body.Path, body.ID)
+	}
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, map[string]any{"versions": versions, "text": text})
+}
+
 func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
 	var body struct{ Path, Base string }
 	if !s.receive(w, r, &body) {
@@ -472,7 +495,7 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]string{"path": body.To})
 }
 
-// folder makes an empty folder or removes one.
+// folder makes an empty folder or removes one, or the history of a note.
 func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *http.Request, string) {
 	return func(w http.ResponseWriter, r *http.Request, _ string) {
 		var body struct{ Path string }

@@ -110,7 +110,7 @@ export function linked<N extends { path: string }>(target: string, from: string,
   const some = called.filter(note => noteEnd(note.path).toLowerCase() === (end || '.md'))
   const found = end || some.length ? some : called
   return found.find(note => bare(note.path) === exact) ?? found.find(note => bare(note.path) === want) ?? found.find(note => folder(note.path) === folder(from)) ??
-    found.sort((a, b) => a.path.length - b.path.length)[0]
+    found.sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1))[0]
 }
 
 /** What the list shows. A note with a name of its own goes by its heading or

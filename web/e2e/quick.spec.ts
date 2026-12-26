@@ -3,9 +3,8 @@ import type { Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, field, safari, status, test, type Harbor } from './harbor.ts'
+import { expect, field, phone, safari, status, test, type Harbor } from './harbor.ts'
 
-const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
 const hint = (page: Page) => page.getByRole('region', { name: 'Quick Log' }).filter({ hasText: 'Capture a thought from anywhere' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' })
 const section = (page: Page) => dialog(page).getByRole('region', { name: 'Quick Log' })
@@ -187,6 +186,9 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   // The browser remembers the address. In a tab it is all of Logbook.
   const tab = await laptop.window('/log?small')
   await expect(tab.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+  await tab.evaluate(() => sessionStorage.setItem('logbook.small', '1')) // as if it was the small window before
+  await tab.reload()
+  await expect(tab.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
   await tab.close()
   await small.keyboard.press('Control+Shift+o')
   await small.keyboard.type('a quick one')
@@ -205,10 +207,14 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
 })
 
 test('Quick Log can be tried without a connection', async ({ harbor }) => {
+  const asked: string[] = []
+  harbor.before = path => { if (path.startsWith('/desktop/')) asked.push(path) }
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await laptop.readyOffline()
+  expect(asked).toEqual([]) // so a proxy that keeps back the script does not keep Logbook from starting
   harbor.cut()
+  await page.reload()
   await openSetup(page)
   await choose(page, 'GNOME')
   await expect(section(page).locator('code').first()).toContainText('--program')
@@ -221,6 +227,7 @@ test('Quick Log can be tried without a connection', async ({ harbor }) => {
 test('each desktop has its own steps, with the address of this Logbook', async ({ harbor }) => {
   const laptop = await harbor.device('laptop', safari ? {} : { permissions: ['clipboard-read', 'clipboard-write'] })
   const page = await laptop.signIn()
+  await laptop.readyOffline() // from here on, what is no page of the app has to get past the service worker
   await openSetup(page)
   const codes = section(page).locator('code')
   // Which one this Linux has, no browser says. So nothing is chosen for the owner.
@@ -234,6 +241,9 @@ test('each desktop has its own steps, with the address of this Logbook', async (
     await expect(codes).toHaveText([`curl -fsS ${harbor.url}/desktop/quick-log.sh | sh -s -- ${harbor.url}`, `curl -fsS ${harbor.url}/desktop/quick-log.sh | sh -s -- --remove`])
     await expect(section(page)).toContainText('hides it again')
   }
+  const [script] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('link', { name: 'Read the script' }).click()])
+  await expect(script.locator('body')).toContainText('It says what it will change, asks first, and needs no sudo.')
+  await script.close()
   for (const desktop of ['GNOME', 'KDE', 'Other']) {
     await choose(page, desktop)
     await expect(codes).toHaveCount(3)
@@ -279,7 +289,7 @@ for (const [platform, system] of [['MacIntel', 'macOS'], ['Win32', 'Windows']]) 
   await expect(section(page).locator('code').last()).toContainText('/log?small')
 })
 
-test('a phone has nothing of it', async ({ harbor }) => {
+test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await expect(hint(page)).toHaveCount(0)
@@ -290,6 +300,7 @@ test('a phone has nothing of it', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(dialog(page)).toContainText('This device')
   await expect(dialog(page)).not.toContainText('Quick Log')
+  await expect(page.getByRole('link', { name: 'Save to Logbook' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.locator('.row, footer .main').first().click()
   await page.getByRole('button', { name: 'Commands' }).click()
@@ -353,26 +364,4 @@ test('the commands from Settings put Quick Log on a key, and take it off again',
   expect(readFileSync(opened, 'utf8')).toBe(`--app=${harbor.url}/log?small\n`)
   await run(undo)
   expect(existsSync(installed)).toBe(false)
-})
-
-test('the script can be read in the browser', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  await laptop.readyOffline()
-  await openSetup(page)
-  await choose(page, 'Omarchy')
-  const [script] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('link', { name: 'Read the script' }).click()])
-  await expect(script.locator('body')).toContainText('It says what it will change, asks first, and needs no sudo.')
-})
-
-test('Logbook starts without a connection also if something keeps the script from it', async ({ harbor }) => {
-  const asked: string[] = []
-  harbor.before = path => { if (path.startsWith('/desktop/')) asked.push(path) }
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  await laptop.readyOffline()
-  expect(asked).toEqual([]) // so a proxy that blocks it cannot stop the rest either
-  harbor.cut()
-  await page.reload()
-  await expect(field(page)).toBeFocused()
 })

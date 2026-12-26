@@ -109,18 +109,9 @@ test('keys and clicks that go on from another site do not save a shared page', a
   for (let i = 0; i < 8; i++) { await button(page).click(); await page.waitForTimeout(150) }
   await expect(field(page)).toHaveValue(entry())
   await expect(notice(page)).toBeVisible()
-  await save(page)
-  await expect(notice(page)).toHaveCount(0)
-})
-
-test('a shared page that comes to the front is not saved by the click that was on its way', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
-  await laptop.readyOffline()
-  const page = await clip(laptop, await bookmark(first))
-  await notice(page).waitFor()
+  // Nor does a click that was on its way when the window in front of it closed. The tests have all windows in front.
   await page.waitForTimeout(1050)
-  await page.evaluate(() => dispatchEvent(new Event('focus'))) // the window in front of it closed. The tests have all windows in front
+  await page.evaluate(() => dispatchEvent(new Event('focus')))
   await button(page).click()
   await expect(notice(page)).toBeVisible()
   await save(page)
@@ -290,11 +281,4 @@ test('the bookmark does nothing inside Logbook', async ({ harbor }) => {
     return link.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: data })) && (link as HTMLElement).draggable
   })
   expect(dragged).toBe(true)
-
-  const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
-  const small = await phone.signIn()
-  await small.getByRole('button', { name: 'Show the list' }).click()
-  await small.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(small.getByRole('heading', { name: 'This device' })).toBeVisible()
-  await expect(small.getByRole('link', { name: 'Save to Logbook' })).toHaveCount(0)
 })

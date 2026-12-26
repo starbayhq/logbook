@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 
 const HOUR = 3_600_000
 
-const NOTES: [path: string, hoursAgo: number, text: string][] = [
+export const SAMPLE: [path: string, hoursAgo: number, text: string][] = [
   ['Logs/2026-12-23-091204.md', 1, 'Harbor launch moved to Friday\n\nAsk Sam to check the backups before the crew comes on board.\n\n- [x] move the docking slot\n- [ ] tell the **night watch**\n- [ ] check the star chart\n\n67 miles to km\n2 + 12 * 3 =\n'],
   ['Logs/2026-12-23-083015.md', 2, 'Paint for the hull\n\n2 tins of dawn white, 1 of apricot\n820 fl oz to l\n'],
   ['Logs/2026-12-22-184410.md', 17, 'Name for the starship cat: Fennel\n'],
@@ -19,7 +19,7 @@ const NOTES: [path: string, hoursAgo: number, text: string][] = [
 ]
 
 export function writeSample(dir: string, now = Date.now()) {
-  for (const [path, hours, text] of NOTES) {
+  for (const [path, hours, text] of SAMPLE) {
     const file = join(dir, path)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)

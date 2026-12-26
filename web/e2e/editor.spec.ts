@@ -1,10 +1,8 @@
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, holdNotes, newNote, readAll, safari, status, test } from './harbor.ts'
-import { writeSample } from './sample.ts'
-
-const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
+import { expect, field, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
+import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
   const laptop = await harbor.device()
@@ -304,10 +302,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
 test('the painted copy lies exactly behind the text', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  const { readdirSync, readFileSync, mkdtempSync } = await import('node:fs')
-  const dir = mkdtempSync(harbor.dir + '/sample-')
-  writeSample(dir)
-  const texts = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(one => one.isFile()).map(one => readFileSync(one.parentPath + '/' + one.name, 'utf8'))
+  const texts = SAMPLE.map(([, , text]) => text)
   texts.push('# ' + 'wide heading words '.repeat(30) + '\n\n**' + 'bold words that wrap '.repeat(20) + '**\n' + 'x'.repeat(400) + '\n\ttab\n\n\n')
   texts.push('日本語のテキスト **太字の日本語** and 🙂 **🙂 bold** _नमस्ते_\n'.repeat(20))
   for (const width of [360, 520, 1000]) {
@@ -534,30 +529,9 @@ test('nothing comes from another server, and the page allows nothing else', asyn
   expect(refused).toEqual([])
 })
 
-test('the name that was chosen stays when the files arrive', async ({ harbor }) => {
-  harbor.write('Pier.md', 'x\n')
-  harbor.write('Pier lamps.md', 'x\n')
-  harbor.write('assets/pier at dawn.png', 'x')
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
-  harbor.before = path => path === '/api/files' ? held : undefined
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  const names = page.getByRole('option')
-  await newNote(page)
-  await page.keyboard.type('![[pier')
-  await expect(names).toHaveCount(2)
-  const chosen = (await names.nth(1).textContent())!
-  await page.keyboard.press('ArrowDown')
-  go()
-  await expect(names).toHaveCount(3)
-  await expect(page.getByRole('option', { selected: true })).toHaveText(chosen)
-  await page.keyboard.press('Enter')
-  await expect(field(page)).toHaveValue(`![[${chosen}]]`)
-})
-
 test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   harbor.write('Pier.md', 'x\n')
+  harbor.write('Old pier.md', 'x\n')
   harbor.write('assets/pier at dawn.png', 'x')
   harbor.write('assets/old/pier plan.pdf', 'x')
   let go = () => {}
@@ -568,15 +542,17 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   const names = page.getByRole('option')
   await newNote(page)
   await page.keyboard.type('![[pier')
-  await expect(names).toHaveText(['Pier'])
-  go() // the files arrive while the list is there
-  await expect(names).toHaveText([/^pier (at dawn.png|plan.pdf)assets/, /^pier (at dawn.png|plan.pdf)assets/, 'Pier'])
+  await expect(names).toHaveText(['Pier', 'Old pier'])
+  await page.keyboard.press('ArrowDown')
+  go() // the files arrive while the list is there, and what was chosen stays
+  await expect(names).toHaveText([/^pier (at dawn.png|plan.pdf)assets/, /^pier (at dawn.png|plan.pdf)assets/, 'Pier', 'Old pier'])
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Old pier')
   await page.keyboard.type(' at')
   await expect(names).toHaveText(['pier at dawn.pngassets'])
   await page.keyboard.press('Enter')
   await page.keyboard.type('\n[[pier')
   await expect(names.first()).toHaveText('Pier')
-  await expect(names).toHaveCount(3)
+  await expect(names).toHaveCount(4)
   harbor.wire = 'cut' // they stay for this window
   await page.keyboard.type(' plan')
   await page.keyboard.press('Tab')
@@ -590,7 +566,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   harbor.before = path => { if (path === '/api/files') asked++ }
   await newNote(page)
   await page.keyboard.type('![[pier')
-  const notes = ['Pier', /^!\[\[pier at dawn/] // the log from before has it in its first line
+  const notes = ['Pier', 'Old pier', /^!\[\[pier at dawn/] // the log from before has it in its first line
   await expect(names).toHaveText(notes)
   await page.waitForTimeout(300)
   await expect(names).toHaveText(notes)
@@ -638,18 +614,6 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape').catch(() => {})]) // it may be gone before the key is
   expect(harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
   await expect(page.locator('.row')).toContainText('buy milk')
-  expect(laptop.problems).toEqual([])
-})
-
-test('the address of Quick Log opens all of Logbook in a tab', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/log?small')
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
-  await expect(settings).toBeVisible()
-  await page.evaluate(() => sessionStorage.setItem('logbook.small', '1')) // as if it was the small window before
-  await page.reload()
-  await settings.click()
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   expect(laptop.problems).toEqual([])
 })
 
@@ -767,6 +731,17 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   expect(laptop.problems).toEqual([])
 })
 
+/** Where the middle of these words is while the note is edited. The field lies over a painted copy, and only that can tell. */
+const middle = (page: Page, words: string) => page.locator('.paint').evaluate((paint, words) => {
+  const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)
+  while (!walk.nextNode()!.nodeValue!.includes(words)) { /* on */ }
+  const range = document.createRange()
+  range.setStart(walk.currentNode, walk.currentNode.nodeValue!.indexOf(words))
+  range.setEnd(walk.currentNode, range.startOffset + words.length)
+  const box = range.getBoundingClientRect()
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}, words)
+
 test('links open with Ctrl and a click', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n[](nowhere) [[Crew]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))
@@ -777,18 +752,8 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
   const page = await laptop.signIn()
   const path = page.locator('main > header .path')
   const read = page.locator('article')
-  /** The field lies over the painted copy, so this presses what is seen there. */
   const press = async (words: string, options: { ctrl: boolean } = { ctrl: true }) => {
-    const { x, y } = await page.locator('.paint').evaluate((paint, words) => {
-      const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)
-      while (!walk.nextNode()!.nodeValue!.includes(words)) { /* on */ }
-      const range = document.createRange()
-      const from = walk.currentNode.nodeValue!.indexOf(words)
-      range.setStart(walk.currentNode, from)
-      range.setEnd(walk.currentNode, from + words.length)
-      const box = range.getBoundingClientRect()
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    }, words)
+    const { x, y } = await middle(page, words)
     if (options.ctrl) await page.keyboard.down('Control')
     await page.mouse.click(x, y)
     if (options.ctrl) await page.keyboard.up('Control')
@@ -1002,10 +967,7 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const page = await laptop.signIn('/log?small')
-  await page.evaluate(() => { // a large file takes a moment
-    const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
-  })
+  const read = await holdFile(page)
   await page.getByRole('button', { name: /^Notes/ }).click()
   const row = (name: string) => page.locator('.row').filter({ hasText: name })
   await row('Logs').click()
@@ -1018,7 +980,7 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   await page.getByRole('button', { name: /^Notes/ }).click()
   await row('Pier').click()
   await expect(page.locator('main > header .path')).toHaveText('Pier.md')
-  await page.evaluate(() => dispatchEvent(new Event('read-it')))
+  await read()
   await expect.poll(() => harbor.files().filter(path => /^Logs\/2/.test(path)).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Pier.md')).toBe('the pier\n')
   expect(laptop.problems).toEqual([])
@@ -1043,14 +1005,11 @@ test('a log that is moved while it is open in Quick Log can only be read there',
   await page.keyboard.type('more')
 
   await row('another').click()
-  await page.evaluate(() => { // a large file takes a moment
-    const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
-  })
+  const read = await holdFile(page)
   await page.locator('input[type=file]').setInputFiles({ name: 'lamp.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
   await move('Logs/2026-12-02-080000.md', 'Work/other.md')
   await page.keyboard.press('Control+n')
-  await page.evaluate(() => dispatchEvent(new Event('read-it')))
+  await read()
   await expect.poll(() => harbor.files().filter(path => path.startsWith('Logs/')).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Work/plan.md')).toBe('an entry\n')
   expect(harbor.read('Work/other.md')).toBe('another\n')
@@ -1081,16 +1040,7 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   const { x, y, height } = (await last.boundingBox())!
   await page.mouse.dblclick(x + 2, y + height / 2)
   expect(await caret()).toBe('|The last pier has a lamp.')
-  const line = () => page.locator('.paint').evaluate(paint => {
-    const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)
-    while (!walk.nextNode()!.nodeValue!.includes('The last pier')) { /* on */ }
-    const range = document.createRange()
-    range.setStart(walk.currentNode, walk.currentNode.nodeValue!.indexOf('The last pier'))
-    range.setEnd(walk.currentNode, range.startOffset + 3)
-    const box = range.getBoundingClientRect()
-    return (box.top + box.bottom) / 2
-  })
-  expect(Math.abs(await line() - y - height / 2)).toBeLessThan(8) // it did not move on the screen
+  expect(Math.abs((await middle(page, 'The last pier')).y - y - height / 2)).toBeLessThan(8) // it did not move on the screen
   await page.keyboard.type('Now: ')
   await expect(status(page)).toHaveText('Synced')
 

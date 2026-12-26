@@ -375,6 +375,18 @@ mv "$dir/copy" "$dir/bin/cp"
 no '\n' $A; same
 mv "$dir/link" "$dir/bin/ln"
 
+fresh 'the new program must work as soon as it arrives'
+mv "$dir/bin/mv" "$dir/move"
+cat >"$dir/bin/mv" <<'EOS'
+#!/bin/sh
+"$dir/move" "$@" || exit 1
+case $3 in */logbook-entry) [ -x "$3" ] || exit 1 ;; esac
+EOS
+chmod +x "$dir/bin/mv"
+ok '\n' --program; installed
+mv "$dir/move" "$dir/bin/mv"
+ok '\n' --remove; same
+
 fresh 'only the first lines of the program fit'
 mv "$dir/bin/cat" "$dir/cat"
 printf '#!/bin/sh\nsed -n "1,3p"\nexit 1\n' >"$dir/bin/cat"

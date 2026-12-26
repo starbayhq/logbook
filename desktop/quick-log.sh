@@ -200,8 +200,10 @@ can_write() {
 
 # Gives a file the text that comes in, and keeps the old one beside it until all is done.
 swap() {
+  if [ "$1" = "$program" ]; then
+    : >"$2/new" && chmod 755 "$2/new" || return 1
+  else cp -p "$1" "$2/new" || return 1; fi
   if [ -e "$1" ]; then
-    cp -p "$1" "$2/new" || return 1
     # A copy can stop half way. Only a complete one may go back in place of the original.
     ln "$1" "$2/old" 2>/dev/null || { cp -p "$1" "$2/copy" && mv "$2/copy" "$2/old"; } || return 1
   fi
@@ -226,7 +228,7 @@ put_program() {
   same_program
   [ -e "$program" ] || made=1
   mkdir -p "${program%/*}" && program_dir=$(mktemp -d "${program%/*}/.quick-log.XXXXXXXXXX") &&
-    swap "$program" "$program_dir" <"$tmp/logbook-entry" && chmod 755 "$program" || stop "$(short "$program") could not be written."
+    swap "$program" "$program_dir" <"$tmp/logbook-entry" || stop "$(short "$program") could not be written."
 }
 
 finished() { undo=; }

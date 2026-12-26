@@ -449,7 +449,7 @@
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => app.type(app.shared)}>Save</button></div>{/if}
-      {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
+      {#if app.page && (app.page.conflict || app.before) && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
       <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} suggest={app.names} known={app.loaded && app.known} />

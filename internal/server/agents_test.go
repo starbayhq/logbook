@@ -258,12 +258,18 @@ func TestTheRecordOfChanges(t *testing.T) {
 	}
 	c.do("write", m{"path": "Projects/new.md", "text": "kraken"})
 	c.do("edit", m{"path": "Projects/a.md", "append": "kraken"})
+	c.do("edit", m{"path": "Projects/a.md", "append": "squid"})
 	c.do("move", m{"from": "Projects/a.md", "to": "Private/a.md"})
 	c.do("trash", m{"path": "Private/a.md"})
 	c.do("restore", m{"path": "trash/Private/a.md"})
-	want := []string{"pilot restored Private/a.md", "pilot trashed Private/a.md", "pilot moved Private/a.md", "pilot edited Projects/a.md", "pilot wrote Projects/new.md"}
+	want := []string{"pilot restored Private/a.md", "pilot trashed Private/a.md", "pilot moved Private/a.md", "pilot edited Projects/a.md", "pilot edited Projects/a.md", "pilot wrote Projects/new.md"}
 	if all := c.changed(); strings.Join(all, "|") != strings.Join(want, "|") {
 		t.Fatal(all)
+	}
+	for _, one := range c.changedBy() { // the owner finds what they wrote themselves
+		if want := map[string]string{"edited": "trash/Projects/a.md"}[one.Did]; one.Before != want {
+			t.Fatal(one)
+		}
 	}
 	data, _ := os.ReadFile(c.state.changesPath())
 	info, err := os.Stat(c.state.changesPath())
@@ -280,7 +286,7 @@ func TestTheRecordOfChanges(t *testing.T) {
 
 	// It stays short, with the latest first.
 	for i := range maxChanges + 5 {
-		if err := c.state.record(change{"crew", "wrote", fmt.Sprint(i, ".md"), time.Now()}); err != nil {
+		if err := c.state.record(change{Agent: "crew", Did: "wrote", Path: fmt.Sprint(i, ".md")}); err != nil {
 			t.Fatal(err)
 		}
 	}

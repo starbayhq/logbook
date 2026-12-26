@@ -155,6 +155,29 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Trash')
   await panel.getByRole('button', { name: 'Close' }).click()
 
+  // What the owner had written is shown with the change, and comes back if they want it.
+  const file = 'Projects/Harbor.md', mine = harbor.read(file)!, theirs = mine.replace('at dusk', 'at dawn')
+  expect(await use(key, 'edit', { path: file, edits: [{ find: 'at dusk', replace: 'at dawn' }] })).toContain('Changed')
+  await agents()
+  await panel.locator('.row', { hasText: 'Harbor' }).click()
+  const change = page.getByRole('region', { name: 'What an agent changed' })
+  const back = change.getByRole('button', { name: 'Take my version back' }), undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
+  await expect(change).toContainText('pilot changed this note')
+  await expect(change.locator('b')).toHaveText(['dusk', 'dawn'])
+  await back.click()
+  await expect(change).toHaveCount(0)
+  await expect.poll(() => harbor.read(file)).toBe(mine)
+  await undo.click()
+  await expect.poll(() => harbor.read(file)).toBe(theirs)
+  // Undo leaves alone what was written since.
+  await back.click()
+  await page.keyboard.press('Control+e')
+  await page.keyboard.type('Bring a torch. ')
+  await expect(change).toHaveCount(0)
+  await undo.click()
+  await expect(page.locator('main > header .path')).toHaveText('Projects/Harbor-2.md')
+  await expect.poll(() => [harbor.read(file), harbor.read('Projects/Harbor-2.md')]).toEqual([expect.stringContaining('Bring a torch. '), theirs])
+
   await agents()
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
@@ -162,7 +185,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(panel).toContainText('No agent can use your notes yet.')
-  await expect(panel.locator('.row')).toHaveCount(4)
+  await expect(panel.locator('.row')).toHaveCount(5)
   expect(await use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
 
   await page.keyboard.press('Escape')

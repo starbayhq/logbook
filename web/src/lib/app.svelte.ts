@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, files, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, type Asset, type Trashed } from './api.ts'
+import { addAgent, agents, exported, files, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, type Asset, type Change, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { received } from './clip.ts'
 import { named } from './files.ts'
@@ -93,6 +93,8 @@ export class App {
   /** The open note. Null is a blank page, which becomes a note once something is on it. */
   open = $state<string | null>(null)
   page = $state.raw<Note | undefined>()
+  /** What was in the open note before an agent changed it. */
+  before = $state.raw<{ text: string; by: Change } | null>(null)
   /** What another site or app shared. It is only on the blank page of this window
    *  until the owner saves it or types in it. A reload keeps it there. */
   shared = $state('')
@@ -406,6 +408,7 @@ export class App {
   #show(id: string | null) {
     this.#sheet = { id }
     this.#wants()
+    if (id !== this.open) this.before = null
     this.open = id
     this.page = id ? this.store.note(id) : undefined
     this.typed = id !== null && this.store.isTyped(id)
@@ -1080,11 +1083,32 @@ export class App {
   addAgent = (key: string, agent: Parameters<typeof addAgent>[2]) => addAgent(this.store.server.vault!, key, agent)
   removeAgent = (name: string) => removeAgent(this.store.server.vault!, name)
 
-  /** Opens the note or the folder at a path. False: there is none. */
-  visit(path: string): boolean {
+  /** The open note gets back what was in it before. */
+  putBack() {
+    const { page, before } = this
+    if (!page || !before) return
+    const theirs = textOf(page)
+    const put = (text: string) => {
+      this.store.edit(page.id, text)
+      this.#sync.typed()
+    }
+    put(before.text)
+    this.before = null
+    this.say('Your version is back.', 'Undo', () => {
+      const note = this.store.note(page.id)
+      if (!note || textOf(note) !== before.text) return this.#apart(page.path, theirs)
+      put(theirs)
+      this.visit(note.path, before)
+    })
+  }
+
+  /** Opens the note or the folder at a path, and shows what is different from before. False: there is none. */
+  visit(path: string, before: App['before'] = null): boolean {
     const note = this.#all().find(note => note.path === path)
-    if (note) this.#visit(note)
-    else if (this.folders().includes(path)) this.#reveal(path)
+    if (note) {
+      this.#visit(note)
+      if (note.id === this.open) this.before = before && before.text !== textOf(note) ? before : null
+    } else if (this.folders().includes(path)) this.#reveal(path)
     else return false
     return true
   }
@@ -1140,11 +1164,14 @@ export class App {
     if (next && choice === 'both') this.say(`Yours is now a note of its own.`)
     // One press must not cost what somebody wrote.
     const lost = choice === 'theirs' ? textOf(page) : choice === 'mine' && page.conflict !== 'gone' ? toEditor(page.conflict.text) : ''
-    if (settled && !isBlank(lost)) this.say(choice === 'mine' ? 'The other version was dropped.' : page.conflict === 'gone' ? 'Removed here too.' : 'Your version was dropped.', 'Undo', () => {
-      this.#visit(this.store.note(this.store.create(freePath(page.path, this.store.paths()), lost))!)
-      this.say('It is a note of its own now.')
-      this.#sync.soon(0)
-    })
+    if (settled && !isBlank(lost)) this.say(choice === 'mine' ? 'The other version was dropped.' : page.conflict === 'gone' ? 'Removed here too.' : 'Your version was dropped.', 'Undo', () => this.#apart(page.path, lost))
+    this.#sync.soon(0)
+  }
+
+  /** What was dropped comes back beside the note that was at this path. */
+  #apart(path: string, text: string) {
+    this.#visit(this.store.note(this.store.create(freePath(path, this.store.paths()), text))!)
+    this.say('It is a note of its own now.')
     this.#sync.soon(0)
   }
 

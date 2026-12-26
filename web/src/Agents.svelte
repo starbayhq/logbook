@@ -8,7 +8,7 @@
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
   import { folders } from './lib/rename.ts'
-  import { fileName, folder, isTimed, summary } from './lib/text.ts'
+  import { fileName, folder, isTimed, summary, toEditor } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
 
@@ -97,11 +97,14 @@
     return note ? summary(bytesOf(note), path).title : fileName(path)
   }
 
-  function visit({ path, did }: Change) {
-    if (did === 'added') open(fileAddress(path, ''), '_blank', 'noopener')
-    else if (app.visit(path)) onclose()
-    else if (did.startsWith('trashed')) ontrash()
-    else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
+  function visit(by: Change) {
+    const { path, did, before } = by
+    if (did === 'added') return void open(fileAddress(path, ''), '_blank', 'noopener')
+    void work.ask(async () => before && (await app.readTrash([before])).notes[0], old => {
+      if (app.visit(path, old ? { text: toEditor(old.text), by } : null)) onclose()
+      else if (did.startsWith('trashed')) ontrash()
+      else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
+    })
   }
 </script>
 
@@ -175,6 +178,7 @@
       </ul>
       <div class="actions"><button class="button" {@attach was.back(ADD)} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button></div>
       <h2>What agents changed</h2>
+      {#if all.changes.some(one => one.before)}<p>Open a note to see what differs from your version, and to take yours back.</p>{/if}
       {#each all.changes as one}
         <button class="row" title={one.path} onclick={() => visit(one)}>
           <span class="title">{title(one.path)}</span>
@@ -189,6 +193,7 @@
 
 <style>
   .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
+  .list h2 + p { padding-block: 0 0.375rem; }
   li { padding: 0.625rem 1.25rem; }
 
   .key { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--line); background: var(--surface); font: 0.875rem/1.65 var(--mono); overflow-wrap: anywhere; user-select: all; }

@@ -254,7 +254,8 @@ choose **Read and change**, which an agent that keeps notes for you needs, such 
 Pilot. To change what an agent may do, add it again with the same name. It gets a
 new key then. Logbook shows the new key once, with buttons that copy what Claude
 Code, Codex and other agents need to connect. There you also remove an agent, and see
-when each was last used, to the hour, and the last 100 changes that agents made.
+when each was last used, to the hour, and the last 100 changes that agents made. Open
+one to see what differs from your version of the note, and to take yours back.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:

@@ -761,7 +761,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			return "", err
 		}
 		if saved.Step != "" { // or the note was like this already
-			d.changed("wrote", saved.Path)
+			d.saved("wrote", saved)
 		}
 		return fmt.Sprintf("Saved %s, version %s.", saved.Path, version(saved)), nil
 	}
@@ -826,7 +826,7 @@ func (d *desk) edit(in struct {
 		}
 		did := "Nothing was changed in"
 		if saved.Step != "" {
-			d.changed("edited", in.Path)
+			d.saved("edited", saved)
 			did = "Changed"
 		}
 		return fmt.Sprintf("%s %s.%s", did, in.Path, again), nil

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/starbayhq/logbook/internal/vault"
 )
 
 // What the owner does with agents in the app, and the record of what agents
@@ -18,6 +20,8 @@ type change struct {
 	Did   string    `json:"did"` // wrote, edited, moved, trashed or restored, for other files added, and only for folders made, removed or "trashed folder"
 	Path  string    `json:"path"`
 	At    time.Time `json:"at"`
+	// Before is where the trash has what was there before.
+	Before string `json:"before,omitempty"`
 }
 
 const maxChanges = 100
@@ -40,8 +44,11 @@ func (s *State) record(one change) error {
 
 // changed records what the agent has done. The note is safe by then, so if this
 // fails, the agent still hears that its change worked.
-func (d *desk) changed(did, path string) {
-	if err := d.state.record(change{d.agent.Name, did, path, d.now()}); err != nil {
+func (d *desk) changed(did, path string) { d.saved(did, vault.Note{Path: path}) }
+
+// saved is changed for a note that has another text now.
+func (d *desk) saved(did string, note vault.Note) {
+	if err := d.state.record(change{d.agent.Name, did, note.Path, d.now(), note.Before}); err != nil {
 		d.log.Error("a change by an agent could not be recorded")
 	}
 }

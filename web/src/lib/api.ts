@@ -181,8 +181,8 @@ export const trashed = async () => json<Trash>(await call('GET', '/api/trashed')
 
 /** A program that may use the notes: all of them, or only those in some folders. */
 export interface Agent { name: string; readOnly?: boolean; only?: string[] }
-/** Something an agent did to a note or a folder. */
-export interface Change { agent: string; did: 'wrote' | 'edited' | 'added' | 'moved' | 'trashed' | 'restored' | 'made' | 'removed' | 'trashed folder'; path: string; at: string }
+/** Something an agent did to a note or a folder. Before is where the trash has what was there before. */
+export interface Change { agent: string; did: 'wrote' | 'edited' | 'added' | 'moved' | 'trashed' | 'restored' | 'made' | 'removed' | 'trashed folder'; path: string; at: string; before?: string }
 export interface Agents { agents: (Agent & { used?: string })[]; changes: Change[] }
 export const agents = async () => json<Agents>(await call('GET', '/api/agents'))
 /** Takes the access key, and returns the key of the agent. What it may do is always said: only is null for all notes. */

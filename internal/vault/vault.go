@@ -124,6 +124,8 @@ type Note struct {
 	Modified int64  `json:"modified"` // Unix milliseconds
 	// Step is only set by a save, and says what it did to the Fingerprint.
 	Step string `json:"step,omitempty"`
+	// Before is only set by SaveByAgent. It is where the trash has what was there before agents changed it.
+	Before string `json:"-"`
 }
 
 type Content struct {
@@ -166,7 +168,7 @@ type Vault struct {
 
 	mu      sync.Mutex // held for every operation, so checks and writes are one step
 	hashes  map[string]hashed
-	agents  map[string]hashed              // each note as an agent last left it, until it moves or a person saves
+	agents  map[string]byAgent             // each note as an agent last left it, until it moves or a person saves
 	exports map[*zip.Writer]map[stamp]bool // the files that each export under way has yet to pack
 
 	changed chan struct{}
@@ -175,6 +177,11 @@ type Vault struct {
 type hashed struct {
 	file stamp
 	hash string // empty if the file is not valid UTF-8
+}
+
+type byAgent struct {
+	hashed
+	before string // see Note.Before
 }
 
 // stamp tells whether a path still has the same file, as it was. Programs can set the
@@ -212,7 +219,7 @@ func Open(dir, logs string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]hashed{}, exports: map[*zip.Writer]map[stamp]bool{}, changed: make(chan struct{})}
+	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]byAgent{}, exports: map[*zip.Writer]map[stamp]bool{}, changed: make(chan struct{})}
 	v.removeTemps()
 	return v, nil
 }
@@ -1013,8 +1020,11 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 			return Note{}, err
 		}
 	}
-	if agent && current != nil && v.agents[p] != (hashed{current.file, current.Hash}) {
-		if err := v.keep(current); err != nil {
+	before := ""
+	if agent && current != nil {
+		if was := v.agents[p]; was.hashed == (hashed{current.file, current.Hash}) {
+			before = was.before
+		} else if before, err = v.keep(current); err != nil {
 			return Note{}, err
 		}
 	}
@@ -1028,7 +1038,7 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 		return Note{}, err
 	}
 	if agent {
-		v.agents[p] = hashed{stampOf(info), hash}
+		v.agents[p] = byAgent{hashed{stampOf(info), hash}, before}
 	}
 	for _, left := range v.exports {
 		if current != nil && left[current.file.anywhere()] { // now it has to pack the new file
@@ -1036,7 +1046,7 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 			left[stampOf(info).anywhere()] = true
 		}
 	}
-	saved := Note{Path: p, Hash: hash, Modified: info.ModTime().UnixMilli()}
+	saved := Note{Path: p, Hash: hash, Modified: info.ModTime().UnixMilli(), Before: before}
 	step := saved.mark()
 	if current != nil {
 		step = step.xor(current.mark())
@@ -1487,7 +1497,7 @@ func (v *Vault) moveFolder(from, to string, info fs.FileInfo) error {
 		return err
 	}
 	defer v.tell()
-	maps.DeleteFunc(v.agents, func(p string, _ hashed) bool { return within(p, from) || within(p, to) })
+	maps.DeleteFunc(v.agents, func(p string, _ byAgent) bool { return within(p, from) || within(p, to) })
 	return errors.Join(v.syncDir(path.Dir(to)), v.syncDir(path.Dir(from)))
 }
 
@@ -1734,14 +1744,14 @@ func (v *Vault) same(a, b string) bool {
 	return err == nil && bad == nil && os.SameFile(one, other)
 }
 
-// keep puts a copy of a note in the trash.
-func (v *Vault) keep(note *Content) error {
+// keep puts a copy of a note in the trash, and returns where it is.
+func (v *Vault) keep(note *Content) (string, error) {
 	to, err := inBin(note.Path, "")
 	if err != nil {
-		return err
+		return "", err
 	}
 	looks := 0
-	_, err = firstFree(to, path.Ext(note.Path), func(to string) error {
+	return firstFree(to, path.Ext(note.Path), func(to string) error {
 		// Each look reads a whole note while everybody waits, and one copy too many does no harm.
 		if v.taken(to, "") {
 			if looks++; looks > 10 || !v.is(to, note.Hash) {
@@ -1761,7 +1771,6 @@ func (v *Vault) keep(note *Content) error {
 		}
 		return err
 	})
-	return err
 }
 
 func firstFree(to, ext string, put func(string) error) (string, error) {

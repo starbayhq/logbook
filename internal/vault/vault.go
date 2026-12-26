@@ -164,9 +164,10 @@ type Vault struct {
 	root *os.Root
 	logs string
 
-	mu     sync.Mutex // held for every operation, so checks and writes are one step
-	hashes map[string]hashed
-	agents map[string]hashed // each note as an agent last left it, until it moves or a person saves
+	mu      sync.Mutex // held for every operation, so checks and writes are one step
+	hashes  map[string]hashed
+	agents  map[string]hashed              // each note as an agent last left it, until it moves or a person saves
+	exports map[*zip.Writer]map[stamp]bool // the files that each export under way has yet to pack
 
 	changed chan struct{}
 }
@@ -187,6 +188,12 @@ func stampOf(info fs.FileInfo) stamp {
 	return stamp{info.Size(), info.ModTime().UnixNano(), placed(info).UnixNano(), info.Sys().(*syscall.Stat_t).Ino}
 }
 
+// anywhere is the stamp without what changes when the file moves.
+func (s stamp) anywhere() stamp {
+	s.changed = 0
+	return s
+}
+
 // Tag changes with the content of a file.
 func Tag(info fs.FileInfo) string { return hashOf(fmt.Append(nil, stampOf(info)))[:32] }
 
@@ -205,7 +212,7 @@ func Open(dir, logs string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]hashed{}, changed: make(chan struct{})}
+	v := &Vault{root: root, logs: logs, hashes: map[string]hashed{}, agents: map[string]hashed{}, exports: map[*zip.Writer]map[stamp]bool{}, changed: make(chan struct{})}
 	v.removeTemps()
 	return v, nil
 }
@@ -684,21 +691,37 @@ func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
 // trash. What cannot be read is named in a file of its own there. After any other
 // error it has no end, so nobody takes it for a whole one.
 func (v *Vault) Export(to io.Writer) error {
-	out, buf, begun := zip.NewWriter(to), make([]byte, 32<<10), time.Now()
-	// It takes no lock, and what moves meanwhile can get to where it has looked
+	out, buf, left := zip.NewWriter(to), make([]byte, 32<<10), map[stamp]bool{}
+	v.mu.Lock()
+	v.exports[out] = left
+	err := v.each(func(_ string, d fs.DirEntry, _ string) error {
+		if info, err := d.Info(); err == nil && !d.IsDir() {
+			left[stampOf(info).anywhere()] = true
+		}
+		return nil
+	})
+	v.mu.Unlock()
+	defer func() {
+		v.mu.Lock()
+		delete(v.exports, out)
+		v.mu.Unlock()
+	}()
+	if err != nil {
+		return err
+	}
+	// People go on meanwhile, and what moves can get to where it has looked
 	// already. So it looks again until there is nothing new.
-	done, closed := map[string]fs.FileInfo{}, map[string]bool{}
+	done, closed := map[string]bool{}, map[string]bool{}
 	for before := -1; before < len(done); {
 		before = len(done)
-		if err := v.export(out, done, closed, buf, begun); err != nil {
+		if err := v.export(out, done, closed, left, buf); err != nil {
 			return err
 		}
 	}
-	packed := func(p string) bool { return done[p] != nil }
-	maps.DeleteFunc(closed, func(p string, _ bool) bool { return packed(p) }) // it could be read later
+	maps.DeleteFunc(closed, func(p string, _ bool) bool { return done[p] }) // it could be read later
 	if len(closed) > 0 {
 		name := "NOT IN THIS EXPORT.txt"
-		for packed(name) {
+		for done[name] {
 			name = "_" + name
 		}
 		into, err := out.Create(name)
@@ -714,42 +737,36 @@ func (v *Vault) Export(to io.Writer) error {
 
 // export adds what is not done yet, and notes what cannot be read. A name that Logbook
 // does not take stays as it is.
-func (v *Vault) export(out *zip.Writer, done map[string]fs.FileInfo, closed map[string]bool, buf []byte, begun time.Time) error {
+func (v *Vault) export(out *zip.Writer, done, closed map[string]bool, left map[stamp]bool, buf []byte) error {
 	return v.each(func(p string, d fs.DirEntry, why string) error {
 		if why == "read" {
 			closed[p+"/"] = true
 			return nil
 		}
-		if was := done[p]; was != nil {
-			// Who saves here goes on in a new file, and the ZIP has the text from before. An older
-			// one came from where this had yet to look, and would be missing under both names.
-			info, err := d.Info()
-			if err != nil || os.SameFile(was, info) || d.IsDir() || info.ModTime().After(begun.Add(-2*time.Second)) { // some clocks are coarse
-				return nil
+		if done[p] {
+			// The ZIP has another file that was here before. One that it has yet to get came
+			// from where this had not looked, and would be missing under both names.
+			v.mu.Lock()
+			defer v.mu.Unlock()
+			if info, err := d.Info(); err == nil && !d.IsDir() && left[stampOf(info).anywhere()] {
+				return ErrExport
 			}
-			for _, one := range done {
-				if os.SameFile(one, info) {
-					return nil
-				}
-			}
-			return ErrExport
+			return nil
 		}
 		// Windows takes a backslash for a folder, also for one outside. A name that has
 		// %5C already becomes %255C, that one %25255C, and so on. Any other % stays.
 		name := strings.ReplaceAll(escaped.ReplaceAllString(p, "%25${1}"), `\`, "%5C")
 		if d.IsDir() {
-			info, err := d.Info()
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			done[p] = info
-			_, err = out.Create(name + "/")
+			done[p] = true
+			_, err := out.Create(name + "/")
 			return err
 		}
+		v.mu.Lock()
 		file, info, err := v.open(p) // also one with a path that is too long for anything else
+		if err == nil {
+			delete(left, stampOf(info).anywhere())
+		}
+		v.mu.Unlock()
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) {
 			return nil // it is gone, or something else is there now
 		}
@@ -758,7 +775,7 @@ func (v *Vault) export(out *zip.Writer, done map[string]fs.FileInfo, closed map[
 			return nil
 		}
 		defer file.Close()
-		done[p] = info
+		done[p] = true
 		entry := &zip.FileHeader{Name: name, Modified: info.ModTime(), Method: zip.Store} // most files are packed already
 		if isNote(p) {
 			entry.Method = zip.Deflate
@@ -1012,6 +1029,12 @@ func (v *Vault) save(p, base, text string, agent bool) (Note, error) {
 	}
 	if agent {
 		v.agents[p] = hashed{stampOf(info), hash}
+	}
+	for _, left := range v.exports {
+		if current != nil && left[current.file.anywhere()] { // now it has to pack the new file
+			delete(left, current.file.anywhere())
+			left[stampOf(info).anywhere()] = true
+		}
 	}
 	saved := Note{Path: p, Hash: hash, Modified: info.ModTime().UnixMilli()}
 	step := saved.mark()

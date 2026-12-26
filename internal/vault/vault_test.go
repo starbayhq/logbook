@@ -932,28 +932,43 @@ func TestAnExportNeverHasHalfAFile(t *testing.T) {
 
 // Two moves while a file goes out can leave a note out, or not. A save never does.
 func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
+	all := map[string]string{"A/a.md": "first", "M.pdf": strings.Repeat("x", 1<<20), "Y.md": "other", "Z/a.md": "last"}
+	save := func(v *Vault, p, more string) error {
+		_, err := v.Save(p, hashOf([]byte(all[p])), all[p]+more)
+		return err
+	}
 	for name, one := range map[string]struct {
-		work func(v *Vault) error
+		work func(v *Vault, dir string) error
 		want map[string]string // nil if it has to stop
 	}{
-		// A.md is in the ZIP already, and Z.md is not. Its text would be missing.
-		"moves":    {func(v *Vault) error { return errors.Join(v.Move("A.md", "B.md"), v.Move("Z.md", "A.md")) }, nil},
-		"one move": {func(v *Vault) error { return v.Move("A.md", "B.md") }, map[string]string{"A.md": "first", "B.md": "first", "Z.md": "last"}},
-		"saves": {func(v *Vault) error {
-			_, err := v.Save("A.md", hashOf([]byte("first")), "first and more")
-			_, other := v.Save("Z.md", hashOf([]byte("last")), "last and more")
-			return errors.Join(err, other)
-		}, map[string]string{"A.md": "first", "Z.md": "last and more"}},
+		// A/a.md is in the ZIP already, and Z/a.md is not. Its text would be missing.
+		"moves": {func(v *Vault, _ string) error {
+			return errors.Join(v.Move("A/a.md", "B.md"), v.Move("Z/a.md", "A/a.md"))
+		}, nil},
+		"moves of folders": {func(v *Vault, _ string) error { return errors.Join(v.Move("A", "B"), v.Move("Z", "A")) }, nil},
+		"moves after a save": {func(v *Vault, _ string) error {
+			return errors.Join(save(v, "Z/a.md", "!"), v.Move("A/a.md", "B.md"), v.Move("Z/a.md", "A/a.md"))
+		}, nil},
+		"one move": {func(v *Vault, _ string) error { return v.Move("A/a.md", "B.md") },
+			map[string]string{"A/a.md": "first", "B.md": "first", "Y.md": "other", "Z/a.md": "last"}},
+		// A disk can give the number of the file from before to the next new one.
+		"saves": {func(v *Vault, _ string) error {
+			return errors.Join(save(v, "Z/a.md", " and more"), save(v, "Y.md", "!"), save(v, "A/a.md", " and more"))
+		}, map[string]string{"A/a.md": "first", "Y.md": "other!", "Z/a.md": "last and more"}},
+		// A program that syncs sets the date from the other computer.
+		"a save by another program": {func(v *Vault, dir string) error {
+			put(t, dir, ".new", "from the phone")
+			old := time.Now().Add(-time.Hour)
+			return errors.Join(os.Chtimes(filepath.Join(dir, ".new"), old, old), os.Rename(filepath.Join(dir, ".new"), filepath.Join(dir, "A/a.md")))
+		}, map[string]string{"A/a.md": "first", "Y.md": "other", "Z/a.md": "last"}},
+		"a save of what goes out": {func(v *Vault, dir string) error {
+			put(t, dir, ".new", "y")
+			return os.Rename(filepath.Join(dir, ".new"), filepath.Join(dir, "M.pdf"))
+		}, map[string]string{"A/a.md": "first", "Y.md": "other", "Z/a.md": "last"}},
 	} {
-		v, dir := open(t, map[string]string{"A.md": "first", "M.pdf": strings.Repeat("x", 1<<20), "Z.md": "last"})
-		old := time.Now().Add(-time.Hour)
-		for _, p := range files(t, dir) {
-			if err := os.Chtimes(filepath.Join(dir, p), old, old); err != nil {
-				t.Fatal(err)
-			}
-		}
+		v, dir := open(t, all)
 		out := &during{work: func() {
-			if err := one.work(v); err != nil {
+			if err := one.work(v, dir); err != nil {
 				t.Fatal(name, err)
 			}
 		}}

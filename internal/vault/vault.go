@@ -914,6 +914,10 @@ func (v *Vault) Read(paths []string) (notes []Content, done int, err error) {
 // takes no lock, so a long search never holds up a save. The text is only good
 // during the call, because the next note is read into the same memory.
 func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
+	dir, _ := v.root.Open(".")
+	if dir != nil {
+		defer dir.Close()
+	}
 	var next atomic.Int64
 	problems := make([]error, min(8, runtime.GOMAXPROCS(0)))
 	var workers sync.WaitGroup
@@ -921,7 +925,11 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 		workers.Go(func() {
 			var data bytes.Buffer
 			for i := int(next.Add(1)) - 1; i < len(notes); i = int(next.Add(1)) - 1 {
-				file, _, err := v.open(notes[i].Path)
+				file := openListed(dir, notes[i].Path)
+				var err error
+				if file == nil {
+					file, _, err = v.open(notes[i].Path)
+				}
 				if err == nil {
 					data.Reset()
 					_, err = data.ReadFrom(io.LimitReader(file, MaxNote+1))

@@ -30,7 +30,7 @@ type rpcError struct {
 	status  int
 }
 
-var integerID = regexp.MustCompile(`^-?[0-9]+$`)
+var integerID = regexp.MustCompile(`^-?[0-9]+(?:\.0+)?$`) // in JSON, 1.0 is a whole number too
 
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`

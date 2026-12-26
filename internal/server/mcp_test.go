@@ -1114,6 +1114,15 @@ func TestToolsSayWhatEveryAgentHasToKnow(t *testing.T) {
 	}
 }
 
+func TestIDsThatAreWholeNumbers(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	for id, want := range map[string]int{"-7": 200, "1.0": 200, "1.00": 200, `"a"`: 200, "1.5": 400, "1.05": 400, "true": 400} {
+		if status, answer := c.post(`{"jsonrpc":"2.0","method":"ping","id":`+id+`}`, nil); status != want || want == 200 && answer["id"] == nil {
+			t.Errorf("%s: %d %v", id, status, answer)
+		}
+	}
+}
+
 func TestProtocolHeaders(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	for _, body := range []string{`{"jsonrpc":"2.0","id":5,"method":"ping"}`, `{"jsonrpc":"2.0","method":"notifications/initialized"}`} {

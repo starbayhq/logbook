@@ -123,14 +123,6 @@ func TestWaitSeesOtherPrograms(t *testing.T) {
 	})
 }
 
-func TestWaitWithoutAChange(t *testing.T) {
-	waiters(t, func(t *testing.T, f *fixture) {
-		if got := <-f.wait(f.tag()); got.status != 304 || got.after != waitTime {
-			t.Fatalf("%+v", got)
-		}
-	})
-}
-
 func TestWaitEndsWithTheSession(t *testing.T) {
 	waiters(t, func(t *testing.T, f *fixture) {
 		waits := f.wait(f.tag())
@@ -158,8 +150,8 @@ func TestWaitHasALimit(t *testing.T) {
 		if got := <-f.wait(tag); got.status != 429 || got.after != 0 {
 			t.Fatalf("one too many: %+v", got)
 		}
-		for _, one := range all {
-			if got := <-one; got.status != 304 {
+		for _, one := range all { // nothing changes
+			if got := <-one; got.status != 304 || got.after != waitTime {
 				t.Fatalf("%+v", got)
 			}
 		}

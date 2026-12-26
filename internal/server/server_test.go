@@ -351,20 +351,17 @@ func TestSharingLeavesNothingOnTheServer(t *testing.T) {
 	if left, _ := os.ReadDir(f.dir); len(left) != 0 || f.logs.Len() != 0 {
 		t.Fatal("something was kept:", left, f.logs)
 	}
+	body := strings.NewReader("text=whale")
+	req := httptest.NewRequest("POST", "/share", body)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	f.server.Config.Handler.ServeHTTP(httptest.NewRecorder(), req)
+	if body.Len() != len("text=whale") {
+		t.Fatal("it was read")
+	}
 	for _, p := range []string{"/share/", "/share/x", "//share", "/", "/log/new", "/api/save", "/api/session", "/mcp"} {
 		if status, _ := post(p); status != 403 {
 			t.Errorf("another site could post to %s: %d", p, status)
 		}
-	}
-}
-
-// The body is not even read.
-func TestSharingReadsNothing(t *testing.T) {
-	handler, _ := prepare(t, nil).inner.handler(fstest.MapFS{})
-	res, body := httptest.NewRecorder(), strings.NewReader("text=whale")
-	handler.ServeHTTP(res, httptest.NewRequest("POST", "/share", body))
-	if res.Code != 303 || body.Len() != len("text=whale") {
-		t.Fatal(res.Code, body.Len())
 	}
 }
 

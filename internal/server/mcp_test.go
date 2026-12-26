@@ -850,16 +850,10 @@ func TestAMovedNoteTellsNothingOfOtherFolders(t *testing.T) {
 func TestAgentLooksAtPictures(t *testing.T) {
 	f := start(t, map[string]string{
 		"a.md": "![[pier.png]]\n", "assets/pier.png": "a pier", "assets/map.JPG": "a map", "assets/large.webp": strings.Repeat("x", maxPictures-3),
-		"assets/plan.svg": "<svg/>", "assets/plan.pdf": "%PDF", "Private/me.png": "secret", "trash/old.png": "old",
+		"assets/plan.svg": "<svg/>", "Private/me.png": "secret", "trash/old.png": "old",
 	})
 	c := f.agent(Agent{})
-	look := func(paths ...string) []any {
-		t.Helper()
-		in, _ := json.Marshal(m{"paths": paths})
-		_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":`+string(in)+`}}`, nil)
-		return answer["result"].(m)["content"].([]any)
-	}
-	found := look("a.md", "pier.png", "missing.png", "assets/map.JPG")
+	found := c.content(nil, "a.md", "pier.png", "missing.png", "assets/map.JPG")
 	if text := found[0].(m)["text"].(string); len(found) != 3 || !strings.Contains(text, "![[pier.png]]") ||
 		!strings.Contains(plain(text), "=== pier.png is picture 1 below.\n=== There is no picture missing.png.\n=== assets/map.JPG is picture 2 below.\n") {
 		t.Fatal(found)
@@ -869,7 +863,7 @@ func TestAgentLooksAtPictures(t *testing.T) {
 			t.Fatal(found[i+1])
 		}
 	}
-	if found = look("large.webp", "pier.png"); len(found) != 2 || !strings.Contains(found[0].(m)["text"].(string), "There was no room for pier.png") {
+	if found = c.content(nil, "large.webp", "pier.png"); len(found) != 2 || !strings.Contains(found[0].(m)["text"].(string), "There was no room for pier.png") {
 		t.Fatal(len(found), found[0])
 	}
 	c.refused("You cannot get plan.svg.", "read", m{"paths": []string{"plan.svg"}})
@@ -879,7 +873,7 @@ func TestAgentLooksAtPictures(t *testing.T) {
 	c.refused("There is no picture ../Private/me.png.", "read", m{"paths": []string{"../Private/me.png"}})
 	// One with a shorter path elsewhere does not hide the agent's own, which would tell of it.
 	os.WriteFile(filepath.Join(f.dir, "map.jpg"), []byte("other"), 0o644)
-	if found = look("map.jpg"); len(found) != 2 || found[1].(m)["data"] != "YSBtYXA=" {
+	if found = c.content(nil, "map.jpg"); len(found) != 2 || found[1].(m)["data"] != "YSBtYXA=" {
 		t.Fatal(found)
 	}
 }
@@ -1097,6 +1091,7 @@ func TestFewCallsAtOnce(t *testing.T) {
 	for range atOnce {
 		body, more := io.Pipe()
 		open = append(open, more)
+		t.Cleanup(func() { more.Close() }) // the server waits for it at the end
 		req, _ := http.NewRequest("POST", c.url+"/mcp", body)
 		req.Header.Set("Authorization", "Bearer "+c.key)
 		ended.Go(func() {
@@ -1106,11 +1101,7 @@ func TestFewCallsAtOnce(t *testing.T) {
 		})
 	}
 	turns := func() int { c.inner.mu.Lock(); defer c.inner.mu.Unlock(); return len(c.inner.turns[digest(c.key)]) }
-	for end := time.Now().Add(5 * time.Second); turns() < atOnce; time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal(turns(), "at work")
-		}
-	}
+	wait(t, "all of them to be at work", func() bool { return turns() == atOnce })
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	if c.inner.turn(gone, digest(c.key)) != nil {

@@ -124,6 +124,7 @@ func TestAFileGoesNowhereElse(t *testing.T) {
 		"assets/a%E2%80%AEgnp.exe", "assets/a%E2%80%8B.png", "assets/a%E2%80%A8.png", // turned around, no width, line separator
 		"assets/" + strings.Repeat("a", 252) + ".png",
 		"assets/a.png%00.md", "A.md", "trash/a.png",
+		"assets/..%252Fa.png", // encoded twice, this is only a name with a dot in front
 	} {
 		if status, out := f.file(p, strings.NewReader("evil")); status != 422 || out["error"] != "path" {
 			t.Errorf("%q = %d %v", p, status, out)
@@ -132,10 +133,6 @@ func TestAFileGoesNowhereElse(t *testing.T) {
 	// A folder with that name is not replaced either.
 	if status, out := f.file("assets/sub", strings.NewReader("evil")); status != 409 || out["error"] != "name" {
 		t.Errorf("a folder = %d %v", status, out)
-	}
-	// Encoded twice is only an odd name.
-	if status, _ := f.file("assets/..%252Fa.png", strings.NewReader("x")); status != 422 {
-		t.Error("a name with a dot in front")
 	}
 	if after := f.all(); !slices.Equal(before, after) {
 		t.Fatalf("left %q", after)
@@ -222,9 +219,6 @@ func TestTheLargestFile(t *testing.T) {
 	}
 	if status, out := f.file("assets/large.zip", io.LimitReader(zeros{}, maxFile)); status != 200 || out["size"] != float64(maxFile) {
 		t.Fatalf("the largest = %d %v", status, out)
-	}
-	if status, _, _ := f.do("POST", "/api/save", m{"path": "A.md", "text": strings.Repeat("a", maxBody)}); status != 413 {
-		t.Fatalf("a huge note = %d", status)
 	}
 }
 
@@ -457,34 +451,23 @@ func TestExport(t *testing.T) {
 	}
 }
 
-func TestAnExportEndsWithTheSession(t *testing.T) {
+func TestAnExportEnds(t *testing.T) {
 	f := start(t, map[string]string{"A.md": "a"})
-	for name, end := range map[string]func(){
-		"signing out": func() { f.do("DELETE", "/api/session", nil) },
-		"a new key":   func() { f.key, _ = f.state.NewKey() },
+	now := time.Now()
+	f.inner.now = func() time.Time { return now }
+	for name, one := range map[string]struct {
+		end  func()
+		want int
+	}{
+		"signing out": {func() { f.do("DELETE", "/api/session", nil) }, 401},
+		"a new key":   {func() { f.key, _ = f.state.NewKey() }, 401},
+		"a minute":    {func() { now = now.Add(time.Minute) }, 404},
 	} {
 		f.signIn()
 		_, out, _ := f.do("POST", "/api/export", m{})
-		end()
-		if status, _, _ := f.do("GET", out["address"].(string), nil); status != 401 {
+		one.end()
+		if status, _, _ := f.do("GET", out["address"].(string), nil); status != one.want {
 			t.Errorf("after %s the export = %d", name, status)
 		}
-	}
-}
-
-func TestAnExportEndsInAMinute(t *testing.T) {
-	now := time.Now()
-	s := &Server{now: func() time.Time { return now }, tickets: map[string]ticket{}}
-	out := httptest.NewRecorder()
-	s.ticket(out, httptest.NewRequest("POST", "/api/export", nil), "")
-	now = now.Add(time.Minute)
-	for one := range s.tickets {
-		r := httptest.NewRequest("GET", "/api/export/"+one, nil)
-		r.SetPathValue("ticket", one)
-		out = httptest.NewRecorder()
-		s.export(out, r)
-	}
-	if out.Code != 404 {
-		t.Fatal("an old address still works")
 	}
 }

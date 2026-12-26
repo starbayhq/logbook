@@ -273,8 +273,9 @@ choose **Read and change**, which an agent that keeps notes for you needs, such 
 Pilot. To change what an agent may do, add it again with the same name. It gets a
 new key then. Logbook shows the new key once, with buttons that copy what Claude
 Code, Codex and other agents need to connect. There you also remove an agent, and see
-when each was last used, to the hour, and the last 100 changes that agents made. Open
-one to see what differs from your version of the note, and to take yours back.
+when each was last used, to the hour, and the last 100 changes that agents made, also
+from where to where one moved a note. Open one to see what differs from your version of
+the note, and to take yours back.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:
@@ -312,10 +313,14 @@ Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
 `2026-07-28`.
 
 A search shows an agent the notes first that have the words in their name or first
-line. If no note has all the words of a longer search, the answer says so and shows up
-to three notes that come close. Without any words, the notes that you
-[pinned](#folders) come first. An agent that may change `Pinned` can pin one for you. A
-link that an agent gives you can lead right to a heading in a note.
+line. Of equal ones, [pinned notes](#folders) come first and logs last. If no note has
+all the words of a longer search, the answer says so and shows up to three notes that
+come close. Without any words, the pinned notes come first, then the latest. An agent
+can also ask only for what changed since a day or a time.
+
+An agent can follow a link like `[[Launch plan]]` by its name, among the notes it may
+read. It can read a few lines or one section of a long note, and give you a link right
+to a heading. One that may change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12

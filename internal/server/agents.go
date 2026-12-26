@@ -19,6 +19,7 @@ type change struct {
 	Agent string    `json:"agent"`
 	Did   string    `json:"did"` // wrote, edited, moved, trashed or restored, for other files added, and only for folders made, removed or "trashed folder"
 	Path  string    `json:"path"`
+	From  string    `json:"from,omitempty"` // where it was before a move
 	At    time.Time `json:"at"`
 	// Before is where the trash has what was there before.
 	Before string `json:"before,omitempty"`
@@ -44,11 +45,16 @@ func (s *State) record(one change) error {
 
 // changed records what the agent has done. The note is safe by then, so if this
 // fails, the agent still hears that its change worked.
-func (d *desk) changed(did, path string) { d.saved(did, vault.Note{Path: path}) }
+func (d *desk) changed(did, path string) { d.record(change{Did: did, Path: path}) }
 
 // saved is changed for a note that has another text now.
 func (d *desk) saved(did string, note vault.Note) {
-	if err := d.state.record(change{d.agent.Name, did, note.Path, d.now(), note.Before}); err != nil {
+	d.record(change{Did: did, Path: note.Path, Before: note.Before})
+}
+
+func (d *desk) record(one change) {
+	one.Agent, one.At = d.agent.Name, d.now()
+	if err := d.state.record(one); err != nil {
 		d.log.Error("a change by an agent could not be recorded")
 	}
 }

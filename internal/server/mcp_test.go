@@ -236,9 +236,10 @@ func TestAgentFindsHeadings(t *testing.T) {
 		t.Fatalf("%q", text)
 	}
 	// Reading on in a long section.
-	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": 7}); !strings.Contains(text, "lines 7 to 10 of") {
+	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": 7, "lines": 2}); !strings.Contains(text, "lines 7 to 8 of") || !strings.Contains(text, "use line 9.") || strings.Contains(text, "added") {
 		t.Fatal(text)
 	}
+	c.refused("Only append uses heading", "edit", m{"path": "h.md", "heading": "Two", "edits": []m{{"find": "end", "replace": "gone"}}})
 }
 
 func TestOneMessageAtATime(t *testing.T) {
@@ -332,7 +333,7 @@ func TestAgentAsksTooMuch(t *testing.T) {
 	c.refused("1 to 50", "read", m{"paths": slices.Repeat([]string{"two.md"}, 51)})
 	c.refused("1 to 50", "read", m{"paths": []string{}})
 
-	for folder, want := range map[string]string{"many": `no room for \d+ more notes`, "long.md": `\n39000 more lines match\.`} {
+	for folder, want := range map[string]string{"many": `no room for \d+ more notes\.\s+To go on, use offset \d+`, "long.md": `\n39000 more lines match\.`} {
 		found := c.do("search", m{"query": "whale", "folder": folder, "limit": 1_000_000, "lines": 1_000_000})
 		if len(found) > maxAnswer+500 || !regexp.MustCompile(want).MatchString(found) {
 			t.Errorf("%s: %d bytes, ending in %q", folder, len(found), found[len(found)-100:])
@@ -978,6 +979,12 @@ func TestSearchForADecision(t *testing.T) {
 	if err := os.Chtimes(c.dir+"/"+target, old, old); err != nil {
 		t.Fatal(err)
 	}
+	c.refused("2026-12-25", "search", m{"since": "yesterday"})
+	for query, since := range map[string]string{"": "1970-01-02", "Kestrel": "1970-01-01T01:01:41+01:00"} {
+		if got := c.do("search", m{"query": query, "since": since, "offset": 20}); !strings.HasPrefix(got, "30 notes. These are 21 to 30.") || strings.Contains(got, target) {
+			t.Error(got)
+		}
+	}
 	for query, want := range map[string]string{
 		"Kestrel, staging: DNS?":                       "31 notes. These are the first 20.\n\n" + target,
 		"What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. These have 4 of them.\n\n" + target,
@@ -990,15 +997,18 @@ func TestSearchForADecision(t *testing.T) {
 	}
 }
 
-// The best lines come in their order in the note, and of the same the first ones.
 func TestPinnedNotesComeFirst(t *testing.T) {
 	f := start(t, map[string]string{
-		"pinned.md":          "# Pinned\n\nAsk [[Old]] about it.\n\n- [[Projects/Harbor|The pier]]\n1. [Crew](People/Big%20crew.md#names)\n[[harbor]]: read this too\n- [[Projects/Harbor]]\n- [[Gone]]\n",
+		"pinned.md":          "# Pinned\n\nAsk [[Old]] about it.\n\n~~~\n[[Old]]\n~~~\n- [[Projects/Harbor|The pier]]\n1. [Crew](./People/Big%20crew.md#names)\n[[harbor]]: read this too\n- [[Projects/Harbor]]\n- [[Gone]]\n[[Twin.markdown]]\n[[Old\n",
 		"Harbor.md":          "all harbors\n",
-		"Projects/Harbor.md": "the pier\n",
+		"Projects/Harbor.md": "the pier\nsignal\n",
 		"People/Big crew.md": "Sam\n",
 		"People/Old/Crew.md": "Kim\n",
-		"Old.md":             "old\n",
+		"Old.md":             "old\nsignal\n",
+		"Twin.md":            "first\n",
+		"Twin.markdown":      "second\n",
+		"Logs/A.md":          "log\nsignal\n",
+		"Logs/B.md":          "signal\n",
 	})
 	listed := func(a Agent, in m) string {
 		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
@@ -1012,6 +1022,12 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 	if got := listed(Agent{}, m{"limit": 3}); got != all {
 		t.Error(got)
 	}
+	if got := f.agent(Agent{}).do("search", m{"offset": 3, "limit": 1}); !strings.Contains(got, "Twin.markdown  (") || !strings.Contains(got, ", pinned)") || !strings.Contains(got, "use offset 4.") {
+		t.Error(got)
+	}
+	if got := listed(Agent{}, m{"query": "signal"}); got != "Logs/B\nProjects/Harbor, pinned\nOld\nLogs/A\n" {
+		t.Error(got)
+	}
 	if got := listed(Agent{}, m{}); !strings.HasPrefix(got, all) || strings.Count(got, "pinned") != 4 { // with its own name
 		t.Error(got)
 	}
@@ -1022,7 +1038,7 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 
 func TestAnExcerptOfManyLines(t *testing.T) {
 	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 5) + "sea pier\n"
-	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer); got != "1: pier\n3: pier sea\n9: sea pier\n6 more lines match.\n" {
+	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer); got != "3: pier sea\n8: pier\n9: sea pier\n6 more lines match.\n" {
 		t.Error(got)
 	}
 	// If only the path or a tag has the words, it is what the note is about.
@@ -1088,7 +1104,7 @@ func TestTagsInLongNotes(t *testing.T) {
 
 // Not every client shows its model the instructions of the server.
 func TestToolsSayWhatEveryAgentHasToKnow(t *testing.T) {
-	f := start(t, nil)
+	f := start(t, map[string]string{forAgents: "Call me Ada."})
 	for _, agent := range []Agent{{Name: "one"}, {Name: "two", ReadOnly: true}} {
 		c := f.agent(agent)
 		_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, map[string]string{"X-Forwarded-Proto": "https"})

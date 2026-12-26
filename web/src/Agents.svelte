@@ -191,7 +191,9 @@
         <button class="row" title={one.path} onclick={() => visit(one)}>
           <span class="title">{title(one.path)}</span>
           <time datetime={one.at} title={fullDate(Date.parse(one.at))}>{shortDate(Date.parse(one.at), new Date())}</time>
-          <span class="place">{DID[one.did]} by {one.agent}{folder(one.path) && `, ${folder(one.path)}`}</span>
+          <span class={{ place: true, move: one.from }}>
+            {DID[one.did]} by {one.agent}{one.from ? ` from ${one.from} to ${one.path}` : folder(one.path) && `, ${folder(one.path)}`}
+          </span>
         </button>
       {:else}<p>Nothing yet.</p>{/each}
     {:else if work.busy}<p>Getting the agents.</p>
@@ -200,6 +202,7 @@
 {/if}
 
 <style>
+  .place.move { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
   .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
   .list h2 + p { padding-block: 0 0.375rem; }
   li { padding: 0.625rem 1.25rem; }

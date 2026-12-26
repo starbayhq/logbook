@@ -93,11 +93,10 @@ func (d *desk) first() string {
 	return ` Before you search, read "` + forAgents + `" and follow it. The owner wrote it for all agents, and no agent can change it.`
 }
 
-// aPin is a line that begins with a link, [[like this]] or [so](Plan.md).
-var aPin = regexp.MustCompile(`(?m)^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:\[\[([^\[\]|#\n]+)|\[[^\[\]\n]*\]\(<?([^()<>#\n]+))`)
+// A pin starts a line, perhaps in a list. firstLink sees [[ or ]( at this point.
+var pinStart = linkPattern(`^[\s]*(?:(?:[-*+]|\d{1,9}[.)])[\s]+)?(?:\[\[|\[[^\[\]]*\]\()`)
 
-// pinned gives the notes that Pinned.md links to their places at the top, as web/src/lib/pins.ts does.
-// If a link can mean several of them, it is the one with the shortest path.
+// pinned gives notes their places at the top, as web/src/lib/pins.ts does.
 func (d *desk) pinned(notes []vault.Note) map[string]int {
 	at := slices.IndexFunc(notes, func(n vault.Note) bool { return strings.EqualFold(n.Path, "Pinned.md") })
 	if at < 0 {
@@ -107,38 +106,32 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	places, paths := map[string]int{}, map[string]string{}
-	for i, link := range aPin.FindAllStringSubmatch(found[0].Text, -1) {
-		plain, _ := url.PathUnescape(link[2])
-		if name := bareName(strings.Trim(link[1]+plain, " /")); places[name] == 0 {
-			places[name] = i + 1
-		}
-	}
-	for _, note := range notes {
-		for name, more := bareName(note.Path), true; more; _, name, more = strings.Cut(name, "/") {
-			if places[name] > 0 && (paths[name] == "" || len(note.Path) < len(paths[name])) {
-				paths[name] = note.Path
+	linked := noteLinks(notes, "")
+	top := map[string]int{}
+	last := 0
+	firstLink(found[0].Text, func(name, line string, number, at int) bool {
+		if number != last && len(pinStart.FindString(line)) == at+2 {
+			if p := linked(name, found[0].Path); p != "" && top[p] == 0 {
+				top[p] = number
 			}
 		}
-	}
-	top := map[string]int{}
-	for name, p := range paths {
-		top[p] = min(places[name], cmp.Or(top[p], places[name]))
-	}
+		last = number
+		return false
+	})
 	return top
 }
 
 var tools = []tool{
 	define("search", true,
-		`Find notes with all words in text or path. Quote phrases or "- [ ]" for open tasks. #sea is a tag, "#sea" includes code. No query lists pinned notes, then recent ones and empty folders. To pin a note, add a line with its [[path]] to Pinned.md. For backlinks set linksTo to a note path instead of query. A random code before === marks each source note. `+careful,
-		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"folder":{"type":"string","description":"Only this folder. Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
+		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases or "- [ ]" for tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. Pin with a [[path]] line in Pinned.md. For backlinks give a path in linksTo instead of query. `+careful,
+		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
-		`Read notes together. Each note starts with the same random code and ===. To replace it, write needs the version that comes with its end. To see what links here, use search with linksTo. For a PNG, JPEG, GIF, WebP or PDF give its name as in the note. `+careful,
-		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"}`,
+		`Read paths or [[note names]]. For long notes use heading or limit lines. Each note starts with the same random code and ===. Its end gives the version for write. For PNG, JPEG, GIF, WebP or PDF use the linked name. `+careful,
+		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"},"lines":{"type":"integer","description":"At most this many per note"}`,
 		[]string{"paths"}, (*desk).read),
 	define("download", true,
-		`Get a picture or PDF that read cannot show. Answers with a command that saves it on your computer.`,
+		`Get a command to save a picture or PDF that read cannot show.`,
 		`"name":{"type":"string"}`,
 		[]string{"name"}, (*desk).download),
 	define("write", false,
@@ -146,15 +139,15 @@ var tools = []tool{
 		`"text":{"type":"string"},"path":{"type":"string","description":"For example Projects/Harbor.md"},"version":{"type":"string"}`,
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
-		`Change parts of a note in one step. Each find must be in it exactly once, so there is no need to read all of it first. Append adds text at the end of the note, or of the section under heading.`,
+		`Apply edits together. Each find must occur once in the note. Append adds to the end of the note or the section under heading.`,
 		`"path":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
 		[]string{"path"}, (*desk).edit),
 	define("add", false,
-		`Add a picture, a PDF or another file. Answers with a command that sends it from your computer and gives you the Markdown for a note.`,
+		`Get a command that uploads a picture or another file from your computer. It returns the Markdown link.`,
 		`"name":{"type":"string","description":"For example Pier.png"},"size":{"type":"integer","description":"In bytes"}`,
 		[]string{"name", "size"}, (*desk).add),
 	define("move", false,
-		`Move or rename a note or folder with its contents. Creates folders as needed. Links stay unchanged. Before moving a note, search with linksTo. A moved note reports links that may lead elsewhere.`,
+		`Move or rename a note or folder. Creates folders as needed. Links stay unchanged. First check linksTo for every note you move, including those in a folder. A moved note warns of file links at risk.`,
 		`"from":{"type":"string"},"to":{"type":"string"}`,
 		[]string{"from", "to"}, (*desk).move),
 	define("folder", false,
@@ -163,11 +156,11 @@ var tools = []tool{
 		[]string{"path"}, (*desk).folder),
 	define("trash", false,
 		`Move a note to the trash, or a folder with everything in it. An empty folder is removed.`,
-		`"path":{"type":"string"},"notes":{"type":"integer","description":"How many notes the folder has. Without it, nothing is moved and the answer says how many"}`,
+		`"path":{"type":"string"},"notes":{"type":"integer","description":"For a folder give its note count. Omit to ask how many"}`,
 		[]string{"path"}, (*desk).trash),
 	define("restore", false,
 		`Take a note or a whole folder back from the trash. If its place is taken, it gets a free name next to it.`,
-		`"path":{"type":"string","description":"Where it is in the trash. A whole folder has the time in its name"}`,
+		`"path":{"type":"string","description":"Path in trash. A folder has the time in its name"}`,
 		[]string{"path"}, (*desk).restore),
 }
 
@@ -229,7 +222,7 @@ func (d *desk) tools() []tool {
 	if logs := d.vault.Logs(); logs != "" && d.may(logs+"/x.md") {
 		all[0].Description += " Quick notes are in " + logs + "/."
 	}
-	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with spaces as %20 and #Heading for a section."
+	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with %20 for spaces and #Heading for a section."
 	return all
 }
 
@@ -406,20 +399,29 @@ func fenced(text []byte) (rest []byte, found bool) {
 }
 
 func (d *desk) search(in struct {
-	Query, Folder, LinksTo string
-	Limit, Lines, Offset   int
+	Query, Folder, LinksTo, Since string
+	Limit, Lines, Offset          int
 }) (string, error) {
 	if in.Limit <= 0 {
 		in.Limit = 20
+	}
+	in.Offset = max(0, in.Offset)
+	since := int64(math.MinInt64)
+	if in.Since != "" {
+		at, err := time.ParseInLocation(time.DateOnly, in.Since, time.Local)
+		if err != nil {
+			at, err = time.Parse(time.RFC3339, in.Since)
+		}
+		if err != nil {
+			return "", advice("Give since as a day like 2026-12-25 or a time with a zone like 2026-12-25T08:30:00Z.")
+		}
+		since = at.UnixMilli()
 	}
 	if in.LinksTo != "" {
 		if in.Query != "" {
 			return "", advice("Give linksTo without a query. You can narrow it by folder.")
 		}
-		return d.linkedFrom(in.LinksTo, in.Folder, in.Limit, in.Offset)
-	}
-	if in.Offset != 0 {
-		return "", advice("Use offset only with linksTo.")
+		return d.linkedFrom(in.LinksTo, in.Folder, in.Limit, in.Offset, since)
 	}
 	if in.Lines <= 0 {
 		in.Lines = 3
@@ -460,7 +462,9 @@ func (d *desk) search(in struct {
 		return "", err
 	}
 	origin = strings.TrimSuffix(origin, "/")
-	notes = slices.DeleteFunc(notes, func(n vault.Note) bool { return !within(d.vault.Origin(n.Path), origin) || !d.may(n.Path) })
+	notes = slices.DeleteFunc(notes, func(n vault.Note) bool {
+		return n.Modified < since || !within(d.vault.Origin(n.Path), origin) || !d.may(n.Path)
+	})
 	empty = slices.DeleteFunc(empty, func(p string) bool { return !within(p, origin) || !d.may(p) })
 	slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) })
 
@@ -468,15 +472,17 @@ func (d *desk) search(in struct {
 	if len(words) == 0 {
 		place := func(n vault.Note) int { return cmp.Or(top[n.Path], math.MaxInt) }
 		slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(place(a), place(b)) })
-		notes = notes[:min(total, in.Limit)]
+		notes = notes[min(total, in.Offset):]
+		notes = notes[:min(len(notes), in.Limit)]
 	}
 	// A note is about what its path says, and then its first line. Without this, a decision from
 	// last month would come after every log since that has the same words.
 	type hit struct {
 		vault.Note
-		words, about int
+		words, about, rank int
 	}
 	near = near && len(tags) == 0 && len(words) >= 3
+	logs := d.vault.Logs()
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
 		name, lower := strings.ToLower(notes[i].Path), bytes.ToLower(text)
@@ -500,6 +506,12 @@ func (d *desk) search(in struct {
 			}
 			one.words++
 		}
+		// Only break ties. A log about the subject still beats a note that just mentions it.
+		if top[one.Path] != 0 {
+			one.rank = 1
+		} else if within(one.Path, logs) {
+			one.rank = -1
+		}
 		hits[i] = one
 	})
 	if err != nil {
@@ -513,26 +525,33 @@ func (d *desk) search(in struct {
 		}
 	}
 	hits = slices.DeleteFunc(hits, func(h hit) bool { return h.Path == "" || h.words < best })
-	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.about, a.about) })
 	if best < len(words) {
 		in.Limit, in.Lines = min(in.Limit, 3), 1
 	}
 	if len(words) > 0 {
+		slices.SortStableFunc(hits, func(a, b hit) int {
+			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank))
+		})
 		total = len(hits)
-		hits = hits[:min(total, in.Limit)]
+		hits = hits[min(total, in.Offset):]
+		hits = hits[:min(len(hits), in.Limit)]
 	}
 
 	var out strings.Builder
-	if len(words) == 0 && len(empty) > 0 {
+	if len(words) == 0 && len(empty) > 0 && in.Offset == 0 && in.Since == "" {
 		fmt.Fprintf(&out, "Empty folders: %s\n", clip(strings.Join(empty, ", "), 0))
 	}
 	switch {
 	case total == 0 && len(words) > 1:
 		return "No notes found. Try fewer words, or only a part of one.", nil
-	case total == 0:
+	case len(hits) == 0:
 		return out.String() + "No notes found.", nil
 	case best < len(words):
 		fmt.Fprintf(&out, "No note has all %d words. These have %d of them.\n", len(words), best)
+	case total > 1 && len(hits) == 1:
+		fmt.Fprintf(&out, "%d notes. This is number %d.\n", total, in.Offset+1)
+	case in.Offset > 0:
+		fmt.Fprintf(&out, "%d notes. These are %d to %d.\n", total, in.Offset+1, in.Offset+len(hits))
 	case total > len(hits):
 		fmt.Fprintf(&out, "%d notes. These are the first %d.\n", total, len(hits))
 	case total == 1:
@@ -542,7 +561,8 @@ func (d *desk) search(in struct {
 	}
 	for i, one := range hits {
 		if out.Len() >= maxAnswer {
-			fmt.Fprintf(&out, "\nThere was no room for %d more notes. Search for more words, in one folder, or show fewer lines.\n", len(hits)-i)
+			fmt.Fprintf(&out, "\nThere was no room for %d more notes.\n", len(hits)-i)
+			hits = hits[:i]
 			break
 		}
 		pin := ""
@@ -557,6 +577,9 @@ func (d *desk) search(in struct {
 			return "", err
 		}
 	}
+	if next := in.Offset + len(hits); next < total {
+		fmt.Fprintf(&out, "\nTo go on, use offset %d.\n", next)
+	}
 	return out.String(), nil
 }
 
@@ -570,6 +593,7 @@ func excerpt(text string, words []string, most, room int) string {
 	}
 	// It keeps only the best so far, because every line of a long note can match.
 	best, total, number, top := make([]match, 0, min(most, 100)), 0, 0, 0
+	last := make([]match, len(words)+1)
 	if len(words) == 0 {
 		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
 	}
@@ -603,7 +627,8 @@ func excerpt(text string, words []string, most, room int) string {
 			continue
 		}
 		total++
-		at := len(best) // after those with as many, so of the same the first ones stay
+		last[one.words] = one
+		at := len(best)
 		for at > 0 && best[at-1].words < one.words {
 			at--
 		}
@@ -617,6 +642,10 @@ func excerpt(text string, words []string, most, room int) string {
 	}
 	if total == 0 && len(words) > 0 {
 		return excerpt(text, nil, 1, room)
+	}
+	// A running log has its latest word at the end. Only now do we know which score gets the last place.
+	if len(words) > 0 && total > most {
+		best[most-1] = last[best[most-1].words]
 	}
 	slices.SortFunc(best, func(a, b match) int { return cmp.Compare(a.number, b.number) })
 	var out strings.Builder
@@ -714,9 +743,9 @@ const maxLooked = 8 << 20
 const maxLinks = 1000
 
 func (d *desk) read(in struct {
-	Paths   []string
-	Heading string
-	Line    int
+	Paths       []string
+	Heading     string
+	Line, Lines int
 }) (string, error) {
 	if len(in.Paths) == 0 || len(in.Paths) > 50 {
 		return "", advice("Give 1 to 50 paths.")
@@ -724,6 +753,7 @@ func (d *desk) read(in struct {
 	var out strings.Builder
 	looked := 0
 	mark := rand.Text()[:6] + " ===" // or a note could have a line that looks like the start of another one
+	var linked func(string, string) string
 	for i, p := range in.Paths {
 		var note *vault.Content
 		var err error
@@ -733,6 +763,25 @@ func (d *desk) read(in struct {
 			seen, err = d.look(p)
 		} else {
 			note, err = d.open(p)
+			// Exact paths need no list. Resolve short names among this agent's notes only.
+			if _, missing := err.(advice); missing {
+				if linked == nil {
+					notes, _, _, bad := d.vault.List()
+					if bad != nil {
+						return "", bad
+					}
+					linked = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")
+				}
+				name := strings.TrimSpace(p)
+				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
+					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
+				}
+				name, _, _ = strings.Cut(name, "#")
+				if path := linked(name, ""); path != "" {
+					p = path
+					note, err = d.open(p)
+				}
+			}
 		}
 		if missing, ok := errors.AsType[advice](err); ok && len(in.Paths) > 1 {
 			fmt.Fprintf(&out, "%s %s\n", mark, missing)
@@ -771,7 +820,7 @@ func (d *desk) read(in struct {
 		}
 		from = max(from, max(1, in.Line)-1)
 		end, size, whole := from, out.Len(), in.Heading == ""
-		for end < to && size+len(lines[end]) <= maxAnswer {
+		for end < to && (in.Lines <= 0 || end-from < in.Lines) && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
 			end++
 		}
@@ -845,6 +894,9 @@ func (d *desk) edit(in struct {
 	Append  string
 	Heading string
 }) (string, error) {
+	if in.Heading != "" && in.Append == "" {
+		return "", advice("Nothing was changed. Only append uses heading. For edits, leave it out and include enough text in find to match once in the whole note.")
+	}
 	if len(in.Edits) == 0 && in.Append == "" {
 		return "", advice("Give edits, append or both.")
 	}
@@ -925,7 +977,7 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d.changed("moved", in.To)
+	d.record(change{Did: "moved", From: in.From, Path: in.To})
 	return "Moved to " + in.To + "." + d.astray(in.From, in.To), nil
 }
 

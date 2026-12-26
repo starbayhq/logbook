@@ -1,17 +1,14 @@
 import type { Page } from '@playwright/test'
-import { mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, field, newNote, NO_ROUTE, safari, status, test, type Harbor } from './harbor.ts'
+import { expect, field, hold, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
-const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
 const row = (page: Page, called: string) => page.locator('.row', { has: page.locator('.name', { hasText: new RegExp(`^${called}$`) }) })
 const rows = (page: Page) => page.locator('.row .name')
 const more = (page: Page, name: string) => page.getByRole('button', { name: `Actions for ${name}`, exact: true })
 const name = (page: Page) => page.getByRole('textbox', { name: 'Folder and name' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: /^(New folder|Rename or move)/ })
 const toast = (page: Page) => page.locator('.toast')
-const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
-const made = (harbor: Harbor, path: string) => mkdirSync(join(harbor.notes, path), { recursive: true })
 const top = (harbor: Harbor) => readdirSync(harbor.notes).sort()
 
 async function actions(page: Page, name: string, action: string) {
@@ -384,32 +381,26 @@ test('another device has unsent words in a note whose links were changed too', a
 })
 
 for (const lost of [false, true]) test(`typing in a note while its folder moves${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   write(harbor)
   const laptop = await harbor.device()
   const a = await laptop.signIn('/note/Projects/Harbor.md')
   const b = await laptop.window('/note/Projects/Old/Plan.md')
   await b.keyboard.press('Control+e')
-  let go = () => {}
-  const typed = new Promise<void>(resolve => { go = resolve })
-  let asked = false
-  await a.route('**/api/move', async route => {
-    asked = true
-    const answer = await route.fetch()
-    await typed
-    await (lost ? route.abort() : route.fulfill({ response: answer }))
-  }, { times: 1 })
+  const { asked, go } = hold(harbor, '/api/move')
   await a.bringToFront()
   await row(a, 'Projects').press('F2')
   await name(a).fill('Work')
   await a.keyboard.press('Enter')
-  await expect.poll(() => asked).toBe(true)
+  await asked
   await field(b).press('Control+End')
   await b.keyboard.type(', two')
   await expect(status(b)).toHaveText('Saved on device')
   await b.keyboard.type(', three')
+  if (lost) harbor.wire = 'lose answers'
   go()
   await b.keyboard.type(', four')
+  if (lost) await expect(dialog(a).getByRole('alert')).toContainText('needs a connection')
+  harbor.wire = 'fine'
   await expect(b.locator('main > header .path')).toHaveText('Work/Old/Plan.md', { timeout: 15_000 })
   await expect(field(b)).toHaveValue('old plan, two, three, four')
   await expect.poll(() => harbor.read('Work/Old/Plan.md')).toBe('old plan, two, three, four\n')
@@ -426,7 +417,6 @@ for (const lost of [false, true]) test(`typing in a note while its folder moves$
 
 test('only with the keyboard', async ({ harbor }) => {
   write(harbor)
-  made(harbor, 'Trips')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
   await row(page, 'Garden').focus()
@@ -600,24 +590,15 @@ test('words that were not sent yet, and a folder that goes to the trash', async 
 })
 
 test('typing in a note while its folder goes to the trash', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   write(harbor)
   const laptop = await harbor.device()
   const a = await laptop.signIn('/')
   const b = await laptop.window('/note/Projects/Old/Plan.md')
   await b.keyboard.press('Control+e')
-  let go = () => {}
-  const typed = new Promise<void>(resolve => { go = resolve })
-  let asked = false
-  await a.route('**/api/folder/trash', async route => {
-    asked = true
-    const answer = await route.fetch()
-    await typed
-    await route.fulfill({ response: answer })
-  })
+  const { asked, go } = hold(harbor, '/api/folder/trash')
   await a.bringToFront()
   await actions(a, 'Projects', 'Move to trash')
-  await expect.poll(() => asked).toBe(true)
+  await asked
   await field(b).press('Control+End')
   await b.keyboard.type(', two')
   await expect(status(b)).toHaveText('Saved on device')

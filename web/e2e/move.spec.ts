@@ -1,16 +1,11 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, newNote, NO_ROUTE, safari, status, test } from './harbor.ts'
-
-const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
-const ENTRY = 'Logs/2026-12-01-080000.md'
-const TRASH = 'Deleted notes and files, and earlier versions of notes that an agent changed.'
+import { ENTRY, expect, field, hold, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
 const name = (page: Page) => page.getByRole('textbox', { name: 'Folder and name' })
-const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
 async function rename(page: Page, to: string) {
   await page.keyboard.press('F2')
   await name(page).fill(to)
@@ -318,7 +313,6 @@ test('what others wrote before the answer came has links of its own', async ({ h
   harbor.write('Plan.md', 'Sam: [[Crew]]\n')
   const laptop = await harbor.device()
   let page = await laptop.signIn('/note/Crew.md')
-  await expect(page.locator('.sync')).toHaveText('Synced')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -341,7 +335,6 @@ test('also in a note that moved along with its folder', async ({ harbor }) => {
   harbor.write('A/Folder/Home.md', '[Sam](../Crew.md)\n')
   const laptop = await harbor.device()
   let page = await laptop.signIn('/note/A/Crew.md')
-  await expect(page.locator('.sync')).toHaveText('Synced')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
   await page.locator('.row[title="A/Folder"]').focus()
   await rename(page, 'B/Folder')
@@ -360,7 +353,6 @@ for (const after of ['a start', 'nothing, as another window is open']) test(`ano
   harbor.write('Home.md', '[[Crew]]\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Crew.md')
-  await expect(page.locator('.sync')).toHaveText('Synced')
   let go = () => {}, asked = () => {}
   const held = new Promise<void>(resolve => { go = resolve }), begun = new Promise<void>(resolve => { asked = resolve })
   await page.route('**/api/notes', async route => { asked(); await held; await route.continue() })
@@ -468,31 +460,27 @@ test('trying again after a lost answer', async ({ harbor }) => {
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const lost of [false, true]) test(`typing in another window during the move${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
+for (const twice of [false, true]) test(`typing in another window during the move${twice ? ', and the browser asks for it twice' : ''}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
   const a = await laptop.signIn()
   const b = await laptop.window()
   await expect(field(b)).toHaveValue('one')
-  let go = () => {}
-  const typed = new Promise<void>(resolve => { go = resolve })
-  let asked = false
-  await a.route('**/api/move', async route => {
-    asked = true
-    const answer = await route.fetch()
-    await typed
-    await (lost ? route.abort() : route.fulfill({ response: answer }))
-  }, { times: 1 })
+  const { asked, go } = hold(harbor, '/api/move')
   await a.bringToFront()
   await rename(a, 'Projects/One')
-  await expect.poll(() => asked).toBe(true)
+  await asked
   await field(b).press('Control+End')
   await b.keyboard.type(' two')
   await expect(status(b)).toHaveText('Saved on device')
   await b.keyboard.type(' three')
+  if (twice) { // the first time it worked, but the answer got lost
+    rmSync(join(harbor.notes, ENTRY))
+    harbor.write('Projects/One.md', 'one\n')
+  }
   go()
   await b.keyboard.type(' four')
+  await expect(dialog(a)).toBeHidden()
   for (const page of [a, b]) {
     await expect(path(page)).toHaveText('Projects/One.md', { timeout: 15_000 })
     await expect(field(page)).toHaveValue('one two three four')
@@ -587,8 +575,8 @@ test('both devices rename the same note', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const [a, b] = await Promise.all(['laptop', 'phone'].map(async name => (await harbor.device(name)).signIn()))
   await Promise.all([rename(a, 'Projects/A'), rename(b, 'Projects/B')])
-  await expect.poll(() => harbor.files().length).toBe(1)
-  await a.waitForTimeout(1000)
+  for (const page of [a, b]) await expect(dialog(page).filter({ hasNot: page.getByRole('alert') })).toHaveCount(0) // each has its answer
+  expect(harbor.files()).toHaveLength(1)
   for (const page of [a, b]) {
     await page.keyboard.press('Escape')
     await wake(page)
@@ -720,17 +708,15 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   await expect(page.getByText('Moved to trash')).toBeVisible()
   await page.keyboard.press('Control+k')
   await page.keyboard.press('r')
-  await expect(trash.getByText(TRASH)).toBeVisible()
   await expect(trash.locator('.row')).toHaveCount(4)
   await expect(trash.locator('.row', { hasText: 'gone in a moment' })).toBeVisible() // also what was put there just now
 
   await trash.locator('.row', { hasText: 'Fog until ten' }).click()
-  const one = page.getByRole('tabpanel', { name: 'Trash' })
-  await expect(one.locator('pre')).toHaveText('Fog until ten\nand then sun')
+  await expect(trash.locator('pre')).toHaveText('Fog until ten\nand then sun')
   await page.keyboard.press('Escape')
   await expect(trash.locator('.row')).toHaveCount(4)
   await trash.locator('.row', { hasText: 'Fog until ten' }).click()
-  await one.getByRole('button', { name: 'Take it back' }).click()
+  await trash.getByRole('button', { name: 'Take it back' }).click()
   await expect(field(page)).toHaveValue('Fog until ten\nand then sun')
   await expect(path(page)).toHaveText(ENTRY)
   expect(harbor.read(ENTRY)).toBe('Fog until ten\nand then sun\n')

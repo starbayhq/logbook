@@ -247,7 +247,10 @@ export class Sync {
     return navigator.locks.request('logbook.sync', async () => {
       if (!await this.#store.flush()) throw new Error('The device is full')
       await this.#store.catchUp()
-      return work(this.#store.server.vault!)
+      const vault = this.#store.server.vault!
+      // When an answer gets lost, the browser can ask again by itself, and hears that nothing is there any more.
+      // The second time, a move finds in the list that it has worked.
+      return work(vault).catch(error => { if (error.reason !== 'conflict') throw error; return work(vault) })
     }).finally(() => this.soon(0, true))
   }
 
@@ -274,7 +277,7 @@ export class Sync {
     const know = (moving?: Move) => store.setServer({ ...store.server, moving })
     await know({ from, to })
     await move(vault, from, to).catch(async error => {
-      if (error instanceof Refused && error.status < 500) await know()
+      if (error instanceof Refused && error.status < 500 && error.reason !== 'conflict') await know()
       throw error
     })
   }

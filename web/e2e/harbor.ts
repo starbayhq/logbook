@@ -23,7 +23,7 @@ export class Harbor {
   /** What the wire does with a request. */
   wire: 'fine' | 'cut' | 'lose answers' = 'fine'
   /** Every save that reached the server. */
-  saves: { path: string; base: string; text: string }[] = []
+  saves: { text: string }[] = []
   /** Windows that wait for a change now. */
   waits = 0
   /** Changes what the server sends for a file. */
@@ -205,6 +205,33 @@ export const newNote = async (page: Page) => {
   await expect(page.getByRole('dialog')).toHaveCount(0) // a note has its new name a moment before the dialog goes, and that takes the keys
   await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n')
   await expect(field(page)).toHaveValue('')
+}
+
+/** A log for tests that need just one. */
+export const ENTRY = 'Logs/2026-12-01-080000.md'
+export const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
+/** Something in the menu of Ctrl+K, by its key. */
+export const command = async (page: Page, key: string) => { await page.keyboard.press('Control+k'); await page.keyboard.press(key) }
+/** Makes a window ask the server at once. */
+export const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
+
+/** Holds one kind of request until it is let go. */
+export function hold(harbor: Harbor, path: string) {
+  let go = () => {}
+  const held = new Promise<void>(resolve => { go = resolve })
+  const asked = new Promise<void>(resolve => {
+    harbor.before = url => { if (url === path) { resolve(); return held } }
+  })
+  return { asked, go }
+}
+
+/** From now on a file takes until the call of what this gives back, as a large one does. */
+export async function holdFile(page: Page) {
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
+  })
+  return () => page.evaluate(() => dispatchEvent(new Event('read-it')))
 }
 
 /** The paths of all notes in the storage of the device. */

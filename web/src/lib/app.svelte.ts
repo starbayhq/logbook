@@ -276,7 +276,9 @@ export class App {
     if (this.#moving || this.store.server.moving) void this.#settle() // also one that another window began
     if (this.open) {
       if (!this.store.note(this.open)) {
-        // Another device removed it, and nothing was being written in it.
+        // Another device removed it, and nothing was being written in it. If somebody goes on
+        // writing, that does not go into the note that would be shown next.
+        if (!this.reading) this.#blank = true
         this.open = null
         this.page = undefined
         this.reading = false

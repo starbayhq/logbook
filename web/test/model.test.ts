@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepted, bytesOf, compare, discarded, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, type Move, type Note } from '../src/lib/model.ts'
+import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, type Move, type Note } from '../src/lib/model.ts'
 
 let n = 0
 const id = () => `id-${++n}`
@@ -25,6 +25,16 @@ test('typing, saving and typing more', () => {
   assert.equal(note.draft, null)
 })
 
+test('only one note is a file', () => {
+  const [quiet, same, mine, more] = [synced('a.md', 'a\n'), synced('a.md', 'a\n'), synced('a.md', 'b\n', { draft: 'mine' }), synced('a.md', 'c\n', { draft: 'more' })]
+  assert.deepEqual(doubles([quiet, synced('b.md', 'a\n'), newNote(id(), 'a.md', 'new', 1)]), [])
+  assert.deepEqual(doubles([quiet, same]), [same.id])
+  for (const both of [[quiet, mine], [mine, quiet]]) assert.deepEqual(doubles(both), [mine.id])
+  assert.deepEqual(doubles([mine, more, quiet]), [more.id, mine.id])
+  const gone: Partial<Note> = { draft: 'words', conflict: 'gone' }, [one, two] = [synced('a.md', 'a\n', gone), synced('a.md', 'a\n', gone)]
+  assert.deepEqual([doubles([one, two]), doubles([one, two, quiet])], [[], [one.id]])
+})
+
 test('a change from elsewhere', () => {
   const quiet = received(synced('a.md', 'a\n'), version('b\n'))
   assert.deepEqual([quiet.raw, quiet.draft, quiet.conflict, quiet.rev], ['b\n', null, undefined, 4])
@@ -39,6 +49,14 @@ test('a change from elsewhere', () => {
   // The answer to a save got lost, and more was written since.
   const lost = received(synced('a.md', 'a\n', { draft: 'mine and more', sent: ['#mine\n', '#other\n'] }), version('mine\n'))
   assert.deepEqual([lost.base, lost.draft, lost.conflict, lost.sent], ['#mine\n', 'mine and more', undefined, undefined])
+})
+
+test('a new note that one window emptied and another one sent is not forgotten', () => {
+  const page = newNote(id(), 'a.md', 'one', 1)
+  const stored = accepted({ ...edited(page, { text: 'one two', at: 2, from: page }, id, none)[0], sent: ['x'] }, '#one two\n', 'one two\n')
+  const [note] = edited(stored, { text: '', at: 3, from: page }, id, none)
+  assert.deepEqual([note.draft, note.conflict], ['', version('one two\n', 2)])
+  assert.notEqual(discarded(note, 4), null)
 })
 
 test('writing while a change comes in', () => {

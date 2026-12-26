@@ -3,7 +3,7 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, bytesOf, compare, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import type { Server, Store } from './store.ts'
 import { folder, freePath, isBlank, same, within } from './text.ts'
@@ -520,6 +520,7 @@ export class Sync {
     }
     const server = store.server
     const listed = await list(everything ? undefined : server.etag)
+    if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take
     if (!listed) {
       server.pulled = Date.now()
       this.partly = false // another window may have done the rest
@@ -534,6 +535,7 @@ export class Sync {
     await store.flush()
     this.partly = true
 
+    for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freePath(now.path, store.paths()) })
     const had = new Map(store.notes) // news from another window can come in before the plan is carried out
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
     const when = new Map(listed.notes.map(one => [one.path, one.modified]))

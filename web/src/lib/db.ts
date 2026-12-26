@@ -80,7 +80,10 @@ export class Db {
   }
 
   async erase(): Promise<void> {
+    // First what is in it. To delete it, the browser waits for every other window, and it may be closed before that.
+    const empty = this.#run(['notes', 'device', 'files'], 'readwrite', async tx => { for (const name of tx.objectStoreNames) tx.objectStore(name).clear() })
     this.#erased = true
+    await empty.catch(() => {})
     if (this.#open) (await this.#open).close()
     this.#open = null
     await ask(indexedDB.deleteDatabase('logbook'))

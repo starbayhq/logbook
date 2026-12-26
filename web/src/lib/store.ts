@@ -86,6 +86,8 @@ export class Store {
   #writing: Promise<boolean> | null = null
   #batch: [string, Typed][] = []
   #left = LEFT + crypto.randomUUID()
+  /** What this window took over from others, by its place, and has not written yet. */
+  #taken = new Map<string, string>()
   #heard = (_window: string, _typed: Left[]) => {}
   /** The device was signed out, so nothing of the notes may stay. */
   #erased = false
@@ -226,7 +228,10 @@ export class Store {
    *  long then, but this is done at once. */
   async leave(): Promise<void> {
     if (this.#erased || !this.#typed.size) return
-    try { localStorage.setItem(this.#left, JSON.stringify(this.#leaves())) } catch { /* it is full, so the write has to make it */ }
+    try {
+      localStorage.setItem(this.#left, JSON.stringify(this.#leaves()))
+      this.#written()
+    } catch { /* it is full, so the write has to make it */ }
     await this.flush()
   }
 
@@ -235,18 +240,28 @@ export class Store {
     return [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
   }
 
+  /** What was taken over is in the notes now, or among what this window leaves itself. A window
+   *  that is still open may have left more there since, and that stays. */
+  #written() {
+    for (const [key, text] of this.#taken) if (localStorage.getItem(key) === text) localStorage.removeItem(key)
+    this.#taken.clear()
+  }
+
   async #takeOver(key: string) {
-    const typed: Left[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+    const left = localStorage.getItem(key) ?? '[]'
+    const typed: Left[] = JSON.parse(left)
     if (!typed.every(one => one.from.path)) throw new Error('An older Logbook left this')
     await this.#adopt(typed)
-    if (await this.flush()) localStorage.removeItem(key)
+    this.#taken.set(key, left)
+    if (await this.flush()) this.#written()
   }
 
   async #adopt(typed: Left[]) {
-    if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
     const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
       && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
     if (!stored) return // signed out
+    // Not before this. The owner may have typed something while the notes were read.
+    if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
     typed.forEach(({ id, text, at, from, moved, before }, i) => {
       const note = stored[i]
       if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, moved, from: note && textOf(note) === before ? note : from })
@@ -282,7 +297,10 @@ export class Store {
     this.#writing ??= this.#writeNow().finally(() => {
       this.#writing = null
       this.#wrote = performance.now()
-      if (!this.#typed.size) localStorage.removeItem(this.#left) // or it would come back over what is newer
+      if (!this.#typed.size) { // or it would come back over what is newer
+        localStorage.removeItem(this.#left)
+        this.#written()
+      }
       if (this.#typed.size && !this.failed) this.#schedule()
     })
     return this.#writing

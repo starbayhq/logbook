@@ -572,6 +572,82 @@ test('signing in again before the server has ended the last session', async ({ h
   expect(laptop.problems).toEqual([])
 })
 
+test('a sign-out leaves nothing, also if the browser is closed in the middle of it', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'private words\n')
+  let laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await expect(field(page)).toHaveValue('private words')
+  const other = await laptop.window()
+  // It gives what it has, and then it hangs, so the browser cannot erase anything.
+  await other.evaluate(() => { new BroadcastChannel('logbook').onmessage = ({ data }) => { if (data.leave) setTimeout(() => { for (;;); }) } })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  const ended = page.waitForResponse(answer => answer.url().endsWith('/api/session') && answer.request().method() === 'DELETE')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await ended
+  await page.waitForTimeout(500)
+  await laptop.killed()
+
+  laptop = await harbor.device()
+  await laptop.page.goto('/')
+  await expect(laptop.page.getByLabel('Access key')).toBeVisible()
+  await expect(laptop.page.getByText('private words')).toHaveCount(0)
+  expect(await laptop.page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open('logbook')
+    open.onsuccess = () => { const all = open.result.transaction('notes').objectStore('notes').count(); all.onsuccess = () => { open.result.close(); resolve(all.result) } }
+  }))).toBe(0)
+  await laptop.signIn()
+  await expect(field(laptop.page)).toHaveValue('private words')
+  expect(laptop.problems).toEqual([])
+})
+
+test('what a closed window left does not take the place of what is typed at that moment', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'start\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('start')
+  // The other window is closed right after the last letter, before that is written.
+  await other.evaluate(() => {
+    const box = document.querySelector('textarea')!
+    box.value = 'start and old words'
+    box.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    IDBObjectStore.prototype.put = () => { throw new DOMException('Gone', 'AbortError') }
+    dispatchEvent(new Event('pagehide'))
+  })
+  await other.close()
+  await field(page).press('Control+End')
+  await page.keyboard.type(' and many new words')
+  await expect(status(page)).toHaveText('Synced')
+  // A window that hangs is waited for. Meanwhile the owner changes their mind, and goes on writing.
+  await page.evaluate(() => { void navigator.locks.request('logbook.left.hangs', () => new Promise(() => {})) })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.evaluate(() => { // the next letter comes while what is left is compared with the note
+    const { transaction } = IDBDatabase.prototype
+    IDBDatabase.prototype.transaction = function (...args) {
+      if (args[1] === 'readonly' && Object.keys(localStorage).some(key => key.startsWith('logbook.left.') && localStorage.getItem(key)!.includes('old words'))) {
+        IDBDatabase.prototype.transaction = transaction
+        queueMicrotask(() => {
+          const box = document.querySelector('textarea')!
+          box.value += '!'
+          box.dispatchEvent(new InputEvent('input', { bubbles: true }))
+        })
+      }
+      return transaction.apply(this, args)
+    }
+  })
+  await page.waitForTimeout(4500)
+  await expect(field(page)).toHaveValue('start and many new words!')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('start and many new words!\n')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a damaged session only asks for the key again', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', '![[pier.png]]')
   const laptop = await harbor.device()

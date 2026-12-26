@@ -44,8 +44,8 @@ export const isWaiting = (note: Note) => note.draft !== null || note.trashed !==
 /** Whether the server cannot know of it, so that its path is this device's own business. */
 export const isLocal = (note: Note) => note.base === null && (!note.sent || note.refused === 'path')
 
-/** Nothing is on it, and the server never heard of it. */
-export const isEmpty = (note: Note) => isLocal(note) && isBlank(textOf(note))
+/** Nothing is on it, and the server never heard of it, also not from another window. */
+export const isEmpty = (note: Note) => isLocal(note) && !note.conflict && isBlank(textOf(note))
 
 /** Whether somebody emptied it here. One that the server has like this is somebody's note as it is. */
 export const isEmptied = (note: Note) => note.draft !== null && isBlank(note.draft) && !note.conflict
@@ -222,6 +222,21 @@ export function resolved(note: Note, choice: Choice, newId: () => string, taken:
   const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, draft: null, rev: note.rev + 1, modified: conflict.modified }
   if (choice === 'theirs') return [theirs]
   return [theirs, newNote(newId(), freePath(note.path, taken()), textOf(note), now)]
+}
+
+/** Notes at the place of another one, by ID. What a closed window left can bring that about. Only one
+ *  of two is that file, and rather the one without words that the server does not have. */
+export function doubles(notes: Iterable<Note>): string[] {
+  const first = new Map<string, Note>(), out: string[] = []
+  for (const note of notes) {
+    if (note.base === null) continue
+    const other = first.get(note.path)
+    if (other?.conflict === 'gone' && note.conflict === 'gone') continue // neither is there, and the owner is asked about both
+    const stays = other && (other.draft === null || note.draft !== null) ? other : note
+    first.set(note.path, stays)
+    if (other) out.push(stays === other ? note.id : other.id)
+  }
+  return out
 }
 
 /** Of a note or a folder. */

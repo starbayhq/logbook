@@ -155,6 +155,40 @@ test('what a window left does not come back over what was written later', async 
   await expect(status(page)).toHaveText('Synced')
 })
 
+test('what a window left while the device was full becomes one note, and only once', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-01-080000.md', 'start\n')
+  const laptop = await harbor.device()
+  await laptop.context.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (name === 'full' && this.name === 'notes') throw new DOMException('No room', 'QuotaExceededError')
+      return put.apply(this, args)
+    }
+  })
+  const a = await laptop.signIn()
+  const b = await laptop.window()
+  await expect(field(b)).toHaveValue('start')
+  await laptop.readyOffline()
+  harbor.cut()
+  await b.evaluate(() => { name = 'full' })
+  await field(b).fill('start and more here')
+  await expect(status(b)).toHaveText('Not saved')
+  await field(a).fill('start and more there')
+  await expect(status(a)).toHaveText('Saved on device')
+  await b.reload() // it takes over what it left, and has no room for it yet
+  await b.waitForTimeout(500)
+  await b.evaluate(() => { name = '' })
+  const files = () => harbor.files().map(file => harbor.read(file)).sort()
+  harbor.wire = 'fine'
+  await expect.poll(files, { timeout: 20_000 }).toEqual(['start and more here\n', 'start and more there\n'])
+  const c = await laptop.window()
+  await expect(c.locator('.sync')).toHaveText('Synced')
+  await expect(c.locator('.row')).toHaveCount(2)
+  expect(await c.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([])
+  expect(files()).toHaveLength(2)
+  expect(laptop.problems).toEqual([])
+})
+
 test('what a window left and nobody can read does not keep Logbook from starting', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -318,6 +352,25 @@ test('a note is removed while it is being changed', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Keep it' }).click()
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('keep me please\n')
+})
+
+test('a note is removed somewhere else while it is written, and the next words do not go into another one', async ({ harbor }) => {
+  harbor.write('Logs/2026-11-01-080000.md', 'other\n')
+  const entry = 'Logs/2026-12-01-080000.md'
+  harbor.write(entry, 'before\n')
+  utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1, 1)
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await field(page).press('Control+End')
+  await page.keyboard.type(' and after')
+  await expect(status(page)).toHaveText('Synced')
+  rmSync(join(harbor.notes, entry))
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  await page.keyboard.type('my next words')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.files().map(file => harbor.read(file)).sort()).toEqual(['my next words\n', 'other\n'])
+  expect(laptop.problems).toEqual([])
 })
 
 test('two windows of one device', async ({ harbor }) => {
@@ -1261,6 +1314,7 @@ test('on a new device, the note that is asked for comes first, then the newest',
   const { page } = laptop
   await enter(harbor, page, '/note/Asked.md')
   await expect(footer(page)).toHaveText('Getting notes, 0 of 1203')
+  await expect(page.getByText('Sign in to sync.')).toHaveCount(0) // that is just done
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(footer(page)).toHaveText('Getting notes, 1 of 1203')

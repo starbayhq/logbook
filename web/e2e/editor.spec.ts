@@ -241,6 +241,19 @@ test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ 
   await expect(page.locator('article')).toHaveText('a word')
 })
 
+test('only a long note goes without pretty line breaks', async ({ harbor }) => {
+  harbor.write('Short.md', 'The ferry leaves at seven.\n')
+  harbor.write('Long.md', 'The ferry leaves at seven.\n\n'.repeat(1500))
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Short.md')
+  const lines = () => page.locator('article p').first().evaluate(one => getComputedStyle(one).getPropertyValue('text-wrap-style'))
+  await expect(page.locator('article p')).toHaveCount(1)
+  expect(await lines()).toBe('pretty')
+  await page.goto('/note/Long.md')
+  await expect(page.locator('article p')).toHaveCount(1500)
+  expect(await lines()).toBe('auto')
+})
+
 test('the preview, also without a connection', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] lenses\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n')

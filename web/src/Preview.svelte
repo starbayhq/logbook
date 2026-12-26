@@ -259,7 +259,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>
+<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>
   {#key round}{@html html}{/key}
   {#if from.length}
     <section class="from" aria-labelledby="from">
@@ -283,6 +283,8 @@
 <style>
   article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-wrap: break-word;
     padding: 1.25rem var(--side) 30vh; font: 1.125rem/1.73 var(--reading); text-wrap: pretty; }
+  /* To make lines pretty, Safari weighs all of them, and that takes seconds in a long note. */
+  .long { text-wrap: wrap; }
   article :global {
     :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
     :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; }

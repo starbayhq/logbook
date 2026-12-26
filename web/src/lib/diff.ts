@@ -77,9 +77,26 @@ export function compare(mine: string, other: string): Line[] {
     if (hidden > 1) {
       out.push(...same.slice(0, before).map(plain(' ')), some(hidden, ' lines are the same'), ...same.slice(same.length - after).map(plain(' ')))
     } else out.push(...same.map(plain(' ')))
-    const pairs = gone.length === come.length ? gone.slice(0, SHOWN).map((text, n) => beside(text, come[n], left)) : []
+    const pairs: [Line[], Line[]] = [[], []]
+    // An added line need not hide the words that changed beside it. Walk the shorter
+    // side, skipping only as many lines on the other as there are extra.
+    const more = gone.length > come.length
+    const [few, many] = more ? [come, gone] : [gone, come]
+    let extra = SHOWN // bound the work even if none of the lines go together
+    for (let a = 0, b = 0; a < Math.min(few.length, SHOWN); a++, b++) {
+      const end = Math.min(a + many.length - few.length, SHOWN - 1)
+      for (let at = b; at <= end && (at === b || extra-- > 0); at++) {
+        const [i, j] = more ? [at, a] : [a, at]
+        const pair = beside(gone[i], come[j], left)
+        if (!pair) continue
+        pairs[0][i] = pair[0]
+        pairs[1][j] = pair[1]
+        b = at
+        break
+      }
+    }
     for (const [side, lines, kind] of [[0, gone, '-'], [1, come, '+']] as const) {
-      out.push(...lines.slice(0, SHOWN).map((text, n) => pairs[n]?.[side] ?? plain(kind)(text)))
+      out.push(...lines.slice(0, SHOWN).map((text, n) => pairs[side][n] ?? plain(kind)(text)))
       if (lines.length > SHOWN) out.push(some(lines.length - SHOWN, ' more lines are not shown'))
     }
   }

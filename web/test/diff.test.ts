@@ -20,6 +20,14 @@ test('the words that differ in a line', () => {
   assert.deepEqual(said('Übung 🚢 eins', 'Übung 🚀 eins'), ['-Übung *🚢* eins', '+Übung *🚀* eins'])
 })
 
+test('words still differ beside a line that was added or removed', () => {
+  const a = 'Leave on Friday morning.', b = 'Leave on Monday morning.'
+  assert.deepEqual(said(a, 'Buy tickets.\n' + b), ['-Leave on *Friday* morning.', '+Buy tickets.', '+Leave on *Monday* morning.'])
+  assert.deepEqual(said(a + '\nBuy tickets.', b), ['-Leave on *Friday* morning.', '-Buy tickets.', '+Leave on *Monday* morning.'])
+  assert.deepEqual(said(a + '\nAsk Sam today', b + '\nBuy tickets.\nAsk Mae today'),
+    ['-Leave on *Friday* morning.', '-Ask *Sam* today', '+Leave on *Monday* morning.', '+Buy tickets.', '+Ask *Mae* today'])
+})
+
 test('what is the same is shown only around it', () => {
   const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`)
   const mine = lines.join('\n'), other = lines.with(10, 'x').with(20, 'y').join('\n')

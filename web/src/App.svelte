@@ -243,7 +243,7 @@
 
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
   function goTo({ part }: Heading) {
-    if (!part.isConnected) return // somebody else changed it at this moment
+    if (!part.isConnected) return contents() // somebody else changed the note in the meantime
     const range = document.createRange()
     range.selectNodeContents(part)
     if (app.reading) reader?.match({ range, at: 0 })

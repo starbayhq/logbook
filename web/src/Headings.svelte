@@ -16,12 +16,12 @@
   const top = $derived(Math.min(...all.map(one => one.level)))
 
   $effect(() => {
+    field.inert = matchMedia('(pointer: coarse)').matches // it does not get the focus then, and the keyboard of a phone does not cover the list
     dialog.showModal()
-    // The keyboard of a phone would cover the list.
-    ;(matchMedia('(pointer: coarse)').matches ? dialog : field).focus()
+    field.inert = false
     document.getElementById('heading-' + now)!.scrollIntoView({ block: 'center' })
   })
-  $effect(() => { document.getElementById('heading-' + picked)?.scrollIntoView({ block: 'nearest' }) })
+  $effect(() => { void typed; document.getElementById('heading-' + picked)?.scrollIntoView({ block: 'nearest' }) })
 
   function close(to?: Heading) {
     dialog.close()

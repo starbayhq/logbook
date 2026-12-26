@@ -132,7 +132,8 @@ The preview reads notes from Obsidian too: pictures and other notes with
 file.
 
 The calculator reads the line you are on: `2 + 12 * 3 =`, `67 miles to km`,
-`820 fl oz to l`. The answer is only a hint until you put it in.
+`820 fl oz to l`. The answer is only a hint until <kbd>Tab</kbd> puts it in. The
+same key brings an old answer up to date.
 
 ## Save a page
 

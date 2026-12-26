@@ -1,6 +1,6 @@
 // From JotDown (https://github.com/arpitjalan/omarchy-jotdown), Calc.js.
 // MIT License.
-// Only the export at the end was changed, to make it an ES module.
+// Logbook exports an ES module and leaves words after a sum alone.
 //
 // What a line of a note works out to: `67 miles to km` is 107.83 km,
 // `195 USD to INR` is what the bank says today, and `2 + 12 * 3 =` is 38.
@@ -514,6 +514,15 @@ function lineAnswer(line, rates) {
   var value = conversion(asked, rates)
   if (value === null && sign >= 0 && numberCount(asked) >= 2) value = formatNumber(evaluate(asked))
   if (value === null) return null
+
+  // Tab can replace an old answer. Anything else after the = belongs to the writer.
+  if (sign >= 0) {
+    var tail = text.slice(sign + 1).trim()
+    var unit = value.slice(value.split(" ")[0].length)
+    if (unit && tail.endsWith(unit)) tail = tail.slice(0, -unit.length)
+    var digits = tail.replace(/^[+-]/, "")
+    if (tail && (digits.match(NUMBER) || [])[0] !== digits) return null
+  }
 
   return { head: head, tail: JOIN + value, answer: value }
 }

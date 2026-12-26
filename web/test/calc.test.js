@@ -1,4 +1,4 @@
-// From JotDown's tests/check-calc.js, changed only in how it loads the calculator.
+// From JotDown's tests/check-calc.js, with checks for words after a sum.
 // Copyright (c) 2026 Arpit Jalan. MIT License.
 import assert from "node:assert/strict"
 import * as calc from "../src/vendor/calc.js"
@@ -72,6 +72,14 @@ expectAnswer("1ABCDEFGH to usd", "0.5 USD", RATES)
 expectQuiet("a".repeat(16384) + " in days")
 expectQuiet("a".repeat(16384) + " in days", RATES)
 expectQuiet("aaaaaaaa cm to m")
+
+// A previous answer can be brought up to date. Nothing else after the = is the calculator's to replace.
+for (const line of ["- 2 + 2 = 4 chairs already booked", "5 kg to lb = 11.02 lb on Monday", "1 + 2 = 3 + 4"]) {
+  expectQuiet(line)
+  assert.equal(calc.commitEdit(line, line.length), null)
+}
+assert.equal(calc.commitEdit("2 + 2 = 3", 0).text, " = 4")
+assert.equal(calc.commitEdit("5 kg to lb = 2 lb", 0).text, " = 11.02 lb")
 
 // A miss consults the currency table once per candidate. Count lookups
 // so this tests the bound on work without relying on a particular CPU.

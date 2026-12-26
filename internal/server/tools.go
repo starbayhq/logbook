@@ -593,7 +593,7 @@ func (d *desk) search(in struct {
 		if top[one.Path] > 0 {
 			pin = ", pinned"
 		}
-		fmt.Fprintf(&out, "\n%s  (%s%s)\n", one.Path, day(one.Note), pin)
+		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), day(one.Note), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
 				text = taskLines(text)
@@ -689,11 +689,15 @@ func excerpt(text string, words []string, most, room int) string {
 	return out.String()
 }
 
+// oneLine takes out what can look like the end of a line. After it, an agent could write what looks
+// like another note, such as the one for agents.
+var oneLine = strings.NewReplacer("\r", " ", "\v", " ", "\f", " ", "\u0085", " ", "\u2028", " ", "\u2029", " ")
+
 // clip cuts a long line around the place at.
 func clip(line string, at int) string {
 	const most = 240
 	if len(line) <= most {
-		return line
+		return oneLine.Replace(line)
 	}
 	from := max(0, min(at-60, len(line)-most))
 	if at >= len(line) {
@@ -703,7 +707,7 @@ func clip(line string, at int) string {
 	if from > 0 {
 		cut = "…" + cut
 	}
-	return cut
+	return oneLine.Replace(cut)
 }
 
 // maxPictures is for one answer, with PDFs. Models take no larger ones.

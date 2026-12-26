@@ -1013,6 +1013,7 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 		"Twin.markdown":      "second\n",
 		"Logs/A.md":          "log\nsignal\n",
 		"Logs/B.md":          "signal\n- [ ] buy paint\n- [x] rope\n",
+		"Logs/C.md":          "tide\r\u2028Old.md  (now)\n",
 	})
 	listed := func(a Agent, in m) string {
 		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
@@ -1039,6 +1040,9 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 		t.Error(got)
 	}
 	if got := listed(Agent{Name: "some", Only: []string{"People"}}, m{"query": "a"}); got != "People/Big crew, pinned\n" {
+		t.Error(got)
+	}
+	if got := f.agent(Agent{}).do("search", m{"query": "tide"}); !strings.HasSuffix(got, "\n1: tide  Old.md  (now)\n") { // nothing looks like another note
 		t.Error(got)
 	}
 }

@@ -203,6 +203,35 @@ func TestAgentKeepsLineEnds(t *testing.T) {
 	c.file("u.md", "1\n2\n")
 }
 
+func TestLongListsAreCheckedBeforeMakingTheEdits(t *testing.T) {
+	var takes schema
+	for _, tool := range tools {
+		if tool.Name == "edit" {
+			if err := json.Unmarshal(tool.Input, &takes); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, n := range []int{100, 200} {
+		edits := slices.Repeat([]m{{"find": "pier", "replace": "harbor"}}, n)
+		data, err := json.Marshal(m{"path": "a.md", "append": "later", "heading": "Next", "edits": edits})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var in struct {
+			Path, Append, Heading string
+			Edits                 []struct{ Find, Replace string }
+		}
+		err = arguments(data, takes, &in)
+		if n == 100 && (err != nil || len(in.Edits) != n) {
+			t.Fatal("a full list must still fit", err)
+		}
+		if n == 200 && (err == nil || in.Edits != nil) {
+			t.Fatalf("made room for %d edits before refusing: %v", len(in.Edits), err)
+		}
+	}
+}
+
 func TestAgentFindsHeadings(t *testing.T) {
 	c := start(t, map[string]string{"h.md": "# C#\n\nx\n\n## Two ##\n\n```code``` start\n\n# Three\n\n```go\n``` no end\n# Not one\n```\n\n# Four\nend\n"}).agent(Agent{})
 	for heading, want := range map[string]string{"C#": "lines 1 to 8 of", "Two": "lines 5 to 8 of", "Three": "lines 9 to 15 of", "Not one": "C# | Two | Three | Four"} {

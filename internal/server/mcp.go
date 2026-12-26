@@ -1,11 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -266,6 +269,23 @@ func (s schema) fault(value any) string {
 func arguments(data json.RawMessage, takes schema, into any) error {
 	if len(data) == 0 || string(data) == "null" {
 		data = json.RawMessage("{}")
+	}
+	// A long text takes little more room after decoding. A long list
+	// takes much more, twice below. Count first, straight from the bytes.
+	// Even 100 edits with every field take only 611 JSON tokens.
+	const maxParts = 1024
+	if len(data) > maxParts {
+		scan := jsontext.NewDecoder(bytes.NewBuffer(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+		for i := 0; ; i++ {
+			if _, err := scan.ReadToken(); err == io.EOF {
+				break
+			} else if err != nil {
+				return advice("The arguments do not fit this tool.")
+			}
+			if i == maxParts {
+				return advice("Too many arguments. Give at most 50 paths or 100 edits at once.")
+			}
+		}
 	}
 	if err := json.Unmarshal(data, into); err != nil {
 		return advice("The arguments do not fit this tool: " + strings.TrimPrefix(err.Error(), "json: "))

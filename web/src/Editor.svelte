@@ -200,6 +200,14 @@
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
   export const mark = (marker: string) => { const [v, s, e] = at(); apply(toggleMarker(v, s, e, marker)) }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
+  /** The chosen words leave, and what this makes of them takes their place. False if there are none. */
+  export function swap(make: (text: string) => string): boolean {
+    const [v, s, e] = at(), text = v.slice(s, e).trim()
+    if (!text) return false
+    const from = v.indexOf(text, s), insert = make(text), end = from + insert.length
+    apply({ from, to: from + text.length, insert, select: [end, end] })
+    return true
+  }
   export const undo = () => { field.focus({ preventScroll: true }); document.execCommand('undo') }
 
   /** Writes the result of this line into it. False if there is none. */

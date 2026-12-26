@@ -8,7 +8,7 @@ import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, spelled } from './rename.ts'
+import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
@@ -689,6 +689,17 @@ export class App {
     this.#visit(this.store.note(id)!)
     this.reading = false
     this.focusEditor(start.length)
+  }
+
+  /** The chosen words become a note of their own, called what their first line says. Gives the link that takes their place. */
+  takeOut(text: string): string {
+    const from = this.page!.path, at = entryName(new Date())
+    const path = suggested(folder(from) === this.store.server.logs ? at : beside(from, at), text, this.store.paths()) + '.md'
+    this.store.create(path, text)
+    this.#sync.typed()
+    const link = shortest(path, from, this.#all()) ?? fileName(path)
+    this.say(`${fileName(path)} is a note of its own now.`, 'Open it', () => this.follow(link, from))
+    return `[[${link}]]`
   }
 
   #visit(note: Note) {

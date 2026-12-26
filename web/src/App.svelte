@@ -121,7 +121,7 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=bia'
+  const WRITING = 't=biav'
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
@@ -139,6 +139,7 @@
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
+    { key: 'v', name: 'Move words to a new note', run: () => { if (!editor?.swap(text => app.takeOut(text))) app.say('Choose the words first.') } },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
@@ -526,7 +527,7 @@
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxy'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyv'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

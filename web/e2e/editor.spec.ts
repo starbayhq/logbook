@@ -264,7 +264,7 @@ test('the menu', async ({ harbor }) => {
   await expect(menu).toBeHidden()
 
   await page.getByRole('button', { name: 'Commands' }).click()
-  await menu.getByRole('button', { name: 'New note' }).click()
+  await menu.getByRole('button', { name: /^n New note/ }).click()
   await page.keyboard.type('just writing')
   await expect(field(page)).toHaveValue('just writing')
   await page.keyboard.press('Control+k')
@@ -916,6 +916,29 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   await page.goBack()
   await expect(link('Sam')).toBeInViewport()
   await expect.poll(() => page.locator('article').evaluate(node => node.scrollTop)).toBe(there)
+  expect(laptop.problems).toEqual([])
+})
+
+test('chosen words in a log become a note, and a link takes their place', async ({ harbor }) => {
+  const LOG = 'Logs/2026-12-01-080000.md'
+  harbor.write(LOG, 'Fog until ten.\n\n## Fuel pump #2\n\nIt leaks. Order a seal.\n\nHome by six.\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/log')
+  await expect(field(page)).toHaveValue(/^Fog/)
+  await command(page, 'v')
+  await expect(page.locator('.toast')).toHaveText('Choose the words first.')
+  await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('##'), node.value.indexOf('Home')))
+  await command(page, 'v')
+  await expect(field(page)).toHaveValue('Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.')
+  await expect(status(page)).toHaveText('Synced')
+  await expect.poll(() => harbor.files().map(path => harbor.read(path))).toEqual(['## Fuel pump #2\n\nIt leaks. Order a seal.\n', 'Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.\n'])
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(/Order a seal/)
+  await page.keyboard.press('Control+Shift+z')
+  await page.getByRole('button', { name: 'Open it' }).click()
+  await expect(page.locator('article h2').first()).toHaveText('Fuel pump #2')
+  await page.goBack()
+  await expect(field(page)).toHaveValue(/ten\.\n\n\[\[Fuel pump 2\]\]\n\nHome/)
   expect(laptop.problems).toEqual([])
 })
 

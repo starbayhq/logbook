@@ -22,12 +22,13 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
   return near === undefined ? path : [near, ...path.split('/').slice(near.split('/').length)].join('/')
 }
 
-/** What to offer as the new name: the old one, or the title if the note is
- *  only named after the moment it was made. Without .md. */
+/** What to offer as the new name: the old one, or the title if the note is only named after
+ *  the moment it was made, without what no link can say. Without .md. */
 export function suggested(path: string, raw: string, others: string[]): string {
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
-  const next = timed ? freePath(path.slice(0, -name.length) + exportName(raw, path), others) : path
+  const title = exportName(exportName(raw, path).slice(0, -3).replace(/[#^[\]]+/g, ' '), path)
+  const next = timed ? freePath(path.slice(0, -name.length) + title, others) : path
   return next.slice(0, next.length - noteEnd(next).length)
 }
 

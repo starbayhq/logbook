@@ -584,8 +584,20 @@ test('a sign-out leaves nothing, also if the browser is closed in the middle of 
   const page = await laptop.signIn()
   await expect(field(page)).toHaveValue('private words')
   const other = await laptop.window()
-  // It gives what it has, and then it hangs, so the browser cannot erase anything.
-  await other.evaluate(() => { new BroadcastChannel('logbook').onmessage = ({ data }) => { if (data.leave) setTimeout(() => { for (;;); }) } })
+  await expect(other.locator('.sync')).toHaveText('Synced')
+  // It gives what it has, and then it hangs, so the browser cannot erase anything. If it did that while it uses the database, nobody else could use it.
+  await other.evaluate(() => {
+    const { transaction } = IDBDatabase.prototype
+    let used = 0
+    IDBDatabase.prototype.transaction = function (...args) {
+      const one = transaction.apply(this, args)
+      used++
+      for (const end of ['complete', 'abort']) one.addEventListener(end, () => { used-- })
+      return one
+    }
+    const hang = () => { if (used) setTimeout(hang); else for (;;); }
+    new BroadcastChannel('logbook').onmessage = ({ data }) => { if (data.typed) setTimeout(hang) }
+  })
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   const secret = await page.evaluate(() => {

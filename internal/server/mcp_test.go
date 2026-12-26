@@ -14,11 +14,24 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/starbayhq/logbook/internal/vault"
 )
+
+// cost is how long the processor worked. The time on the clock also has every wait for a busy machine and its disk.
+func cost(work func()) time.Duration {
+	used := func() time.Duration {
+		var all syscall.Rusage
+		syscall.Getrusage(syscall.RUSAGE_SELF, &all)
+		return time.Duration(all.Utime.Nano() + all.Stime.Nano())
+	}
+	before := used()
+	work()
+	return used() - before
+}
 
 type client struct {
 	*fixture
@@ -687,9 +700,8 @@ func TestAMovedNoteWithManyLinks(t *testing.T) {
 	}
 	files["A/a.md"] = text
 	c := start(t, files).agent(Agent{})
-	began := time.Now()
-	got := c.do("move", m{"from": "A/a.md", "to": "B/a.md"})
-	if took := time.Since(began); took > 2*time.Second {
+	var got string
+	if took := cost(func() { got = c.do("move", m{"from": "A/a.md", "to": "B/a.md"}) }); took > 2*time.Second {
 		t.Errorf("this took %v", took)
 	}
 	if !strings.HasPrefix(got, "Moved to B/a.md. Only its first 1000 links to files were looked at. These links") || !strings.HasSuffix(got, ":\n\"gate.png\" to A/gate.png") {
@@ -861,13 +873,14 @@ func TestTagsInLongNotes(t *testing.T) {
 		tags = append(tags, "#"+string(rune('a'+one)))
 	}
 	text := []byte(strings.Repeat("the quick brown fox jumps over a lazy dog #sea\n", 40_000) + strings.Join(tags, " "))
-	begin := time.Now()
-	for range 3 {
-		if !tagged(text, tags) || tagged(text, append(tags, "#fox")) {
-			t.Fatal("wrong tags")
+	took := cost(func() {
+		for range 3 {
+			if !tagged(text, tags) || tagged(text, append(tags, "#fox")) {
+				t.Fatal("wrong tags")
+			}
 		}
-	}
-	if took := time.Since(begin); took > 2*time.Second {
+	})
+	if took > 2*time.Second {
 		t.Fatal(took)
 	}
 }

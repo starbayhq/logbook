@@ -732,7 +732,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   harbor.write('Projects/Sam.md', 'I was here first.\n')
   await expect(link('Sam')).not.toHaveClass('unmade')
   await make.click()
-  await expect(page.locator('article > p')).toHaveText('I was here first.')
+  await expect(page.locator('article > p')).toHaveText(['I was here first.'])
   expect(harbor.read('Projects/Sam.md')).toBe('I was here first.\n')
 
   // Back leads to the link, and not to where the note was before that.
@@ -799,7 +799,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
   await back()
   await press('the pier')
   await expect(path).toHaveText('Pier.md')
-  await expect(read.locator('> p')).toHaveText('the pier')
+  await expect(read.locator('> p')).toHaveText(['the pier'])
   await back()
   await press('Nobody')
   await expect(page.getByText('There is no note called Nobody.')).toBeVisible()
@@ -811,7 +811,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
 
   // In the preview a click is enough. With Ctrl or the middle button, the note gets a window of its own.
   await page.goto('/note/Pier.md')
-  await expect(read.locator('> p')).toHaveText('the pier')
+  await expect(read.locator('> p')).toHaveText(['the pier'])
   await page.goto('/note/Crew.md')
   for (const how of [{ modifiers: ['Control' as const] }, { button: 'middle' as const }]) {
     const [other] = await Promise.all([laptop.context.waitForEvent('page'), read.getByRole('link', { name: 'Pier' }).click(how)])

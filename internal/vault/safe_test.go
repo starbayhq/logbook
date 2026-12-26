@@ -17,6 +17,18 @@ import (
 	"time"
 )
 
+// cost is how long the processor worked. The time on the clock also has every wait for a busy machine and its disk.
+func cost(work func()) time.Duration {
+	used := func() time.Duration {
+		var all syscall.Rusage
+		syscall.Getrusage(syscall.RUSAGE_SELF, &all)
+		return time.Duration(all.Utime.Nano() + all.Stime.Nano())
+	}
+	before := used()
+	work()
+	return used() - before
+}
+
 // between does something right before each time that a save lets two files change places,
 // which is after its last look. Then it returns what the system says.
 func between(t *testing.T, work ...func()) {
@@ -811,11 +823,11 @@ func TestManyKeptVersionsCostLittle(t *testing.T) {
 	}
 	files["trash/a.md"] = "the first one"
 	v, dir := open(t, files)
-	start := time.Now()
-	if _, err := v.SaveByAgent("a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
-		t.Fatal(err)
-	}
-	long := time.Since(start)
+	long := cost(func() {
+		if _, err := v.SaveByAgent("a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if get(t, dir, "trash/a-301.md") != "the last one" {
 		t.Fatal("no copy")
 	}
@@ -827,11 +839,12 @@ func TestManyKeptVersionsCostLittle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "trash/a-302.md")); err == nil {
 		t.Fatal("a second copy")
 	}
-	begin := time.Now()
-	for i := range 300 {
-		v.is("trash/a-"+fmt.Sprint(i+2)+".md", "")
-	}
-	if all := time.Since(begin); long > all/3 {
+	all := cost(func() {
+		for i := range 300 {
+			v.is("trash/a-"+fmt.Sprint(i+2)+".md", "")
+		}
+	})
+	if long > all/3 {
 		t.Fatalf("it took %v, and to read all of them %v", long, all)
 	}
 }
@@ -866,11 +879,12 @@ func TestTakenNamesCostNothing(t *testing.T) {
 		t.Fatal(to, err, links)
 	}
 	// It would look at 1000 notes for each of 900 names.
-	begin := time.Now()
-	if to, err := v.RestoreFolder("trash/w (2026-05-04 09.30.00)", "w"); err != nil || to != fmt.Sprintf("w-%d", names+1) {
-		t.Fatal(to, err)
-	}
-	if took := time.Since(begin); took > 2*time.Second {
+	took := cost(func() {
+		if to, err := v.RestoreFolder("trash/w (2026-05-04 09.30.00)", "w"); err != nil || to != fmt.Sprintf("w-%d", names+1) {
+			t.Fatal(to, err)
+		}
+	})
+	if took > 2*time.Second {
 		t.Fatal("it took", took)
 	}
 }

@@ -2,12 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, newNote, NO_ROUTE, safari, status, test, type Harbor } from './harbor.ts'
+import { expect, field, holdFile, newNote, NO_ROUTE, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const bytes = (harbor: Harbor, path: string) => readFileSync(join(harbor.notes, path))
 const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith('assets/'))
 const waiting = (page: Page) => page.locator('.sync')
-const online = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
 
 /** Drops files on the page, as if from a folder on the desktop. */
 async function drop(page: Page, ...files: { name: string; type: string; text: string }[]) {
@@ -140,7 +139,7 @@ test('a picture is added without a connection, and the app is closed', async ({ 
   const sent: string[] = []
   second.page.on('request', request => { if (request.method() === 'POST') sent.push(new URL(request.url()).pathname) })
   harbor.wire = 'fine'
-  await online(second.page)
+  await wake(second.page)
   await expect(waiting(second.page)).toHaveText('Synced')
   await expect(status(second.page)).toHaveText('Synced')
   expect(assets(harbor)).toHaveLength(1)
@@ -181,7 +180,7 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   expect((await download).suggestedFilename()).toMatch(/^page-....\.html$/)
 
   harbor.wire = 'fine'
-  await online(page)
+  await wake(page)
   await expect(waiting(page)).toHaveText('Synced')
   await expect(picture).toHaveAttribute('src', blob!)
   await page.keyboard.press('Control+e')
@@ -268,14 +267,11 @@ for (const words of ['newer\n', '']) test('another note is opened before the fil
   const page = await laptop.signIn()
   await newNote(page)
   await page.keyboard.type(words.trim())
-  await page.evaluate(() => {
-    const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
-  })
+  const read = await holdFile(page)
   await drop(page, { name: 'late.zip', type: '', text: 'x' })
   await page.locator('.row', { hasText: 'older' }).click()
   await expect(field(page)).toHaveValue('older')
-  await page.evaluate(() => dispatchEvent(new Event('read-it')))
+  await read()
   const others = () => harbor.files().filter(file => file.endsWith('.md') && file !== older).map(file => harbor.read(file)!.replace(/-\w{4}\.zip\]\]\n+$/, ''))
   await expect.poll(others).toEqual([words + '[[late'])
   expect(harbor.read(older)).toBe('older\n')
@@ -310,7 +306,7 @@ test('two windows send a file once', async ({ harbor }) => {
   const sent: string[] = []
   for (const page of [a, b]) page.on('request', request => { if (request.url().includes('/api/file')) sent.push(request.url()) })
   await drop(a, { name: 'a.zip', type: '', text: 'a' })
-  await Promise.all([online(a), online(b)])
+  await Promise.all([wake(a), wake(b)])
   await expect(waiting(a)).toHaveText('Synced')
   await expect(waiting(b)).toHaveText('Synced')
   await expect.poll(() => assets(harbor).length).toBe(1)
@@ -344,7 +340,6 @@ const SHOTS = process.env.SHOTS
 test('how it looks', async ({ harbor }) => {
   test.skip(!SHOTS, 'only on request')
   mkdirSync(SHOTS!, { recursive: true })
-  const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
   for (const [name, options] of [['desktop', {}], ['phone', phone]] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const device = await harbor.device(name + colorScheme, { ...options, colorScheme })
     const page = await device.signIn()

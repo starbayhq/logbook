@@ -2,13 +2,10 @@
 import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { expect, field, type Harbor, kept, safari, status, test } from './harbor.ts'
+import { command, ENTRY, expect, field, kept, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
-const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }
-const ENTRY = 'Logs/2026-12-01-080000.md'
 const lines = (whose: string, count = 60) => Array.from({ length: count }, (_, i) => `Line ${i} of ${whose} plan for the harbor`).join('\n')
 const path = (page: Page) => page.locator('main > header .path')
-const command = async (page: Page, key: string) => { await page.keyboard.press('Control+k'); await page.keyboard.press(key) }
 const atEnd = (page: Page) => page.locator('pre').evaluate(node => node.scrollTop > 0 && node.scrollTop + node.clientHeight > node.scrollHeight - 2)
 /** Waits until it no longer scrolls. A key that comes before that can get lost. */
 const still = (node: Element) => new Promise<void>(done => {
@@ -30,7 +27,7 @@ async function review(harbor: Harbor, page: Page, count?: number) {
   await expect(status(page)).toHaveText('Saved on device')
   harbor.write(ENTRY, lines('their', count) + '\n')
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect(status(page)).toHaveText('Needs review')
 }
 
@@ -491,7 +488,7 @@ test('Undo brings back the version that was dropped', async ({ harbor }) => {
   await expect(status(page)).toHaveText('Saved on device')
   harbor.write(ENTRY, 'what they wrote\n')
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await page.getByRole('button', { name: 'Keep only the other' }).click()
   await expect(field(page)).toHaveValue('what they wrote')
   await undo.click()
@@ -513,7 +510,7 @@ test('Undo brings back what was removed in two places', async ({ harbor }) => {
   await expect(status(page)).toHaveText('Saved on device')
   rmSync(join(harbor.notes, ENTRY))
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await page.getByRole('button', { name: 'Remove it here too' }).click()
   await expect(page.locator('.row')).toHaveCount(1)
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
@@ -568,7 +565,7 @@ test('Undo of the trash says where the note is if the answer got lost', async ({
   await expect.poll(() => harbor.files().includes(ENTRY), { timeout: 20_000 }).toBe(false)
   const files = harbor.files()
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it. Synced is only about words
   await undo.press('Enter')
   await expect(page.getByText('It is in the trash by now. Open the trash to take it back.')).toBeVisible()

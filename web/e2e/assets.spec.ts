@@ -1,7 +1,7 @@
 import { utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, test } from './harbor.ts'
+import { expect, field, phone, test, wake } from './harbor.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const files = (page: Page) => page.getByRole('tabpanel', { name: 'Files' })
@@ -83,7 +83,7 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {
   for (let i = 0; i < 300; i++) harbor.write(`assets/${i}.bin`, 'x'.repeat(i))
-  const device = await harbor.device('phone', { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true })
+  const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   harbor.wire = 'cut'
@@ -119,14 +119,14 @@ test('a picture that did not come is there once the connection is back', async (
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   harbor.wire = 'cut'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect(page.locator('.sync')).toContainText('No connection')
   await page.getByRole('button', { name: /^Notes/ }).click()
   await page.locator('.row', { hasText: 'Harbor' }).click()
   const missing = page.locator('article .missing')
   await expect(missing).toHaveText(['pier.png', 'never.png'])
   harbor.wire = 'fine'
-  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await wake(page)
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(page.locator('article img[data-name="pier.png"]')).toBeVisible()
   await expect(missing).toHaveText('never.png')

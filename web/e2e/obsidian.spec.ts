@@ -2,27 +2,10 @@
 import type { Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { crc32, deflateSync } from 'node:zlib'
 import { expect, safari, field, status, test, type Harbor } from './harbor.ts'
 
-/** A picture of one color. */
-function png(width: number, height: number): Buffer {
-  const chunk = (name: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(name), data])
-    const out = Buffer.alloc(body.length + 8)
-    out.writeUInt32BE(data.length)
-    body.copy(out, 4)
-    out.writeUInt32BE(crc32(body), body.length + 4)
-    return out
-  }
-  const head = Buffer.alloc(13)
-  head.writeUInt32BE(width)
-  head.writeUInt32BE(height, 4)
-  head.set([8, 2], 8)
-  const line = Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 3).fill(Buffer.from([22, 108, 96]))])
-  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(height).fill(line)))), chunk('IEND', Buffer.alloc(0))])
-}
+/** A black picture, 640 by 240. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAoAAAADwAQAAAAC4C+hmAAAAKklEQVR42u3BMQEAAADCoPVPbQo/oAAAAAAAAAAAAAAAAAAAAAAAAICXAUvwAAEsTjcvAAAAAElFTkSuQmCC', 'base64')
 
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
@@ -78,7 +61,7 @@ function vault(harbor: Harbor): Record<string, Buffer> {
   const files: Record<string, Buffer> = {
     'Plans/Harbor.md': Buffer.from(HARBOR.replaceAll('\n', '\r\n')),
     'People/Crew.md': Buffer.from(`# Crew\n\nEveryone.\n\n## Names\n\nSam and Ines.\n\n- [ ] ask Bo\n\n${'More.\n\n'.repeat(60)}## Boats\n\nThree.\n`),
-    'Attachments/pier.png': png(640, 240),
+    'Attachments/pier.png': PNG,
     'Attachments/plan.pdf': Buffer.from(PDF),
     'Attachments/horn.mp3': Buffer.from('not really music'),
     '.obsidian/app.json': Buffer.from('{}'),

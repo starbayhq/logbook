@@ -248,6 +248,15 @@ to go on in the note that has the subject already, to put a date on decisions an
 link related notes. Two agents can change one note at the same time, and neither
 replaces what the other wrote without having read it.
 
+One note can tell all agents what they should know: who you are, where things are and where
+new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on
+every agent is told to read it before it searches. This also goes for an agent that is
+limited to some folders, so leave out what it should not know. None of them can change, move
+or delete it, or one could give orders to all others. The notes it links to are not
+protected like that. Agents follow what is in there, so paste nothing that you have not
+read. It is an ordinary note called `For my agents`, outside all folders. With another name
+or in a folder, it is not the one that agents are told of.
+
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you
 choose **Read and change**, which an agent that keeps notes for you needs, such as

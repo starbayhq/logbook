@@ -3,7 +3,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fileAddress, type Agent, type Agents, type Change } from './lib/api.ts'
-  import type { App } from './lib/app.svelte.ts'
+  import { FOR_AGENTS, type App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
@@ -97,6 +97,11 @@
     return note ? summary(bytesOf(note), path).title : fileName(path)
   }
 
+  function tell() {
+    if (app.tellAgents()) onclose()
+    else work.problem = 'Your notes are still on their way. Try again in a moment.'
+  }
+
   function visit(by: Change) {
     const { path, did, before } = by
     if (did === 'added') return void open(fileAddress(path, ''), '_blank', 'noopener')
@@ -177,6 +182,9 @@
         {:else}<li class="may">No agent can use your notes yet.</li>{/each}
       </ul>
       <div class="actions"><button class="button" {@attach was.back(ADD)} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button></div>
+      <h2>A note for all agents</h2>
+      <p>What each of them should know, such as who you are, where things are and where new ones go. Every agent is told to read it first, also one that gets only some folders. No agent can change it.</p>
+      <div class="actions"><button class="button" onclick={tell}>{app.store.paths().includes(FOR_AGENTS) ? 'Open this note' : 'Write this note'}</button></div>
       <h2>What agents changed</h2>
       {#if all.changes.some(one => one.before)}<p>Open a note to see what differs from your version, and to take yours back.</p>{/if}
       {#each all.changes as one}

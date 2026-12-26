@@ -27,13 +27,16 @@ type spent struct {
 	at   time.Time
 }
 
-// charge counts what an agent is about to put at p, and the folders on the way there, as
-// they may be new. If that is too much, it counts nothing. If nothing came of it, back
-// takes the reason and forgets it again, but not after an error of the system, because a
-// part of it may be there then.
+// charge comes before every change of an agent. It counts what is about to be put at p, and
+// the folders on the way there, as they may be new. If that is too much, it counts nothing. If
+// nothing came of it, back takes the reason and forgets it again, but not after an error of the
+// system, because a part of it may be there then.
 func (d *desk) charge(p string, size int64) (back func(error), err error) {
 	if err := d.still(); err != nil {
 		return nil, err
+	}
+	if d.owners(p) {
+		return nil, onlyOwner
 	}
 	size += int64(1+min(strings.Count(p, "/"), deepest)) * least
 	if d.free() < reserve+maxFile { // the same for every size, or an agent could find out how much is left

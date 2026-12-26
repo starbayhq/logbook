@@ -13,8 +13,9 @@ changes from elsewhere that appear at once, keeping both versions when two
 devices change one note and showing the words that differ, pictures, PDFs and
 other files, a list of them that shows which ones no note uses, passkeys, saving
 pages from the browser and from Android's share menu, and agents over MCP, which
-also look at pictures, read PDFs and add files, but cannot fill the disk. The app
-shows what they changed in a note, and one press brings your version back.
+also look at pictures, read PDFs and add files, but cannot fill the disk. One note
+tells all of them what they should know, and only you can change it. The app shows
+what they changed in the others, and one press brings your version back.
 
 Still to do:
 

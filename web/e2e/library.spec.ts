@@ -155,6 +155,17 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Trash')
   await panel.getByRole('button', { name: 'Close' }).click()
 
+  // One note tells every agent what it should know, also one that gets only some folders.
+  await agents()
+  await panel.getByRole('button', { name: 'Write this note' }).click()
+  await page.keyboard.type('Call me Ada.')
+  await expect.poll(() => harbor.read('For my agents.md')).toMatch(/## Who I am\n\nCall me Ada\.\n\n## Where/)
+  expect(await use(key, 'read', { paths: ['For my agents.md'] })).toContain('Call me Ada.')
+  await page.keyboard.press('Alt+ArrowDown')
+  await agents()
+  await panel.getByRole('button', { name: 'Open this note' }).click()
+  await expect(page.locator('main > header .path')).toHaveText('For my agents.md')
+
   // What the owner had written is shown with the change, and comes back if they want it.
   const file = 'Projects/Harbor.md', mine = harbor.read(file)!, theirs = mine.replace('at dusk', 'at dawn')
   expect(await use(key, 'edit', { path: file, edits: [{ find: 'at dusk', replace: 'at dawn' }] })).toContain('Changed')

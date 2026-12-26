@@ -76,6 +76,9 @@ const idle = (run: () => void) => { if ('requestIdleCallback' in window) request
 
 const narrow = () => matchMedia('(max-width: 639px)').matches
 
+/** The note that every agent is told to read first. The server knows it by this name. */
+export const FOR_AGENTS = 'For my agents.md'
+
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
 const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'arrive', 'enlarge',
@@ -144,7 +147,7 @@ export class App {
   hint = $state(false)
 
   /** Set by the editor. */
-  focusEditor: (end?: boolean) => void = () => {}
+  focusEditor: (at?: number) => void = () => {}
   focusSearch: () => void = () => {}
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
@@ -623,14 +626,14 @@ export class App {
   #make(target: string, from: string) {
     const path = this.#pathOf(target, from)
     if (!path || this.linked(target, from)) return this.follow(target, from) // it came from somewhere else meanwhile
-    const id = this.store.create(path, `# ${fileName(path)}\n\n`)
+    const start = `# ${fileName(path)}\n\n`, id = this.store.create(path, start)
     this.#sync.typed()
     const { state } = history
     record('replaceState', { ...state, top: this.depth() })
     record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
     this.#visit(this.store.note(id)!)
     this.reading = false
-    this.focusEditor(true)
+    this.focusEditor(start.length)
   }
 
   #visit(note: Note) {
@@ -724,7 +727,7 @@ export class App {
       const text = this.query.trim()
       this.create()
       this.type(text)
-      this.focusEditor(true)
+      this.focusEditor(text.length)
     } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', 'enter')
   }
 
@@ -1082,6 +1085,19 @@ export class App {
   }
   addAgent = (key: string, agent: Parameters<typeof addAgent>[2]) => addAgent(this.store.server.vault!, key, agent)
   removeAgent = (name: string) => removeAgent(this.store.server.vault!, name)
+
+  /** Opens the note for all agents, or begins it. False: whether there is one is not clear yet. */
+  tellAgents(): boolean {
+    if (this.visit(FOR_AGENTS)) return true
+    if (!this.#known || this.store.paths().includes(FOR_AGENTS)) return false
+    const start = `# ${fileName(FOR_AGENTS)}\n\n## Who I am\n\n`
+    const id = this.store.create(FOR_AGENTS, start + '\n\n## Where things are\n\n\n\n## How I like it\n\n\n\n## Leave alone\n\n')
+    this.#sync.typed()
+    this.#visit(this.store.note(id)!)
+    this.reading = false
+    this.focusEditor(start.length)
+    return true
+  }
 
   /** The open note gets back what was in it before. */
   putBack() {

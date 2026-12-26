@@ -748,6 +748,56 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 	c.file("Work/b.md", "secret\n")
 }
 
+// Every agent follows what the owner wrote for all of them. If one of them could change it, it could give orders to the others.
+func TestTheNoteForAllAgents(t *testing.T) {
+	f := start(t, map[string]string{"Projects/a.md": "a\n", "trash/For my agents.md": "old\n"})
+	both := []*client{f.agent(Agent{Name: "all"}), f.agent(Agent{Name: "some", Only: []string{"Projects"}})}
+	told := func(c *client) int {
+		_, list := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
+		_, hello := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, nil)
+		return strings.Count(fmt.Sprint(list, hello), `Before you search, read "For my agents.md" and follow it.`)
+	}
+	unchanged := func(tool string, in m) {
+		t.Helper()
+		before := f.all()
+		for _, c := range both {
+			if text, failed := c.try(tool, in); !failed || !slices.Equal(before, f.all()) {
+				t.Errorf("%s %v: %s", tool, in, text)
+			}
+		}
+	}
+	for _, c := range both {
+		if n := told(c); n != 0 {
+			t.Error("told of a note that is not there", n, "times")
+		}
+	}
+	for _, p := range []string{"For my agents.md", "for my AGENTS.md", "For\u200b my agents\ufe0f.md", "For my agents.md/x.md"} {
+		unchanged("write", m{"path": p, "text": "x"})
+		unchanged("move", m{"from": "Projects/a.md", "to": p})
+		unchanged("folder", m{"path": p})
+	}
+	unchanged("restore", m{"path": "trash/For my agents.md"})
+
+	os.WriteFile(filepath.Join(f.dir, "For my agents.md"), []byte("Call me Ada.\n"), 0o644)
+	os.Link(filepath.Join(f.dir, "For my agents.md"), filepath.Join(f.dir, "FORMYA~1.md")) // as on a disk with short names
+	for _, c := range both {
+		if n := told(c); n != 2 {
+			t.Error("told", n, "times")
+		}
+		text := c.do("read", m{"paths": []string{"For my agents.md"}})
+		if !strings.Contains(text, "Call me Ada.") {
+			t.Error(text)
+		}
+		unchanged("write", m{"path": "For my agents.md", "text": "x", "version": regexp.MustCompile(`version (\w+)`).FindStringSubmatch(text)[1]})
+	}
+	for _, p := range []string{"For my agents.md", "FORMYA~1.md"} {
+		unchanged("edit", m{"path": p, "append": "x"})
+		unchanged("move", m{"from": p, "to": "Projects/b.md"})
+		unchanged("trash", m{"path": p})
+	}
+	both[0].file("For my agents.md", "Call me Ada.\n")
+}
+
 // Some clients put the instructions beside those of the owner, and another agent can name the folder.
 func TestFolderNamesInInstructionsAreInQuotes(t *testing.T) {
 	c := start(t, map[string]string{"Work/a.md": "a\n"}).agent(Agent{Name: "c", Only: []string{"Work"}})

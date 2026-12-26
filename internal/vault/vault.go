@@ -1703,7 +1703,7 @@ func (v *Vault) rename(from, to, hash string) error {
 	if err := v.syncDir(path.Dir(to)); err != nil {
 		return err
 	}
-	if !v.same(mine, to) { // another program saved there already, so this is its name
+	if !v.Same(mine, to) { // another program saved there already, so this is its name
 		return ErrName
 	}
 	// Another program may have saved a new file at from since then. Take aside
@@ -1717,7 +1717,7 @@ func (v *Vault) rename(from, to, hash string) error {
 	if err := v.root.Rename(from, aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	} else if err == nil {
-		if !v.same(mine, aside) { // it goes back, and is not a part of this
+		if !v.Same(mine, aside) { // it goes back, and is not a part of this
 			if _, err := firstFree(from, path.Ext(from), func(p string) error { return link(v.root, aside, p) }); err != nil {
 				return err
 			}
@@ -1734,11 +1734,11 @@ func (v *Vault) rename(from, to, hash string) error {
 // another program does after it is found later.
 func (v *Vault) taken(p, from string) bool {
 	_, err := v.root.Lstat(p)
-	return err == nil && (p == from || !v.same(p, from))
+	return err == nil && (p == from || !v.Same(p, from))
 }
 
-// same tells whether two names are of one file.
-func (v *Vault) same(a, b string) bool {
+// Same tells whether two names are of one file.
+func (v *Vault) Same(a, b string) bool {
 	one, err := v.root.Lstat(a)
 	other, bad := v.root.Lstat(b)
 	return err == nil && bad == nil && os.SameFile(one, other)

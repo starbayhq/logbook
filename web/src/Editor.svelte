@@ -107,9 +107,9 @@
     down = scroller.scrollTop
   }
 
-  export function focus(end = false) {
+  export function focus(at?: number) {
     field.focus({ preventScroll: true })
-    if (end) field.setSelectionRange(field.value.length, field.value.length)
+    if (at !== undefined) field.setSelectionRange(at, at)
   }
 
   /** Puts the caret at this place of the text, and the text at this height of the screen. */

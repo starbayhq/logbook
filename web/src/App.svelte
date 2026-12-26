@@ -32,10 +32,10 @@
   const touch = matchMedia('(pointer: coarse)').matches
   const wide = new MediaQuery('min-width: 640px') // the list is beside the note
 
-  app.focusEditor = end => {
+  app.focusEditor = at => {
     flushSync() // the field may have been hidden by the preview
     if (app.reading) document.querySelector('article')?.focus({ preventScroll: true })
-    else editor?.focus(end)
+    else editor?.focus(at)
   }
   app.focusSearch = () => {
     if (!app.rail) app.toggleRail()

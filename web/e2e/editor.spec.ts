@@ -992,7 +992,7 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   const page = await laptop.signIn('/log?small')
   await page.evaluate(() => { // a large file takes a moment
     const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => setTimeout(resolve, 800)); return read.call(this) }
+    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
   })
   await page.getByRole('button', { name: /^Notes/ }).click()
   const row = (name: string) => page.locator('.row').filter({ hasText: name })
@@ -1002,9 +1002,11 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
   await row('Pier').click()
   await page.locator('input[type=file]').setInputFiles({ name: 'lamp.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
-  await page.waitForTimeout(100)
+  await expect(field(page)).toBeVisible()
   await page.getByRole('button', { name: /^Notes/ }).click()
   await row('Pier').click()
+  await expect(page.locator('main > header .path')).toHaveText('Pier.md')
+  await page.evaluate(() => dispatchEvent(new Event('read-it')))
   await expect.poll(() => harbor.files().filter(path => /^Logs\/2/.test(path)).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Pier.md')).toBe('the pier\n')
   expect(laptop.problems).toEqual([])

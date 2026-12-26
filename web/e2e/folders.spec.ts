@@ -83,12 +83,15 @@ test('Delete pressed again while a folder is on its way takes neither the Undo n
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Garden/Beans.md')
   let asked = 0
-  harbor.before = path => path === '/api/folder/trash' ? (asked++, new Promise(resolve => setTimeout(resolve, 600))) : undefined
+  const held = Promise.withResolvers<void>()
+  harbor.before = path => path === '/api/folder/trash' ? (asked++, held.promise) : undefined
   await row(page, 'Projects').press('Delete')
+  await expect.poll(() => asked).toBe(1)
   await page.keyboard.press('Delete')
+  held.resolve()
   await expect(row(page, 'Projects')).toHaveCount(0)
   await page.keyboard.press('Delete')
-  await page.waitForTimeout(1500)
+  await expect(toast(page)).toContainText('Moved to trash with')
   expect(asked).toBe(1)
   await expect(row(page, 'Beans')).toBeVisible()
   await toast(page).getByRole('button', { name: 'Undo' }).click()

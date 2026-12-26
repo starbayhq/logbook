@@ -269,11 +269,12 @@ test('another note is opened before the file is stored', async ({ harbor }) => {
   await page.keyboard.type('newer')
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => setTimeout(resolve, 500)); return read.call(this) }
+    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
   })
   await drop(page, { name: 'late.zip', type: '', text: 'x' })
   await page.keyboard.press('Alt+ArrowDown')
   await expect(field(page)).toHaveValue('older')
+  await page.evaluate(() => dispatchEvent(new Event('read-it')))
   await expect.poll(() => harbor.files().map(file => harbor.read(file)).join()).toMatch(/newer\n\[\[late-[0-9a-z]{4}\.zip\]\]\n/)
   await expect(field(page)).toHaveValue('older')
 })

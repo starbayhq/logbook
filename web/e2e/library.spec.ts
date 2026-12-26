@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -425,6 +425,17 @@ test('signing out asks again if words are newer than what was told', async ({ ha
   expect(laptop.problems).toEqual([])
 })
 
+async function twice(button: Locator, position?: { x: number; y: number }) {
+  const page = button.page()
+  // The second click is on whatever is there then. The page makes it, as a slow machine could bring one of the mouse too late.
+  await page.evaluate(() => Object.assign(window, { twice: new Promise<void>(done => addEventListener('click', ({ clientX, clientY }) => setTimeout(() => {
+    (document.elementFromPoint(clientX, clientY) as HTMLElement).click()
+    done()
+  }, 150), { once: true, capture: true })) }))
+  await button.click({ position })
+  await page.evaluate(() => (window as unknown as { twice: Promise<void> }).twice)
+}
+
 for (const how of ['a double click', 'Enter twice']) test(`${how} does not say yes to what nobody has read yet`, async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'before\n')
   const laptop = await harbor.device()
@@ -448,13 +459,7 @@ for (const how of ['a double click', 'Enter twice']) test(`${how} does not say y
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Sign out…' }).click()
   } else {
-    // The second click is on whatever is there then. The page makes it, as a slow machine could bring one of the mouse too late.
-    await page.evaluate(() => Object.assign(window, { twice: new Promise<void>(done => addEventListener('click', ({ clientX, clientY }) => setTimeout(() => {
-      (document.elementFromPoint(clientX, clientY) as HTMLElement).click()
-      done()
-    }, 150), { once: true, capture: true })) }))
-    await out.click()
-    await page.evaluate(() => (window as unknown as { twice: Promise<void> }).twice)
+    await twice(out)
     await expect(dialog).toContainText('Some of it is newer than a moment ago.')
   }
   // What was downloaded is what they know of. After Undo it is something else again.
@@ -474,9 +479,7 @@ for (const how of ['a double click', 'Enter twice']) test(`${how} does not say y
 test('a double click on a phone only asks', async ({ harbor }) => {
   const page = await (await harbor.device('phone', { viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true })).signIn('/')
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Sign out…' }).scrollIntoViewIfNeeded()
-  const at = (await page.getByRole('button', { name: 'Sign out…' }).boundingBox())!
-  for (const _ of 'ab') { await page.mouse.click(at.x + 9, at.y + 9); await page.waitForTimeout(150) }
+  await twice(page.getByRole('button', { name: 'Sign out…' }), { x: 9, y: 9 })
   await expect(page.getByRole('dialog')).toContainText('Every note is on the server.')
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
 })

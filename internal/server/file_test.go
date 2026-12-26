@@ -276,12 +276,16 @@ func TestABodyEndsWithTheSession(t *testing.T) {
 		}[start]
 		body = cmp.Or(body, "0123456789")
 		kind := map[bool]string{true: "application/json", false: "image/png"}[body[0] == '{']
-		conn := f.dial("POST " + start + " HTTP/1.1\r\nContent-Type: " + kind + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n")
+		conn := f.dial("POST " + start + " HTTP/1.1\r\nExpect: 100-continue\r\nContent-Type: " + kind + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n")
+		// Go sends this on the first read of the body, after the first check of the session.
+		const ready = "HTTP/1.1 100 Continue\r\n\r\n"
+		first := make([]byte, len(ready))
+		if !reads(conn, first) || string(first) != ready {
+			t.Fatalf("%s: %q", start, first)
+		}
 		io.WriteString(conn, body[:5])
 		if body[0] != '{' {
 			wait(t, "the half file", func() bool { return len(f.all()) == 2 })
-		} else {
-			time.Sleep(100 * time.Millisecond) // let the first look at the session pass
 		}
 		f.key, _ = f.state.NewKey()
 		io.WriteString(conn, body[5:])

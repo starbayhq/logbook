@@ -198,7 +198,7 @@ func TestWaitEndsWhenTheServerStops(t *testing.T) {
 	f.url = f.server.URL
 	f.signIn()
 	waits := f.wait(f.tag())
-	time.Sleep(200 * time.Millisecond)
+	wait(t, "the open window", func() bool { return f.inner.waiting.windows.Load() == 1 })
 	stop()
 	last, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

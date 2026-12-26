@@ -4,8 +4,8 @@
   import { deviceAddress, fileAddress } from './lib/api.ts'
   import { App, serviceWorker } from './lib/app.svelte.ts'
   import { label, pressed } from './lib/keys.ts'
-  import { bytesOf, isWaiting, textOf } from './lib/model.ts'
-  import { exportName, same, within } from './lib/text.ts'
+  import { bytesOf, isWaiting, textOf, titleOf } from './lib/model.ts'
+  import { exportName, isTimed, same, within } from './lib/text.ts'
   import type { Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
   import Hint from './Hint.svelte'
@@ -304,7 +304,10 @@
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
 <!-- Without room for all of it, the folders go before the name. -->
-{#snippet whole(path: string)}<span>{path.slice(0, path.lastIndexOf('/') + 1)}</span><span>{path.slice(path.lastIndexOf('/') + 1)}</span>{/snippet}
+{#snippet whole(path: string)}
+  {#if !wide.current && app.page && isTimed(path)}<span>{titleOf(app.page)}</span>
+  {:else}<span>{path.slice(0, path.lastIndexOf('/') + 1)}</span><span>{path.slice(path.lastIndexOf('/') + 1)}</span>{/if}
+{/snippet}
 
 {#if app.phase === 'sign-in'}
   <SignIn {app} />

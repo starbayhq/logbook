@@ -245,6 +245,18 @@ test('the browser does not promise to keep the notes', async ({ harbor }) => {
   await expect(page.getByRole('dialog').getByText('It said no.')).toBeInViewport()
 })
 
+test('an empty notebook leads straight to the first note', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/')
+  const start = page.getByRole('button', { name: 'Write your first note' })
+  await start.tap()
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('At sea')
+  await page.getByRole('button', { name: /the list/ }).tap()
+  await expect(start).toHaveCount(0)
+  await expect(page.locator('.row')).toContainText('At sea')
+})
+
 test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
@@ -729,6 +741,18 @@ test('the whole result can be read on a small phone', async ({ harbor }) => {
   await answer.tap()
   await expect(field(page)).toHaveValue(/= ?1787500$/)
   expect(device.problems).toEqual([])
+})
+
+test('a new note on a phone goes by its title', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await field(page).fill('# Harbor and tides\n\nAt sea.')
+  await expect(path(page)).toHaveText('Harbor and tides')
+  await path(page).tap()
+  await expect(page.getByLabel('Folder and name')).toHaveValue('Logs/Harbor and tides')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(path(page)).toHaveText(/^Logs\/\d.*\.md$/)
 })
 
 test('the end of a long path stays on the screen of a phone', async ({ harbor }) => {

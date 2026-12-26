@@ -672,9 +672,14 @@ const review = (page: Page) => page.getByRole('region', { name: 'Needs review' }
 /** Another window. While it is busy, it hears of nothing from the first one, and leaves the sync to it. */
 async function deaf(laptop: Awaited<ReturnType<Harbor['device']>>) {
   await laptop.context.addInitScript(() => {
-    const heard: (() => void)[] = []
-    const ask = fetch
+    const heard: (() => void)[] = [], waiting: (() => void)[] = []
+    const ask = fetch, { request } = LockManager.prototype
     let busy = false, away = false
+    // Its own sync would find on this device what the first window did.
+    LockManager.prototype.request = async function (...what: unknown[]) {
+      if (away && what[0] === 'logbook.sync') await new Promise<void>(resolve => { waiting.push(resolve) })
+      return request.apply(this, what as never)
+    }
     globalThis.fetch = async (...what) => {
       const answer = away ? null : await ask(...what)
       if (!answer || away) throw new TypeError('busy') // also for what it asked before
@@ -684,8 +689,8 @@ async function deaf(laptop: Awaited<ReturnType<Harbor['device']>>) {
       set onmessage(work: (event: MessageEvent) => void) { super.onmessage = event => { busy ? heard.push(() => work(event)) : work(event) } }
     }
     Object.assign(globalThis, {
-      busy: (now: boolean) => { busy = away = now; while (!busy && heard.length) heard.shift()!() },
-      online: () => { away = false },
+      busy: (now: boolean) => { busy = away = now; while (!busy && heard.length) heard.shift()!(); while (!away && waiting.length) waiting.shift()!() },
+      online: () => { away = false; while (waiting.length) waiting.shift()!() },
     })
   })
   const b = await laptop.window()

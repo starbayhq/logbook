@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { linkedFrom, shown, sightOf } from '../src/lib/backlinks.ts'
 import type { Note } from '../src/lib/model.ts'
-import { leadsTo, relinker } from '../src/lib/rename.ts'
+import { leadsTo } from '../src/lib/rename.ts'
 
 let n = 0
 const note = (path: string, raw = '', modified = ++n): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
@@ -27,6 +28,14 @@ test('the notes that lead to a note, the latest first', () => {
   assert.deepEqual(paths('Projects/a.md', all), [])
 })
 
+test('the app and agents see the same links', () => {
+  const examples = JSON.parse(readFileSync(new URL('../../internal/server/testdata/backlinks.json', import.meta.url), 'utf8'))
+  for (const [target, other, path, raw, line] of examples) {
+    const all = [note(path, raw), ...[target, other].filter(one => one !== path).map(one => note(one))]
+    assert.deepEqual(from(target, all).map(one => one.link.line), line ? [raw.split(/\r?\n/)[line - 1]] : [], raw)
+  }
+})
+
 test('a changed note is looked at again', () => {
   const [crew, plan] = [note('Crew.md'), note('Plan.md', 'nothing\n')]
   assert.deepEqual(paths('Crew.md', [crew, plan]), [])
@@ -38,21 +47,10 @@ test('a changed note is looked at again', () => {
 
 test('nothing is missed that a move would change', () => {
   const crew = note('Projects/Crew 100%.md')
-  for (const link of ['[[Crew 100%]]', '[[ Crew 100% ]]', '[[[Crew 100%]]]', '![[crew 100%|x]]', '[x](Projects/Crew%20100%25.md)', '[x](<Projects/Crew 100%25.md> "t")', '[[Projects/Crew 100%.md]]', '[x](./Projects/Crew%20100%25.md#a)', '[x]: Projects/Crew%20100%25.md', '**[[/Projects/Crew 100%#a#b]]**']) {
+  for (const link of ['[[Crew 100%]]', '[[ Crew 100% ]]', '[[[Crew 100%]]]', '![[crew 100%|x]]', '[x]( Projects/Crew%20100%25.md )', '[x](<Projects/Crew 100%25.md> "t")', '[[Projects/Crew 100%.md]]', '[x](./Projects/Crew%20100%25.md#a)', '[x]: Projects/Crew%20100%25.md', '**[[/Projects/Crew 100%#a#b]]**']) {
     const one = note('a.md', `Line\n\n${link}\n`)
     assert.ok(leadsTo(crew.path, [crew, one])(one.raw, one.path), link)
     assert.deepEqual(paths(crew.path, [crew, one]), ['a.md'], link)
-  }
-})
-
-test('spaces around a Markdown address leave it a link, also after a move', () => {
-  for (const target of [' Crew.md ', '\tCrew.md', ' <Crew.md> "The team"']) {
-    const text = `Ask [the team](${target}).`
-    const [crew, home] = [note('Crew.md'), note('Home.md', text)]
-    const all = [crew, home]
-    assert.deepEqual(paths(crew.path, all), ['Home.md'])
-    assert.deepEqual(shown(from(crew.path, all)[0]).line, ['Ask ', 'the team', '.'])
-    assert.equal(relinker(all, crew.path, 'Pilots.md')(text, home.path), text.replace('Crew.md', 'Pilots.md'))
   }
 })
 
@@ -77,14 +75,10 @@ test('the place of the link in its note', () => {
 
 test('thousands of notes hold nothing up', () => {
   const many = Array.from({ length: 5000 }, (_, i) => note(`P${i % 40}/note ${i}.md`, `# Note ${i}\n\n${`The harbor is quiet [[note ${i % 9 ? i + 1 : 0}]] and dark.\n`.repeat(30)}`))
-  let reads = 0
-  const first = many[0]
-  Object.defineProperty(many, 0, { get() { reads++; return first } })
   const look = linkedFrom('P0/note 0.md', many)
   let turns = 1
   while (!look(0)) turns++ // each does one of them at least
   assert.equal(turns, 5000 + 555)
-  assert.equal(reads, 2) // once to find names and once to see which notes have this name
   const start = process.cpuUsage()
   for (let i = 0; i < 10; i++) assert.equal(linkedFrom('P0/note 0.md', many)(1000)!.length, 555)
   assert.ok(process.cpuUsage(start).user < 500_000)

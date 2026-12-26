@@ -139,9 +139,9 @@ function between(from: string, to: string): string {
 /** The shortest [[name]] that leads from one note to the other, or name.md for a plain link.
  *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
 export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
-  // [[Map.png]] opens a picture. Only [[Map.png.md]] opens the note.
+  // [[Map.png]] opens a picture and [[Plan.md]] means Plan, so keep the ending in these names.
   const stem = bare(path)
-  if (PICTURE.test(stem) || PDF.test(stem)) plain = true
+  if (PICTURE.test(stem) || PDF.test(stem) || noteEnd(stem)) plain = true
   const end = noteEnd(path)
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]

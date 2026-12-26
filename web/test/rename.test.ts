@@ -235,8 +235,8 @@ test('a new neighbour can hide even the whole path of a note', () => {
   }
 })
 
-test('a note named like a picture or a PDF keeps its ending in a link', () => {
-  for (const name of ['Map.png', 'Plan.pdf']) {
+test('a note named like a picture, a PDF or another note keeps its ending in a link', () => {
+  for (const name of ['Map.png', 'Plan.pdf', 'Plan.md']) {
     const change = relinker([{ path: 'Monday.md' }, { path: 'Plan.md' }], 'Monday.md', name + '.md')
     assert.equal(change('See [[Monday#Start]]', 'Home.md'), `See [[${name}.md#Start]]`)
   }

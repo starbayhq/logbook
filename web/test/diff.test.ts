@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compare } from '../src/lib/diff.ts'
+import { compare, placeIn } from '../src/lib/diff.ts'
 
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
@@ -26,6 +26,14 @@ test('words still differ beside a line that was added or removed', () => {
   assert.deepEqual(said(a + '\nBuy tickets.', b), ['-Leave on *Friday* morning.', '-Buy tickets.', '+Leave on *Monday* morning.'])
   assert.deepEqual(said(a + '\nAsk Sam today', b + '\nBuy tickets.\nAsk Mae today'),
     ['-Leave on *Friday* morning.', '-Ask *Sam* today', '+Leave on *Monday* morning.', '+Buy tickets.', '+Ask *Mae* today'])
+})
+
+test('a place stays at its words', () => {
+  for (const [old, next] of [
+    ['a\nb\n|c\nd', 'x\na\nb\n|c\ny'], ['a\n|b', 'a\nx\n|b'], ['a|', 'a|\nx'], ['a|', 'x\na|'], ['|a', 'x\n|a'], ['|', '|a'],
+    ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
+    ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
+  ]) assert.equal(placeIn(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), next.indexOf('|'), old)
 })
 
 test('what is the same is shown only around it', () => {

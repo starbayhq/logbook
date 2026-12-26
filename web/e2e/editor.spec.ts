@@ -573,6 +573,48 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   expect(laptop.problems).toEqual([])
 })
 
+test('the words stay where they are while an agent writes above them', async ({ harbor }) => {
+  harbor.write('Long.md', '# Long\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n`).join(''))
+  const laptop = await harbor.device(), pilot = harbor.agent('pilot')
+  const page = await laptop.signIn('/note/Long.md')
+  const above = (word: string) => harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '# Long\n', replace: '# Long\n' + `\n${word}\n`.repeat(3) }], append: `${word}\n` })
+  const top = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top)
+  const heading = page.locator('article').getByRole('heading', { name: 'Day 20' })
+  await heading.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  let was = await top(heading)
+  await above('Fog')
+  await expect(page.locator('article')).toContainText('Fog')
+  expect(Math.abs(await top(heading) - was)).toBeLessThan(2)
+
+  await page.keyboard.press('Control+e')
+  // In the middle, and at the start, where nobody scrolled yet.
+  for (const [day, ...words] of [['Day 20', 'Rain', 'Snow'], ['Day 0', 'Hail', 'Sun']]) {
+    const line = page.locator('.paint').getByText(day)
+    await field(page).evaluate((node: HTMLTextAreaElement, day) => {
+      const at = node.value.indexOf(day + '\n') + day.length
+      node.setSelectionRange(at, at)
+    }, day)
+    await line.evaluate((node, start) => { if (start) node.closest('.scroll')!.scrollTop = 0; else node.scrollIntoView({ block: 'center' }) }, day === 'Day 0')
+    was = await top(line)
+    // The agent writes twice while the tab is behind another one, where no frames come.
+    const frames = await page.evaluateHandle(() => {
+      const { requestAnimationFrame } = window, all: FrameRequestCallback[] = []
+      window.requestAnimationFrame = one => all.push(one)
+      return () => { Object.assign(window, { requestAnimationFrame }); for (const one of all) one(0) }
+    })
+    for (const word of words) {
+      await above(word)
+      await expect(field(page)).toHaveValue(new RegExp(word))
+    }
+    await frames.evaluate(come => come())
+    expect(Math.abs(await top(line) - was)).toBeLessThan(2)
+    await page.keyboard.type('!')
+    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}!\n`))
+    await expect(status(page)).toHaveText('Synced') // or the next change of the agent would be asked about
+  }
+  expect(laptop.problems).toEqual([])
+})
+
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
   harbor.write('Long.md', `# Long\n\n${part('Lights')}\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)

@@ -5,10 +5,11 @@
   import { address as pathOf, type App } from './lib/app.svelte.ts'
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
+  import { placeIn } from './lib/diff.ts'
   import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { textOf, type Note } from './lib/model.ts'
-  import { folder, isTimed, shownAt, type Sight } from './lib/text.ts'
+  import { folder, isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
 
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
@@ -92,7 +93,7 @@
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async ({ render }) => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
-      const other = now.id !== shown.id
+      const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       shown = now
       const before = waiting
       waiting = new Map()
@@ -115,6 +116,9 @@
           show(app.sight)
           began = page.scrollTop
         }
+      } else if (held) {
+        const at = placeIn(now.text, old, held.at), found = wordAt(now.text.slice(0, at + held.word.length), at)
+        if (found?.word === held.word) show({ ...found, y: held.y })
       }
       if (app.goal) void jump()
       ready = now
@@ -197,8 +201,8 @@
     return all
   }
 
-  /** Puts that word at the height it had in the editor. */
-  function show({ word, times, y }: Sight) {
+  /** How high on the screen that word is. */
+  function heightOf({ word, times }: Pick<Sight, 'word' | 'times'>): number | undefined {
     const all = words(), text = all.map(one => one.data).join('')
     let at = text.indexOf(word)
     while (at >= 0 && times-- > 0) at = text.indexOf(word, at + word.length)
@@ -208,15 +212,29 @@
     range.setStart(one, at)
     range.setEnd(one, at + 1)
     const { top, height } = range.getBoundingClientRect()
-    page.scrollTop += top + height / 2 - y
+    return top + height / 2
   }
 
-  /** The place in the text for the first line in sight, and its height. Null: nobody has moved since the editor had it. */
-  export function sight(): [place: number, y: number] | null {
-    if (Math.abs(page.scrollTop - began) < 1) return null
+  /** Puts that word at the height it had before. */
+  function show(sight: Sight) {
+    const y = heightOf(sight)
+    if (y !== undefined) page.scrollTop += y - sight.y
+  }
+
+  /** A word in the first line in sight. It stays there while an agent changes what is above it, but not at the start of the page. */
+  function hold() {
+    const place = page.scrollTop < 1 ? null : first(), found = place && wordAt(shown.text, place[0]), y = found && heightOf(found)
+    return y ? { ...found, y } : null
+  }
+
+  /** Where the owner reads on. Null: nobody has moved since the editor had it. */
+  export function sight() { return Math.abs(page.scrollTop - began) < 1 ? null : first() }
+
+  /** The place in the text for the first line in sight, and its height. */
+  function first(): [place: number, y: number] | null {
     const box = page.getBoundingClientRect(), x = box.left + parseFloat(getComputedStyle(page).paddingLeft) + 2
     for (let y = box.top + 16; y < box.bottom; y += 16) {
-      const place = document.elementFromPoint(x, y)?.closest(OTHER) ? 0 : placeAt(x, y)
+      const there = document.elementFromPoint(x, y), place = page.contains(there) && !there!.closest(OTHER) ? placeAt(x, y) : 0
       if (place) return [place, y]
     }
     return null
@@ -236,7 +254,7 @@
       if (one === end) break
       before += one.data
     }
-    return shownAt(text, before + end.data.slice(0, offset), end.data.slice(offset))
+    return shownAt(shown.text, before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
   async function copy(code: Element) {

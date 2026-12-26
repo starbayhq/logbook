@@ -143,6 +143,8 @@ adds nothing to the files.
 
 A note that an agent wrote last says so in the list and above the note, such as **by
 pilot**. Press the words above the note to see what agents changed since you wrote in it.
+When an agent changes the note that you have open, the words that you read or write stay
+where they are on the screen.
 
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
 said before: when, who wrote it, and what differs from now. **As it was** means that

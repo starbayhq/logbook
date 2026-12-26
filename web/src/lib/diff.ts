@@ -36,6 +36,29 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   return out.concat(a.slice(a.length - end).map(text => [' ', text]))
 }
 
+/** Where a place in the old text is in the next one: at the same words, or where they were. */
+export function placeIn(next: string, old: string, at: number): number {
+  let start = 0, to = 0, gone = '', come = '' // where the lines begin that changed in a row, and what they said and say
+  for (const [kind, line] of way(old.split('\n'), next.split('\n'), { pairs: MOST })) {
+    if (kind === '-') gone += line + '\n'
+    else if (kind === '+') come += line + '\n'
+    else {
+      if (at < start + gone.length) break
+      start += gone.length
+      to += come.length
+      gone = come = ''
+      if (at <= start + line.length) return to + at - start
+      start += line.length + 1
+      to += line.length + 1
+    }
+  }
+  at -= start
+  let head = 0, tail = 0
+  while (head < at && gone[head] === come[head]) head++
+  while (tail < Math.min(gone.length, come.length) - head && gone.at(-1 - tail) === come.at(-1 - tail)) tail++
+  return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
+}
+
 const words = (text: string) => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^]/gu) ?? []
 
 /** Two lines with the words that differ, or null if they have little in common. */

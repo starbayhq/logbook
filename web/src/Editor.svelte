@@ -5,6 +5,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
+  import { placeIn } from './lib/diff.ts'
   import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
@@ -72,7 +73,8 @@
     if (other && hidden) away = true
     if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
     if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: down })
-    const old = field.value
+    settle?.() // no frame came since the last change, as in a tab behind another one
+    const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
     let { selectionStart: from, selectionEnd: to } = field
     let top = down
     field.value = value = next
@@ -81,23 +83,22 @@
       from = Math.min(place?.start ?? (end ? next.length : 0), next.length)
       to = Math.min(place?.end ?? from, next.length)
       top = place?.top ?? (end ? Infinity : 0)
-    } else {
-      // Keep the caret at the same words.
-      let head = 0
-      while (head < old.length && head < next.length && old[head] === next[head]) head++
-      let tail = 0
-      while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail] === next[next.length - 1 - tail]) tail++
-      const move = (at: number) => at <= head ? at : at >= old.length - tail ? at + next.length - old.length : head
-      from = move(from)
-      to = move(to)
-    }
+    } else [from, to] = [from, to].map(at => placeIn(next, old, at)) // the caret stays at the same words
     shown = nextId
     names = []
     field.setSelectionRange(from, to)
     down = top
-    requestAnimationFrame(() => { scroller.scrollTop = Math.min(down, scroller.scrollHeight) })
+    settle = () => {
+      settle = null
+      scroller.scrollTop = Math.min(down, scroller.scrollHeight)
+      const at = seen ? placeIn(next, old, seen.at) : 0
+      if (seen && next.startsWith(seen.word, at)) down = scroller.scrollTop += height(at) - seen.y // and the words stay on the screen
+    }
+    requestAnimationFrame(() => settle?.())
     look()
   }
+  /** The rest of the last change, for when the new text is painted. */
+  let settle: (() => void) | null = null
 
   export function sheet() { return paper }
 
@@ -129,10 +130,10 @@
     return range.getBoundingClientRect().bottom - 12
   }
 
-  /** Words for the preview to show at the same height: those at the caret, or if that is out of
-   *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes further down. */
-  export function sight(): Sight | null {
-    const { top, bottom } = scroller.getBoundingClientRect(), caret = field.value ? height(field.selectionEnd) : 0, start = scroller.scrollTop < 1
+  /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of
+   *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down. */
+  export function sight(writing = false): Sight & { at: number } | null {
+    const { top, bottom } = scroller.getBoundingClientRect(), caret = field.value ? height(field.selectionEnd) : 0, start = !writing && scroller.scrollTop < 1
     let from = 0, to = field.value.length
     if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) from = to = Math.max(0, field.selectionEnd - 100)
     else if (start) return null

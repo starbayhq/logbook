@@ -594,15 +594,22 @@ func (d *desk) read(in struct {
 		from, to := 0, len(lines)
 		if in.Heading != "" {
 			from, to, err = section(lines, in.Heading)
-			if errors.As(err, &missing) && len(in.Paths) > 1 {
-				fmt.Fprintf(&out, "%s %s: %s\n", mark, p, clip(string(missing), 0))
-				continue
-			}
-			if err != nil {
-				return "", err
-			}
 		}
-		from = min(max(from, in.Line-1), to)
+		if err == nil && in.Line > to {
+			what := "note"
+			if in.Heading != "" {
+				what = "section"
+			}
+			err = advice(fmt.Sprintf("This %s ends at line %d.", what, to))
+		}
+		if errors.As(err, &missing) && len(in.Paths) > 1 {
+			fmt.Fprintf(&out, "%s %s: %s\n", mark, p, clip(string(missing), 0))
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		from = max(from, max(1, in.Line)-1)
 		end, size := from, out.Len()
 		for end < to && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
@@ -994,21 +1001,26 @@ func section(lines []string, heading string) (from, to int, err error) {
 	case len(names) == 0:
 		return 0, 0, advice("The note has no headings.")
 	case len(found) == 0:
-		return 0, 0, advice("There is no such heading. The headings are: " + few(names, " | "))
+		return 0, 0, advice(fmt.Sprintf("There is no such heading. Headings from the note: %q", few(names)))
 	case len(found) > 1:
-		return 0, 0, advice("More than one heading has this name, at lines " + few(found, ", ") + ". Use line or edits instead.")
+		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Use line or edits instead.")
 	}
 	return from, to, nil
 }
 
-// few joins at most 100 of them, and only the start of a long one.
-func few(all []string, between string) string {
+// Leave room to quote the headings. One control character can take four bytes.
+func few(all []string) []string {
 	some := slices.Clone(all[:min(len(all), 100)])
+	size := 0
 	for i, one := range some {
 		some[i] = clip(one, 0)
+		if size += len(some[i]); size > maxAnswer/5 {
+			some = some[:i]
+			break
+		}
 	}
 	if len(all) > len(some) {
 		some = append(some, "and more")
 	}
-	return strings.Join(some, between)
+	return some
 }

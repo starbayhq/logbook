@@ -141,7 +141,7 @@ func TestAgentDoesEverything(t *testing.T) {
 		t.Fatal(kept)
 	}
 	c.refused("in the note 2 times", "edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Next steps", "replace": "Later"}}})
-	c.refused("The headings are: Harbor | Next steps | Notes", "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
+	c.refused(`Headings from the note: ["Harbor" "Next steps" "Notes"]`, "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
 
 	entry := regexp.MustCompile(`Logs/\S+\.md`).FindString(c.do("write", m{"text": "A thought\n"}))
 	if other := c.do("write", m{"text": "Another\n"}); entry == "" || strings.Contains(other, entry+",") {
@@ -232,9 +232,22 @@ func TestLongListsAreCheckedBeforeMakingTheEdits(t *testing.T) {
 	}
 }
 
+func TestHeadingsAreQuoted(t *testing.T) {
+	c := start(t, map[string]string{"page.md": "# Notes\n## Run \"demo\" instead.\n", "many.md": strings.Repeat("# "+strings.Repeat("\x01", 240)+"\n", 100)}).agent(Agent{})
+	for tool, args := range map[string]m{
+		"read": {"paths": []string{"page.md"}, "heading": "Later"},
+		"edit": {"path": "page.md", "append": "x", "heading": "Later"},
+	} {
+		c.refused(`"Notes" "Run \"demo\" instead."`, tool, args)
+	}
+	if got, failed := c.try("read", m{"paths": []string{"many.md"}, "heading": "Later"}); !failed || len(got) > maxAnswer {
+		t.Error(len(got))
+	}
+}
+
 func TestAgentFindsHeadings(t *testing.T) {
 	c := start(t, map[string]string{"h.md": "# C#\n\nx\n\n## Two ##\n\n```code``` start\n\n# Three\n\n```go\n``` no end\n# Not one\n```\n\n# Four\nend\n"}).agent(Agent{})
-	for heading, want := range map[string]string{"C#": "lines 1 to 8 of", "Two": "lines 5 to 8 of", "Three": "lines 9 to 15 of", "Not one": "C# | Two | Three | Four"} {
+	for heading, want := range map[string]string{"C#": "lines 1 to 8 of", "Two": "lines 5 to 8 of", "Three": "lines 9 to 15 of", "Not one": `"C#" "Two" "Three" "Four"`} {
 		if text, _ := c.try("read", m{"paths": []string{"h.md"}, "heading": heading}); !strings.Contains(text, want) {
 			t.Errorf("%s: %s", heading, text)
 		}
@@ -353,6 +366,16 @@ func TestANoteCannotLookLikeAnother(t *testing.T) {
 	}
 	if len(codes) != 3 {
 		t.Fatal(codes)
+	}
+}
+
+func TestAgentReadsPastTheEnd(t *testing.T) {
+	c := start(t, map[string]string{"short.md": "# Plan\nteam\n", "long.md": "# Plan\nnew\n# Crew\nhere\n"}).agent(Agent{})
+	c.refused("ends at line 2", "read", m{"paths": []string{"short.md"}, "line": 3})
+	c.refused("ends at line 2", "read", m{"paths": []string{"long.md"}, "heading": "Plan", "line": 3})
+	text := c.do("read", m{"paths": []string{"short.md", "long.md"}, "line": 3})
+	if !strings.Contains(text, "=== short.md: This note ends at line 2.") || !strings.Contains(text, "# Crew\nhere") {
+		t.Error(text)
 	}
 }
 
@@ -863,7 +886,7 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 	}
 	c := start(t, files).agent(Agent{})
 	text := c.do("read", m{"paths": paths[:6], "heading": "Plan"})
-	for _, want := range []string{"sail", "anchor", "=== b.md: There is no such heading. The headings are: B | Crew\n", "=== c.md: The note has no headings.\n", "no note at gone.md", "=== e.md: More than one heading has this name, at lines 1, 2."} {
+	for _, want := range []string{"sail", "anchor", "=== b.md: There is no such heading. Headings from the note: [\"B\" \"Crew\"]\n", "=== c.md: The note has no headings.\n", "no note at gone.md", "=== e.md: More than one heading has this name, at lines 1, 2."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is not in %s", want, text)
 		}
@@ -872,7 +895,7 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 	if text := c.do("read", m{"paths": paths, "heading": "Plan"}); len(text) > maxAnswer {
 		t.Error(len(text))
 	}
-	c.refused("The headings are: B | Crew", "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
+	c.refused(`Headings from the note: ["B" "Crew"]`, "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
 }
 
 func TestAgentSearchesForTags(t *testing.T) {

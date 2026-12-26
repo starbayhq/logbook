@@ -339,8 +339,9 @@ sends nothing anywhere.
 ## Two devices, one note
 
 While Logbook is in view, a change from another device or an agent appears at
-once. For changes by other programs, Logbook looks about every three
-seconds, or up to 25 seconds apart when there are very many notes.
+once, and only what changed is sent. For changes by other programs, Logbook
+looks about every three seconds, or up to 25 seconds apart when there are very
+many notes.
 
 A save says which version it was made from. If the file has changed since, the
 server writes nothing, and the app shows which lines and words differ and asks

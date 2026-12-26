@@ -122,6 +122,8 @@ Notes are Markdown, and some things are quicker to write:
   place, the files come first.
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
+- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all
+  chosen ones, up or down.
 - A web address that you paste over chosen words makes them a link.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on

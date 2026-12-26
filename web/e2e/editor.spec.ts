@@ -123,6 +123,19 @@ test('a list ends with an empty line, several tasks change together, and code st
   await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue(/^- \[x\] pack\n\n {2}- \[x\] bring/)
 
+  await field(page).fill('\n- a\n- b\n- c')
+  await page.keyboard.press('Shift+ArrowUp')
+  for (const moved of ['\n- b\n- c\n- a', '- b\n- c\n\n- a', '- b\n- c\n\n- a']) { // there is nothing above it any more
+    await page.keyboard.press('Alt+Shift+ArrowUp')
+    await expect(field(page)).toHaveValue(moved)
+  }
+  for (const moved of ['\n- b\n- c\n- a', '\n- a\n- b\n- c', '\n- a\n- b\n- c']) {
+    await page.keyboard.press('Alt+Shift+ArrowDown')
+    await expect(field(page)).toHaveValue(moved)
+  }
+  await page.keyboard.type('!') // the same words are chosen
+  await expect(field(page)).toHaveValue('\n- a\n- b!')
+
   const code = '~~~sh\n[] words\n> status\n- one\n2 + 2 ='
   await field(page).fill('')
   await page.keyboard.type(code)

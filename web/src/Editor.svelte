@@ -168,12 +168,25 @@
   }
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
+  /** Where the line with the caret begins and ends, or all lines that are chosen. */
+  function whole(): [from: number, to: number] {
+    const [v, s, e] = at()
+    return [s && v.lastIndexOf('\n', s - 1) + 1, (v + '\n').indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e)]
+  }
+  /** These lines change places with the one above or below. */
+  function moveLines(by: number) {
+    const [v, s, e] = at(), [from, to] = whole()
+    if (by < 0 ? !from : to === v.length) return
+    const start = by < 0 ? v.slice(0, from - 1).lastIndexOf('\n') + 1 : from, middle = by < 0 ? from : to + 1
+    const end = by < 0 ? to : (v + '\n').indexOf('\n', middle), moved = by < 0 ? start - middle : end + 1 - middle
+    apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] })
+  }
   /** Makes this line a task, or ticks it. Of several, those that are none become tasks first, and then all are ticked together. */
   export function task() {
-    const [v, s, e] = at(), last = e > s && v[e - 1] === '\n' ? e - 1 : e
-    if (!v.slice(s, last).includes('\n')) return apply(toggleTask(v, s))
-    const from = s && v.lastIndexOf('\n', s - 1) + 1, to = (v + '\n').indexOf('\n', last)
-    const lines = v.slice(from, to).split('\n'), changes = lines.map(line => line.trim() ? toggleTask(line, 0) : undefined)
+    const [v, s] = at(), [from, to] = whole()
+    const lines = v.slice(from, to).split('\n')
+    if (lines.length === 1) return apply(toggleTask(v, s))
+    const changes = lines.map(line => line.trim() ? toggleTask(line, 0) : undefined)
     const make = changes.some(one => one && one.from === one.to), tick = changes.some(one => one?.insert === 'x') ? 'x' : ' '
     const insert = lines.map((line, i) => {
       const one = changes[i]
@@ -315,8 +328,13 @@
   }
 
   function keys(event: KeyboardEvent) {
-    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
+    if (event.isComposing || event.ctrlKey || event.metaKey) return
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (by && event.altKey && event.shiftKey) {
+      event.preventDefault()
+      return moveLines(by)
+    }
+    if (event.altKey) return
     if (offered() && !event.shiftKey && (by || event.key === 'Tab' || event.key === 'Escape')) {
       event.preventDefault()
       if (by) picked = (picked + by + names.length) % names.length

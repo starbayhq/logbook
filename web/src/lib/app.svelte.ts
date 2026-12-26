@@ -406,7 +406,7 @@ export class App {
     this.#wants()
     this.open = id
     this.page = id ? this.store.note(id) : undefined
-    this.typed = false
+    this.typed = id !== null && this.store.isTyped(id)
     this.#blank = id === null
     if (!id) this.reading = false // a blank page is for writing
     this.into = null
@@ -734,7 +734,6 @@ export class App {
       if (isBlank(text)) return
       this.#sheet.id = this.store.create(freePath(this.#newPath(), this.store.paths()), text)
       this.#show(this.#sheet.id)
-      this.typed = true
     }
     this.#wants()
     this.typing = true

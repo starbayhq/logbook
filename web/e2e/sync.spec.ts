@@ -415,6 +415,30 @@ test('two windows of one device', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('returning to words that did not fit never calls them saved', async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  const page = await (await harbor.device()).signIn()
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'notes') throw new DOMException('No room', 'QuotaExceededError')
+      return put.apply(this, args)
+    }
+    addEventListener('room', () => { IDBObjectStore.prototype.put = put })
+  })
+  await field(page).fill('one last thought')
+  await expect(status(page)).toHaveText('Not saved')
+  await page.waitForTimeout(550) // 'Saving' while typing has had its time
+  await newNote(page)
+  await page.locator('.row').first().click()
+  await expect(field(page)).toHaveValue('one last thought')
+  expect(await status(page).textContent()).toBe('Not saved')
+  await page.evaluate(() => dispatchEvent(new Event('room')))
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(ENTRY)).toBe('one last thought\n')
+})
+
 for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('the storage of the device is full' + where, async ({ harbor }) => {
   const laptop = await harbor.device()
   await laptop.smallWindows()

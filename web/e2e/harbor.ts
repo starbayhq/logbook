@@ -219,12 +219,16 @@ export const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event(
 
 /** Holds one kind of request until it is let go. */
 export function hold(harbor: Harbor, path: string) {
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
-  const asked = new Promise<void>(resolve => {
-    harbor.before = url => { if (url === path) { resolve(); return held } }
-  })
-  return { asked, go }
+  const held = Promise.withResolvers<void>()
+  const asked = Promise.withResolvers<void>()
+  let calls = 0
+  harbor.before = url => {
+    if (url !== path) return
+    calls++
+    asked.resolve()
+    return held.promise
+  }
+  return { asked: asked.promise, go: held.resolve, count: () => calls }
 }
 
 /** From now on a file takes until the call of what this gives back, as a large one does. */

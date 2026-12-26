@@ -214,8 +214,7 @@ test('a slow or refused file holds nothing up', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  let release = () => {}
-  const held = new Promise<void>(resolve => { release = resolve })
+  const { promise: held, resolve: release } = Promise.withResolvers<void>()
   await page.route(/api\/file.*slow/, async route => { await held; await route.continue() })
   await page.route(/api\/file.*refused/, route => route.fulfill({ status: 413, body: 'a proxy says no' }))
   await drop(page, { name: 'slow.zip', type: '', text: 'slow' })
@@ -311,28 +310,6 @@ test('two windows send a file once', async ({ harbor }) => {
   await expect(waiting(b)).toHaveText('Synced')
   await expect.poll(() => assets(harbor).length).toBe(1)
   expect(sent).toHaveLength(1)
-})
-
-test('the storage of an older Logbook is kept', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const { page } = laptop
-  await page.goto('/healthz')
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open('logbook', 1)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('notes', { keyPath: 'id' }).put({ id: 'one', path: 'Logs/2026-12-01-080000.md', base: null, raw: '', draft: 'never sent', rev: 1, modified: 1 })
-      request.result.createObjectStore('device').put('one', 'open')
-    }
-    request.onsuccess = () => { request.result.close(); resolve() }
-    request.onerror = () => reject(request.error)
-  }))
-  await laptop.signIn()
-  await expect(field(page)).toHaveValue('never sent')
-  await drop(page, { name: 'new.zip', type: '', text: 'x' })
-  await expect(field(page)).toHaveValue(/^never sent\n\[\[new-....\.zip\]\]\n$/)
-  await expect(waiting(page)).toHaveText('Synced')
-  expect(harbor.read('Logs/2026-12-01-080000.md')).toMatch(/^never sent\n\[\[new-....\.zip\]\]\n\n$/)
-  expect(assets(harbor)).toHaveLength(1)
 })
 
 // Pictures for people to look at: SHOTS=folder.

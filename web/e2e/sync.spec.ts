@@ -688,8 +688,7 @@ test('a text that is too large is made short while the server looks at it', asyn
   harbor.write(ENTRY, 'before\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
+  const { promise: held, resolve: go } = Promise.withResolvers<void>()
   let asked = false
   await page.route('**/api/save', async route => {
     asked = true

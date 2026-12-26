@@ -18,11 +18,9 @@ export class Db {
     if (this.#erased) throw new Error('This device was signed out')
     this.#open ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('logbook', 2)
-      request.onupgradeneeded = ({ oldVersion }) => {
-        if (oldVersion < 1) {
-          request.result.createObjectStore('notes', { keyPath: 'id' })
-          request.result.createObjectStore('device')
-        }
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('notes', { keyPath: 'id' })
+        request.result.createObjectStore('device')
         request.result.createObjectStore('files', { keyPath: 'name' })
       }
       request.onerror = () => reject(request.error)

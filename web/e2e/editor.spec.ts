@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { command, expect, field, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
+import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
 import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
@@ -576,9 +576,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   harbor.write('Old pier.md', 'x\n')
   harbor.write('assets/pier at dawn.png', 'x')
   harbor.write('assets/old/pier plan.pdf', 'x')
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
-  harbor.before = path => path === '/api/files' ? held : undefined
+  const { go } = hold(harbor, '/api/files')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const names = page.getByRole('option')
@@ -882,8 +880,7 @@ test('the settings have a section for each thing, and Esc goes one step back', a
 test('Esc waits for the key of a new agent, and closing the settings leaves none behind', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
+  const { promise: held, resolve: go } = Promise.withResolvers<void>()
   harbor.before = (path, body) => path === '/api/agents' && body ? held : undefined
   await page.keyboard.press('Control+,')
   await page.getByRole('tab', { name: 'Agents' }).click()

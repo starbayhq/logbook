@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { ENTRY, expect, field, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, type Harbor } from './harbor.ts'
+import { ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
@@ -227,34 +227,27 @@ test('the sections of the settings do one thing at a time, and nothing once they
     await panel.getByRole('tab', { name: section }).click()
   }
   const NO_ANSWER = 'The server does not answer. This needs a connection, so try again later.'
-  /** Holds what goes to this path until the returned function lets it go. */
-  const hold = (path: string) => {
-    let go = () => {}, asked = 0
-    const held = new Promise<void>(resolve => { go = resolve })
-    harbor.before = one => one === path ? (asked++, held) : undefined
-    return { go, asked: () => asked }
-  }
 
   // Pressed twice, it is asked for once.
   await open('Agents')
   await panel.getByRole('button', { name: 'Remove one' }).click()
-  const removing = hold('/api/agents/remove')
+  const removing = hold(harbor, '/api/agents/remove')
   await panel.getByRole('button', { name: 'Remove', exact: true }).evaluate((node: HTMLButtonElement) => { node.click(); node.click() })
-  await expect.poll(removing.asked).toBe(1)
+  await expect.poll(removing.count).toBe(1)
   await expect(panel.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled()
   removing.go()
   await expect(panel.locator('li .title')).toHaveText(['two'])
-  expect(removing.asked()).toBe(1)
+  expect(removing.count()).toBe(1)
 
   // The key of a new agent comes when its section is closed. It is shown nowhere.
   await panel.getByRole('button', { name: 'Add an agent…' }).click()
   await panel.getByLabel('Name', { exact: true }).fill('late')
   await panel.getByRole('radio', { name: 'All notes' }).check()
   await panel.getByLabel('Your access key').fill(harbor.key)
-  const adding = hold('/api/agents')
+  const adding = hold(harbor, '/api/agents')
   const answer = page.waitForResponse(one => one.url().endsWith('/api/agents') && one.request().method() === 'POST')
   await page.keyboard.press('Enter')
-  await expect.poll(adding.asked).toBe(1)
+  await expect.poll(adding.count).toBe(1)
   await open('General')
   adding.go()
   const { key } = await (await answer).json()
@@ -272,9 +265,9 @@ test('the sections of the settings do one thing at a time, and nothing once they
   await expect(panel.getByRole('alert')).toHaveText(NO_ANSWER)
   await expect(panel.locator('.list').getByRole('alert')).toHaveCount(0) // which can be long
   harbor.wire = 'fine'
-  const taking = hold('/api/folder/restore')
+  const taking = hold(harbor, '/api/folder/restore')
   await back.click()
-  await expect.poll(taking.asked).toBe(1)
+  await expect.poll(taking.count).toBe(1)
   await panel.getByRole('button', { name: 'Close' }).click()
   harbor.wire = 'lose answers'
   taking.go()
@@ -725,8 +718,7 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   writeSample(harbor.notes)
   const laptop = await harbor.device('laptop', { serviceWorkers: 'block' })
   const page = await laptop.signIn()
-  let go = () => {}
-  const held = new Promise<void>(resolve => { go = resolve })
+  const { promise: held, resolve: go } = Promise.withResolvers<void>()
   await page.route(/assets\/preview-.*\.js/, async route => { await held; await route.continue() })
   const asked = page.waitForRequest(/assets\/preview-.*\.js/)
   await page.goto('/note/Projects/Crew.md')

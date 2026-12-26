@@ -1061,9 +1061,12 @@ test('another program takes a note out of the trash before this device looks', a
     await route.fulfill({ response: answer })
   })
   await page.locator('.row', { hasText: 'one' }).click()
+  const trashed = page.waitForResponse('**/api/trash')
   await command(page, 'd')
   await expect(page.locator('.row')).toHaveCount(1)
-  await expect(page.locator('.row')).toHaveCount(2, { timeout: 15_000 })
+  await trashed
+  await wake(page) // the server may not have seen that the note was away, and then says nothing
+  await expect(page.locator('.row')).toHaveCount(2)
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.files()).toEqual([ENTRY, 'Logs/2026-12-02-080000.md'])
   expect(laptop.problems).toEqual([])

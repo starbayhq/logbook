@@ -81,13 +81,9 @@ export function pattern(query: string, list = false): RegExp | undefined {
   if (all.length) return new RegExp(`(${all.join('|')})`, 'gi')
 }
 
-/** The list makes each pattern once for all its rows. */
-type Query = string | RegExp | undefined
-
 /** The first line with one of the words in it, cut around the word and without its Markdown.
  *  The line with the title says nothing new, so the next one is better. */
-export function snippet(raw: string, query: Query, title = ''): string {
-  const mark = typeof query === 'string' ? pattern(query) : query
+export function snippet(raw: string, mark: RegExp | undefined, title = ''): string {
   if (!mark) return ''
   mark.lastIndex = 0
   for (let times = 0; times < 9; times++) {
@@ -105,8 +101,7 @@ export function snippet(raw: string, query: Query, title = ''): string {
 }
 
 /** The line cut into parts, to mark the words that were found. */
-export function parts(line: string, query: Query): { text: string; hit: boolean }[] {
-  const mark = typeof query === 'string' ? pattern(query, true) : query
+export function parts(line: string, mark: RegExp | undefined): { text: string; hit: boolean }[] {
   if (!mark) return [{ text: line, hit: false }]
   return line.split(mark).map((text, i) => ({ text, hit: i % 2 === 1 })).filter(part => part.text)
 }

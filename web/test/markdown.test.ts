@@ -117,19 +117,20 @@ test('search', () => {
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])
-  assert.equal(snippet('Buy rope\nfor the Harbor\nx', 'harbor'), 'for the Harbor')
-  assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', 'harbor', 'The Harbor'), 'ask the harbor office')
-  assert.equal(snippet('# Harbor\n\nnothing', 'harbor', 'Harbor'), '') // the title is there already
-  assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), 'harbor'), '…' + 'x '.repeat(15) + 'harbor ' + ('y '.repeat(57)).trim())
-  assert.deepEqual(parts('a.b a+b', 'A+B').map(p => p.hit), [false, true])
-  assert.equal(parts('a', '#' + 'a'.repeat(100_000)).length, 1) // a link in a note can ask for it
+  const harbor = pattern('harbor')
+  assert.equal(snippet('Buy rope\nfor the Harbor\nx', harbor), 'for the Harbor')
+  assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', harbor, 'The Harbor'), 'ask the harbor office')
+  assert.equal(snippet('# Harbor\n\nnothing', harbor, 'Harbor'), '') // the title is there already
+  assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), harbor), '…' + 'x '.repeat(15) + 'harbor ' + ('y '.repeat(57)).trim())
+  assert.deepEqual(parts('a.b a+b', pattern('A+B', true)).map(p => p.hit), [false, true])
+  assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), true)).length, 1) // a link in a note can ask for it
 })
 
 test('words are marked on the page as in the list, and a tag alone marks nothing', () => {
   const query = 'port PORTER #bay [ *', line = 'Porter [* at the port'
   const matches = [...line.matchAll(pattern(query)!)].map(one => one[0])
   assert.deepEqual(matches, ['Porter', '[', '*', 'port'])
-  assert.deepEqual(parts(line, query).filter(part => part.hit).map(part => part.text), matches)
+  assert.deepEqual(parts(line, pattern(query, true)).filter(part => part.hit).map(part => part.text), matches)
   assert.equal(pattern('#bay'), undefined)
   const mark = pattern('port')
   for (const _ of 'ab') assert.equal(snippet('Chart\nThe port at night', mark), 'The port at night')
@@ -158,7 +159,7 @@ test('tags', () => {
   assert.equal(all('fuel #'), 'sea3 2026-121 air1 facade1 land1 sea/fish1 seaside1 नमस्ते1')
   assert.deepEqual(['#SEA', '#sea ', 'sea', '#12', ''].map(all), ['sea/fish1 seaside1', '', '', '', ''])
   assert.equal(search([...notes, newNote('f', 'f.md', '( #/etc )', 1)], '#').length, 6) // not only the one that begins with a /
-  assert.equal(snippet('Fuel\nfrom [a](b) #sea', '#sea'), '')
+  assert.equal(snippet('Fuel\nfrom [a](b) #sea', pattern('#sea')), '')
   assert.match(paint('- a #sea/fish, b#no'), /<span class="md-tag">#sea\/fish<\/span>, b#no/)
   assert.match(paint('https://a.example/#x'), /md-url/)
 })

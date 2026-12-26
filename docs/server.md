@@ -32,10 +32,9 @@ sudo install -d -m 700 -o you /srv/notes
 ```
 
 Open the unit with `sudoedit /etc/systemd/system/logbook.service`. Set `User` to
-the user who owns the notes, and the notes folder in `ExecStart`, in `BindPaths` and
-in `RequiresMountsFor`. If the folder is on a disk of its own, the last one keeps
-Logbook from starting without it. Then close the notes to other users of the server,
-and start it:
+the user who owns the notes. Put the folder with the notes in `ExecStart`, `BindPaths`
+and `RequiresMountsFor`. If it is on a disk of its own, the last one makes Logbook wait
+for that disk. Then close the notes to other users of the server, and start it:
 
 ```sh
 sudo chmod 700 /srv/notes
@@ -60,11 +59,11 @@ Run this as the user in the unit, or with `sudo`.
 logbook key --state /var/lib/logbook
 ```
 
-It prints the key once. Keep it in your password manager. The same command
-makes a new key later. It signs every device out and removes every passkey, so that
-nobody who got in before can come back with one. Sign in with the new key and add
-your passkeys again. A download that is running still finishes, and agents keep
-their keys.
+It prints the key once. Keep it in your password manager. The same command makes a new
+key later. It signs every device out and removes every passkey, so that nobody who got
+in before can come back with one. The notes that are on a device stay there. Sign in
+with the new key and add your passkeys again. A download that is running still finishes,
+and agents keep their keys.
 
 ## HTTPS
 
@@ -95,8 +94,8 @@ http to https, sign in with the access key and add the passkeys again.
 With Caddy, `reverse_proxy 127.0.0.1:1248` in a site of its own is enough.
 Another proxy must pass on the `Host` header, set `X-Forwarded-Proto` to `https`
 and let requests of 50 MB through, which can take a slow phone half an hour. In
-nginx that is `client_max_body_size 50m`. The names of files that you add are in
-the addresses, so they show up in its log if it keeps one. It must not ask for a
+nginx that is `client_max_body_size 50m`. Some addresses have the name of a note or a
+file in them, so these show up in its log if it keeps one. It must not ask for a
 password of its own (Basic auth), because that takes the header the app needs.
 
 Passkeys need the exact address too. If the proxy changes `Host`, leaves out its
@@ -112,10 +111,9 @@ seconds to appear.
 
 ## Add an agent
 
-Use Settings > Agents in the app. Choose **Read and change** for an agent that
-also writes, such as Pilot, or it can only read. Or do it here, again as the user
-in the unit. Pilot needs `--write`. Without it, an agent can only read. Without
-`--only Projects`, it gets all notes:
+Use Settings > Agents in the app, or do it here, again as the user in the unit. An
+agent that also writes, such as Pilot, needs **Read and change** there and `--write`
+here. With `--only Projects` it gets just that folder:
 
 ```sh
 logbook agent add pilot --write --state /var/lib/logbook
@@ -155,11 +153,12 @@ sudo systemctl restart logbook
 ## Back up
 
 Sync is not a backup: a mistake reaches every device too. Copy both folders
-every day, and keep the copies on another machine. Logbook can keep running. With
-`umask`, other users of the server cannot read the copy.
+every day, and keep the copies on another machine. Logbook can keep running, but a note
+that moves at that moment can be missing in the copy. If that must not happen, stop it
+first. With `umask`, other users of the server cannot read the copy.
 
 ```sh
-sudo sh -c 'umask 077; tar -C / -czf logbook-$(date +%F).tar.gz srv/notes var/lib/logbook'
+sudo sh -c 'umask 077; tar -C / -czf logbook-$(date +%F-%H%M).tar.gz srv/notes var/lib/logbook'
 ```
 
 The state has what your notes said before they changed, so keep it as private as the
@@ -174,13 +173,14 @@ backup gets mixed into the history of your notes:
 sudo systemctl stop logbook
 sudo mv /srv/notes /srv/notes.old       # if there is one
 sudo mv /var/lib/logbook /var/lib/logbook.old   # the same
-sudo tar -C / -xpzf logbook-2027-01-31.tar.gz
+sudo tar -C / -xpzf logbook-2027-01-31-0900.tar.gz
 sudo systemctl enable --now logbook
 curl http://127.0.0.1:1248/healthz     # says ok
 ```
 
 After a restore, every device takes over the restored notes, even where its own
-copy is newer. If only a few notes are damaged, copy back only those.
+copy is newer. Only what it had not sent yet still comes to the server then. If only a
+few notes are damaged, copy back only those.
 
 An old state also knows old keys and passkeys. If you made a new key, took one
 from an agent or removed a passkey since the backup, do that again.
@@ -212,6 +212,9 @@ Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
 files, also outside `assets/`. In the folders you allow, an agent can read notes,
 PDFs and pictures in PNG, JPEG, GIF and WebP.
 
+A folder called `trash`, or `Trash`, at the top or in the folder for new entries is
+Logbook's own trash. If you have notes in one that you use, give it another name first.
+
 Logbook skips hidden files and folders such as `.obsidian`, and symbolic links.
 It also skips notes over 2 MB, notes that are not UTF-8, paths longer than
 3,000 bytes, names that are not UTF-8, and files and folders that it may not
@@ -219,10 +222,11 @@ open. Settings names up to five of these last kinds and says why.
 
 If two notes have the same name, say the folder in the link too, as in
 `[[Projects/Crew]]`. Names under `aliases` at the top of a note do not work in links. In
-`[[…]]`, a `#` begins a heading, so a file with one in its name needs a Markdown link,
-such as `![Bay](Images/Bay%20%232.png)`.
+`[[…]]`, a `#` begins a heading, so a picture with one in its name needs a Markdown link,
+such as `![Bay](Images/Bay%20%232.png)`. No link leads to a note with a `#` in its name.
 
-When you are happy, stop the trial and give the real folder to `--vault`.
+When you are happy, sign out of the trial and stop it. Then give the real folder to
+`--vault` and a new one to `--state`, because the old one knows only the copy.
 
 **To go back,** stop Logbook and open the old app. Your files are where they
 were, and only what you changed yourself has changed. What you deleted is in

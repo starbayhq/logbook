@@ -3,8 +3,9 @@
 One key opens a small window for a quick log. On Omarchy and Hyprland, the same
 key hides it again.
 
+- The first time, the cursor is in the last entry.
 - If the window is hidden, behind others or on another workspace, the key brings
-  it to where you are, with the cursor in the last entry.
+  it to where you are, as you left it.
 - If it is in front, the key hides it. The next time it is there at once.
 - Esc saves and closes it. The key then opens a new one, which takes a moment longer.
 - Ctrl+O, or **Open in a full window** in the menu, goes on with the same page in a
@@ -31,8 +32,8 @@ Open **Settings > General > Quick Log**, or press Ctrl+K and then Q.
 A browser cannot put anything on a key by itself, or see whether you did. So
 Settings never says that the key is on. The command for Hyprland does check.
 
-The rest of this page says the same, and what happens on your computer. Use your own
-address in place of `https://ADDRESS`. No command has a key or a password in it.
+The rest of this page is for doing it by hand. Use your own address in place of
+`https://ADDRESS`. No command has a key or a password in it.
 
 ## Omarchy and Hyprland
 

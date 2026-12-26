@@ -60,7 +60,7 @@ else on the server.
 ## Keys
 
 <kbd>Ctrl</kbd>+<kbd>K</kbd>, or the three dots above a note, opens a menu with
-every command and its key. They are the same on Linux, Windows and a Mac, where
+the commands and their keys. The keys are the same on Linux, Windows and a Mac, where
 <kbd>⌘</kbd> takes the place of <kbd>Ctrl</kbd> and <kbd>⌥</kbd> that of
 <kbd>Alt</kbd>.
 
@@ -69,11 +69,11 @@ every command and its key. They are the same on Linux, Windows and a Mac, where
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | New note. A browser tab keeps that key for itself, so there it is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find in this note, with the browser's own search |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search the logs or all notes, whichever the list shows |
-| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Between reading and editing |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Switch between reading and editing |
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make the line, or all chosen lines, a task. Again ticks and unticks it |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
-| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in |
+| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
 | <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |
@@ -105,16 +105,16 @@ Windows, where the key opens a new window each time. Those are not tested yet.
 
 Notes open to be read, and logs to be written. To edit a note, double-click a
 word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
-You keep your place between the two. After a link or a jump to a heading, the
-browser's Back leads to where you were. A link to a note that is not there yet
-offers to make it.
+You keep your place between the two. After a link, or a jump to a heading while you
+read, the browser's Back leads to where you were. A link to a note that is not there
+yet offers to make it.
 
-In the search, <kbd>Enter</kbd> opens the first note it found. The arrow keys lead
-to the others. A note that is called what you searched for comes first. If no log has
-the words, <kbd>Enter</kbd> looks in all notes, and only if there is none either, they
-become a new note.
-A result opens at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd>
-goes to the next match, with <kbd>Shift</kbd> to the one before.
+In the search, <kbd>Enter</kbd> opens the first result, and the arrow keys choose
+another. A note that is called what you searched for comes first. If no log has the
+words, <kbd>Enter</kbd> looks in all notes. If none of them has the words either, they
+become a new note. A result opens at the words it shows. <kbd>F3</kbd> or
+<kbd>Ctrl</kbd>+<kbd>G</kbd> goes to the next match, with <kbd>Shift</kbd> to the one
+before.
 
 In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes
@@ -122,7 +122,7 @@ there. This works while you read and while you write.
 
 Notes are Markdown, and some things are quicker to write:
 
-- `[[Harbor]]` leads to a note, a picture, a PDF or any other file, by its name.
+- `[[Harbor]]` leads to a note, and `[[Harbor.png]]` to a picture or any other file.
   After `[[`, the names of notes and files that fit are there to choose from,
   also without a connection, and after `[[Harbor#` the headings of that note.
   After `![[`, which shows a picture or a note in place, the files come first.
@@ -140,8 +140,7 @@ box here or press the words to go to that line in the note. A task you tick
 stays crossed out until you close the list.
 
 Under a note is what it is **linked from**: every other note with a link to it, the
-latest first, with the line that has the link. A click leads to that line. This
-adds nothing to the files.
+latest first, with the line that has the link. A click leads to that line.
 
 A note that an agent wrote last says so in the list and above the note, such as **by
 pilot**. Press the words above the note to see what agents changed since you wrote in it.
@@ -150,12 +149,13 @@ where they are on the screen. You can both write in it at the same time.
 
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
 said before: when, who wrote it, and what differs from now. **As it was** means that
-Logbook does not know who wrote it. One press brings a version back. This needs a
-connection. A password that you took out of a note is still in there, until you press
-**Delete earlier versions**. Agents cannot read or change any of it.
+Logbook does not know who wrote it, and what another program changed can count as yours.
+One press brings a version back. This needs a connection. A password that you took out
+of a note is still in there until you press **Delete earlier versions**. Your backups
+keep it. Agents cannot read or change any of it.
 
-Put `#tag` anywhere to tag a note, but not in code. A number is no tag, and
-neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
+Put `#tag` anywhere to tag a note, after a space and not in code. A number is no tag,
+and neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
 search, to see the notes that have it. More words after it narrow them down.
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
@@ -163,8 +163,8 @@ file** in the menu. On a touch screen, that is the paperclip above the keyboard.
 It is kept on the device first, so this works offline too.
 
 The preview reads notes from Obsidian too: pictures and other notes with
-`![[name]]`, callouts, highlights, comments and footnotes. It never changes a
-file. A block of code has a button that copies it.
+`![[name]]`, callouts, highlights, comments and footnotes. It changes nothing in a
+file but a task that you tick. A block of code has a button that copies it.
 
 The calculator reads the line you are on: `2 + 12 * 3 =`, `67 miles to km`,
 `820 fl oz to l`. The answer is only a hint until <kbd>Tab</kbd> puts it in. The
@@ -189,15 +189,15 @@ happens.
 Logbook does not read or sum up the page. An [agent](#ai-agents) that can open web
 pages can do that later. Ask it, for example: *Go through the pages I saved this
 week, add two lines on each, and move them to Reading.* This sends the text of the
-pages, and of your entries about them, to the company that runs its model.
+pages, and of your entries about them, to whoever runs its model.
 
 ## Folders
 
 Every note and folder in the list has a button with dots, also in Logs and in
 "Latest first". On a computer it shows up under the mouse, and a right click opens
 the same menu. There you rename and move, start a note in a folder, make a folder
-in it, and move it to the trash. With a mouse you can also drag. After each of
-these, **Undo** is there for a moment.
+in it, and move it to the trash. With a mouse you can also drag. After a move, a new
+name or a deletion, **Undo** is there for a moment.
 
 **Pin to the top** in the same menu keeps a note at the top of the list. It also
 stays in its folder. The pins are in an ordinary note called `Pinned`, outside all
@@ -205,10 +205,10 @@ folders: every line that begins with a link is one. So all your devices have the
 also without a connection, and you change their order by moving the lines. **Logs**
 shows only the logs among them.
 
-A folder moves with everything in it, also pictures and hidden files. It never
-joins another one. Links that would lead nowhere are updated, and all others stay
-as they are. This needs a connection. Without one, Logbook says so and changes
-nothing. `Logs` and `trash` keep their names and places.
+A folder moves with everything in it, also pictures and hidden files. It never joins
+another one. Links that would lead nowhere or to another note are updated, and all
+others stay as they are. This needs a connection. Without one, Logbook says so and
+changes nothing. `Logs` and `trash` keep their names and places.
 
 A folder goes to the trash in the same way: in one step, with everything in it,
 and Logbook says how many notes and files that were. **Trash** takes back the whole
@@ -218,8 +218,7 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 ## Where things are kept
 
 - **Notes** are the `.md` and `.markdown` files in the folder you give to `--vault`. Logbook
-  adds nothing to them and keeps nothing beside them. Other programs can change
-  them at any time.
+  adds nothing to them. Other programs can change them at any time.
 - **New notes** are named by date and time. From **Logs** and Quick Log they go to `Logs/`
   in that folder, and from **Notes** to the folder of the note that is open. Change the
   first one with `--entries`, or use `--entries .` for the folder itself.
@@ -227,38 +226,38 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
 - **Deleted notes and files** move to `trash/`. Nothing is erased, and the app can take
-  them back. A whole folder gets the time in its name there, such as
+  them back. A note that you leave empty goes there too, with the text it had. A whole
+  folder gets the time in its name there, such as
   `trash/Projects (2026-05-04 09.30.00)`. If you gave a folder such a name yourself, it
   has two pairs of brackets there.
-- **State** is the folder you give to `--state`: an ID, hashes of the access key,
-  of each signed-in device and of each agent's key, and the public half of each
-  passkey, which cannot sign anybody in. It also has the names of
-  the last 100 notes and files that agents changed or added, and the history of your
-  notes. It must be outside the notes. If you lose it, the notes are as they were, but
-  their history is gone, every device and agent needs a new key, and passkeys have to be
-  added again.
+- **State** is the folder you give to `--state`: an ID, hashes of the access key, of
+  each signed-in device and of each agent's key, and the public half of each passkey,
+  which cannot sign anybody in. It also has a list of the last 100 changes by agents,
+  and the history of your notes. It must be outside the notes. If you lose it, the notes
+  are as they were, but their history is gone, every device and agent needs a new key,
+  and passkeys have to be added again.
 - **The history** is what each note said before it changed. While you write, Logbook keeps
   a version every 10 minutes, and always before a longer piece disappears or an earlier
   version comes back. Every change by an agent has a version of its own. Everything stays
   for 7 days, then the last version of each day, and after 30 days the last one of each
-  month. What you wrote and an agent replaced stays for good. The versions are small files
-  that every program can unpack, in `history/` in the state folder. They go along when a
-  note moves, also to the trash and back. When another program deletes a note, its history
-  stays for 30 days in case that note comes back.
+  month. What you wrote and an agent replaced stays for good. The versions are gzip files in
+  `history/` in the state folder. They go along when a note moves in Logbook, also to the
+  trash and back. What another program replaces is not kept. When one moves or deletes a
+  note, its history stays at the old place for 30 days, in case that note comes back.
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.
-  If there is no room for the last words, the browser asks before you close the
-  window.
+  **Settings > General** says when a device is ready offline. If there is no room
+  for the last words, the browser asks before you close the window.
 
 Pictures, PDFs and other files stay on the server, so a device shows them only
 while it is connected. Signing out also clears the pictures that the browser kept.
 
 **Settings > Files** lists them, the largest first, with the notes that use them.
 It can show only those that no note uses, and move a file to the trash. A file
-that a note names in any way counts as used, also in code or in a comment.
+that a note links to counts as used, also in code or in a comment.
 
-**Export** in Settings saves the notes and files as one ZIP file. It leaves out
+**Export** in Settings saves what the server has as one ZIP file. It leaves out
 the trash, the history, hidden files and folders, and symbolic links. The ZIP
 also has notes that the app cannot show, such as one over 2 MB. It lists what
 the server could not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If
@@ -275,7 +274,7 @@ and says so. Hidden files, hidden folders and symbolic links stay out of sight.
 
 **Settings > Passkeys** adds one on a device that is signed in, and asks for your
 access key to do so. After that, the sign-in page also takes your fingerprint, face
-or PIN. This needs https, or `localhost`.
+or PIN. This needs https and an address with a name, or `localhost`.
 
 A passkey works only at the address where you added it. Keep the access key: it
 is the way in at another address or on a device without a passkey.
@@ -283,23 +282,23 @@ is the way in at another address or on a device without a passkey.
 Removing a passkey stops it at once, but devices that are signed in stay signed
 in. If you fear that somebody else got in, run `logbook key --state DIR` on the
 server, with the folder that Logbook has for its state. It signs every device out and
-removes every passkey. Agents keep their keys.
+removes every passkey. The notes that are on a device stay there, and agents keep their
+keys.
 
 ## AI agents
 
-Agents can do everything with your notes that you can: search, read, write,
-edit, move, delete and restore, and make and move folders. They can also ask what a
-note is linked from. They do not update the links to what they move, but they hear
-which links in a note may lead to another file from its new folder. To move a folder
-with notes to the trash, an agent has to say how many notes are in it, so that a
-misunderstanding does not clear a notebook. They connect to `/mcp` with a key of
-their own.
+Agents can search and read your notes, and ask what a note is linked from. With **Read
+and change** they also write, edit, move, delete and restore notes, and make and move
+folders. They do not update the links to what they move, but they hear which links in a
+note may lead to another file from its new folder. To move a folder with notes to the
+trash, an agent has to say how many notes are in it, so that a misunderstanding does not
+clear a notebook. They connect to `/mcp` with a key of their own.
 
 Several agents can share a memory. What one of them writes down, the next one finds,
 if both may use the folder. Logbook asks every agent that can write to search first,
 to go on in the note that has the subject already, to put a date on decisions and to
-link related notes. Two agents can change one note at the same time, and neither
-replaces what the other wrote without having read it.
+link related notes. Two agents can change one note at the same time. If one of them
+wants to replace it and has an older version, Logbook says no.
 
 One note can tell all agents what they should know: who you are, where things are and where
 new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on
@@ -313,13 +312,15 @@ or in a folder, it is not the one that agents are told of.
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you
 choose **Read and change**, which an agent that keeps notes for you needs, such as
-Pilot. To change what an agent may do, add it again with the same name. It gets a
-new key then. Logbook shows the new key once, with buttons that copy what Claude
-Code, Codex and other agents need to connect. There you also remove an agent, and see
-when each was last used, to the hour, and the last 100 changes that agents made, also
-from where to where one moved a note. A note that one edited opens with its history, at
-what you had written before, and **Bring this version back** undoes the edit. A new note
-that you do not want goes to the trash from its menu.
+Pilot. Logbook shows the new key once, with buttons that copy what Claude Code, Codex
+and other agents need to connect. To change what an agent may do, add it again with the
+same name, and choose everything again. It gets a new key then.
+
+There you also remove an agent, and see when each was last used, to the hour, and the
+last 100 changes that agents made, also from where to where one moved a note. A note that
+one edited opens with its history, at what you had written before. **Bring this version
+back** puts that in the place of all that the note says now. A new note that you do not
+want goes to the trash from its menu.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:
@@ -353,13 +354,13 @@ Most other agents take the two things in a JSON file:
 ```json
 { "mcpServers": { "logbook": {
   "url": "https://ADDRESS/mcp",
-  "headers": { "Authorization": "Bearer ${LOGBOOK_KEY}" } } } }
+  "headers": { "Authorization": "Bearer KEY" } } } }
 ```
 
 Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
 `2026-07-28`.
 
-A search shows an agent the notes first that have the words in their name or first
+A search shows an agent the notes first that have the words in their path or first
 line. Of equal ones, [pinned notes](#folders) come first and logs last. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
@@ -372,8 +373,9 @@ heading. One that may change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12
-pages itself. For Codex, and for a larger PDF, the agent gets a `curl` command that saves
-it on its own computer. Some other programs do not pass a PDF on to their agent.
+pages itself. For Codex, and for a picture or PDF over 5 MB, the agent can ask for a
+`curl` command that saves it on its own computer. Some other programs do not pass a PDF on
+to their agent.
 
 An agent that may write can also add a picture, a PDF or another file, up to 50 MB. It
 gets a `curl` command to run on the computer that has the file, and then the link for the
@@ -408,22 +410,22 @@ trash and back. After another program has done that, add the agent again. The sa
 goes for a crash in the middle of it, if the log says that it is not clear where the
 folder is.
 
-What an agent reads goes to the company that runs its model. Logbook itself
-sends nothing anywhere.
+What an agent reads goes to whoever runs its model. Logbook itself sends nothing
+anywhere.
 
 ## Two devices, one note
 
 While Logbook is in view, a change from another device or an agent appears at
-once, or after the word that you are writing, and only what changed is sent. For
+once, or after the word that you are writing, and only notes that changed are sent. For
 changes by other programs, Logbook looks about every three seconds, or up to 25
 seconds apart when there are very many notes.
 
-A save says which version it was made from. If the file has changed since, the
-server writes nothing. The app then puts both changes together if they are in
-different lines. If they are in the same lines, or if it cannot be sure, it shows
-which lines and words differ and asks which version to keep.
-A note deleted on one device and changed on another is kept. If it may only have
-moved, the app asks before your changes go to the new place.
+A save says which version it was made from. If the file has changed since, the server
+writes nothing. The app then puts both changes together if they are in different lines.
+If they are in the same lines, or if it cannot be sure, it shows which lines and words
+differ and asks which version to keep. **Keep both** makes yours a note of its own. A
+note deleted on one device and changed on another is kept. If it may only have moved,
+the app asks before your changes go to the new place.
 
 ## Run it on a server
 
@@ -451,7 +453,7 @@ builds separately in `website/` and stays out of the Logbook binary.
 
 ```sh
 ./check.sh                    # build, types, tests, then a real browser
-./check.sh -g "two devices"   # only the browser tests with these words
+./check.sh -g "two devices"   # all of it, but only the browser tests with these words
 (cd web && mise exec -- pnpm speed)   # measure with 5,000 made-up notes
 ```
 

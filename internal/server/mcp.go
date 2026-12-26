@@ -30,10 +30,13 @@ type rpcError struct {
 	status  int
 }
 
+var integerID = regexp.MustCompile(`^-?[0-9]+$`)
+
 type rpcRequest struct {
-	ID     json.RawMessage `json:"id"`
-	Method string          `json:"method"`
-	Params struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  struct {
 		Meta struct {
 			Version string `json:"io.modelcontextprotocol/protocolVersion"`
 		} `json:"_meta"`
@@ -103,7 +106,8 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req rpcRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(&req); err != nil {
 		problem := &rpcError{Code: -32700, Message: "This is not one JSON-RPC request", status: http.StatusBadRequest}
 		var tooLarge *http.MaxBytesError
 		var kind *json.UnmarshalTypeError
@@ -115,20 +119,33 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, nil, problem)
 		return
 	}
+	// Check the whole request before a tool changes a note.
+	if decoder.Decode(&struct{}{}) != io.EOF {
+		reply(w, nil, nil, &rpcError{Code: -32700, Message: "Send one JSON-RPC request at a time", status: http.StatusBadRequest})
+		return
+	}
+	if req.JSONRPC != "2.0" || req.Method == "" || len(req.ID) > 0 && req.ID[0] != '"' && !integerID.Match(req.ID) {
+		reply(w, nil, nil, &rpcError{Code: -32600, Message: "Use JSON-RPC 2.0 with a method and a string or integer id for requests", status: http.StatusBadRequest})
+		return
+	}
 	agent := s.known(w, r) // it may have been removed while the request came in
 	if agent == nil {
 		return
 	}
-	if len(req.ID) == 0 { // a notification
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	stateless := req.Params.Meta.Version != "" || r.Header.Get("MCP-Protocol-Version") == statelessVersion
+	version := r.Header.Get("MCP-Protocol-Version")
+	stateless := req.Params.Meta.Version != "" || version == statelessVersion
 	if stateless {
 		if problem := req.disagrees(r.Header); problem != nil {
 			reply(w, req.ID, nil, problem)
 			return
 		}
+	} else if version != "" && !slices.Contains(initializeVersions, version) {
+		reply(w, req.ID, nil, unsupported(version))
+		return
+	}
+	if len(req.ID) == 0 { // a notification
+		w.WriteHeader(http.StatusAccepted)
+		return
 	}
 	d := &desk{Server: s, agent: *agent, room: maxPictures, address: address(r)}
 	// Codex gives its model the letters of a PDF's base64, as many as fit.
@@ -147,20 +164,23 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 // disagrees checks that the headers say what the body does.
 func (req *rpcRequest) disagrees(h http.Header) *rpcError {
 	name := h.Get("Mcp-Name")
-	if coded, ok := strings.CutPrefix(name, "=?base64?"); ok {
-		plain, _ := base64.StdEncoding.DecodeString(strings.TrimSuffix(coded, "?="))
-		name = string(plain)
+	if strings.HasPrefix(name, "=?base64?") && name == "=?base64?"+base64.StdEncoding.EncodeToString([]byte(req.Params.Name))+"?=" {
+		name = req.Params.Name
 	}
 	version := req.Params.Meta.Version
 	switch {
 	case h.Get("MCP-Protocol-Version") != version, h.Get("Mcp-Method") != req.Method,
-		req.Method == "tools/call" && name != req.Params.Name:
+		req.Method == "tools/call" && (name == "" || name != req.Params.Name):
 		return &rpcError{Code: -32020, Message: "The headers do not match the request", status: http.StatusBadRequest}
 	case version != statelessVersion:
-		return &rpcError{Code: -32022, Message: "Unsupported protocol version", status: http.StatusBadRequest,
-			Data: map[string]any{"supported": append([]string{statelessVersion}, initializeVersions...), "requested": version}}
+		return unsupported(version)
 	}
 	return nil
+}
+
+func unsupported(version string) *rpcError {
+	return &rpcError{Code: -32022, Message: "Unsupported protocol version", status: http.StatusBadRequest,
+		Data: map[string]any{"supported": append([]string{statelessVersion}, initializeVersions...), "requested": version}}
 }
 
 func (s *Server) answer(d *desk, req *rpcRequest) (map[string]any, *rpcError) {

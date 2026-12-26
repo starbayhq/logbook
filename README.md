@@ -260,6 +260,9 @@ Most other agents take the same two things in a JSON file:
   "headers": { "Authorization": "Bearer ${LOGBOOK_KEY}" } } } }
 ```
 
+Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
+`2026-07-28`.
+
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12
 pages itself. For Codex, and for a larger PDF, the agent gets a `curl` command that saves

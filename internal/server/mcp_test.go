@@ -249,6 +249,22 @@ func TestAgentFindsHeadings(t *testing.T) {
 	}
 }
 
+func TestOneMCPRequest(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write","arguments":{"path":"draft.md","text":"draft"}}}`
+	for _, bad := range []string{write + " {}", write + " ?", strings.Replace(write, "2.0", "1.0", 1), strings.Replace(write, "1,", "null,", 1), strings.Replace(write, "1,", "true,", 1), `{}`} {
+		status, answer := c.post(bad, nil)
+		if status != 400 || answer["error"] == nil {
+			t.Errorf("%s: %d %v", bad, status, answer)
+		}
+	}
+	c.refused("no note at", "read", m{"paths": []string{"draft.md"}})
+	if status, _ := c.post(write+" \n", nil); status != 200 {
+		t.Error(status)
+	}
+	c.file("draft.md", "draft")
+}
+
 func TestAgentSaysTooLittle(t *testing.T) {
 	c := start(t, map[string]string{"a.md": "keep this\n"}).agent(Agent{})
 	version := regexp.MustCompile(`version (\w+)`).FindStringSubmatch(c.do("read", m{"paths": []string{"a.md"}}))[1]
@@ -931,6 +947,23 @@ func TestToolsSayWhatEveryAgentHasToKnow(t *testing.T) {
 		}
 		if len(list) > 5600 {
 			t.Error("the tools take", len(list), "bytes")
+		}
+	}
+}
+
+func TestProtocolHeaders(t *testing.T) {
+	c := start(t, nil).agent(Agent{})
+	for _, body := range []string{`{"jsonrpc":"2.0","id":5,"method":"ping"}`, `{"jsonrpc":"2.0","method":"notifications/initialized"}`} {
+		status, _ := c.post(body, map[string]string{"MCP-Protocol-Version": "2099-01-01"})
+		if status != 400 {
+			t.Errorf("unsupported version: %d", status)
+		}
+	}
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`
+	for _, name := range []string{"=?base64?c2VhcmNo", "=?base64?c2VhcmNo!?="} {
+		status, answer := c.post(body, map[string]string{"MCP-Protocol-Version": statelessVersion, "Mcp-Method": "tools/call", "Mcp-Name": name})
+		if status != 400 || answer["error"].(m)["code"] != float64(-32020) {
+			t.Errorf("%s: %d %v", name, status, answer)
 		}
 	}
 }

@@ -481,6 +481,8 @@
   .broken { height: 100%; display: grid; align-content: center; justify-items: start; gap: 1rem; max-width: 26rem; margin-inline: auto; padding: 1.5rem; }
   .broken h1 { font-size: 1.125rem; }
 
+  @container (max-width: 30rem) { .words { display: none; } }
+  @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }
   @media (max-width: 639px) {

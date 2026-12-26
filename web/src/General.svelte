@@ -96,7 +96,7 @@
 
 <style>
   section { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 1.5rem; padding-block: 0.875rem; }
-  section:first-of-type { padding-top: 0.25rem; }
+  section:first-of-type { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 0.5rem; padding-top: 0.25rem; }
   section + section { border-top: 1px solid var(--line); }
   section > :is(h2, p) { grid-column: 1; }
   section > :is(.button, .choices) { grid-column: 2; grid-row: 1 / span 2; align-self: start; }

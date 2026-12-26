@@ -208,6 +208,19 @@ test('the colors of the system', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('with larger text the name and commands stay on the screen', async ({ harbor }) => {
+  harbor.write('Projects/Boat/Plan.md', '# At sea\n')
+  const laptop = await harbor.device('laptop', { viewport: { width: 720, height: 450 } })
+  const page = await laptop.signIn('/')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '22px' })
+  const commands = page.getByRole('button', { name: 'Commands' })
+  await expect(commands).toBeInViewport({ ratio: 1 })
+  await expect(path(page).locator('span').first()).toBeHidden()
+  expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
+  await page.keyboard.press('Control+e')
+  await expect(commands).toBeInViewport({ ratio: 1 })
+})
+
 test('a long name leaves Undo on the screen of a phone', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'x\n')
   const device = await harbor.device('phone', phone)
@@ -561,6 +574,17 @@ for (const lost of [false, true]) test('Undo of the trash ' + (lost ? 'says wher
   expect(laptop.problems).toEqual([])
 })
 
+test('the theme has room with larger text', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
+  await page.keyboard.press('Control+,')
+  const theme = page.getByRole('heading', { name: 'Theme' })
+  await expect(theme).toBeVisible()
+  expect(await theme.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeInViewport({ ratio: 1 })
+})
+
 test('the keys go on where something was asked in the settings', async ({ harbor }) => {
   for (const name of ['large', 'small']) harbor.write(`assets/${name}.txt`, name.repeat(name === 'large' ? 20 : 1))
   harbor.agent('pilot')
@@ -629,6 +653,19 @@ test('Esc goes back one step at a time, however often', async ({ harbor }) => {
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(field(page)).toBeFocused()
   expect(laptop.problems).toEqual([])
+})
+
+test('all five Settings tabs stay in sight as the keys reach them', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
+  await page.keyboard.press('Control+,')
+  for (const name of ['Passkeys', 'Agents', 'Trash', 'Files', 'General']) {
+    await page.keyboard.press('ArrowLeft')
+    const tab = page.getByRole('tab', { name })
+    await expect(tab).toBeFocused()
+    await expect(tab).toBeInViewport({ ratio: 0.99 })
+  }
 })
 
 test('after the settings a phone goes on at the button', async ({ harbor }) => {

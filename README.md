@@ -72,7 +72,7 @@ are the same on Linux, Windows and a Mac, where <kbd>⌘</kbd> takes the place o
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | When you are not writing, the **Undo** in the message at the bottom |
 | <kbd>Ctrl</kbd>+<kbd>\</kbd> | Hide or show the list |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Download this note |
-| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings. The arrow keys go from one section to the next |
 | <kbd>Ctrl</kbd>+click | While you write, open the link under the pointer. In the preview, open a note in a window of its own |
 | <kbd>Ctrl</kbd>+<kbd>O</kbd> | In [Quick Log](docs/entry-window.md), go on in a full window |
 | <kbd>?</kbd> | The menu too, when you are not writing |

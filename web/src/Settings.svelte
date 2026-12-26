@@ -27,7 +27,7 @@
     const tab = 'section-' + open
     const to = document.getElementById(part ?? tab)!
     to.focus({ preventScroll: true })
-    if (part) to.scrollIntoView()
+    to.scrollIntoView({ block: part ? 'start' : 'nearest', inline: 'nearest' })
     part = undefined
   })
 

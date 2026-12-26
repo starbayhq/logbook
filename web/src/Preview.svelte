@@ -2,10 +2,12 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { deviceAddress, fileAddress } from './lib/api.ts'
-  import type { App } from './lib/app.svelte.ts'
+  import { address as pathOf, type App } from './lib/app.svelte.ts'
+  import { shown as told, sightOf, type From } from './lib/backlinks.ts'
+  import { shortDate } from './lib/dates.ts'
   import { held } from './lib/keys.ts'
   import { textOf, type Note } from './lib/model.ts'
-  import { shownAt, type Sight } from './lib/text.ts'
+  import { folder, isTimed, shownAt, type Sight } from './lib/text.ts'
 
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
@@ -22,6 +24,16 @@
   let lost = false
   /** How often the connection came back since then. Each time all of the page is new, or what is missing would stay. */
   let round = $state(0)
+
+  /** The notes that link to this one, and how many of them are there at first. */
+  let from = $state.raw<From[]>([])
+  const FEW = 10
+  /** The note where the owner wanted all of them. */
+  let every = $state('')
+  const rows = $derived((every === note.id ? from : from.slice(0, FEW)).map(one => {
+    const { path, modified } = one.note
+    return { ...told(one), note: one.note, where: isTimed(path) ? shortDate(modified, new Date()) : folder(path) }
+  }))
 
   /** The addresses of files on this page that wait on this device, by name. */
   let waiting = new Map<string, string>()
@@ -70,6 +82,7 @@
       asked = []
       lost = false
       html = render(now.text, now.path, around)
+      from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there
       await tick()
       forget(before)
       if (!page) return
@@ -86,6 +99,12 @@
       }
       if (app.goal) void jump()
     })
+  })
+
+  // Any note can get a link to this one, or lose it.
+  $effect(() => {
+    const found = app.linkedFrom(note.path)
+    if (found && note.id === shown.id) from = found
   })
 
   // A link to a note that is not there yet looks like one, until somebody makes the note.
@@ -124,7 +143,8 @@
 
   async function jump() {
     const { heading } = await import('./lib/preview.ts')
-    heading(page, app.goal)?.scrollIntoView()
+    if (typeof app.goal === 'string') heading(page, app.goal)?.scrollIntoView()
+    else show(app.goal)
     app.goal = ''
   }
 
@@ -142,11 +162,14 @@
   /** How far down the page was when it opened with what was in sight in the editor. */
   let began = 0
 
+  /** What is on the page and not in the note itself. */
+  const OTHER = '.embed, .from'
+
   /** The words on the page, without those of other notes. */
   function words(): Text[] {
     const all: Text[] = []
     const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
-    while (walk.nextNode()) if (!walk.currentNode.parentElement!.closest('.embed')) all.push(walk.currentNode as Text)
+    while (walk.nextNode()) if (!walk.currentNode.parentElement!.closest(OTHER)) all.push(walk.currentNode as Text)
     return all
   }
 
@@ -169,15 +192,14 @@
     if (Math.abs(page.scrollTop - began) < 1) return null
     const box = page.getBoundingClientRect(), x = box.left + parseFloat(getComputedStyle(page).paddingLeft) + 2
     for (let y = box.top + 16; y < box.bottom; y += 16) {
-      const place = document.elementFromPoint(x, y)?.closest('.embed') ? 0 : placeAt(x, y)
+      const place = document.elementFromPoint(x, y)?.closest(OTHER) ? 0 : placeAt(x, y)
       if (place) return [place, y]
     }
     return null
   }
 
   function edit({ target, clientX: x, clientY: y }: MouseEvent) {
-    // What is embedded is the text of another note.
-    if (!(target as Element).closest('a, input, summary, .embed')) onedit(placeAt(x, y), y)
+    if (!(target as Element).closest('a, input, summary, ' + OTHER)) onedit(placeAt(x, y), y)
   }
 
   /** The place in the text of the note for the letter at this point of the screen. */
@@ -202,6 +224,11 @@
       event.preventDefault()
       app.follow(link.dataset.note, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path, held(event) || event.button === 1)
       if (app.goal && note.id === shown.id) void jump()
+    } else if (link?.dataset.id) {
+      event.preventDefault()
+      const one = from.find(({ note }) => note.id === link.dataset.id)!
+      // The link is where people read, a little below the top.
+      app.arrive(one.note, sightOf(one, page.getBoundingClientRect().top + page.clientHeight / 4), held(event) || event.button === 1)
     } else if (link?.dataset.tag) {
       event.preventDefault()
       app.findTag(link.dataset.tag)
@@ -220,7 +247,26 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>{#key round}{@html html}{/key}</article>
+<article bind:this={page} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>
+  {#key round}{@html html}{/key}
+  {#if from.length}
+    <section class="from" aria-labelledby="from">
+      <h2 id="from">Linked from</h2>
+      <ul>
+        {#each rows as { note, title, where, line } (note.id)}
+          <li>
+            <a href={pathOf(note.path)} data-id={note.id}>
+              <span class="title">{title}</span>
+              <span class="where">{where}</span>
+              {#if line}<span class="line">{line[0]}<b>{line[1]}</b>{line[2]}</span>{/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+      {#if from.length > rows.length}<button class="link" onclick={() => { every = note.id }}>Show all {from.length.toLocaleString()}</button>{/if}
+    </section>
+  {/if}
+</article>
 
 <style>
   article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-wrap: break-word;
@@ -292,6 +338,20 @@
     .footnotes a[id] { text-decoration: none; }
     hr { border: 0; border-top: 1px solid var(--border); }
   }
+  .from { margin-top: 2.5rem; padding-top: 0.75rem; border-top: 1px solid var(--line); font: 0.875rem/1.5 var(--sans);
+    h2 { margin: 0 0 0.25rem; font: 600 0.75rem/1.5 var(--sans); letter-spacing: 0; color: var(--secondary); }
+    ul { margin: 0 -0.75rem; padding: 0; list-style: none; }
+    li { margin: 0; }
+    a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: baseline; padding: 0.4375rem 0.75rem; font-weight: inherit; color: var(--secondary); text-decoration: none; }
+    @media (hover: hover) { a:hover { color: var(--secondary); background: color-mix(in srgb, var(--accent) 5%, transparent); } }
+    a:focus-visible { outline-offset: -2px; }
+    .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
+    .where { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+    .line { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    b { font-weight: inherit; color: var(--accent); }
+    button { margin-top: 0.5rem; }
+    @media (pointer: coarse) { a { padding-block: 0.6875rem; } .title { font-size: 1rem; } button { padding: 0.75rem; margin: 0 -0.75rem; } }
+  }
   @media (max-width: 639px) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
-  @media print { article { overflow: visible; padding: 0; } }
+  @media print { article { overflow: visible; padding: 0; } .from { display: none; } }
 </style>

@@ -732,7 +732,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   harbor.write('Projects/Sam.md', 'I was here first.\n')
   await expect(link('Sam')).not.toHaveClass('unmade')
   await make.click()
-  await expect(page.locator('article')).toHaveText('I was here first.')
+  await expect(page.locator('article > p')).toHaveText('I was here first.')
   expect(harbor.read('Projects/Sam.md')).toBe('I was here first.\n')
 
   // Back leads to the link, and not to where the note was before that.
@@ -799,7 +799,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
   await back()
   await press('the pier')
   await expect(path).toHaveText('Pier.md')
-  await expect(read).toHaveText('the pier')
+  await expect(read.locator('> p')).toHaveText('the pier')
   await back()
   await press('Nobody')
   await expect(page.getByText('There is no note called Nobody.')).toBeVisible()
@@ -811,7 +811,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
 
   // In the preview a click is enough. With Ctrl or the middle button, the note gets a window of its own.
   await page.goto('/note/Pier.md')
-  await expect(read).toHaveText('the pier')
+  await expect(read.locator('> p')).toHaveText('the pier')
   await page.goto('/note/Crew.md')
   for (const how of [{ modifiers: ['Control' as const] }, { button: 'middle' as const }]) {
     const [other] = await Promise.all([laptop.context.waitForEvent('page'), read.getByRole('link', { name: 'Pier' }).click(how)])
@@ -960,6 +960,27 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await full.keyboard.press('Control+End')
   await full.keyboard.type('and the lamp')
   await expect.poll(() => harbor.read('Projects/Harbor.md')).toContain('and the lamp')
+  expect(laptop.problems).toEqual([])
+})
+
+test('Quick Log leads to the notes that a note is linked from', async ({ harbor }) => {
+  harbor.write('Crew.md', 'They row.\n')
+  harbor.write('Plan.md', 'Ask [[Crew]] first.\n')
+  harbor.write('Logs/2026-12-01-080000.md', 'Met [[Crew]]\n')
+  const laptop = await harbor.device()
+  await laptop.smallWindows()
+  const page = await laptop.signIn('/log?small')
+  const links = page.getByRole('region', { name: 'Linked from' }).getByRole('link')
+  const path = page.locator('main > header .path')
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.locator('.row', { hasText: 'Crew' }).last().click()
+  await expect(links).toHaveCount(2)
+  await links.filter({ hasText: 'Plan' }).click()
+  await expect(path).toHaveText('Plan.md')
+  await page.goBack()
+  await links.filter({ hasText: 'Met' }).click()
+  await expect(path).toHaveText('Logs/2026-12-01-080000.md')
+  await expect(page.locator('.toast')).toHaveCount(0)
   expect(laptop.problems).toEqual([])
 })
 

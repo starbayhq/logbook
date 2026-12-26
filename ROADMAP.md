@@ -6,13 +6,14 @@ must not make an earlier one slower.
 ## 0.1, now
 
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
-calculator, tasks, names of notes and files to choose from after `[[`, search,
-entries, folders, making, renaming and moving them, trash, the offline app,
-sync, changes from elsewhere that appear at once, keeping both versions when two
-devices change one note and showing the words that differ, pictures, PDFs and
-other files, a list of them that shows which ones no note uses, passkeys, saving
-pages from the browser and from Android's share menu, and agents over MCP, which
-also look at pictures, read PDFs and add files, but cannot fill the disk.
+calculator, tasks, names of notes and files to choose from after `[[`, the notes
+that a note is linked from, search, entries, folders, making, renaming and
+moving them, trash, the offline app, sync, changes from elsewhere that appear at
+once, keeping both versions when two devices change one note and showing the
+words that differ, pictures, PDFs and other files, a list of them that shows
+which ones no note uses, passkeys, saving pages from the browser and from
+Android's share menu, and agents over MCP, which also look at pictures, read
+PDFs and add files, but cannot fill the disk.
 
 Still to do:
 
@@ -30,7 +31,7 @@ Still to do:
 
 - Agents that only suggest, for notes where you want the last word.
 - History of a note.
-- Backlinks, daily notes, all tasks in one place, templates.
+- Daily notes, all tasks in one place, templates.
 
 ## Later, maybe
 

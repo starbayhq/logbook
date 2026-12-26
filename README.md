@@ -105,6 +105,10 @@ Notes are Markdown, and two things are quicker to write:
   A picture or a PDF that has the line for itself is shown in the preview.
 - `[] ` at the start of a line makes a task.
 
+Under a note is what it is **linked from**: every other note with a link to it, the
+latest first, with the line that has the link. A click leads to that line. This
+adds nothing to the files.
+
 Put `#tag` anywhere to tag a note. Click a tag in the preview, or type `#` in the
 search, to see the notes that have it. More words after it narrow them down.
 
@@ -348,6 +352,7 @@ this for every change, and the browser tests once more in Safari's engine, with
 | `web/src/lib/rename.ts` | Names a note or a folder can have, and links that go along |
 | `web/src/lib/passkeys.ts` | How the browser asks the device for a passkey |
 | `web/src/lib/names.ts` | Names to choose from after `[[` |
+| `web/src/lib/backlinks.ts` | The notes that a note is linked from |
 | `web/src/lib/diff.ts` | What differs between two versions of a note |
 | `web/src/lib/clip.ts` | A page from another site or app as an entry, and the bookmark |
 | `web/src/lib/files.ts` | Which notes use a file |

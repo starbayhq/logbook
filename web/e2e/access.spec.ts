@@ -245,6 +245,80 @@ test('Back leads to the note with the link that was followed', async ({ harbor }
   expect(laptop.problems).toEqual([])
 })
 
+test('a note tells where it is linked from, and leads to that line', async ({ harbor }) => {
+  harbor.write('Projects/Crew.md', '# The crew\n\n' + 'They row.\n\n'.repeat(60))
+  harbor.write('Projects/Plan.md', '# The plan\n\n' + 'Line\n\n'.repeat(80) + '- [ ] Ask **[[Crew|the rowers]]** about Friday\n\n' + 'Line\n\n'.repeat(80))
+  harbor.write(ENTRY, 'Met [[Crew]] at the pier\n')
+  harbor.write('Pier.md', 'Nobody leads here, and `[[Crew]]` is code.\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  const from = page.getByRole('region', { name: 'Linked from' }), links = from.getByRole('link')
+  await page.goto('/note/Pier.md')
+  await expect(page.locator('article')).toContainText('Nobody leads here')
+  await expect(from).toHaveCount(0)
+
+  await page.goto('/note/Projects/Crew.md')
+  await expect(links).toHaveCount(2)
+  await expect(links.filter({ hasText: 'The plan' })).toHaveText(/The plan\s*Projects\s*Ask the rowers about Friday/)
+  await expect(links.filter({ hasText: 'Met' })).toHaveText(/^Met Crew at the pier\s*\S+( \S+)?\s*$/) // it is all in the title
+  // It is no part of the note.
+  await from.getByRole('heading').dblclick()
+  await expect(page.locator('article')).toBeVisible()
+
+  // To the line with the link, and back to where it was clicked. From there it is one key to write in that line.
+  await links.filter({ hasText: 'The plan' }).click()
+  await expect(path(page)).toHaveText('Projects/Plan.md')
+  await expect(page.locator('article a', { hasText: 'the rowers' })).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('article')).toBeFocused()
+  await page.goBack()
+  await expect(path(page)).toHaveText('Projects/Crew.md')
+  await expect(links.filter({ hasText: 'The plan' })).toBeInViewport()
+  await page.goForward()
+  await expect(path(page)).toHaveText('Projects/Plan.md')
+  await page.goBack()
+  await links.filter({ hasText: 'The plan' }).press('Enter')
+  await expect(page.locator('article a', { hasText: 'the rowers' })).toBeInViewport()
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeFocused()
+  await expect(page.locator('.paint').getByText('the rowers')).toBeInViewport()
+  await page.goBack()
+
+  // Another program changes the notes, and then there is no connection.
+  harbor.write('Pier.md', 'Now [they](Projects/Crew.md) are here.\n')
+  await expect(links).toHaveCount(3)
+  await expect(links.first()).toHaveText(/Pier\s*Now they are here\./)
+  harbor.write('Pier.md', 'Nobody.\n')
+  await expect(links).toHaveCount(2)
+  harbor.wire = 'cut'
+  const [other] = await Promise.all([laptop.context.waitForEvent('page'), links.filter({ hasText: 'The plan' }).click({ modifiers: ['Control'] })])
+  await expect(path(other)).toHaveText('Projects/Plan.md')
+  await expect(path(page)).toHaveText('Projects/Crew.md')
+  expect(laptop.problems).toEqual([])
+})
+
+test('a note with very many links to it shows the latest first', async ({ harbor }) => {
+  harbor.write('Crew.md', 'They row.\n')
+  for (let i = 10; i < 40; i++) {
+    harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] and friends, for the ${i}th time\n`)
+    utimesSync(join(harbor.notes, `Trips/Trip ${i}.md`), 1e9 + i, 1e9 + i)
+  }
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/note/Crew.md')
+  const links = page.getByRole('region', { name: 'Linked from' }).getByRole('link')
+  await expect(links).toHaveCount(10)
+  await expect(links.first()).toContainText('Trip 39')
+  expect((await links.first().boundingBox())!.height).toBeGreaterThanOrEqual(44) // for a finger
+  await page.getByRole('button', { name: 'Show all 30' }).tap()
+  await expect(links).toHaveCount(30)
+  await links.last().tap()
+  await expect(path(page)).toHaveText('Trips/Trip 10.md')
+  await page.goBack()
+  await expect(links).toHaveCount(30)
+  await expect(links.last()).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(device.problems).toEqual([])
+})
+
 test('the keys scroll the note that a link led to', async ({ harbor }) => {
   harbor.write('Harbor.md', 'Ask [[Crew]].\n\n' + 'Line\n\n'.repeat(80))
   harbor.write('Crew.md', 'Line\n\n'.repeat(80))

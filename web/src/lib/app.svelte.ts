@@ -1,5 +1,6 @@
 // What the screen shows, and what the keys and buttons do.
 import { addAgent, agents, exported, files, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, type Asset, type Trashed } from './api.ts'
+import { linkedFrom, type From } from './backlinks.ts'
 import { received } from './clip.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
@@ -56,7 +57,7 @@ interface Was { path: string; base: string | null; rev: number; text?: string }
 
 const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
-const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
+export const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
 
 /** Safari takes only so many of these in a short time, as when a key is held in the list. Chrome then does nothing. */
 const record = (how: 'pushState' | 'replaceState', state: unknown, path?: string) => { try { history[how](state, '', path) } catch { /* see #mark */ } }
@@ -69,11 +70,14 @@ function mayHint() {
     return here === 'seen' ? all !== 'answered' : !here && !all
   } catch { return false } // it would come every time
 }
+/** Runs this when there is nothing else to do. Safari cannot tell when that is. */
+const idle = (run: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 }); else setTimeout(run, 50) }
+
 const narrow = () => matchMedia('(max-width: 639px)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'names', 'follow', 'enlarge',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'arrive', 'enlarge',
   'create', 'type', 'tick', 'addFiles', 'append', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -139,8 +143,8 @@ export class App {
   focusSearch: () => void = () => {}
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
-  /** The heading that a link asked for. The preview goes there. */
-  goal = ''
+  /** The heading that a link asked for, or the words to show. The preview goes there. */
+  goal: string | Sight = ''
   /** How far down the preview is, and where Back wants the next one. */
   depth: () => number = () => 0
   top = 0
@@ -521,6 +525,36 @@ export class App {
     }
   }
 
+  /** What linkedFrom found last. The notes do not change without the counts. */
+  #from: { path: string; counts: App['counts']; found: From[] } | undefined
+  #looking = false
+  /** How often a look at many notes came to its end. */
+  #looks = $state(0)
+
+  /** The notes that link to the one at this path. Null: it is not known yet. The first look at many notes goes on by
+   *  itself, whenever there is nothing else to do, and then this has an answer. */
+  linkedFrom(path: string): From[] | null {
+    void this.#looks
+    const { counts } = this
+    if (!this.loaded) return null
+    if (this.#from?.path === path && this.#from.counts === counts) return this.#from.found
+    const found = linkedFrom(path, this.#all(), 2)
+    if (found) this.#from = { path, counts, found }
+    else if (!this.#looking) {
+      this.#looking = true
+      this.#lookOn(path)
+    }
+    return found
+  }
+
+  #lookOn(path: string) {
+    idle(() => {
+      if (!linkedFrom(path, this.#all(), 8)) return this.#lookOn(path)
+      this.#looking = false
+      this.#looks++
+    })
+  }
+
   /** The names to offer for what was typed after [[ in the open note. The shortest
    *  link can only be told when every name is known. Quick Log offers only notes. */
   names = (typed: string, shown: boolean) => {
@@ -539,15 +573,20 @@ export class App {
       const can = !this.quick && this.#known && this.#pathOf(target, from)
       return this.say(`There is no note called ${target.replace(/#.*/, '')}.`, 'Make it', can ? () => this.#make(target, from) : undefined)
     }
-    const part = target.includes('#') ? target.slice(target.indexOf('#')) : ''
-    if (apart) return void window.open(address(note.path) + part.replace(/[^#]+/g, encodeURIComponent), '_blank', 'noopener')
+    this.arrive(note, target.includes('#') ? target.slice(target.indexOf('#')) : '', apart)
+  }
+
+  /** Opens that note at this place in it. In a window of its own, only a heading can be one. */
+  arrive(note: Note, goal: string | Sight = '', apart = false) {
+    const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
+    if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
     if (note.id !== this.open && this.store.note(note.id)) {
       const { state } = history
       record('replaceState', { ...state, top: this.depth() })
       record('pushState', { show: 'page', steps: state?.steps && state.steps + 1 })
     }
     this.#visit(note)
-    this.goal = this.reading ? part : ''
+    this.goal = this.reading ? goal : ''
   }
 
   /** Where a note belongs that only a link knows yet: beside the note with the link, but not among the logs. '': nowhere. */

@@ -105,7 +105,7 @@ function together(old: string, mine: string, theirs: string): string | null {
   return both === null || isBlank(both) ? null : both
 }
 
-export interface Edit { text: string; at: number; /** The note as it was when the edit began. */ from: Note }
+export interface Edit { text: string; /** No other edit has the same. */ at: number; /** The note as it was when the edit began. */ from: Note }
 
 /** Puts an edit into the note as it is stored now, which can be newer than the
  *  one the edit was made in. The second note is a copy that keeps both. */
@@ -136,6 +136,19 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
   return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
+}
+
+/** Where the next edit begins, now that this one is in the note. If somebody else's words came in with it, the
+ *  owner has not seen them yet. */
+export const after = (note: Note, { text, from }: Omit<Edit, 'at'>): Note => textOf(note) === text ? note : { ...from, draft: text }
+
+/** What is still to write of an edit that a window left when it closed. Before is the one that was being
+ *  written at that moment. The time in the note tells which of them got there. Null: all of it did. */
+export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Edit, 'from'>): Edit | null {
+  if (!stored) return edit
+  const done = [before, edit].find(one => one?.at === stored.modified)
+  if (textOf(stored) === edit.text || done?.text === edit.text) return null
+  return done ? { ...edit, from: after(stored, { ...done, from: edit.from }) } : edit
 }
 
 /** The note after its draft turned out to be what the server has. */

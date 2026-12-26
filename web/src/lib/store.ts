@@ -2,7 +2,7 @@
 // disk within a moment. Other windows hear about every change.
 import type { Asset } from './api.ts'
 import { ask, Db } from './db.ts'
-import { discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, type Edit, type Listed, type Move, type Note } from './model.ts'
+import { after, discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note } from './model.ts'
 import { isBlank } from './text.ts'
 
 export interface Skipped { path: string; reason: string }
@@ -49,8 +49,11 @@ const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
 
 /** Moved: this is one of the notes whose links were updated after a move. */
 interface Typed extends Edit { view?: Note; over?: Note; moved?: boolean }
-/** Before is the text that was being written at that moment. */
-interface Left extends Edit { id: string; before?: string; moved?: boolean }
+/** Before is the edit that was being written at that moment. */
+interface Left extends Edit { id: string; before?: Omit<Edit, 'from'>; moved?: boolean }
+
+/** When something is typed. The rest of a millisecond is at random, so that it stands for this edit only. */
+const moment = () => Date.now() + Math.random()
 
 /** What windows tell each other: which notes changed, or something else. */
 interface Heard {
@@ -225,7 +228,7 @@ export class Store {
       const typed = this.#typed.get(id)
       const from = typed?.from ?? shown ?? this.notes.get(id)
       if (!from || (!typed && textOf(from) === text)) continue
-      this.#typed.set(id, { text, from, at: Date.now(), moved: moved || typed?.moved })
+      this.#typed.set(id, { text, from, at: moment(), moved: moved || typed?.moved })
       ids.push(id)
     }
     if (!ids.length) return
@@ -235,7 +238,7 @@ export class Store {
 
   create(path: string, text: string): string {
     const id = crypto.randomUUID()
-    const at = Date.now()
+    const at = moment()
     this.#typed.set(id, { text, at, from: newNote(id, path, text, at) })
     this.#schedule()
     this.onchange([id])
@@ -273,8 +276,11 @@ export class Store {
   }
 
   #leaves(): Left[] {
-    const before = new Map(this.#writing ? this.#batch : [])
-    return [...this.#typed].map(([id, { text, at, from, moved }]) => ({ id, text, at, from, moved, before: before.get(id)?.text }))
+    const batch = new Map(this.#writing ? this.#batch : [])
+    return [...this.#typed].map(([id, { text, at, from, moved }]) => {
+      const before = batch.get(id)
+      return { id, text, at, from, moved, before: before && { text: before.text, at: before.at } }
+    })
   }
 
   /** What was taken over is in the notes now, or among what this window leaves itself. A window
@@ -299,9 +305,9 @@ export class Store {
     if (!stored) return // signed out
     // Not before this. The owner may have typed something while the notes were read.
     if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
-    typed.forEach(({ id, text, at, from, moved, before }, i) => {
-      const note = stored[i]
-      if (!note || textOf(note) !== text) this.#typed.set(id, { text, at, moved, from: note && textOf(note) === before ? note : from })
+    typed.forEach(({ id, moved, before, ...edit }, i) => {
+      const left = unwritten(stored[i], edit, before)
+      if (left) this.#typed.set(id, { ...left, moved })
     })
   }
 
@@ -374,9 +380,7 @@ export class Store {
       const now = next[next.length - 1]
       const latest = this.#typed.get(id)!
       this.#typed.delete(id)
-      // If somebody else's words came in with this, those typed since then do not have them yet.
-      const from = textOf(now) === typed.text ? now : { ...typed.from, draft: typed.text }
-      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from, moved: latest.moved })
+      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: after(now, typed), moved: latest.moved })
       if (now.id !== id) this.onsplit(id, now.id)
     }
     this.#tell(ids)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, whole, type Move, type Note } from '../src/lib/model.ts'
+import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, unwritten, whole, type Move, type Note } from '../src/lib/model.ts'
 
 let n = 0
 const id = () => `id-${++n}`
@@ -91,6 +91,17 @@ test('writing while a change comes in', () => {
   // The same, but the change was this device's own save.
   const own = accepted({ ...before, draft: 'x', rev: 4 }, '#x\n', 'x\n')
   assert.equal(edited(own, { text: 'x y', at: 5, from: { ...before, draft: 'x', rev: 4 } }, id, none)[0].conflict, undefined)
+})
+
+test('what a closed window left is written only once', () => {
+  const page = synced('a.md', 'a\n'), edit = { text: 'a\n- mine', at: 5.1, from: page }
+  const [both] = edited(received(page, version('a\n- theirs\n')), edit, id, none)
+  assert.equal(textOf(both), 'a\n- mine\n- theirs')
+  assert.equal(unwritten(both, edit), null)
+  assert.equal(unwritten(page, edit), edit)
+  // Then the owner took it back, and that was only in memory.
+  const left = unwritten(both, { text: 'a', at: 5.2, from: page }, edit)
+  assert.deepEqual(edited(both, left!, id, none).map(textOf), ['a\n- theirs'])
 })
 
 test('two windows of one device', () => {

@@ -74,7 +74,7 @@
   @media (hover: hover) { .sections button:hover { color: var(--heading); } }
   .sections [aria-selected="true"] { background: var(--tint); border-color: var(--accent); color: var(--heading); font-weight: 600; }
   .sections button:focus-visible { outline-offset: -2px; }
-  @media (max-width: 639px) {
+  @media (width < 40em) {
     dialog[open] { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
     .sections { flex-direction: row; gap: 0; padding: 0 0.25rem; border: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; }
     .sections button { flex: 1; padding-inline: 0.5rem; text-align: center; border-width: 0 0 2px; }

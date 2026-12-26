@@ -61,9 +61,10 @@
   p { padding: 0.5rem 1rem; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--secondary); }
   h2 { padding: 0.5rem 1rem 0; font-size: 0.75rem; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .spot .all { grid-template-columns: 1fr; }
-  @media (min-width: 640px) {
+  @media (width >= 40em) {
     .spot { width: 17rem; margin: 0; inset-inline-start: min(var(--x), 100vw - 17.5rem); top: min(var(--y), 100dvh - (var(--rows) * var(--control) + 3.5rem)); }
   }
-  @media (max-width: 639px) { dialog { width: 100vw; max-width: none; margin-bottom: 0; padding-bottom: env(safe-area-inset-bottom); } }
+  @media (width < 40em) { dialog { width: 100vw; max-width: none; margin-bottom: 0; padding-bottom: env(safe-area-inset-bottom); } }
+  @media (width < 34em) { span, p { display: none; } }
   @media (hover: none) and (pointer: coarse) { kbd, span, p { display: none; } }
 </style>

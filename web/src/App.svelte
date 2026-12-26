@@ -31,7 +31,7 @@
   let section = $state<Section>('General')
   let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
-  const wide = new MediaQuery('min-width: 640px') // the list is beside the note
+  const wide = new MediaQuery('width >= 40em') // the list is beside the note
 
   app.focusEditor = at => {
     flushSync() // the field may have been hidden by the preview
@@ -40,7 +40,7 @@
   }
   app.focusSearch = () => {
     if (!app.rail) app.toggleRail()
-    if (app.show === 'page' && matchMedia('(max-width: 639px)').matches) app.openList()
+    if (app.show === 'page' && matchMedia('(width < 40em)').matches) app.openList()
     flushSync() // the next letter already belongs in the search
     search?.focus()
     search?.select()
@@ -581,7 +581,7 @@
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
   [aria-pressed="true"].icon { color: var(--accent); }
   .status.bad { color: var(--red); font-weight: 600; }
-  .status.link { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+  .status.link { max-width: min(10rem, 30cqi); overflow: hidden; text-overflow: ellipsis; }
   @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }
@@ -614,14 +614,15 @@
     .stepping .calm { display: none; }
   }
   @container (max-width: 30rem) { .words { display: none; } }
-  @container (max-width: 18rem) { .path span:first-child:not(:last-child) { width: 0; } }
+  @container (max-width: 22rem) { .path span:first-child:not(:last-child) { width: 0; } }
   @container (max-width: 16rem) {
     main > header { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
     .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
+    .status.link { max-width: 90cqi; }
   }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }
-  @media (max-width: 639px) {
+  @media (width < 40em) {
     .wide, .words.words { display: none; }
     .narrow { display: inline-grid; }
     .app, .app.norail { grid-template-columns: minmax(0, 1fr); }

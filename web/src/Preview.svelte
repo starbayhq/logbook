@@ -391,6 +391,6 @@
     button { margin-top: 0.5rem; }
     @media (pointer: coarse) { a { padding-block: 0.6875rem; } .title { font-size: 1rem; } button { padding: 0.75rem; margin: 0 -0.75rem; } }
   }
-  @media (max-width: 639px) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
+  @media (width < 40em) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
   @media print { article { overflow: visible; padding: 0; } .from { display: none; } }
 </style>

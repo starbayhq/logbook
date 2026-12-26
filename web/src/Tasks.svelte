@@ -55,7 +55,7 @@
 
 <style>
   dialog[open] { display: flex; flex-direction: column; }
-  @media (min-width: 640px) { dialog { max-width: 38rem; } }
+  @media (width >= 40em) { dialog { max-width: 38rem; } }
   .tasks { overflow: hidden auto; overscroll-behavior: contain; padding: 0 1.25rem 1rem; }
   h2 { margin: 1rem 0 0.25rem; overflow-wrap: anywhere; font-size: 0.9375rem; }
   p { color: var(--secondary); margin: 1rem 0; }

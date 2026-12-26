@@ -57,6 +57,6 @@
   .options { max-height: min(26rem, 100dvh - 9rem); }
   button { padding-inline-start: calc(0.5rem + var(--level) * 1rem); }
   p { padding: 0.375rem 0.625rem; color: var(--secondary); overflow-wrap: anywhere; }
-  @media (max-width: 639px) { dialog { width: 100vw; max-width: none; margin-top: 0; padding-top: env(safe-area-inset-top); border-width: 0 0 1px; } }
+  @media (width < 40em) { dialog { width: 100vw; max-width: none; margin-top: 0; padding-top: env(safe-area-inset-top); border-width: 0 0 1px; } }
   @media (pointer: coarse) { input { font-size: max(1rem, 16px); } }
 </style>

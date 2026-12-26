@@ -35,7 +35,7 @@
   /* The space beside a note. Reading and writing start at the same place. */
   --side: max(1.5rem, calc((100cqi - 41rem) / 2));
 }
-@media (max-width: 639px) { :root { --side: 1rem; } }
+@media (width < 40em) { :root { --side: 1rem; } }
 :root[data-theme="day"] { color-scheme: light; }
 :root[data-theme="dawn"] { color-scheme: dark; }
 @media (pointer: coarse) { :root { --control: 2.75rem; } }
@@ -135,16 +135,16 @@ button:disabled { cursor: default; opacity: 0.5; }
 .sheet::backdrop { background: rgb(17 24 26 / 0.45); }
 .sheet > header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem 0.5rem 1.25rem; border-bottom: 1px solid var(--line); }
 .sheet > header h1 { font-size: 1.125rem; }
-@media (max-width: 639px) { .sheet { width: 100vw; max-width: none; height: 90dvh; margin: auto 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); } }
+@media (width < 40em) { .sheet { width: 100vw; max-width: none; height: 90dvh; margin: auto 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); } }
 
 /* A section of the settings: words at the top, and mostly a list under them. */
 .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0.75rem 1.25rem 0; overflow: hidden auto; overscroll-behavior: contain;
-  header { display: flex; align-items: center; margin: -0.25rem 0 0.25rem -0.5rem; }
+  header { display: flex; align-items: center; gap: 0.5rem; margin: -0.25rem 0 0.25rem -0.5rem; }
   header h2 { min-width: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   p, .may { color: var(--secondary); overflow-wrap: anywhere; }
   .bad { margin-top: 0.375rem; color: var(--red); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-  .list, form { flex: 1; min-height: 0; margin: 0.75rem -1.25rem 0; padding-bottom: 1rem; overflow: hidden auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+  .list, form { flex: 1; min-height: min(10rem, 40dvh); margin: 0.75rem -1.25rem 0; padding-bottom: 1rem; overflow: hidden auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
   .list > p { padding: 0.75rem 1.25rem 0; }
   .list > .actions { padding-inline: 1.25rem; }
   ul { list-style: none; }
@@ -155,6 +155,7 @@ button:disabled { cursor: default; opacity: 0.5; }
   @media (hover: hover) { .row:hover { background: var(--tint); } }
   .title, .place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title { font-weight: 560; color: var(--heading); }
+  li:has(> .actions) .title { white-space: normal; overflow-wrap: anywhere; }
   .place { color: var(--sea); }
   form { padding: 0.25rem 1.25rem 1.25rem; }
   form > :is(label, h3) { display: block; margin: 0.75rem 0 0.375rem; font-size: inherit; font-weight: 600; color: var(--heading); }
@@ -162,7 +163,7 @@ button:disabled { cursor: default; opacity: 0.5; }
   .field [type="password"] { font-family: var(--mono); }
   .row > :nth-child(2) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
 }
-@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .empty, footer, .state) .link { padding: 0.75rem; margin: -0.75rem; } .panel .field input { font-size: max(1rem, 16px); } }
+@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .empty, footer, .state) .link { padding: 0.75rem; margin: -0.75rem; outline-offset: -0.5rem; } .panel .field input { font-size: max(1rem, 16px); } }
 
 /* On paper there is only the note, and all of it, in the light colors. */
 @media print {

@@ -117,7 +117,7 @@
   @media (forced-colors: active) { label input { appearance: auto; } }
   .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
   /* At the top of a phone, so that the keyboard never covers it. */
-  @media (max-width: 639px) {
+  @media (width < 40em) {
     dialog { width: 100vw; max-width: none; margin: 0 0 auto; max-height: 100dvh; border-width: 0 0 1px; }
     .body { padding-top: calc(0.5rem + env(safe-area-inset-top)); }
   }

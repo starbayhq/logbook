@@ -76,7 +76,7 @@ function mayHint() {
 /** Runs this when there is nothing else to do. Safari cannot tell when that is. */
 const idle = (run: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 }); else setTimeout(run, 50) }
 
-const narrow = () => matchMedia('(max-width: 639px)').matches
+const narrow = () => matchMedia('(width < 40em)').matches
 
 /** The note that every agent is told to read first. The server knows it by this name. */
 export const FOR_AGENTS = 'For my agents.md'

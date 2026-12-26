@@ -109,5 +109,5 @@
   .warn { margin-top: 0.5rem; }
   a.button { cursor: grab; text-decoration: none; }
   code { font: 0.8125rem/1.5 var(--mono); }
-  @media (max-width: 639px) { section > .choices { width: 12.5rem; } }
+  @media (width < 40em) { section > .choices { width: 12.5rem; } }
 </style>

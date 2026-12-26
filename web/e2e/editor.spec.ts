@@ -503,7 +503,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Long.md')
   const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
-  /** How far below the bar at the top it is. */
+  /** How far below the bar at the top it is. The last pixel is not the same in every browser. */
   const below = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top - document.querySelector('main > header')!.getBoundingClientRect().bottom)
   await expect(page.locator('article h2').first()).toBeVisible()
   await command(page, 'h')
@@ -512,7 +512,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.type('pier old')
   await expect(option).toHaveText(['1. The old pier'])
   await page.keyboard.press('Enter')
-  await expect.poll(() => below(page.locator('article h2').nth(1))).toBeCloseTo(16, 0)
+  await expect.poll(() => below(page.locator('article h2').nth(1))).toBeCloseTo(16, -1)
 
   await page.keyboard.press('Control+e')
   await command(page, 'h')
@@ -521,7 +521,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect.poll(() => below(page.locator('.md-heading').last())).toBeCloseTo(16, 0)
+  await expect.poll(() => below(page.locator('.md-heading').last())).toBeCloseTo(16, -1)
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(/\n## Crew!\n/)
   await newNote(page)

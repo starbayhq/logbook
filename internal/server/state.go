@@ -423,15 +423,10 @@ func (s *State) settle(went func(from, to string, number uint64) (yes, sure bool
 	})
 }
 
-// agent returns nil if key belongs to no agent.
-func (s *State) agent(key string, now time.Time) (*Agent, error) {
-	return s.agentWith(digest(key), now)
-}
-
 // errLeaving is for an agent while a folder of its own is on its way.
 var errLeaving = errors.New("nobody knows yet where a folder of this agent is")
 
-// agentWith is agent for the hash of a key.
+// agentWith returns the agent for a key hash, or nil if there is none.
 func (s *State) agentWith(hash string, now time.Time) (*Agent, error) {
 	f, err := s.load()
 	if err != nil {

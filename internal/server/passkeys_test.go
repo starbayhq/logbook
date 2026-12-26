@@ -87,6 +87,15 @@ func (f *fixture) add(k *token) {
 	}
 }
 
+func withPasskey(t *testing.T) (*fixture, *token) {
+	t.Helper()
+	f := start(t, nil)
+	f.signIn()
+	k := newToken(f, p256())
+	f.add(k)
+	return f, k
+}
+
 func (f *fixture) asked() string {
 	f.t.Helper()
 	status, out, _ := f.do("GET", "/api/session/passkey", nil)
@@ -228,10 +237,7 @@ func (k token) with(count uint32) *token { k.count = count; return &k }
 // An app on another port can get a proof from the browser for the same host name,
 // and then send it here itself, with any Host.
 func TestAProofForAnotherPortIsUseless(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	k.origin = "http://127.0.0.1:9000"
 	answer, _ := json.Marshal(k.answer("webauthn.get", f.asked()))
 	raw := fmt.Sprintf("POST /api/session/passkey HTTP/1.1\r\nHost: 127.0.0.1:9000\r\nOrigin: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", k.origin, len(answer), answer)
@@ -249,10 +255,7 @@ func TestAProofForAnotherPortIsUseless(t *testing.T) {
 }
 
 func TestAChallengeEnds(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	s := f.inner
 	s.now = func() time.Time { return time.Now().Add(-challengeLife - time.Second) }
 	old := f.asked()
@@ -274,10 +277,7 @@ func TestAChallengeEnds(t *testing.T) {
 }
 
 func TestAddingAPasskeyNeedsTheAccessKey(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	for _, wrong := range []string{"", "x", f.secret, digest(plainKey(f.key))} {
 		if status, out, _ := f.do("POST", "/api/passkeys/allow", m{"key": wrong}, "Origin", f.url); status != 403 || out["error"] != "key" || out["challenge"] != nil {
 			t.Fatal(wrong, status, out)
@@ -355,10 +355,7 @@ func TestAProxyThatChangesTheAddress(t *testing.T) {
 }
 
 func TestAPasskeyOpensOnlyASession(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	f.secret = ""
 	for _, one := range []struct{ method, path string }{
 		{"GET", "/api/passkeys"}, {"POST", "/api/passkeys"}, {"POST", "/api/passkeys/allow"}, {"POST", "/api/passkeys/remove"}, {"POST", "/api/agents"}, {"POST", "/mcp"},
@@ -384,10 +381,7 @@ func TestAPasskeyOpensOnlyASession(t *testing.T) {
 }
 
 func TestWrongPasskeysDoNotKeepTheOwnerOut(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	mine := f.asked()
 	stranger := newToken(f, p256())
 	last := 0
@@ -407,10 +401,7 @@ func TestWrongPasskeysDoNotKeepTheOwnerOut(t *testing.T) {
 }
 
 func TestANewKeyRemovesPasskeys(t *testing.T) {
-	f := start(t, nil)
-	f.signIn()
-	k := newToken(f, p256())
-	f.add(k)
+	f, k := withPasskey(t)
 	mine := f.asked()
 	f.key, _ = f.state.NewKey()
 	// A request that was let in just before the new key comes too late.

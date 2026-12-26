@@ -29,17 +29,8 @@ func (f *fixture) file(p string, body io.Reader, headers ...string) (int, m) {
 	}
 	req.Header.Set("X-Logbook-Vault", f.vault)
 	req.Header.Set("Authorization", "Bearer "+f.secret)
-	for i := 0; i < len(headers); i += 2 {
-		req.Header.Set(headers[i], headers[i+1])
-	}
-	res, err := f.client.Do(req)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	out := m{}
-	json.NewDecoder(res.Body).Decode(&out)
-	return res.StatusCode, out
+	status, out, _ := f.send(req, headers...)
+	return status, out
 }
 
 // all is every file and link in the vault, hidden ones too.

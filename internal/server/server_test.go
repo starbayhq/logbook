@@ -103,6 +103,11 @@ func (f *fixture) do(method, p string, body any, headers ...string) (int, map[st
 	if f.secret != "" {
 		req.Header.Set("Authorization", "Bearer "+f.secret)
 	}
+	return f.send(req, headers...)
+}
+
+func (f *fixture) send(req *http.Request, headers ...string) (int, m, http.Header) {
+	f.t.Helper()
 	for i := 0; i < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}

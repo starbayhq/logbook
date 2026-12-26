@@ -137,7 +137,7 @@ func TestAgentsFromBeforeKeepWhatTheyHave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if old, err := state.agent(key, time.Now()); err != nil || old == nil || old.ReadOnly || old.Only != nil {
+	if old, err := state.agentWith(digest(key), time.Now()); err != nil || old == nil || old.ReadOnly || old.Only != nil {
 		t.Fatal(old, err)
 	}
 }
@@ -192,7 +192,7 @@ func TestARemovedAgentDoesNotFinish(t *testing.T) {
 // A call can take seconds. Meanwhile another folder can get the name of the agent's own, or the agent is removed.
 func TestALimitThatChangesDuringACall(t *testing.T) {
 	c := start(t, map[string]string{"Projects/x.md": "x", "Private/diary.md": "# private words"}).agent(Agent{Only: []string{"Projects"}})
-	agent, err := c.state.agent(c.key, time.Now()) // as it was when the call began
+	agent, err := c.state.agentWith(digest(c.key), time.Now()) // as it was when the call began
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestLastUsedIsWrittenOnceAnHour(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, one := range []struct{ after, want time.Duration }{{0, 0}, {59 * time.Minute, 0}, {61 * time.Minute, 61 * time.Minute}} {
-		if a, err := c.state.agent(c.key, now.Add(one.after)); a == nil || err != nil {
+		if a, err := c.state.agentWith(digest(c.key), now.Add(one.after)); a == nil || err != nil {
 			t.Fatal(a, err)
 		}
 		if all, _ := c.state.Agents(); !all[0].Used.Equal(now.Add(one.want)) {

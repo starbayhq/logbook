@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
-import { bare, beside, decoded, freePath, frontMatter, exportName, folder, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
+import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -27,7 +27,7 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
 export function suggested(path: string, raw: string, others: string[]): string {
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
-  const title = exportName(exportName(raw, path).slice(0, -3).replace(/[#^[\]]+/g, ' '), path)
+  const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || fileName(path)) + '.md'
   const next = timed ? freePath(path.slice(0, -name.length) + title, others) : path
   return next.slice(0, next.length - noteEnd(next).length)
 }

@@ -8,7 +8,8 @@ test('the name that is offered', () => {
   assert.equal(suggested('Logs/2026-12-23-101530.md', 'Fog until ten: no/yes\n', []), 'Logs/Fog until ten no yes')
   assert.equal(suggested('2026-12-23-101530.md', '# Fog\n', ['fog.md']), 'Fog-2')
   assert.equal(suggested('2026-12-23-101530.md', '## Seal #2 for [[Fuel pump]]\n', []), 'Seal 2 for Fuel pump')
-  assert.equal(suggested('Logs/2026-12-23-101530.md', '', []), 'Logs/2026-12-23-101530')
+  assert.equal(suggested('2026-12-23-101530.md', '## 1. #.Ferry [ ] #\n', []), '1. .Ferry')
+  for (const nothing of ['', '[#]\n']) assert.equal(suggested('Logs/2026-12-23-101530.md', nothing, []), 'Logs/2026-12-23-101530')
   assert.equal(suggested('2026-12-23 1015 Meeting.md', 'x\n', []), '2026-12-23 1015 Meeting')
 })
 

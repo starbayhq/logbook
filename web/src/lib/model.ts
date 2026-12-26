@@ -34,6 +34,8 @@ export interface Note {
   conflict?: Version | 'gone'
   /** Where a removed note may be now: a new one has the text it had. */
   place?: string
+  /** The note that these words were taken out of, by ID. Its link has to go along if this one still gets another name. */
+  source?: string
   /** When it was put in the trash here. The server hears of it a little later. */
   trashed?: number
   /** Why the server will never take this draft as it is. */

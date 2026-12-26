@@ -939,6 +939,16 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await expect(page.locator('article h2').first()).toHaveText('Fuel pump #2')
   await page.goBack()
   await expect(field(page)).toHaveValue(/ten\.\n\n\[\[Fuel pump 2\]\]\n\nHome/)
+
+  // Somebody else takes the name while there is no connection. The link still leads to the words.
+  harbor.cut()
+  await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('Home'), node.value.length))
+  await command(page, 'v')
+  await expect(field(page)).toHaveValue(/\n\[\[Home by six\]\]$/)
+  harbor.write('Home by six.md', 'Another home.\n')
+  harbor.wire = 'fine'
+  await expect.poll(() => harbor.read(LOG)).toMatch(/\n\[\[Home by six-2\]\]\n$/)
+  expect(harbor.read('Home by six-2.md')).toBe('Home by six.\n')
   expect(laptop.problems).toEqual([])
 })
 

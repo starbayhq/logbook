@@ -3,10 +3,10 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
-import { folder, freePath, isBlank, same, within } from './text.ts'
+import { fileName, folder, freePath, isBlank, same, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -529,12 +529,18 @@ export class Sync {
     const { notes, server } = this.#store
     const paths = this.#store.paths()
     const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path).concat((server.empty ?? []).map(path => path + '/')))
-    await this.#one(id, now => {
+    let was = ''
+    const note = await this.#one(id, now => {
+      was = now.path
       if (now.base !== null) return now
       const path = spelled(now.path, every, same)
       return { ...now, path: freePath(path, path === now.path ? paths.concat(path) : paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
     })
+    const from = note?.source && this.#store.note(note.source)
+    if (!from) return
+    this.#store.edit(from.id, textOf(from).replaceAll(`[[${fileName(was)}]]`, () => `[[${fileName(note.path)}]]`))
+    await this.#store.flush()
   }
 
   /** Asks for the server's list. If it still knows the last one, it sends only what is different since. */

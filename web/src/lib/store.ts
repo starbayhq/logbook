@@ -236,10 +236,10 @@ export class Store {
     this.onchange(ids)
   }
 
-  create(path: string, text: string): string {
+  create(path: string, text: string, source?: string): string {
     const id = crypto.randomUUID()
     const at = moment()
-    this.#typed.set(id, { text, at, from: newNote(id, path, text, at) })
+    this.#typed.set(id, { text, at, from: { ...newNote(id, path, text, at), source } })
     this.#schedule()
     this.onchange([id])
     return id

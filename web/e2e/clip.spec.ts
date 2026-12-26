@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, field, newNote, status, test, type Device } from './harbor.ts'
+import { command, expect, field, newNote, status, test, type Device } from './harbor.ts'
 
 let site: Server
 let address = ''
@@ -147,6 +147,16 @@ test('typing saves a shared page, and leaving it offers it once more', async ({ 
   await expect(notice(emptied)).toHaveCount(0)
   await emptied.reload()
   await expect(notice(emptied)).toHaveCount(0)
+  await emptied.close()
+
+  const moved = await clip(laptop, code)
+  await notice(moved).waitFor()
+  await moved.waitForTimeout(1050)
+  await field(moved).press('ControlOrMeta+a')
+  await command(moved, 'v')
+  await expect(notice(moved)).toHaveCount(0)
+  await expect(field(moved)).toHaveValue(/^\[\[Whales .*\]\]$/)
+  expect(laptop.problems).toEqual([])
 })
 
 test('sharing into the window of an entry that is being written', async ({ harbor }) => {

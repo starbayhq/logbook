@@ -693,13 +693,14 @@ export class App {
 
   /** The chosen words become a note of their own, called what their first line says. Gives the link that takes their place. */
   takeOut(text: string): string {
-    const from = this.page!.path, at = entryName(new Date())
-    const path = suggested(folder(from) === this.store.server.logs ? at : beside(from, at), text, this.store.paths()) + '.md'
-    this.store.create(path, text)
+    const from = this.page?.path ?? this.#newPath(), now = entryName(new Date())
+    const at = folder(from) === this.store.server.logs ? now : beside(from, now)
+    // With the name of a note in another folder, it could get the links to that one.
+    const path = suggested(at, text, this.store.paths().map(one => beside(at, one.slice(one.lastIndexOf('/') + 1)))) + '.md'
+    const id = this.store.create(path, text, this.page?.id)
     this.#sync.typed()
-    const link = shortest(path, from, this.#all()) ?? fileName(path)
-    this.say(`${fileName(path)} is a note of its own now.`, 'Open it', () => this.follow(link, from))
-    return `[[${link}]]`
+    this.say(`${fileName(path)} is a note of its own now.`, 'Open it', () => { const note = this.store.note(id); if (note) this.arrive(note) })
+    return `[[${shortest(path, from, this.#all()) ?? fileName(path)}]]`
   }
 
   #visit(note: Note) {

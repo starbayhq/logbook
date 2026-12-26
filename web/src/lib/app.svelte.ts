@@ -232,7 +232,7 @@ export class App {
     this.store.onerased = () => { this.#share(''); location.replace('/') }
     this.#sync.onchange = () => this.#synced()
     this.#sync.wanted = () => this.#wish?.path ?? (this.open || this.#blank ? undefined : this.#linked ?? this.#first()?.path)
-    addEventListener('beforeunload', event => { if (this.failed) event.preventDefault() })
+    addEventListener('beforeunload', event => { if (this.failed || !this.store.backup()) event.preventDefault() })
 
     const fresh = sent || shared || location.pathname === '/log/new'
     try {

@@ -226,12 +226,18 @@ export class Store {
 
   /** The window may be gone in a moment. A write reads the note first, and that takes too
    *  long then, but this is done at once. */
-  async leave(): Promise<void> {
-    if (this.#erased || !this.#typed.size) return
+  backup(): boolean {
+    if (this.#erased || !this.#typed.size) return true
     try {
       localStorage.setItem(this.#left, JSON.stringify(this.#leaves()))
       this.#written()
-    } catch { /* it is full, so the write has to make it */ }
+      return true
+    } catch { return false }
+  }
+
+  async leave(): Promise<void> {
+    if (this.#erased || !this.#typed.size) return
+    this.backup()
     await this.flush()
   }
 

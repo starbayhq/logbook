@@ -185,6 +185,8 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.
+  If there is no room for the last words, the browser asks before you close the
+  window.
 
 Pictures, PDFs and other files stay on the server, so a device shows them only
 while it is connected. Signing out also clears the pictures that the browser kept.

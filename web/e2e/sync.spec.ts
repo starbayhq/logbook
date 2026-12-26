@@ -67,6 +67,28 @@ test('writing without a connection, and the app is killed', async ({ harbor }) =
   expect(second.problems).toEqual([])
 })
 
+test('closing before a full device can say no warns about the last words', async ({ harbor }) => {
+  test.skip(safari, 'WebKit does not show a beforeunload dialog here.')
+  harbor.write(ENTRY, 'one\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn()
+  await field(page).click()
+  const left = Promise.race([
+    page.waitForEvent('dialog').then(async dialog => { await dialog.dismiss(); return dialog.type() }),
+    page.waitForEvent('load').then(() => 'reloaded'),
+  ])
+  await field(page).evaluate((box: HTMLTextAreaElement) => {
+    const full = () => { throw new DOMException('No room', 'QuotaExceededError') }
+    IDBObjectStore.prototype.put = Storage.prototype.setItem = full
+    box.value = 'one last thought'
+    box.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    location.reload() // in the same turn, before the database answers
+  }).catch(() => {})
+  expect(await left).toBe('beforeunload')
+  await expect(field(page)).toHaveValue('one last thought')
+  await expect(status(page)).toHaveText('Not saved')
+})
+
 test('the last letters are there when the page goes away while they are typed', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()

@@ -59,6 +59,15 @@ interface Heard {
   binned?: [id: string, path: string]
 }
 
+/** A tag that no list has. This device made a change on the server that its last list does not have. If another
+ *  program takes that back, the list is the old one again, and with its tag this device would never hear of it. */
+export const PAST = '"past"'
+
+const alike = (a: Note, b: Note) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Note>
+  return [...keys].every(key => a[key] === b[key])
+}
+
 export class Store {
   readonly notes = new Map<string, Note>()
   /** During the first sync: the notes that did not arrive yet, by path. They have
@@ -137,12 +146,28 @@ export class Store {
     if (server.etag) this.missing.clear()
   }
 
-  /** Reads everything that is on this device. */
-  async reload(): Promise<void> {
+  /** Reads everything that is on this device, and tells what is new in this window. */
+  async reload(): Promise<string[]> {
     const { server, all } = await this.#db.run('readonly', async (notes, device) =>
       ({ server: await ask<Server | undefined>(device.get('server')), all: await ask<Note[]>(notes.getAll()) }))
     if (server) this.#know(server)
-    for (const one of all) this.#have(one)
+    const had = new Map(this.notes)
+    this.notes.clear()
+    for (const one of all) {
+      const here = had.get(one.id)
+      const same = here && alike(here, one)
+      this.#have(same ? here : one) // titles and links are remembered by the note
+      if (same) had.delete(one.id)
+      else had.set(one.id, one)
+    }
+    return [...had.keys()] // also those that are gone
+  }
+
+  /** Another window may have taken over a list, and this one did not hear of it yet. */
+  async catchUp(): Promise<void> {
+    const server = await this.#db.run('readonly', async (_, device) => ask<Server | undefined>(device.get('server')))
+    if (server?.etag && server.etag !== PAST && server.etag === this.server.etag && !server.moving && !this.server.moving) return
+    this.onchange(await this.reload())
   }
 
   async load(): Promise<void> {

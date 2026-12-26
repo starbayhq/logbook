@@ -5,7 +5,7 @@
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, type Asset, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, TRASH_DELAY, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
-import type { Server, Store } from './store.ts'
+import { PAST, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, same, within } from './text.ts'
 
 export type State =
@@ -24,9 +24,6 @@ const REST = 500
 const BATCH = 500
 /** The newest notes come before the others, so that the list has something to show. */
 const NEWEST = 50
-/** A tag that no list has. This device made a change on the server that its last list does not have. If another
- *  program takes that back, the list is the old one again, and with its tag this device would never hear of it. */
-const PAST = '"past"'
 /** What did not get through costs data every time, so the waits grow to ten minutes. */
 const longWait = (failures: number, first = 5000) => Math.min(first * 2 ** failures, 600_000)
 /** The clock for waits. The one of the device can be set back by an hour. */
@@ -157,6 +154,7 @@ export class Sync {
         await this.#store.flush()
         // A new note that is sent into nowhere cannot get another path here, as the server may know it.
         if (this.state === 'offline' || !navigator.onLine) await knock()
+        await this.#store.catchUp()
         // The first list says which vault this is, and nothing is sent before that. After a move
         // without an answer, it says where the notes are, and which of them somebody else has changed.
         const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
@@ -243,6 +241,7 @@ export class Sync {
   #alone<T>(work: (vault: string) => Promise<T>): Promise<T> {
     return navigator.locks.request('logbook.sync', async () => {
       if (!await this.#store.flush()) throw new Error('The device is full')
+      await this.#store.catchUp()
       return work(this.#store.server.vault!)
     }).finally(() => this.soon(0, true))
   }
@@ -517,11 +516,6 @@ export class Sync {
   /** Takes over what changed on the server, or everything that is there. */
   async #take(everything = false): Promise<void> {
     const store = this.#store
-    // Another window may have been at it, and this one did not hear of everything yet.
-    if (!store.server.etag) {
-      await store.reload()
-      store.onchange([])
-    }
     const server = store.server
     const listed = await list(everything ? undefined : server.etag)
     if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take

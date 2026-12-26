@@ -107,11 +107,18 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 		return nil
 	}
 	linked := noteLinks(notes, "")
+	called := map[string]int{}
+	if len(d.agent.Only) > 0 {
+		for _, n := range notes {
+			called[bareName(path.Base(n.Path))]++
+		}
+	}
 	top := map[string]int{}
 	last := 0
 	firstLink(found[0].Text, func(name, line string, number, at int) bool {
 		if number != last && len(pinStart.FindString(line)) == at+2 {
-			if p := linked(name, found[0].Path); p != "" && top[p] == 0 {
+			// An agent with some folders could make a note only to find out if another one with that name is pinned.
+			if p := linked(name, found[0].Path); p != "" && top[p] == 0 && called[bareName(path.Base(p))] < 2 {
 				top[p] = number
 			}
 		}

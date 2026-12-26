@@ -1045,6 +1045,10 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 	if got := f.agent(Agent{}).do("search", m{"query": "tide"}); !strings.HasSuffix(got, "\n1: tide  Old.md  (now)\n") { // nothing looks like another note
 		t.Error(got)
 	}
+	// There is another Harbor, and it is not for this agent to know.
+	if got := listed(Agent{Name: "pier", Only: []string{"Projects"}}, m{}); got != "Projects/Harbor\n" {
+		t.Error(got)
+	}
 }
 
 func TestAnExcerptOfManyLines(t *testing.T) {

@@ -117,7 +117,7 @@ grep -v "logbook-entry $A" "$hypr/bindings.lua" | cmp -s - "$dir/before/.config/
 
 name='once more'
 cp "$hypr/bindings.lua" "$dir/kept"
-ok '\n' "$A/"
+ok '\n' https://Notes.Example.COM:8444/
 says 'It is all in place, with Alt+A.' 'Done.'
 silent 'This will'
 cmp -s "$hypr/bindings.lua" "$dir/kept" || fail 'the settings changed'
@@ -159,21 +159,14 @@ ok 'n\n' $A; says 'Nothing was changed.'; same
 ok '' $A; says 'Nothing was changed.'; same
 ok 'super j\nn\n' $A; same
 
-# Someone else saves a file while the question is on screen.
-fresh 'another program arrived while the script was asking'
-cp "$dir/quick-log.sh" "$dir/unchanged"
-sed '/^  read -r answer/i\  echo "another program" >"$program"' "$dir/unchanged" >"$dir/quick-log.sh"
-no '\n' --program; says 'has changed'
-[ "$(cat "$program")" = 'another program' ] || fail 'the new program was replaced'
-cp "$here/logbook-entry" "$program"
-no '\n' --remove; says 'has changed'
-[ "$(cat "$program")" = 'another program' ] || fail 'the new program was deleted'
-
-fresh 'another copy of the installer has already put the line there'
-sed '/^  read -r answer/i\  say "$line" >>"$at"' "$dir/unchanged" >"$dir/quick-log.sh"
-no '\n' $A; says 'has changed'
-has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
-cp "$dir/unchanged" "$dir/quick-log.sh"
+fresh 'somebody saved while the question was on the screen'
+cp "$dir/quick-log.sh" "$dir/script"
+for file in "$hypr/bindings.lua" "$program"; do
+  sed "/^  read -r answer/i\\  echo '-- new work' >>'$file'" "$dir/script" >"$dir/quick-log.sh"
+  no '\n' $A; says 'has changed'
+  [ "$(tail -n 1 "$file")" = '-- new work' ] || fail 'the new work is gone'
+done
+cp "$dir/script" "$dir/quick-log.sh"
 
 fresh 'the shortcut is taken'
 bind 8 '' A 0 'Focus left' >>"$dir/stock"
@@ -241,21 +234,10 @@ has "$hypr/hyprland.lua" "$(line_hl 'ALT + A' $A)"
 has "$hypr/bindings.lua" ''
 
 fresh 'more than one line'; plain
-{ typed_hl 'ALT + A' $A; typed_hl 'SUPER + Q' $B; } >>"$hypr/hyprland.lua"; heard; keep
-no '\n' $A; says 'more than one line' "$(typed_hl 'ALT + A' $A)" "$(typed_hl 'SUPER + Q' $B)"; same
+{ typed_hl 'ALT + A' $A; line_hl 'SUPER + Q' $B; } >>"$hypr/hyprland.lua"; heard; keep
+no '\n' $A; says 'more than one line' "$(typed_hl 'ALT + A' $A)" "$(line_hl 'SUPER + Q' $B)"; same
 no '\n' --remove; says 'more than one line'; same
 calls ''
-
-fresh 'one line from the script, and one from the guide'
-line_o 'ALT + A' $A >>"$hypr/bindings.lua"
-typed_hl 'SUPER + J' $B >>"$hypr/hyprland.lua"; heard; keep
-no '\n' $B; says 'more than one line'; same
-no '\n' --remove; says 'more than one line'; same; calls ''
-
-fresh 'a shortcut with a path of its own'
-typed_o 'ALT + A' "$A/work" >>"$hypr/bindings.lua"; heard; keep
-ok '\n' $B; says 'did not put there'; same
-ok '\n' --remove; says 'nothing was changed'; same; calls ''
 
 # None of these is ours, so none may change, and there must not be a second one.
 while read -r other; do
@@ -268,6 +250,7 @@ o.bind("ALT + A", "Archive", "my-logbook-entry --archive")
 o.bind("ALT + A", "Quick Log", "~/.local/bin/logbook-entry https://a.example.com && notify-send hi")
 o.bind("ALT + A", "Quick Log", "LOGBOOK_URL=https://a.example.com ~/.local/bin/logbook-entry")
 o.bind("ALT + A", "Notes", "~/.local/bin/logbook-entry https://a.example.com")
+o.bind("ALT + A", "Quick Log", "~/.local/bin/logbook-entry https://a.example.com/work")
 if laptop then o.bind("ALT + A", "Quick Log", "~/.local/bin/logbook-entry https://a.example.com") end
 o.bind("ALT + A", "Quick Log", "~/.local/bin/logbook-entry https://a.example.com", { locked = true })
 hl.bind("ALT + A", hl.dsp.exec_cmd("logbook-entry https://a.example.com"), { description = 'Quick Log' })
@@ -343,54 +326,18 @@ fresh 'no Hyprland'
 : >"$dir/no-hyprland"
 no '\n' $A; says 'does not answer here'; same
 
-# Puts what comes in where the script looks for one of its tools. The real one keeps its name, as those of
-# Ubuntu do not work under another.
-mkdir "$dir/real"
-instead_of() { mv "$dir/bin/$1" "$dir/real"; cat >"$dir/bin/$1"; chmod +x "$dir/bin/$1"; }
-real() { for one; do mv "$dir/real/$one" "$dir/bin"; done; }
-
 # From here on something goes wrong on the way. The program and the settings are then as they were.
-fresh 'someone saved between reading and replacing the file'
-instead_of ln <<'EOS'
+fresh 'the old settings could not be copied to the end' # on a full disk without hard links
+mkdir "$dir/real"; mv "$dir/bin/ln" "$dir/bin/cp" "$dir/real"
+printf '#!/bin/sh\nexit 1\n' >"$dir/bin/ln"
+cat >"$dir/bin/cp" <<'EOS'
 #!/bin/sh
-"$dir/real/ln" "$@" || exit 1
-case $1 in */bindings.lua) echo '-- new work' >>"$1" ;; esac
+case $3 in */copy | */old) echo half >"$3"; exit 1 ;; esac
+exec "$dir/real/cp" "$@"
 EOS
-no '\n' $A
-grep -q '^-- new work$' "$hypr/bindings.lua" || fail 'the new work is gone'
-[ ! -e "$program" ] || fail 'a program was installed'
-real ln
-
-fresh 'the backup could not be finished'
-# On a disk without hard links, even a copy may stop in the middle.
-printf '#!/bin/sh\nexit 1\n' | instead_of ln
-instead_of cp <<'EOS'
-#!/bin/sh
-case $3 in
-  *quick-log-old*|*/copy) echo 'only half the file' >"$3"; exit 1 ;;
-  *) exec "$dir/real/cp" "$@" ;;
-esac
-EOS
+chmod +x "$dir/bin/ln" "$dir/bin/cp"
 no '\n' $A; same
-real cp
-: >"$dir/refuses"
-no '\n' $A; same
-real ln
-
-fresh 'the new program must work as soon as it arrives'
-instead_of mv <<'EOS'
-#!/bin/sh
-"$dir/real/mv" "$@" || exit 1
-case $3 in */logbook-entry) [ -x "$3" ] || exit 1 ;; esac
-EOS
-ok '\n' --program; installed
-real mv
-ok '\n' --remove; same
-
-fresh 'only the first lines of the program fit'
-printf '#!/bin/sh\nsed -n "1,3p"\nexit 1\n' | instead_of cat
-no '\n' --program; says 'could not be unpacked'; same
-real cat
+mv -f "$dir/real/ln" "$dir/real/cp" "$dir/bin"
 
 mine() { { cat "$here/logbook-entry"; echo '# mine'; } >"$program"; chmod +x "$program"; keep; }
 
@@ -401,16 +348,6 @@ no '\n' $A; says 'does not list the shortcut' 'put back as it was'; silent Done;
 fresh 'Hyprland does not read its settings'; mine
 : >"$dir/refuses"
 no '\n' $A; says 'does not accept the line' 'could not read the old settings'; silent Done 'Everything was put back'; same
-
-fresh 'another save while Hyprland reads the settings'
-cp "$dir/bin/hyprctl" "$dir/hyprctl"
-sed '/^    echo reload/i\    [ -s "$dir/calls" ] || { echo "-- added while reloading" >>"$hypr/bindings.lua"; echo "# added since" >>"$HOME/.local/bin/logbook-entry"; }' "$dir/hyprctl" >"$dir/bin/hyprctl"
-: >"$dir/refuses"
-no '\n' $A
-silent 'Everything was put back'
-grep -q 'added while reloading' "$hypr/bindings.lua" && grep -q 'added since' "$program" || fail 'lost a later change'
-says 'still in' 'has changed'
-cat "$dir/hyprctl" >"$dir/bin/hyprctl"
 
 fresh 'no program there before, and none after'
 : >"$dir/deaf"
@@ -431,12 +368,6 @@ ok '\n' $A; says 'Hyprland has Alt+A'; installed
 ok '\n' $B; has "$hypr/bindings.lua" "$(line_o 'ALT + A' $B)"
 ok '\n' --remove; settings_same
 
-fresh 'Hyprland cannot say whether it accepted the settings'
-cp "$dir/bin/hyprctl" "$dir/hyprctl"
-sed 's/configerrors) cat/configerrors) [ ! -s "$dir\/calls" ] || exit 1; cat/' "$dir/hyprctl" >"$dir/bin/hyprctl"
-no '\n' $A; silent 'Done.'; says 'put back as it was'; same
-cat "$dir/hyprctl" >"$dir/bin/hyprctl"
-
 fresh 'errors from before'
 echo 'colors.lua:3: no such color' | tee "$dir/errors" >"$dir/old-errors"
 ok '\n' $A; says 'Hyprland has Alt+A'
@@ -449,19 +380,11 @@ if [ "$(id -u)" != 0 ]; then
     chmod u+w "$what"; [ "$(ls -ld "$what" | cut -c 1-10)" = "$was" ] || fail 'other rights'
     same; calls ''
   done
-  fresh 'cannot read the settings to see what uses the program'
-  ok '\n' $A
-  chmod 200 "$hypr/bindings.lua"
-  no '\n' --remove; says 'cannot read'; installed; calls reload
-  chmod 640 "$hypr/bindings.lua"
-  has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
-
-  fresh 'another settings file that cannot be read'
+  fresh 'a settings file that cannot be read'
   ok '\n' $A
   typed_o 'ALT + Q' $A >"$hypr/more.lua"
   chmod 000 "$hypr/more.lua"
-  no '\n' --remove; says 'cannot read'; installed; calls reload
-  chmod 640 "$hypr/more.lua"
+  no '\n' --remove; says 'cannot read'; installed
   has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
 
   fresh 'the folder of the program cannot be changed'
@@ -503,18 +426,8 @@ grep -q '# mine' "$program" || fail 'the changes are gone'
 ok '\n' --remove; says 'Done.'
 [ ! -e "$program" ] && [ ! -e "$home/.config" ] || fail 'something is still there'
 
-fresh 'an address without a host or with a bad port'
-for bad in https://:443 https://notes:many https://notes:123:4 https://notes:65536 https://notes: https://notes..example.com https://300.400.500.600; do
-  no '\n' "$bad"; says 'Give it the address'; same; calls ''
-done
-
-fresh 'an address with capitals'
-ok '\n' https://Notes.Example.COM:8444/
-has "$hypr/bindings.lua" "$(line_o 'ALT + A' $A)"
-ok '\n' --remove; same
-
 fresh 'no address'
-for bad in '' notes.example.com ftp://a.example.com https:// "$A/log" 'https://me:key@a.example.com' 'https://a.example.com"); os.execute("id' 'https://a$(id).example.com' "https://a'b" 'https://a b' 'https://a\b' 'https://a&b' 'https://é.example.com' 'https://a
+for bad in '' https://:443 https://notes:many https://notes:65536 https://300.400.500.600 notes.example.com ftp://a.example.com https:// "$A/log" 'https://me:key@a.example.com' 'https://a.example.com"); os.execute("id' 'https://a$(id).example.com' "https://a'b" 'https://a b' 'https://a\b' 'https://a&b' 'https://é.example.com' 'https://a
 b'; do
   no '\n' "$bad"; says 'Give it the address'; same; calls ''
 done

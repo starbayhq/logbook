@@ -38,6 +38,8 @@ test('titles', () => {
   assert.deepEqual(summary('# Harbor\n\nThe pier\n', 'P/x.md', false), { title: 'Harbor', preview: '' })
   assert.deepEqual(summary('The pier\n', 'P/x.md', false), { title: 'x', preview: '' })
   assert.deepEqual(summary('', entry), { title: '2026-12-23-101530', preview: '' })
+  // A line full of brackets takes the square of its length, and the search needs the title of every note.
+  assert.equal(summary('['.repeat(4000), entry).title.length, 500)
   assert.deepEqual(summary('see [the map](https://x.example)\n', entry).title, 'see the map')
   assert.equal(summary('- _The Sea_ and snake_case_name, 2 * 3 * 4\n', entry).title, 'The Sea and snake_case_name, 2 * 3 * 4')
   assert.equal(frontMatter('---\nnot closed\n'), 0)

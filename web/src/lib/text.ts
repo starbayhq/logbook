@@ -119,7 +119,8 @@ export function summary(raw: string, path: string, withPreview = true): { title:
   const start = raw.slice(0, 4096).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const lines: string[] = []
   for (const [line] of start.slice(frontMatter(start)).matchAll(/\S.*/g)) {
-    if (!/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) && lines.push(line.trimEnd()) === (withPreview ? 2 : 1)) break
+    // No row has room for more, and a long line of brackets would take the square of its length.
+    if (!/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) && lines.push(line.trimEnd().slice(0, 500)) === (withPreview ? 2 : 1)) break
   }
   const first = lines[0] ?? ''
   const titled = /^#{1,6}\s/.test(first) || (first && isTimed(path))

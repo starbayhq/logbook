@@ -86,18 +86,27 @@ function changes(old: string[], next: string): Part[] {
   return all
 }
 
+/** Whether a line with words is in both. */
+const share = (some: string[], others: string[]) => { const said = new Set(others); return some.some(line => !isBlank(line) && said.has(line)) }
+
+/** If both have something new at one place, what goes on with the line above comes first, and a new paragraph last. */
+const turn = ([first]: string[]) => isBlank(first) ? 2 : /^\s/.test(first) ? 0 : 1
+
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
   const lines = old.split('\n'), out: string[][] = []
   const [a, b] = [mine, theirs].map(text => new Map(changes(lines, text).map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
-  // What both did counts once, and is in nobody's way.
+  // What both did counts once, and is in nobody's way. But a line that both took away can have come to another place.
   const own = [...a].filter(([key]) => !b.has(key)), more = [...b].filter(([key]) => !a.has(key))
+  const gone = [...a].flatMap(([key, one]) => b.has(key) ? lines.slice(one.from, one.to) : [])
+  if (share([...own, ...more].flatMap(([, one]) => one.lines), gone)) return null
   if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high))) return null
   let at = 0, last: Part | undefined
   for (const one of [...new Map([...a, ...b]).values()].sort((one, other) => one.from - other.from || one.to - other.to)) {
-    // If both have something new here, what goes on with the lines above comes first, and a new paragraph later.
-    if (one.from === last?.from && one.to === last.to) out.splice(last.lines[0] || !one.lines[0] ? out.length : -1, 0, one.lines)
-    else out.push(lines.slice(at, one.from), one.lines)
+    if (one.from === last?.from && one.to === last.to) {
+      if (share(one.lines, last.lines)) return null
+      out.splice(turn(one.lines) < turn(last.lines) ? -1 : out.length, 0, one.lines)
+    } else out.push(lines.slice(at, one.from), one.lines)
     at = one.to
     last = one
   }

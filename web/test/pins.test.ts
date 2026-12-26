@@ -27,4 +27,5 @@ test('each line that begins with a link pins a note, in that order', () => {
   assert.equal(change(text, plan), 'Ask [[Map.png.md]] about it\n[a page](https://example.test "of [[Map.png.md]]")\n[[projects/plan]]: read this first\n3. [[Nowhere]]\n```\n2. [[Plan]]')
   assert.match(change(text, other), /more in the line/) // and that is not ours to remove
   assert.match(change(text, map), /middle of code/)
+  assert.deepEqual(from(`[x](${'.md#'.repeat(1e5)}( [[Plan]]\n- [[Map.png.md]]`), [map]) // this took minutes
 })

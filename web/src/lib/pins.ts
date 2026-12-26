@@ -9,19 +9,23 @@ import { isBlank, linked, NOTE_LINK } from './text.ts'
 export const START = '# Pinned\n\nThese notes are at the top of the list, in this order.'
 
 /** A line that begins with a link to a note pins it. What comes after that is a remark of the owner. */
-const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\(<?[^:()]+\.(?:md|markdown)(?:#[^()]*)?>?\))\s*(.*)/i
+const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\(<?[^:()#]+\.(?:md|markdown)(?:#[^()]*)?>?\))\s*(.*)/i
 
 /** The lines that pin a note, and which one. */
 function pins(text: string, notes: Note[]): [line: string, note: Note][] {
   const names = new Map<string, string>()
+  let seen = '' // only the first link in a line can pin a note
   changeLinks(text, (target, plain, line) => {
-    if (!names.has(line) && PIN.test(line) && (!plain || NOTE_LINK.test(target))) names.set(line, meant(target, plain))
+    if (line !== seen && PIN.test(line) && (!plain || NOTE_LINK.test(target))) names.set(line, meant(target, plain))
+    seen = line
     return target
   })
   const called = new Set([...names.values()].map(last))
   const some = Map.groupBy(notes.filter(note => called.has(lastOf(note))), lastOf) // a link can mean only these
+  let room = 500_000 // an agent could write thousands of pins with a name that thousands of notes have
   return [...names].flatMap(([line, name]): [string, Note][] => {
-    const note = linked(name, PINNED, some.get(last(name)) ?? [])
+    const all = some.get(last(name)) ?? []
+    const note = (room -= all.length) < 0 ? undefined : linked(name, PINNED, all)
     return note ? [[line, note]] : []
   })
 }

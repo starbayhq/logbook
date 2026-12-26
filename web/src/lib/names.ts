@@ -91,7 +91,7 @@ export function headings(note: Note, typed: string): Name[] {
     const before = inside
     inside = after(line, inside)
     // A link cannot say every character, but only letters and numbers count. Of [[Crew|the crew]] the page shows the label.
-    if (!before && !inside && /^ {0,3}#{1,6}\s/.test(line)) all.add(plain(line).replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim())
+    if (!before && !inside && /^ {0,3}#{1,6}\s.{0,500}$/.test(line)) all.add(plain(line).replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim())
   }
   return [...all].map(title => ({ title, order: want ? rank(title.toLowerCase(), want) : 0 }))
     .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)

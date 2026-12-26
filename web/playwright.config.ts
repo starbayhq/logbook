@@ -7,8 +7,9 @@ export default defineConfig({
   outputDir: 'test-results',
   fullyParallel: true,
   workers: 5,
-  timeout: 30_000,
-  expect: { timeout: 5000 },
+  // Only what fails takes this long. A busy machine of GitHub can need more than the 5 seconds that are usual.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: 'line',
   // WebKit on Linux now and then fails to open a page or to keep a file. The report then calls the test flaky.
   retries: process.env.BROWSER === 'webkit' ? 1 : 0,

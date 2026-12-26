@@ -790,6 +790,7 @@ test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
   await expect(row(page, 'Projects')).toBeHidden()
   await toast(page).getByRole('button', { name: 'Undo' }).tap()
   await expect(row(page, 'Projects')).toBeVisible()
+  await expect(toast(page)).toHaveText('Taken back from the trash.') // only then it shows the folder, wherever the owner is
   await page.getByRole('button', { name: 'Latest first' }).tap()
   await expect(more(page, 'Crew')).toBeVisible()
   await page.getByRole('button', { name: /^Logs \d/ }).tap()

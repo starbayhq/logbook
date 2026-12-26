@@ -588,10 +588,15 @@ test('a sign-out leaves nothing, also if the browser is closed in the middle of 
   await other.evaluate(() => { new BroadcastChannel('logbook').onmessage = ({ data }) => { if (data.leave) setTimeout(() => { for (;;); }) } })
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
-  const ended = page.waitForResponse(answer => answer.url().endsWith('/api/session') && answer.request().method() === 'DELETE')
+  const secret = await page.evaluate(() => {
+    const erase = IDBFactory.prototype.deleteDatabase
+    IDBFactory.prototype.deleteDatabase = function (name) { Object.assign(window, { erasing: true }); return erase.call(this, name) }
+    return JSON.parse(localStorage.getItem('logbook.session')!).secret as string
+  })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await ended
-  await page.waitForTimeout(500)
+  // Now the browser waits for the other window. In Safari's engine the answer of the server does too, so only the server can tell.
+  await expect.poll(() => page.evaluate(() => 'erasing' in window)).toBe(true)
+  await expect.poll(async () => (await fetch(harbor.url + '/api/notes', { headers: { Authorization: 'Bearer ' + secret } })).status).toBe(401)
   await laptop.killed()
 
   laptop = await harbor.device()

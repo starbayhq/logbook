@@ -681,7 +681,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   await page.keyboard.press('Tab')
   await expect(field(page)).toHaveValue('![[pier at dawn.png]]\n[[pier plan.pdf]]')
   await page.reload()
-  await page.keyboard.press('Control+End')
+  await expect(field(page)).toBeFocused()
   await page.keyboard.type('\n![[pier at')
   await expect(names).toHaveText(['pier at dawn.pngassets'])
   await page.keyboard.press('Escape')

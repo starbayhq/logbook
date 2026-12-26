@@ -7,8 +7,8 @@ import { toggleTask } from './markdown.ts'
 import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
-import { hasPins, PINNED, pinned, START, toggled } from './pins.ts'
-import { folders, last, lastOf, moved, pathProblem, relinker, spelled } from './rename.ts'
+import { pinned, START, toggled } from './pins.ts'
+import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, spelled } from './rename.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
@@ -337,6 +337,10 @@ export class App {
     this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.tags = tags(this.scope === 'log' ? entries : all, this.query)
     this.pinned = pinned(all)
+    if (this.#atPin && !this.#moving && !this.pinned.some(note => note.id === this.open)) { // the note is only in its place now
+      this.#atPin = false
+      this.#unseen = this.scope === 'all'
+    }
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
@@ -384,7 +388,7 @@ export class App {
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
     const wish = this.#wish
-    if (wish && this.store.note(wish.id)) this.select(wish.id)
+    if (wish && this.store.note(wish.id)) this.select(wish.id, wish.pin ? 'pin' : undefined)
     else if (wish && !this.progress) {
       this.#wants()
       this.say(MISSING)
@@ -409,9 +413,9 @@ export class App {
   #blank = false
 
   /** The note to open as soon as it is here, unless the owner goes on with something else. */
-  #wish: Note | undefined
+  #wish: Note & { pin?: boolean } | undefined
 
-  #wants(note?: Note) {
+  #wants(note?: Note & { pin?: boolean }) {
     this.#wish = note
     if (note) this.say(COMING)
     else if (this.toast?.text === COMING) this.toast = null
@@ -493,7 +497,7 @@ export class App {
 
   #begin(id: string, atPin = false) {
     const missing = [...this.store.missing.values()].find(note => note.id === id)
-    if (missing) return this.progress ? this.#wants(missing) : this.say(MISSING)
+    if (missing) return this.progress ? this.#wants({ ...missing, pin: atPin }) : this.say(MISSING)
     this.#show(id, atPin)
     this.reading = this.reads
   }
@@ -742,6 +746,9 @@ export class App {
       this.create()
       this.type(text)
       this.focusEditor(text.length)
+    } else if (this.open && this.row === rowId(this.open, true)) {
+      this.select(this.open, 'pin')
+      this.focusEditor()
     } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', 'enter')
   }
 
@@ -843,8 +850,10 @@ export class App {
     if (!note) return
     const all = this.#all(), list = all.find(hasPins)
     if (list ? !this.store.note(list.id) : !this.#known) return this.say(MISSING)
+    // It is still on its way to the trash, or the server cannot read it.
+    if (!list && this.store.paths().some(path => hasPins({ path }))) return this.say('The note Pinned cannot be changed right now. Try again in a moment.')
     const before = list && textOf(list) || START, next = toggled(before, note, all)
-    if (!next) return this.say('A note with # | [ or ] in its name cannot be pinned. Rename it first.')
+    if (typeof next === 'string') return this.say(next)
     const id = list?.id ?? this.store.create(PINNED, START)
     const put = (text: string) => {
       this.store.edit(id, text)

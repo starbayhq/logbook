@@ -139,7 +139,7 @@
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
-    { key: 'u', name: pinName(app.page), run: () => app.pin() },
+    { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
@@ -256,7 +256,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => app.pin(note) }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -283,9 +283,18 @@
     if (event.repeat) return
     spot = { ...spot, row }
     await forRow.find(one => one.keys === key)?.run()
+    if (row.note) keepKeys() // not after a folder, which can take a while, or one more Delete would hit the open note
+  }
+
+  /** The row that had the keys may be gone. */
+  function keepKeys() {
     flushSync()
-    // Not after a folder, which can take a while, or one more Delete would hit the open note.
-    if (row.note && document.activeElement === document.body) document.getElementById(app.row)?.focus()
+    if (document.activeElement === document.body) document.getElementById(app.row)?.focus()
+  }
+
+  function pin(note?: Note) {
+    app.pin(note)
+    keepKeys()
   }
 
   /** The keys go on in the note, or at a row in the list. */

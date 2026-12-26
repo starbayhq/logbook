@@ -159,8 +159,14 @@ test('pinned notes are at the top of the list, and in their place too', async ({
     await expect(page.locator('.row[aria-current]')).toHaveCount(1)
   }
 
-  // It goes along with its note, and Undo puts it back where it was.
+  // Enter in the search goes on in the open note, even if its place is out of sight.
   const pin = page.locator('.pin .name')
+  await row(page, 'Plan').click()
+  await page.getByRole('searchbox').press('Enter')
+  await expect(page.locator('article')).toBeFocused()
+  await expect(page.locator('main > header .path')).toHaveText('Garden/Plan.md')
+
+  // It goes along with its note, and Undo puts it back where it was.
   await row(page, 'Plan').click()
   await page.keyboard.press('F2')
   await name(page).fill('Garden/Beds')
@@ -170,6 +176,8 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await more(page, 'Beds').first().click()
   await page.keyboard.press('u')
   await expect(pin).toHaveText(['Crew'])
+  await expect(row(page, 'Beds')).toBeFocused() // the note has only this row now
+  await expect(row(page, 'Beds')).toHaveAttribute('aria-current', 'true')
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(pin).toHaveText(['Beds', 'Crew'])
   await row(page, 'Crew').last().dragTo(pin.first()) // a pin is no place in a folder
@@ -181,7 +189,14 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await page.locator('.row').click({ button: 'right' })
   await page.keyboard.press('u')
   await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Today'])
-  await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
+  await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
+
+  // Until Pinned is in the trash, there cannot be another one.
+  await page.getByRole('button', { name: /^Notes \d/ }).click()
+  await row(page, 'Pinned').press('Delete')
+  await expect(pin).toHaveCount(0)
+  await command(page, 'u')
+  await expect(toast(page)).toContainText('cannot be changed right now')
   expect(laptop.problems).toEqual([])
 })
 

@@ -145,8 +145,13 @@ function between(from: string, to: string): string {
   return '../'.repeat(here.length - same) + there.slice(same).join('/')
 }
 
+/** The note with a link to each note at the top of the list. */
+export const PINNED = 'Pinned.md'
+export const hasPins = ({ path }: Named) => path.length === PINNED.length && same(path) === same(PINNED)
+
 /** The shortest [[name]] that leads from one note to the other, or name.md for a plain link.
- *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
+ *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name.
+ *  A pin has the whole path, or a new note with the same name could take its place. */
 export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
   // [[Map.png]] opens a picture and [[Plan.md]] means Plan, so keep the ending in these names.
   const stem = bare(path)
@@ -155,7 +160,9 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
   const leads = (name: string) => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path
-  const short = ends.flatMap(end => way.map((_, i) => way.slice(-1 - i).join('/') + end)).find(leads)
+  const names = way.map((_, i) => way.slice(i).join('/'))
+  if (!hasPins({ path: from })) names.reverse()
+  const short = ends.flatMap(end => names.map(name => name + end)).find(leads)
   if (short || !plain && end.toLowerCase() === '.md') return short
   // Even the whole path may lead to a nearer note. Start in the folder of the link.
   const relative = between(from, path)

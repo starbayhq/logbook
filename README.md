@@ -169,10 +169,10 @@ in it, and move it to the trash. With a mouse you can also drag. After each of
 these, **Undo** is there for a moment.
 
 **Pin to the top** in the same menu keeps a note at the top of the list. It also
-stays in its folder. The pins are links in an ordinary note called `Pinned`, outside
-all folders. So every device has them, also without a connection, and you change
-their order by moving the lines in that note. **Logs** shows only the logs among
-them.
+stays in its folder. The pins are in an ordinary note called `Pinned`, outside all
+folders: every line that begins with a link is one. So all your devices have them,
+also without a connection, and you change their order by moving the lines. **Logs**
+shows only the logs among them.
 
 A folder moves with everything in it, also pictures and hidden files. It never
 joins another one. Links that would lead nowhere are updated, and all others stay

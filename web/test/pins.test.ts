@@ -7,17 +7,24 @@ const note = (path: string, raw = ''): Note => ({ id: path, path, base: 'x', raw
 const [plan, other, log, map, sharp] = [note('Plan.md'), note('Projects/Plan.md'), note('Logs/2026-12-23-101530.md', 'Harbor | launch\n'), note('Map.png.md'), note('C#.md')]
 const notes = [other, sharp, map, log, plan]
 const from = (text: string) => pinned([...notes, note('pinned.md', text)])
+const change = (text: string, one: Note) => {
+  const next = toggled(text, one, notes)
+  return typeof next === 'string' ? next : next.text
+}
 
-test('each line with a link pins a note, in that order', () => {
+test('each line that begins with a link pins a note, in that order', () => {
   let text = START
-  for (const one of [plan, other, log, map]) text = toggled(text, one, notes)!.text
+  for (const one of [plan, other, log, map]) text = change(text, one)
   assert.equal(text, START + '\n\n- [[Plan]]\n- [[Projects/Plan]]\n- [[Logs/2026-12-23-101530|Harbor launch]]\n- [[Map.png.md]]')
   assert.deepEqual(from(text), [plan, other, log, map])
-  assert.deepEqual(from(toggled(text, other, notes)!.text), [plan, log, map])
-  assert.equal(toggled(text, sharp, notes), undefined) // no link can say this name
+  assert.deepEqual(from(change(text, other)), [plan, log, map])
+  assert.equal(change('- [[Plan]]', plan), START) // a blank note would never get to the server
+  assert.match(change(text, sharp), /cannot be pinned/) // no link can say this name
 
-  // However somebody writes it. The first link of a line counts, and code is none.
-  text = 'Soon [[projects/plan]], then [[Map.png.md]]\n1. [this](Plan.md#goals)\n2. [[Plan]]\n3. [[Nowhere]]\n```\n[[Map.png.md]]\n```'
+  // However somebody writes it. A link in a sentence is no pin, and nor is one in code.
+  text = 'Ask [[Map.png.md]] about it\n[[projects/plan]]: read this first\n1. [this](Plan.md#goals)\n2. [[Plan]]\n3. [[Nowhere]]\n```\n2. [[Plan]]'
   assert.deepEqual(from(text), [other, plan])
-  assert.equal(toggled(text, plan, notes)!.text, 'Soon [[projects/plan]], then [[Map.png.md]]\n3. [[Nowhere]]\n```\n[[Map.png.md]]\n```')
+  assert.equal(change(text, plan), 'Ask [[Map.png.md]] about it\n[[projects/plan]]: read this first\n3. [[Nowhere]]\n```\n2. [[Plan]]')
+  assert.match(change(text, other), /more in the line/) // and that is not ours to remove
+  assert.match(change(text, map), /middle of code/)
 })

@@ -623,7 +623,7 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   await expect(small.getByRole('option')).toHaveCount(0)
   await small.keyboard.press('Control+a')
   await small.keyboard.type('buy milk')
-  await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape')])
+  await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape').catch(() => {})]) // it may be gone before the key is
   expect(harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
   await expect(page.locator('.row')).toContainText('buy milk')
   expect(laptop.problems).toEqual([])
@@ -649,7 +649,7 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
   const page = await laptop.signIn()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
   const enlarge = async (small: Page, key: string) => {
-    const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.waitForEvent('close'), small.keyboard.down(key)]) // it is gone before the key is up
+    const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.waitForEvent('close'), small.keyboard.down(key).catch(() => {})]) // it may be gone before the key is
     await full.locator('.app').waitFor()
     return full
   }
@@ -691,7 +691,7 @@ test('from Quick Log to a full window with the same log, also if another window 
   await expect(field(small)).toHaveValue('the harbor')
   await page.locator('.row', { hasText: 'something else' }).click()
   await page.waitForTimeout(300) // it is written down that this one was open last
-  const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.keyboard.down('Control').then(() => small.keyboard.down('o'))]) // it is gone before the key is up
+  const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.keyboard.down('Control').then(() => small.keyboard.down('o')).catch(() => {})]) // it may be gone before the key is
   await expect(field(full)).toHaveValue('the harbor')
   await expect(field(full)).toBeFocused()
   await expect(full).toHaveURL(/\/log$/)

@@ -755,12 +755,13 @@ func TestAFolderThatBecomesAPipe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer top.Close()
-			end, done := time.Now().Add(time.Second), make(chan bool)
+			end, done, swapped := time.Now().Add(time.Second), make(chan bool), make(chan bool)
+			defer func() { <-swapped; top.Close() }()
 			go func() {
 				for time.Now().Before(end) {
 					exchange(top, "P", ".pipe")
 				}
+				close(swapped)
 			}()
 			go func() {
 				for time.Now().Before(end) {

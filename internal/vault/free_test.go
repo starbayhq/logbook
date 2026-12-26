@@ -8,11 +8,7 @@ import (
 )
 
 func TestTheSystemSaysHowMuchOfTheDiskIsLeft(t *testing.T) {
-	v, err := Open(t.TempDir(), "Logs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer v.Close()
+	v, _ := open(t, nil)
 	if free := v.Free(); free <= 0 || math.IsInf(free, 0) {
 		t.Fatal(free)
 	}

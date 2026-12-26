@@ -1,8 +1,6 @@
 package vault
 
 import (
-	"archive/zip"
-	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -219,8 +217,8 @@ func TestAFailedSwapReplacesNothing(t *testing.T) {
 }
 
 // After a crash in the middle of a save, only the file aside may have what another
-// program saved in that moment.
-func TestWhatACrashLeftIsKept(t *testing.T) {
+// program saved in that moment. Half a file is of no use, once nobody can be writing it.
+func TestWhatACrashLeft(t *testing.T) {
 	const when = " (2026-01-02 03.04.05)"
 	one, two := rand.Text()[:26], rand.Text()[:26]
 	long := strings.Repeat("n", 255-len(when)) + when // no room for it in the trash
@@ -233,8 +231,9 @@ func TestWhatACrashLeftIsKept(t *testing.T) {
 	for _, name := range []string{"draft.md", one[1:] + ".md", one + "A.md", strings.ToLower(two) + ".md", "0" + one[1:] + ".md", one + ".md.md", one + ".txt", "draft.tmp", one + "~.tmp"} {
 		theirs = append(theirs, "P/.logbook-"+name)
 	}
-	old := time.Now().Add(-2 * time.Hour)
-	for _, p := range theirs {
+	half, fresh, old := "P/.logbook-"+one+".tmp", "P/.logbook-"+two+".tmp", time.Now().Add(-2*time.Hour)
+	put(t, dir, fresh, "half")
+	for _, p := range append(theirs, half) {
 		put(t, dir, p, "not ours")
 		os.Chtimes(filepath.Join(dir, p), old, old)
 	}
@@ -243,7 +242,7 @@ func TestWhatACrashLeftIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer v.Close()
-	want := append(theirs, "trash/P/logbook-"+one+".md", "trash/Q"+when+"/logbook-"+two+".markdown", long+"/logbook-"+one+".md")
+	want := append(theirs, fresh, "trash/P/logbook-"+one+".md", "trash/Q"+when+"/logbook-"+two+".markdown", long+"/logbook-"+one+".md")
 	slices.Sort(want)
 	got := files(t, dir)
 	slices.Sort(got)
@@ -531,12 +530,11 @@ func TestListSeesAChangeWithTheSameTime(t *testing.T) {
 				}
 				return Fingerprint("", notes, nil, nil)
 			}
-			if set("one") == set("two") {
+			first, before := set("one"), set("two")
+			if first == before {
 				t.Error("the tag is the same")
 			}
 			// Now with one that is remembered.
-			time.Sleep(racy + 20*time.Millisecond)
-			before := set("two")
 			time.Sleep(racy + 20*time.Millisecond)
 			v.List()
 			if _, ok := v.hashes["a.md"]; !ok {
@@ -556,19 +554,11 @@ func TestEveryNameInAnExportIsAnother(t *testing.T) {
 		all[name] = name
 	}
 	v, _ := open(t, all)
-	var out bytes.Buffer
-	if err := v.Export(&out); err != nil {
-		t.Fatal(err)
-	}
-	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
 	seen := map[string]bool{}
-	for _, one := range packed.File {
-		name := strings.ToLower(one.Name) // Windows and a Mac see no difference
+	for name := range exported(t, v, nil) {
+		name = strings.ToLower(name) // Windows and a Mac see no difference
 		if seen[name] || strings.Contains(name, `\`) {
-			t.Errorf("%q", one.Name)
+			t.Errorf("%q", name)
 		}
 		seen[name] = true
 	}

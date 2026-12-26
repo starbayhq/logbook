@@ -140,12 +140,14 @@ func TestSaveRefusesAStaleBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, "A.md", "two")
-	_, err := v.Save("A.md", base, "mine")
-	if c := conflict(t, err); c.Current == nil || c.Current.Text != "two" {
-		t.Fatalf("conflict %+v", c.Current)
-	}
-	if got := get(t, dir, "A.md"); got != "two" {
-		t.Fatalf("the other edit was lost: %q", got)
+	for _, base := range []string{base, ""} { // with none, it would be a new note
+		_, err := v.Save("A.md", base, "mine")
+		if c := conflict(t, err); c.Current == nil || c.Current.Text != "two" {
+			t.Fatalf("conflict %+v", c.Current)
+		}
+		if got := get(t, dir, "A.md"); got != "two" {
+			t.Fatalf("the other edit was lost: %q", got)
+		}
 	}
 	notes, _, _, _ := v.List()
 	if notes[0].Hash != hashOf([]byte("two")) {
@@ -161,17 +163,6 @@ func TestSaveNeverBringsBackADeletedNote(t *testing.T) {
 	}
 	if got := files(t, dir); len(got) != 0 {
 		t.Fatalf("wrote %q", got)
-	}
-}
-
-func TestSaveNeverReplacesAnUnseenNote(t *testing.T) {
-	v, dir := open(t, map[string]string{"Logs/a.md": "theirs"})
-	_, err := v.Save("Logs/a.md", "", "mine")
-	if c := conflict(t, err); c.Current.Text != "theirs" {
-		t.Fatal("wrong text")
-	}
-	if got := get(t, dir, "Logs/a.md"); got != "theirs" {
-		t.Fatal("replaced")
 	}
 }
 
@@ -357,24 +348,6 @@ func TestEntriesAtTheTop(t *testing.T) {
 		if _, err := Open(dir, bad); err == nil {
 			t.Errorf("Open accepted Logs folder %q", bad)
 		}
-	}
-}
-
-func TestOldTempFilesAreCleared(t *testing.T) {
-	dir, old, fresh := t.TempDir(), strings.Repeat("A", 26), strings.Repeat("B", 26)
-	put(t, dir, "P/.logbook-"+old+".tmp", "x")
-	put(t, dir, "P/.logbook-"+fresh+".tmp", "x")
-	put(t, dir, "P/.other.tmp", "x")
-	ago := time.Now().Add(-2 * time.Hour)
-	os.Chtimes(filepath.Join(dir, "P/.logbook-"+old+".tmp"), ago, ago)
-	os.Chtimes(filepath.Join(dir, "P/.other.tmp"), ago, ago)
-	v, err := Open(dir, "Logs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer v.Close()
-	if got := files(t, dir); !slices.Equal(got, []string{"P/.logbook-" + fresh + ".tmp", "P/.other.tmp"}) {
-		t.Fatalf("%q", got)
 	}
 }
 
@@ -861,26 +834,13 @@ func (d *during) Write(p []byte) (int, error) {
 
 func TestAnExportHasWhatMovesMeanwhile(t *testing.T) {
 	v, _ := open(t, map[string]string{"A/a.bin": strings.Repeat("x", 1<<20), "Z/Only.md": "only", "Z/Deep/pier.png": "png", "Zone.md": "zone"})
-	out := &during{work: func() {
+	got := exported(t, v, func() {
 		if err := errors.Join(v.Move("Z", "A/Z"), v.Move("Zone.md", "A/Zone.md")); err != nil {
 			t.Error(err)
 		}
-	}}
-	if err := v.Export(out); err != nil {
-		t.Fatal(err)
-	}
-	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, one := range packed.File {
-		names = append(names, one.Name)
-	}
-	for _, p := range []string{"A/Z/Only.md", "A/Z/Deep/pier.png", "A/Zone.md"} {
-		if !slices.Contains(names, p) {
-			t.Errorf("%s is missing in %q", p, names)
-		}
+	})
+	if got["A/Z/Only.md"] != "only" || got["A/Z/Deep/pier.png"] != "png" || got["A/Zone.md"] != "zone" {
+		t.Errorf("%q", slices.Sorted(maps.Keys(got)))
 	}
 }
 
@@ -926,34 +886,25 @@ func TestAnExportMissesNoNoteAndMindsNoSave(t *testing.T) {
 			return errors.Join(os.Chtimes(filepath.Join(dir, ".new"), old, old), os.Rename(filepath.Join(dir, ".new"), filepath.Join(dir, "A/a.md")))
 		}, map[string]string{"A/a.md": "first", "Z/a.md": "last"}},
 	} {
-		v, dir := open(t, all)
-		out := &during{work: func() {
-			if err := one.work(v, dir); err != nil {
-				t.Fatal(name, err)
+		t.Run(name, func(t *testing.T) {
+			v, dir := open(t, all)
+			work := func() {
+				if err := one.work(v, dir); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}}
-		if err := v.Export(out); one.want == nil {
-			if !errors.Is(err, ErrExport) {
-				t.Errorf("%s: %v", name, err)
+			if one.want == nil {
+				if err := v.Export(&during{work: work}); !errors.Is(err, ErrExport) {
+					t.Fatal(err)
+				}
+				return
 			}
-			continue
-		}
-		pack, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		got := map[string]string{}
-		for _, f := range pack.File {
-			if isNote(f.Name) {
-				in, _ := f.Open()
-				data, _ := io.ReadAll(in)
-				got[f.Name] = string(data)
+			got := exported(t, v, work)
+			maps.DeleteFunc(got, func(p, _ string) bool { return !isNote(p) })
+			if !maps.Equal(got, one.want) {
+				t.Fatal(got)
 			}
-		}
-		if !maps.Equal(got, one.want) {
-			t.Errorf("%s: %v", name, got)
-		}
+		})
 	}
 }
 
@@ -969,30 +920,19 @@ func TestALongPathIsNotLeftOutInSilence(t *testing.T) {
 	if err != nil || len(notes) != 1 || notes[0].Path != fits || !slices.Equal(skipped, []Skipped{{long, "path"}}) {
 		t.Fatal(notes, skipped, err)
 	}
-	var out bytes.Buffer
-	if err := v.Export(&out); err != nil {
-		t.Fatal(err)
-	}
-	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := exported(t, v, nil)
 	for _, p := range files(t, dir) {
-		file, err := packed.Open(p)
-		if err != nil {
-			t.Errorf("%d bytes: %v", len(p), err)
-			continue
-		}
-		if data, err := io.ReadAll(file); err != nil || string(data) != get(t, dir, p) {
-			t.Errorf("%d bytes: %q, %v", len(p), data, err)
+		if got[p] != get(t, dir, p) {
+			t.Errorf("%d bytes: %q", len(p), got[p])
 		}
 	}
 }
 
-func exported(t *testing.T, v *Vault) map[string]string {
+// exported is what an export has if this work is done in the middle of it.
+func exported(t *testing.T, v *Vault, work func()) map[string]string {
 	t.Helper()
-	var out bytes.Buffer
-	if err := v.Export(&out); err != nil {
+	out := &during{work: work}
+	if err := v.Export(out); err != nil {
 		t.Fatal(err)
 	}
 	packed, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
@@ -1033,7 +973,7 @@ func TestAStrangeNameIsNotLeftOutInSilence(t *testing.T) {
 	if files, err := v.Files(); err != nil || len(files) > 0 {
 		t.Fatal(files, err)
 	}
-	all := exported(t, v)
+	all := exported(t, v, nil)
 	for p, text := range strange {
 		if all[p] != text {
 			t.Errorf("%q is %q in the export", p, all[p])
@@ -1086,7 +1026,7 @@ func TestWhatNobodyCanReadHoldsUpNothing(t *testing.T) {
 	if notes, err := v.Trashed(true); err != nil || len(notes) != 1 {
 		t.Fatal(notes, err)
 	}
-	all := exported(t, v)
+	all := exported(t, v, nil)
 	if all["A.md"] != "a" || !strings.HasSuffix(all["NOT IN THIS EXPORT.txt"], "\n\nDark/\nNames/\nShut.md\n") {
 		t.Fatalf("%q", all)
 	}
@@ -1097,7 +1037,7 @@ func TestWhatNobodyCanReadHoldsUpNothing(t *testing.T) {
 	if got := paths(t, v); !slices.Equal(got, []string{"A.md", "Dark/Deep/b.md", "Names/c.md", "Shut.md"}) {
 		t.Fatal(got)
 	}
-	if all := exported(t, v); all["Shut.md"] != "s" || all["NOT IN THIS EXPORT.txt"] != "" {
+	if all := exported(t, v, nil); all["Shut.md"] != "s" || all["NOT IN THIS EXPORT.txt"] != "" {
 		t.Fatalf("%q", all)
 	}
 }

@@ -5,8 +5,7 @@ import { pattern } from './search.ts'
 import { frontMatter, plain } from './text.ts'
 
 export const LIMIT = 999
-/** `bare` has no mark until it is the current one. */
-export interface Hit { range: Range; at: number; bare: boolean }
+export interface Hit { range: Range; at: number }
 
 /** The title has its own place in the list. Go to the line below it that the list shows. */
 function titleLine(note: Note, root: HTMLElement, writing: boolean) {
@@ -37,22 +36,13 @@ export function hits(root: HTMLElement, note: Note, query: string, writing: bool
     mark.lastIndex = 0
     let found = mark.exec(one.data)
     if (!found || parent.closest(writing ? '.md-url' : '.embed, .from')) continue
-    const code = !writing && parent.closest('pre')
-    let end = -1, bare = false
     const alias = writing && parent.classList.contains('md-link') && parent.previousSibling?.textContent?.endsWith('[[') ? one.data.indexOf('|') : -1
     do {
       if (start + found.index >= from && start + found.index < to || found.index < alias) continue
-      if (code && found.index > end) {
-        // For each mark in a line of code, Safari measures all of the line again.
-        const begin = one.data.lastIndexOf('\n', found.index)
-        end = one.data.indexOf('\n', found.index)
-        if (end < 0) end = one.length
-        bare = end - begin > 1000
-      }
       const range = document.createRange()
       range.setStart(one, found.index)
       range.setEnd(one, mark.lastIndex)
-      all.push({ range, at: start + found.index, bare })
+      all.push({ range, at: start + found.index })
       if (all.length > LIMIT) return all
     } while (found = mark.exec(one.data))
   }

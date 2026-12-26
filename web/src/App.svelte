@@ -100,7 +100,7 @@
     void tick().then(() => { // the editor has painted its new text
       if (!here) return
       matches = hits(sheet, result.note, result.query, !app.reading)
-      if (CSS.highlights && matches.length) CSS.highlights.set('matches', new Highlight(...matches.slice(0, LIMIT).filter(one => !one.bare).map(one => one.range)))
+      if (CSS.highlights && matches.length) CSS.highlights.set('matches', new Highlight(...matches.slice(0, LIMIT).map(one => one.range)))
       step(0)
     })
     return () => {

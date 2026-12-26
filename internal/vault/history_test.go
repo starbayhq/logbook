@@ -22,7 +22,7 @@ func said(t *testing.T, v *Vault, p string) (all []string) {
 	for _, one := range versions {
 		text := "now"
 		if one.ID != "" {
-			if text, err = v.Said(p, one.ID); err != nil {
+			if text, err = v.Said(p, one.ID, false); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -102,6 +102,19 @@ func TestHistory(t *testing.T) {
 	rest := []string{"owner: one, two, three\n", "owner: " + long, first}
 	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
 
+	// What the owner wrote stays too when a version comes back, however little it is.
+	versions, err := v.History("P/a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := v.Said("P/a.md", versions[1].ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save("owner", back)
+	agents = append([]string{"owner: seven!!\n"}, agents...)
+	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
+
 	// It goes along with a note, with a folder, to the trash and back.
 	for _, move := range []func() error{
 		func() error { return v.Move("P/a.md", "P/b.md") },
@@ -132,16 +145,17 @@ func TestHistory(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 
-	put(t, dir, "P/a.md", " \n")
-	text = " \n"
+	text = "\ufeff\r\n"
+	put(t, dir, "P/a.md", text)
 	save("owner", "nine\n") // nobody needs a blank page back
-	versions, err := v.History("P/a.md")
+	versions, err = v.History("P/a.md")
 	if err != nil || versions[1].Hash != hashOf([]byte("by an editor\n")) {
 		t.Fatal(versions, err)
 	}
 	last := versions[1].ID
 	var conflict *Conflict
-	if err := v.Forget("P/b.md", last); !errors.As(err, &conflict) { // the owner looked at the history of another note
+	_, err = v.Said("P/b.md", last, true)
+	if !errors.As(err, &conflict) || !errors.As(v.Forget("P/b.md", last), &conflict) { // the owner looked at the history of another note
 		t.Fatal(err)
 	}
 	save("pilot", "ten\n")
@@ -159,7 +173,7 @@ func TestHistory(t *testing.T) {
 			t.Fatal(p, "is still there")
 		}
 	}
-	if _, err := v.Said("P/a.md", "../b.md"); !errors.Is(err, ErrPath) {
+	if _, err := v.Said("P/a.md", "../b.md", false); !errors.Is(err, ErrPath) {
 		t.Fatal(err)
 	}
 }
@@ -190,8 +204,8 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	}
 	link = before
 
-	// The server stops right after the note has moved, and its history has not.
-	for _, step := range [][3]string{{"P/a.md", "Q/b.md", "Q/b.md"}, {"Q", "R/S", "R/S/b.md"}} {
+	// The server stops right after the note has moved, and its history has not. The second time it goes on.
+	for i, step := range [][3]string{{"P/a.md", "Q/b.md", "Q/b.md"}, {"Q", "R/S", "R/S/b.md"}} {
 		if err := v.depart(step[0], step[1]); err != nil {
 			t.Fatal(err)
 		}
@@ -199,14 +213,15 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 		if err := os.Rename(filepath.Join(dir, step[0]), filepath.Join(dir, step[1])); err != nil {
 			t.Fatal(err)
 		}
-		again, err := Open(dir, "Logs", v.past.Dir())
-		if err != nil {
-			t.Fatal(err)
+		if i == 0 {
+			var err error
+			if v, err = Open(dir, "Logs", v.past.Dir()); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if got := said(t, again, step[2]); !slices.Equal(got, []string{"owner: now", ": mine"}) {
+		if got := said(t, v, step[2]); !slices.Equal(got, []string{"owner: now", ": mine"}) {
 			t.Fatalf("%q", got)
 		}
-		v = again
 	}
 	// Or before it has.
 	if err := v.depart("R", "T"); err != nil {
@@ -229,19 +244,30 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	if err := os.Rename(filepath.Join(dir, "P/a.md"), filepath.Join(dir, "P/b.md")); err != nil {
 		t.Fatal(err)
 	}
+	put(t, dir, "P/a.md", "another one, by an editor")
 	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("two")), "three"); err != nil {
 		t.Fatal(err)
 	}
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"pilot: now", "pilot: two", ": one"}) {
 		t.Fatalf("%q", got)
 	}
-	// A note without a history does not get that of another one that had its new name.
+	// A note without a history does not get that of another one that had its name, and a new note neither.
 	put(t, dir, "P/new.md", "new")
 	os.Remove(filepath.Join(dir, "P/b.md"))
 	if err := v.Move("P/new.md", "P/b.md"); err != nil {
 		t.Fatal(err)
 	}
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{": now"}) {
+		t.Fatalf("%q", got)
+	}
+	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("new")), "newer"); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(dir, "P/b.md"))
+	if _, err := v.Save("P/b.md", "", "a new one"); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"owner: now"}) {
 		t.Fatalf("%q", got)
 	}
 }
@@ -267,7 +293,7 @@ func TestSweep(t *testing.T) {
 	hours := func(p string) (all []string) {
 		ids, _ := v.versions(p)
 		for _, id := range ids {
-			text, _ := v.Said(p, id)
+			text, _ := v.Said(p, id, false)
 			all = append(all, text)
 		}
 		return all

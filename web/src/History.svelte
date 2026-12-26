@@ -59,8 +59,7 @@
   }
   function bringBack() {
     if (now !== then) return void (work.problem = 'This note changed. Open its history again.')
-    app.bringBack(note, shown!.text)
-    onclose()
+    void work.ask(() => app.bringBack(note, shown!.id!), onclose)
   }
   const forget = () => work.ask(() => app.forget(note.path, all[1].id!), () => {
     app.say('The earlier versions are deleted.')
@@ -103,7 +102,7 @@
         <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>
       {:else}<Differences from={shown.text} to={now} />{/if}
       <div class="actions">
-        <button class="button main" disabled={shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
+        <button class="button main" disabled={work.busy || shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
         <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
       </div>
     </section>

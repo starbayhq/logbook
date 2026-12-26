@@ -120,11 +120,14 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer) e
 	if err := v.follow(); err != nil { // what is still to come here would push this version aside
 		return err
 	}
+	if now == nil {
+		v.shelve(p)
+	}
 	last, err := v.newest(p)
 	if err != nil {
 		return err
 	}
-	if now == nil || strings.TrimSpace(now.Text) == "" { // a blank note says nothing either
+	if now == nil || strings.TrimSpace(strings.TrimPrefix(now.Text, "\ufeff")) == "" { // a blank note says nothing either
 		now = &Content{}
 	}
 	since := time.Since(last.kept)
@@ -168,11 +171,15 @@ func (v *Vault) depart(from, to string) error {
 		return nil
 	}
 	// A note without a history must not get that of another one that had its new name.
-	if err := v.past.folders(from); err != nil {
+	info, err := v.root.Lstat(from)
+	if err := cmp.Or(err, v.past.folders(from)); err != nil {
 		return err
 	}
-	return v.past.write(onItsWay, []byte(from+"\n"+to), nil)
+	return v.past.write(onItsWay, fmt.Appendf(nil, "%s\n%s\n%d", from, to, numberOf(info)), nil)
 }
+
+// shelve puts the history aside that another note with this name had, see Sweep.
+func (v *Vault) shelve(p string) { v.past.root.Rename(p, hidden(path.Dir(p), "")) }
 
 // follow takes the history to where its note or folder is now, if that has moved.
 func (v *Vault) follow() error {
@@ -184,12 +191,13 @@ func (v *Vault) follow() error {
 		return err
 	}
 	from, to, _ := strings.Cut(string(moving), "\n")
+	to, number, _ := strings.Cut(to, "\n")
 	_, left := v.root.Lstat(from)
-	_, there := v.root.Lstat(to)
+	info, there := v.root.Lstat(to)
 	_, kept := v.past.root.Lstat(from)
-	if there == nil && kept == nil && (errors.Is(left, fs.ErrNotExist) || v.Same(from, to)) {
+	if there == nil && kept == nil && (errors.Is(left, fs.ErrNotExist) || number == fmt.Sprint(numberOf(info))) {
 		if !v.past.Same(from, to) { // on a Mac, other capitals
-			v.past.root.Rename(to, hidden(path.Dir(to), "")) // of another note that had this name, see Sweep
+			v.shelve(to)
 		}
 		if err := cmp.Or(v.past.folders(path.Dir(to)), v.past.root.Rename(from, to), v.past.syncDir(path.Dir(to)), v.past.syncDir(path.Dir(from))); err != nil {
 			return err
@@ -215,7 +223,7 @@ func (v *Vault) History(p string) ([]Version, error) {
 	if err == nil && now == nil {
 		err = &Conflict{}
 	}
-	if err != nil {
+	if err := cmp.Or(err, v.follow()); err != nil {
 		return nil, err
 	}
 	last, err := v.newest(p)
@@ -233,8 +241,9 @@ func (v *Vault) History(p string) ([]Version, error) {
 	return all, err
 }
 
-// Said is what the note at p said in the version with this ID.
-func (v *Vault) Said(p, id string) (text string, err error) {
+// Said is what the note at p said in the version with this ID. Back says that it comes back now. Then
+// the next save keeps what it replaces, however little that is.
+func (v *Vault) Said(p, id string, back bool) (text string, err error) {
 	if _, bad := time.Parse(versionName, id); bad != nil || !validNote(p) {
 		return "", ErrPath
 	}
@@ -243,6 +252,11 @@ func (v *Vault) Said(p, id string) (text string, err error) {
 	_, err = v.version(p, id, &text)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = &Conflict{}
+	}
+	if back && err == nil {
+		last, _ := v.newest(p)
+		long := time.Now().Add(-pause) // see remember
+		err = v.past.root.Chtimes(path.Join(p, last.ID), long, long)
 	}
 	return text, err
 }

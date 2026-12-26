@@ -24,8 +24,13 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(rows(page)).toHaveText([/You.*now/, /pilot.*\+2/, /^\D*\d\d:\d\d\s*$/])
   await expect(history(page)).toContainText('pilot wrote this version')
   await expect(differs(page).locator('b')).toHaveText(' Call first.')
+  await page.getByRole('button', { name: 'Bring this version back' }).click()
+  await expect.poll(() => harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch.\n')
+  await command(page, 'y')
+  await expect(differs(page).locator('b')).toHaveText(' Call first.') // what it replaced is kept, although that is little
+  await expect(rows(page)).toHaveCount(4)
   const { asked, go } = hold(harbor, '/api/history')
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
   await asked
   await expect(page.getByRole('button', { name: 'Bring this version back' })).toBeDisabled() // the last one is still there to read
   go()
@@ -36,7 +41,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(history(page)).toHaveCount(0)
   await expect.poll(() => harbor.read(FILE)).toBe(FIRST)
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(() => harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch. Call first.\n')
+  await expect.poll(() => harbor.read(FILE)).toBe('# Harbor\n\nThe ferry leaves at dawn.\n\nBring a torch.\n')
 
   await page.locator('.row', { hasText: 'Harbor' }).click({ button: 'right' })
   await page.keyboard.press('y')

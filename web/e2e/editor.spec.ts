@@ -313,6 +313,10 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(read.locator('br')).toHaveCount(1)
   await expect(read.locator('td')).toHaveText(['1', '2'])
   await expect(read.locator('a')).toHaveText(['Crew', 'no one', '[map]'])
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  await read.locator('pre', { has: page.locator('code') }).hover()
+  await read.getByRole('button', { name: 'Copy' }).click()
+  await expect(page).toHaveTitle('- [ ] not a task')
 
   await read.getByRole('checkbox').first().click()
   await expect(read.getByRole('checkbox').first()).toBeChecked()

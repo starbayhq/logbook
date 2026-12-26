@@ -148,7 +148,7 @@ It is kept on the device first, so this works offline too.
 
 The preview reads notes from Obsidian too: pictures and other notes with
 `![[name]]`, callouts, highlights, comments and footnotes. It never changes a
-file.
+file. A block of code has a button that copies it.
 
 The calculator reads the line you are on: `2 + 12 * 3 =`, `67 miles to km`,
 `820 fl oz to l`. The answer is only a hint until <kbd>Tab</kbd> puts it in. The

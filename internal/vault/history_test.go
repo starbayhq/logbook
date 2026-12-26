@@ -274,6 +274,21 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"owner: now"}) {
 		t.Fatalf("%q", got)
 	}
+	// One with the same words has the old name now. What the other one said does not come back there.
+	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("a new one")), "newer"); err != nil {
+		t.Fatal(err)
+	}
+	ids, _ := v.versions("P/b.md")
+	if err := v.depart("P/b.md", "P/c.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "P/b.md"), filepath.Join(dir, "P/c.md")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "P/b.md", "newer")
+	if _, err := v.Said("P/b.md", ids[len(ids)-1], hashOf([]byte("newer"))); err == nil || get(t, dir, "P/b.md") != "newer" {
+		t.Fatal(err)
+	}
 }
 
 func TestSweep(t *testing.T) {

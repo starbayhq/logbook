@@ -261,6 +261,9 @@ func (v *Vault) Said(p, id, base string) (text string, err error) {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if err := v.follow(); err != nil { // this could be what another note said, which was here before
+		return "", err
+	}
 	_, err = v.version(p, id, &text)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = &Conflict{}

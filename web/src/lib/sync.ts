@@ -508,7 +508,7 @@ export class Sync {
       const now = await this.#one(id, now => now)
       if (!current) await this.#take(true) // it is gone, or it only moved
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id)
-      else await this.#one(id, now => received(now, current))
+      else await this.#one(id, now => received(now, current, Boolean(asked.sent))) // this save has its answer
       return true
     }
     if (error.reason === 'name' && asked.base === null) {

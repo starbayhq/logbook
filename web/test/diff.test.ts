@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compare, placeIn } from '../src/lib/diff.ts'
+import { compare, merged, placeIn } from '../src/lib/diff.ts'
 
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
@@ -35,6 +35,16 @@ test('a place stays at its words', () => {
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
     ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
   ]) assert.equal(placeIn(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), next.indexOf('|'), old)
+})
+
+test('two changes of one text', () => {
+  for (const [old, mine, theirs, both] of [
+    ['a\nb\nc', 'A\nb\nc', 'a\nb\nC', 'A\nb\nC'], ['a\nb', 'A\nb', 'a\nB', 'A\nB'], ['a\nb\nc', 'a\nc', 'x\na\nb\nc', 'x\na\nc'],
+    ['a\nb', 'A\nb', 'A\nb\nc', 'A\nb\nc'], // one of them is the same
+    ['a', 'a\n- mine', 'a\n- theirs', 'a\n- mine\n- theirs'], // both have something new at the end
+    ['- a', '- a\n\nMine', '- a\n- theirs', '- a\n- theirs\n\nMine'], ['- a', '- a\n- mine', '- a\n\nTheirs', '- a\n- mine\n\nTheirs'],
+    ['a\nb', 'a and mine\nb', 'a or theirs\nb', null], ['a\nb', 'b', 'A\nb', null], ['a b', 'a\nb', 'a b c', null],
+  ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
 })
 
 test('what is the same is shown only around it', () => {

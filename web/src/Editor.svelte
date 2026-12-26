@@ -25,6 +25,8 @@
     onfiles: (files: File[]) => void
     /** A link was pressed. The rest of its line comes along. */
     onlink: (text: string, after: string) => void
+    /** A keyboard composes a word. Nothing may change the text before it is done, or for this many milliseconds. */
+    oncompose: (wait: number) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
     /** When this changes, there may be more names. */
@@ -32,7 +34,7 @@
     /** What the line with the caret works out to. */
     answer?: string | null
   }
-  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, suggest, known, answer = $bindable(null) }: Props = $props()
+  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, suggest, known, answer = $bindable(null) }: Props = $props()
 
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
@@ -375,8 +377,13 @@
 
   // Letters that are being composed in Chinese, Japanese or Korean are shown by
   // the field itself, with the marks the keyboard puts on them. An Android
-  // keyboard composes every word, and those stay in color.
-  function composing(event: CompositionEvent) { native = /[^\u0000-\u024f]/.test(event.data) }
+  // keyboard composes every word, and those stay in color. It does not say
+  // when the last one is done.
+  function composing({ type, data }: CompositionEvent) {
+    const on = type === 'compositionupdate'
+    native = on && /[^\u0000-\u024f]/.test(data)
+    oncompose(!on ? 0 : native ? 30_000 : 3000)
+  }
 
   /** Where a part of the painted copy begins in the text. */
   export function placeOf(part: Element): number {
@@ -438,7 +445,7 @@
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
       {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
-      oncompositionupdate={composing} oncompositionend={() => native = false}></textarea>
+      oncompositionupdate={composing} oncompositionend={composing}></textarea>
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->
       <div class="names options" id="names" role="listbox" tabindex="-1" aria-label="Notes and files" onmousedown={event => event.preventDefault()} {@attach place}>

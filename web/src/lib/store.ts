@@ -214,15 +214,16 @@ export class Store {
     return this.all().map(note => note.path).concat([...this.missing.keys()], this.server.skipped.map(one => one.path))
   }
 
-  edit(id: string, text: string) { this.editAll([[id, text]]) }
+  /** Shown: the note as it was on the screen, which can be older than the one here. */
+  edit(id: string, text: string, shown?: Note) { this.editAll([[id, text, shown]]) }
 
   /** Changes many notes, and shows it once. If that updates the links after a move, nothing is left
    *  to do for it as soon as this is written. Doing it again could lead them to another note. */
-  editAll(texts: [id: string, text: string][], moved = false) {
+  editAll(texts: [id: string, text: string, shown?: Note][], moved = false) {
     const ids: string[] = []
-    for (const [id, text] of texts) {
+    for (const [id, text, shown] of texts) {
       const typed = this.#typed.get(id)
-      const from = typed?.from ?? this.notes.get(id)
+      const from = typed?.from ?? shown ?? this.notes.get(id)
       if (!from || (!typed && textOf(from) === text)) continue
       this.#typed.set(id, { text, from, at: Date.now(), moved: moved || typed?.moved })
       ids.push(id)
@@ -373,7 +374,9 @@ export class Store {
       const now = next[next.length - 1]
       const latest = this.#typed.get(id)!
       this.#typed.delete(id)
-      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: now, moved: latest.moved })
+      // If somebody else's words came in with this, those typed since then do not have them yet.
+      const from = textOf(now) === typed.text ? now : { ...typed.from, draft: typed.text }
+      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from, moved: latest.moved })
       if (now.id !== id) this.onsplit(id, now.id)
     }
     this.#tell(ids)

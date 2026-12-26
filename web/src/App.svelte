@@ -142,7 +142,7 @@
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
-    { key: 'y', name: 'History', run: () => past() },
+    { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
     { key: 'd', name: 'Move to trash', run: () => app.trash() },
@@ -257,7 +257,7 @@
 
   /** When an agent made the change that led to the history. */
   let since = $state<number>()
-  function past(at?: number) {
+  app.past = at => {
     since = at
     if (app.page) show('history')
   }
@@ -267,7 +267,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -470,7 +470,7 @@
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
-          {#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => past(app.page!.modified)}>{app.status.text}</button>
+          {#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => app.past(app.page!.modified)}>{app.status.text}</button>
           {:else}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
@@ -502,7 +502,7 @@
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
-      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} suggest={app.names} known={app.loaded && app.known} />
+      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={wait => app.compose(wait)} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}
       <!-- Above the keyboard on a touch screen. The buttons must not take the focus, or the keyboard would close. -->
@@ -518,7 +518,7 @@
       {/if}
     </main>
   </div>
-  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) past(at) }} />
+  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) app.past(at) }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
   {:else if panel === 'tasks'}

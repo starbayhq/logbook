@@ -1,6 +1,7 @@
 // What a note is on this device, and every way it may change. All of it is
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
+import { merged } from './diff.ts'
 import { freePath, fromEditor, isBlank, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
@@ -97,6 +98,13 @@ export function settled(note: Note): Note {
   return withDraft(rest, textOf(note))
 }
 
+/** What was written here and somewhere else, in one text. Null: the owner has to choose. */
+function together(old: string, mine: string, theirs: string): string | null {
+  if (theirs === old) return mine
+  const both = isBlank(mine) || isBlank(theirs) ? null : merged(old, mine, theirs)
+  return both === null || isBlank(both) ? null : both
+}
+
 export interface Edit { text: string; at: number; /** The note as it was when the edit began. */ from: Note }
 
 /** Puts an edit into the note as it is stored now, which can be newer than the
@@ -114,18 +122,19 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   const same = stored.rev === from.rev && (stored.draft === null && from.draft === null ? stored.base === from.base : textOf(stored) === textOf(from))
   // The edit was made where the note was before, and this may be another one.
   if (!same && from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
-  if (same || textOf(stored) === text) {
+  // The server's new version came in while the owner was writing, or another window of this device wrote in it.
+  const now = textOf(stored), both = same || now === text ? text : stored.trashed || stored.conflict ? null : together(textOf(from), text, now)
+  if (both !== null) {
     const { refused: _refused, ...rest } = stored
-    const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, text)
-    if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === text) return [adopted(next, next.conflict)]
+    const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, both)
+    if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === both) return [adopted(next, next.conflict)]
     return [next]
   }
-  if (stored.draft === null && !stored.trashed) {
-    // The server's new version came in while the owner was writing.
+  if (!stored.trashed && (stored.draft === null || now === together(toEditor(from.raw), textOf(from), toEditor(stored.raw)))) {
+    // All of it is on the server or in these words, so nothing else can get lost.
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, modified: at,
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
-  // Another window of this device wrote in it at the same time.
   return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
 }
 
@@ -148,15 +157,21 @@ export function accepted(note: Note, hash: string, text: string): Note {
   return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
 }
 
-/** The server has this version now, whoever wrote it. */
-export function received(note: Note, version: Version): Note {
+/** The server has this version now, whoever wrote it. Open: a save got no answer, so nobody knows whether
+ *  those words are in it. */
+export function received(note: Note, version: Version, open = Boolean(note.sent)): Note {
   if (note.base === version.hash) return note.conflict ? settled(note) : note
   if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text)
   if (note.draft === null) {
     // Something else changed it after it was put in the trash here: keep it.
     return { ...clean(note), base: version.hash, raw: version.text, agent: version.agent, rev: note.rev + 1, modified: version.modified }
   }
-  if (toEditor(version.text) === note.draft) return adopted(note, version)
+  // Once the owner is asked, nobody else decides. They may be putting it together by hand.
+  const theirs = toEditor(version.text)
+  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs)
+  if (both !== null) {
+    return withDraft({ ...clean(note), base: version.hash, raw: version.text, agent: version.agent, rev: note.rev + 1, modified: Math.max(note.modified, version.modified) }, both)
+  }
   const { trashed: _trashed, sent: _sent, ...rest } = note
   return { ...rest, conflict: version }
 }

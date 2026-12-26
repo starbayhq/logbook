@@ -83,8 +83,8 @@ export const FOR_AGENTS = 'For my agents.md'
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge',
-  'create', 'type', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+  'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
   phase = $state<'start' | 'sign-in' | 'ready' | 'broken'>('start')
@@ -157,6 +157,8 @@ export class App {
   focusSearch: () => void = () => {}
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
+  /** Opens the history of the open note, also at the time when an agent changed it. */
+  past: (at?: number) => void = () => {}
   /** The heading that a link asked for, the words to show, or where the line of a task starts. The preview goes there. */
   goal: string | Sight | number = ''
   /** How far down the preview is, or is to be, and where Back wants the next one. */
@@ -312,8 +314,17 @@ export class App {
         this.reading = false
         this.#mark()
       } else if (ids.includes(this.open)) {
-        this.page = this.store.note(this.open)
-        this.#mark() // it may have another path now
+        const now = this.store.note(this.open)!, { page = now } = this
+        if (!this.#composing || this.store.isTyped(this.open) || textOf(page) === textOf(now)) {
+          this.page = now
+          this.#mark() // it may have another path now
+          // Its words came in between those that are being written, and may be out of sight.
+          if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast && !this.#sheet.told) {
+            this.#sheet.told = true
+            const { modified } = this.store.notes.get(this.open)! // what is being typed is later
+            this.say(`${now.agent} wrote in this note too.`, 'See what changed', () => this.past(modified))
+          }
+        }
       }
       this.typed = this.open !== null && this.store.isTyped(this.open)
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
@@ -425,7 +436,7 @@ export class App {
   }
 
   /** A file can take longer to read than the owner stays on a page. A blank one gets its id with the first words. */
-  #sheet: { id: string | null } = { id: null }
+  #sheet: { id: string | null; told?: boolean } = { id: null }
 
   #show(id: string | null, atPin = false) {
     if (this.open && this.reading) this.#places.set(this.open, this.depth())
@@ -817,8 +828,18 @@ export class App {
     return (into ? into + '/' : '') + entryName(new Date())
   }
 
+  #composing: ReturnType<typeof setTimeout> | undefined
+  /** A keyboard composes a word. A change from elsewhere would leave half of it behind, so it waits, but no longer than this. */
+  compose(wait: number) {
+    clearTimeout(this.#composing)
+    this.#composing = setTimeout(() => {
+      this.#composing = undefined
+      if (this.open && this.page !== this.store.note(this.open)) this.#changed([this.open])
+    }, wait)
+  }
+
   type(text: string) {
-    if (this.open) this.store.edit(this.open, text)
+    if (this.open) this.store.edit(this.open, text, this.page)
     else {
       this.#share('')
       if (isBlank(text)) return

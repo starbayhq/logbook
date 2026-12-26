@@ -144,7 +144,7 @@ adds nothing to the files.
 A note that an agent wrote last says so in the list and above the note, such as **by
 pilot**. Press the words above the note to see what agents changed since you wrote in it.
 When an agent changes the note that you have open, the words that you read or write stay
-where they are on the screen.
+where they are on the screen. You can both write in it at the same time.
 
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
 said before: when, who wrote it, and what differs from now. **As it was** means that
@@ -417,8 +417,9 @@ looks about every three seconds, or up to 25 seconds apart when there are very
 many notes.
 
 A save says which version it was made from. If the file has changed since, the
-server writes nothing, and the app shows which lines and words differ and asks
-which version to keep.
+server writes nothing. The app then puts both changes together if they are in
+different lines. If they are in the same lines, or if it cannot be sure, it shows
+which lines and words differ and asks which version to keep.
 A note deleted on one device and changed on another is kept. If it may only have
 moved, the app asks before your changes go to the new place.
 

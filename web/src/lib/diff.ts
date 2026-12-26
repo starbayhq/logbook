@@ -62,6 +62,42 @@ export function placeIn(next: string, old: string, at: number): number {
   return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
 }
 
+interface Part { from: number; to: number; lines: string[] }
+
+/** Where a text changed: from which of its lines to which, and what is there now. */
+function changes(old: string[], next: string): Part[] {
+  const all: Part[] = []
+  let at = 0, last: Kind = ' '
+  for (const [kind, line] of way(old, next.split('\n'), { pairs: MOST })) {
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, lines: [] })
+    if (kind === '+') all.at(-1)!.lines.push(line)
+    else at++
+    if (kind === '-') all.at(-1)!.to = at
+    last = kind
+  }
+  return all
+}
+
+/** Both changes of a text in one. Null: they are about the same lines. */
+export function merged(old: string, mine: string, theirs: string): string | null {
+  const lines = old.split('\n'), out: string[] = []
+  let at = 0, last: Part | undefined
+  for (const one of [...changes(lines, mine), ...changes(lines, theirs)].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    if (one.from === last?.from && one.to === last.to) {
+      if (one.lines.join('\n') === last.lines.join('\n')) continue // both did the same
+      if (one.to > one.from) return null
+      // Both have something new here. What goes on with the lines above comes first, and a new paragraph later.
+      out.splice(last.lines[0] || !one.lines[0] ? out.length : out.length - last.lines.length, 0, ...one.lines)
+      continue
+    }
+    if (one.from < at) return null
+    out.push(...lines.slice(at, one.from), ...one.lines)
+    at = one.to
+    last = one
+  }
+  return [...out, ...lines.slice(at)].join('\n')
+}
+
 const words = (text: string) => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^]/gu) ?? []
 
 /** Two lines with the words that differ, or null if they have little in common. */

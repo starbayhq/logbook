@@ -47,6 +47,17 @@ test('a change from elsewhere', () => {
   assert.equal(received(busy, version('a\n')).conflict, undefined, 'put back as it was')
   assert.equal(received(busy, version('mine\n')).draft, null, 'the same change was made twice')
 
+  // The owner has other lines, so nobody has to choose. That ends as soon as somebody was asked, or if a save got no answer.
+  const [mine, theirs, both] = ['A\nb', { ...version('a\nb\n\nc\n'), agent: 'pilot' }, 'A\nb\n\nc']
+  const apart = synced('a.md', 'a\nb\n', { draft: mine }), one = received(apart, theirs)
+  assert.deepEqual([one.base, one.draft, one.conflict, one.agent, one.rev, one.modified], [theirs.hash, both, undefined, 'pilot', 4, 9])
+  assert.deepEqual([received({ ...apart, sent: ['x'] }, theirs, false).draft, received({ ...apart, sent: ['x'] }, theirs, false).sent], [both, undefined])
+  for (const more of [{ sent: ['x'] }, { trashed: 5 }, { conflict: version('b\n') }, { conflict: 'gone' }, { draft: ' ' }] satisfies Partial<Note>[]) {
+    const asks = received({ ...apart, ...more }, theirs)
+    assert.deepEqual([asks.draft, asks.conflict], ['draft' in more ? more.draft : mine, theirs])
+  }
+  assert.deepEqual([received({ ...apart, draft: '' }, version('a\r\nb\r\n'))].map(({ draft, conflict }) => [draft, conflict]), [['', undefined]]) // the same words
+
   // The answer to a save got lost, and more was written since.
   const lost = received(synced('a.md', 'a\n', { draft: 'mine and more', sent: ['#mine\n', '#other\n'] }), version('mine\n'))
   assert.deepEqual([lost.base, lost.draft, lost.conflict, lost.sent], ['#mine\n', 'mine and more', undefined, undefined])
@@ -66,6 +77,14 @@ test('writing while a change comes in', () => {
   const [note, copy] = edited(now, { text: 'mine', at: 5, from: before }, id, none)
   assert.equal(copy, undefined)
   assert.deepEqual([note.base, note.raw, note.draft, note.conflict], ['#a\n', 'a\n', 'mine', { hash: '#b\n', text: 'b\n', modified: 9, agent: 'pilot' }])
+  // In other lines, both stay. What is typed before this page has heard of it goes on from its own words, and
+  // in the line of the other one there is something to choose, but no copy.
+  const page = synced('a.md', 'a\nb\n'), other = version('a\nB\n'), typed = { ...page, draft: 'a 1\nb' }
+  const [both] = edited(received(page, other), { text: 'a 1\nb', at: 5, from: page }, id, none)
+  assert.deepEqual([both.base, both.draft, both.conflict], [other.hash, 'a 1\nB', undefined])
+  assert.deepEqual(edited(both, { text: 'a 1 2\nb', at: 6, from: typed }, id, none).map(textOf), ['a 1 2\nB'])
+  const clash = edited(both, { text: 'a 1\nb 2', at: 6, from: typed }, id, none)
+  assert.deepEqual(clash.map(one => [one.draft, one.conflict]), [['a 1\nb 2', { ...other, modified: 5, agent: undefined }]])
   // The same, but the change was this device's own save.
   const own = accepted({ ...before, draft: 'x', rev: 4 }, '#x\n', 'x\n')
   assert.equal(edited(own, { text: 'x y', at: 5, from: { ...before, draft: 'x', rev: 4 } }, id, none)[0].conflict, undefined)
@@ -77,6 +96,9 @@ test('two windows of one device', () => {
   const [kept, copy] = edited(other, { text: 'mine', at: 6, from: before }, id, () => ['a.md'])
   assert.equal(textOf(kept), 'other')
   assert.deepEqual([copy.path, copy.base, textOf(copy)], ['a-2.md', null, 'mine'])
+  // In different lines, one note has both.
+  const list = synced('b.md', 'a\nb\n'), [top] = edited(list, { text: 'A\nb', at: 5, from: list }, id, none)
+  assert.deepEqual(edited(top, { text: 'a\nB', at: 6, from: list }, id, none).map(textOf), ['A\nB'])
   // The note is at another place now, which this window did not hear of. Its words stay where they were written.
   const first = newNote('new', 'Logs/a.md', 'one', 1)
   const [, stays] = edited({ ...other, id: 'new', path: 'Projects/b.md' }, { text: 'mine', at: 6, from: { ...first, rev: 9 } }, id, () => ['Projects/b.md'])

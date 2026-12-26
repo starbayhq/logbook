@@ -233,20 +233,20 @@ If a move stops with a disk error, look in both places before trying again.
 The same file can still have both names.
 
 **What may run beside it on the same folder.** Other editors may. Logbook
-notices what they change and keeps both versions if you changed the note too.
-Close a note there before you write in it here, because the other editor may not
-look before it saves. A folder sync such as Syncthing may too. Its conflict
-copies show up as notes.
+notices what they change. If you changed the note too, it puts both together, or
+asks you if they are in the same lines. Close a note there before you write in it
+here, because the other editor may not look before it saves. A folder sync such as
+Syncthing may too. Its conflict copies show up as notes.
 
 If another program saves in the very moment in which Logbook does, it depends on the
 system. On Linux, Logbook looks at what it has just replaced. If that is a newer save,
-it puts it back and shows you both versions. A Mac and some network drives cannot do
-that. There, a save by another program in the last instant before Logbook's own is
-lost. On every system, Logbook puts a new file in the place of the old one, so what a
-program writes later into a file that it kept open is lost too. A move, the trash and
-a restore replace nothing on any system: if another program puts a file there meanwhile,
-both stay. If it writes into the note itself, the note has the new text, as at any
-other time.
+it puts it back and deals with your changes in the same way. A Mac and some network
+drives cannot do that. There, a save by another program in the last instant before
+Logbook's own is lost. On every system, Logbook puts a new file in the place of the old
+one, so what a program writes later into a file that it kept open is lost too. A move,
+the trash and a restore replace nothing on any system: if another program puts a file
+there meanwhile, both stay. If it writes into the note itself, the note has the new
+text, as at any other time.
 
 After a crash during a save, look in the trash for a note whose name starts with
 `logbook-`. It may have what another editor saved at the same time. If the path

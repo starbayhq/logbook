@@ -298,6 +298,35 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   expect(harbor.read(path)).toBe(theirs + '\n')
 })
 
+test('the owner and an agent write in one note at the same time, and nobody is asked', async ({ harbor }) => {
+  const FILE = 'Trip.md', WORDS = ' and a rope, and a map of the island, and enough to eat for three days'
+  harbor.write(FILE, '# Trip\n\nPack a torch\n\n## Crew\n\nAda\n')
+  const laptop = await harbor.device(), pilot = harbor.agent('pilot')
+  const page = await laptop.signIn('/note/' + FILE)
+  await page.keyboard.press('Control+e')
+  await field(page).evaluate((node: HTMLTextAreaElement) => { const at = node.value.indexOf('torch') + 5; node.setSelectionRange(at, at) })
+  const told = page.getByRole('button', { name: 'See what changed' }), shown = told.hover() // it stays as long as the mouse is there
+  let writing = true
+  const typing = page.keyboard.type(WORDS, { delay: 60 }).then(() => { writing = false })
+  let said = ''
+  for (let i = 0; writing; i++) {
+    expect(await harbor.use(pilot, 'edit', { path: FILE, edits: [{ find: '# Trip\n', replace: `# Trip\nBuy ${i}\n` }], append: `Crew ${i}` })).toContain('Changed')
+    said += `\nCrew ${i}\n`
+    await page.waitForTimeout(150)
+  }
+  await typing
+  await expect(status(page)).toHaveText(/^(Synced|by pilot)$/) // whoever was the last
+  const text = harbor.read(FILE)!
+  expect(text).toContain(`\nPack a torch${WORDS}\n`)
+  expect(text.slice(text.indexOf('Ada\n') + 4)).toBe(said)
+  await expect(field(page)).toHaveValue(text.trimEnd())
+  await shown
+  await expect(page.locator('.toast')).toContainText('pilot wrote in this note too.')
+  await told.click()
+  await expect(page.getByRole('region', { name: 'What differs' })).toContainText('+\u00a0Crew 0')
+  expect(laptop.problems).toEqual([])
+})
+
 test('a Windows file stays one', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', '\uFEFFone\r\ntwo\r\n')
   const laptop = await harbor.device()

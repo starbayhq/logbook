@@ -8,7 +8,7 @@ must not make an earlier one slower.
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
 calculator, all open tasks in one place, names to choose from after `[[`,
 going to a heading, the notes that a note is linked from, search, entries, folders,
-making, renaming and moving them, pinned notes, trash, the history of a note, the
+making, copying, renaming and moving notes, pinned notes, trash, the history of a note, the
 offline app, sync that asks only for what changed, changes from elsewhere that appear at once,
 putting two changes of one note together, or showing the words that differ and
 asking, pictures, PDFs and other files, a list of them that shows which

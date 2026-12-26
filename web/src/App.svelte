@@ -143,6 +143,7 @@
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
+    { key: 'c', name: 'Make a copy', run: () => { app.copy(); rename() } },
     { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
@@ -527,7 +528,7 @@
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyv'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

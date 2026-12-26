@@ -952,6 +952,19 @@ test('chosen words in a log become a note, and a link takes their place', async 
   expect(laptop.problems).toEqual([])
 })
 
+test('a copy of a note, to go on from', async ({ harbor }) => {
+  harbor.write('Trips/Packing.md', '# Packing\n\n- [ ] Rope\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Trips/Packing.md')
+  await command(page, 'c')
+  await expect(page.getByLabel('Folder and name')).toHaveValue('Trips/Packing-2')
+  await page.keyboard.type('Island') // over the name, and the folder stays
+  await page.keyboard.press('Enter')
+  await expect(page.locator('main > header .path')).toHaveText('Trips/Island.md')
+  await expect.poll(() => harbor.files().map(path => [path, harbor.read(path)])).toEqual(['Trips/Island.md', 'Trips/Packing.md'].map(path => [path, '# Packing\n\n- [ ] Rope\n']))
+  expect(laptop.problems).toEqual([])
+})
+
 /** Where the middle of these words is while the note is edited. The field lies over a painted copy, and only that can tell. */
 const middle = (page: Page, words: string) => page.locator('.paint').evaluate((paint, words) => {
   const walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT)

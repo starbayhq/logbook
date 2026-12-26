@@ -703,6 +703,9 @@ export class App {
     return `[[${shortest(path, from, this.#all()) ?? fileName(path)}]]`
   }
 
+  /** The open note once more, to go on from, as from a template. */
+  copy() { if (this.page) this.#apart(this.page.path, textOf(this.page)) }
+
   #visit(note: Note) {
     if (!this.#inScope(note)) this.setScope('all')
     this.select(note.id)

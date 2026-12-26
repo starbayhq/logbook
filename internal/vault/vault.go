@@ -370,7 +370,7 @@ func (v *Vault) each(look func(p string, d fs.DirEntry, why string) error) error
 func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	notes, skipped := []Note{}, []Skipped{}
+	notes, skipped := make([]Note, 0, len(v.hashes)), []Skipped{}
 	seen := make(map[string]hashed, len(v.hashes))
 	empty := map[string]bool{}
 	err := v.each(func(p string, d fs.DirEntry, why string) error {
@@ -1795,14 +1795,25 @@ type mark [2]uint64
 // whose marks cancel each other out.
 var secret = rand.Text()
 
-func markOf(line string) mark {
-	sum := sha256.Sum256([]byte(secret + line))
+func markOf(line string) mark { return markedLine([]byte(secret + line)) }
+
+func markedLine(line []byte) mark {
+	sum := sha256.Sum256(line)
 	return mark{binary.BigEndian.Uint64(sum[:8]), binary.BigEndian.Uint64(sum[8:16])}
 }
 
 func (m mark) xor(other mark) mark { return mark{m[0] ^ other[0], m[1] ^ other[1]} }
 func (m mark) String() string      { return fmt.Sprintf("%016x%016x", m[0], m[1]) }
-func (n Note) mark() mark          { return markOf(fmt.Sprintf("%s\x00%s\x00%d", n.Path, n.Hash, n.Modified)) }
+
+func (n Note) mark() mark {
+	// Most paths fit here, so a look at thousands of notes leaves little to collect.
+	var buf [256]byte
+	line := append(buf[:0], secret...)
+	line = append(line, n.Path...)
+	line = append(line, 0)
+	line = append(line, n.Hash...)
+	return markedLine(strconv.AppendInt(append(line, 0), n.Modified, 10))
+}
 
 // Fingerprint changes whenever what List returns or the folder for entries does.
 // A device that saved a note works out the new one with the Step of the save,

@@ -586,6 +586,16 @@ func TestMarksCannotBeWorkedOut(t *testing.T) {
 	}
 }
 
+func TestMarkingAListNeedsLittleSpace(t *testing.T) {
+	notes := make([]Note, 100)
+	for i := range notes {
+		notes[i] = Note{Path: fmt.Sprintf("Archive/%d.md", i), Hash: hashOf([]byte("text")), Modified: 1700000000000}
+	}
+	if n := testing.AllocsPerRun(5, func() { Fingerprint("Logs", notes, nil, nil) }); n >= float64(len(notes)) {
+		t.Fatalf("%g allocations to mark %d notes", n, len(notes))
+	}
+}
+
 // Another program saves, by renaming a new file over the note, while the note
 // is moved. The new text must be at the old or the new path.
 func TestMoveNeverLosesANewerFile(t *testing.T) {

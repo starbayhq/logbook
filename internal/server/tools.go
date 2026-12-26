@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"path"
 	"regexp"
@@ -92,9 +93,44 @@ func (d *desk) first() string {
 	return ` Before you search, read "` + forAgents + `" and follow it. The owner wrote it for all agents, and no agent can change it.`
 }
 
+// aPin is a line that begins with a link, [[like this]] or [so](Plan.md).
+var aPin = regexp.MustCompile(`(?m)^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:\[\[([^\[\]|#\n]+)|\[[^\[\]\n]*\]\(<?([^()<>#\n]+))`)
+
+// pinned gives the notes that Pinned.md links to their places at the top, as web/src/lib/pins.ts does.
+// If a link can mean several of them, it is the one with the shortest path.
+func (d *desk) pinned(notes []vault.Note) map[string]int {
+	at := slices.IndexFunc(notes, func(n vault.Note) bool { return strings.EqualFold(n.Path, "Pinned.md") })
+	if at < 0 {
+		return nil
+	}
+	found, _, err := d.vault.Read([]string{notes[at].Path})
+	if err != nil || len(found) == 0 {
+		return nil
+	}
+	places, paths := map[string]int{}, map[string]string{}
+	for i, link := range aPin.FindAllStringSubmatch(found[0].Text, -1) {
+		plain, _ := url.PathUnescape(link[2])
+		if name := bareName(strings.Trim(link[1]+plain, " /")); places[name] == 0 {
+			places[name] = i + 1
+		}
+	}
+	for _, note := range notes {
+		for name, more := bareName(note.Path), true; more; _, name, more = strings.Cut(name, "/") {
+			if places[name] > 0 && (paths[name] == "" || len(note.Path) < len(paths[name])) {
+				paths[name] = note.Path
+			}
+		}
+	}
+	top := map[string]int{}
+	for name, p := range paths {
+		top[p] = min(places[name], cmp.Or(top[p], places[name]))
+	}
+	return top
+}
+
 var tools = []tool{
 	define("search", true,
-		`Find notes with all words in text or path. Quote phrases or "- [ ]" for open tasks. #sea is a tag, "#sea" includes code. No query lists recent notes and empty folders. For backlinks set linksTo to a note path instead of query. A random code before === marks each source note. `+careful,
+		`Find notes with all words in text or path. Quote phrases or "- [ ]" for open tasks. #sea is a tag, "#sea" includes code. No query lists pinned notes, then recent ones and empty folders. To pin a note, add a line with its [[path]] to Pinned.md. For backlinks set linksTo to a note path instead of query. A random code before === marks each source note. `+careful,
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"folder":{"type":"string","description":"Only this folder. Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
@@ -110,7 +146,7 @@ var tools = []tool{
 		`"text":{"type":"string"},"path":{"type":"string","description":"For example Projects/Harbor.md"},"version":{"type":"string"}`,
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
-		`Change parts of a note, in one step. Each find must be in the note exactly once, so there is no need to read the whole note first. Append adds text at the end of the note, or of the section under heading.`,
+		`Change parts of a note in one step. Each find must be in it exactly once, so there is no need to read all of it first. Append adds text at the end of the note, or of the section under heading.`,
 		`"path":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
 		[]string{"path"}, (*desk).edit),
 	define("add", false,
@@ -122,12 +158,12 @@ var tools = []tool{
 		`"from":{"type":"string"},"to":{"type":"string"}`,
 		[]string{"from", "to"}, (*desk).move),
 	define("folder", false,
-		`Make an empty folder. Write and move make the folders they need by themselves.`,
+		`Make an empty folder. Write and move make those they need.`,
 		`"path":{"type":"string"}`,
 		[]string{"path"}, (*desk).folder),
 	define("trash", false,
-		`Move a note to the trash, or a folder with everything in it. For a folder with something in it, also give the number of notes in it. An empty folder is removed.`,
-		`"path":{"type":"string"},"notes":{"type":"integer","description":"Only for a folder. Without it, nothing is moved and the answer says how many there are"}`,
+		`Move a note to the trash, or a folder with everything in it. An empty folder is removed.`,
+		`"path":{"type":"string"},"notes":{"type":"integer","description":"How many notes the folder has. Without it, nothing is moved and the answer says how many"}`,
 		[]string{"path"}, (*desk).trash),
 	define("restore", false,
 		`Take a note or a whole folder back from the trash. If its place is taken, it gets a free name next to it.`,
@@ -194,7 +230,7 @@ func (d *desk) tools() []tool {
 	if logs := d.vault.Logs(); logs != "" && d.may(logs+"/x.md") {
 		all[0].Description += " Quick notes are in " + logs + "/."
 	}
-	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with spaces as %20."
+	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with spaces as %20 and #Heading for a section."
 	return all
 }
 
@@ -413,9 +449,11 @@ func (d *desk) search(in struct {
 	origin := d.vault.Origin(folder)
 	var notes []vault.Note
 	var empty []string
+	var top map[string]int
 	var err error
 	if origin == folder {
 		notes, _, empty, err = d.vault.List()
+		top = d.pinned(notes)
 	} else {
 		notes, err = d.vault.Trashed(false)
 	}
@@ -429,6 +467,8 @@ func (d *desk) search(in struct {
 
 	total := len(notes)
 	if len(words) == 0 {
+		place := func(n vault.Note) int { return cmp.Or(top[n.Path], math.MaxInt) }
+		slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(place(a), place(b)) })
 		notes = notes[:min(total, in.Limit)]
 	}
 	// A note is about what its path says, and then its first line. Without this, a decision from
@@ -506,7 +546,11 @@ func (d *desk) search(in struct {
 			fmt.Fprintf(&out, "\nThere was no room for %d more notes. Search for more words, in one folder, or show fewer lines.\n", len(hits)-i)
 			break
 		}
-		fmt.Fprintf(&out, "\n%s  (%s)\n", one.Path, day(one.Note))
+		pin := ""
+		if top[one.Path] > 0 {
+			pin = ", pinned"
+		}
+		fmt.Fprintf(&out, "\n%s  (%s%s)\n", one.Path, day(one.Note), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len()))
 		})

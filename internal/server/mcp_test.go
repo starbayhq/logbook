@@ -991,6 +991,35 @@ func TestSearchForADecision(t *testing.T) {
 }
 
 // The best lines come in their order in the note, and of the same the first ones.
+func TestPinnedNotesComeFirst(t *testing.T) {
+	f := start(t, map[string]string{
+		"pinned.md":          "# Pinned\n\nAsk [[Old]] about it.\n\n- [[Projects/Harbor|The pier]]\n1. [Crew](People/Big%20crew.md#names)\n[[harbor]]: read this too\n- [[Projects/Harbor]]\n- [[Gone]]\n",
+		"Harbor.md":          "all harbors\n",
+		"Projects/Harbor.md": "the pier\n",
+		"People/Big crew.md": "Sam\n",
+		"People/Old/Crew.md": "Kim\n",
+		"Old.md":             "old\n",
+	})
+	listed := func(a Agent, in m) string {
+		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
+		out := ""
+		for _, one := range heads {
+			out += one[1] + one[2] + "\n"
+		}
+		return out
+	}
+	const all = "Projects/Harbor, pinned\nPeople/Big crew, pinned\nHarbor, pinned\n"
+	if got := listed(Agent{}, m{"limit": 3}); got != all {
+		t.Error(got)
+	}
+	if got := listed(Agent{}, m{}); !strings.HasPrefix(got, all) || strings.Count(got, "pinned") != 4 { // with its own name
+		t.Error(got)
+	}
+	if got := listed(Agent{Name: "some", Only: []string{"People"}}, m{"query": "a"}); got != "People/Big crew, pinned\n" {
+		t.Error(got)
+	}
+}
+
 func TestAnExcerptOfManyLines(t *testing.T) {
 	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 5) + "sea pier\n"
 	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer); got != "1: pier\n3: pier sea\n9: sea pier\n6 more lines match.\n" {

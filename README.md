@@ -313,7 +313,9 @@ Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
 
 A search shows an agent the notes first that have the words in their name or first
 line. If no note has all the words of a longer search, the answer says so and shows up
-to three notes that come close.
+to three notes that come close. Without any words, the notes that you
+[pinned](#folders) come first. An agent that may change `Pinned` can pin one for you. A
+link that an agent gives you can lead right to a heading in a note.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12

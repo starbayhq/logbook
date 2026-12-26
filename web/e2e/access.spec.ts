@@ -121,22 +121,6 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   expect(device.problems).toEqual([])
 })
 
-test('the keys in the trash', async ({ harbor }) => {
-  harbor.write('trash/Projects/Long.md', 'a long one\n'.repeat(80))
-  harbor.write('trash/Projects/Short.md', 'a short one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  await command(page, 'r')
-  const row = page.locator('dialog .row', { hasText: 'Long' })
-  await row.press('Enter')
-  await expect(page.getByRole('region', { name: 'The note' })).toBeFocused()
-  await page.keyboard.press('End')
-  await expect.poll(() => atEnd(page)).toBe(true)
-  await page.keyboard.press('Escape')
-  await expect(row).toBeFocused() // the next one is one key away
-  expect(laptop.problems).toEqual([])
-})
-
 test('the arrows reach every command in the menu of a row', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'x\n')
   const laptop = await harbor.device()
@@ -643,18 +627,21 @@ test('the keys go on where something was asked in the settings', async ({ harbor
   expect(laptop.problems).toEqual([])
 })
 
-test('Esc goes back one step at a time, however often', async ({ harbor }) => {
-  harbor.write('trash/Projects/Long.md', 'a long one\n')
+test('the keys in the trash, where Esc goes back one step at a time', async ({ harbor }) => {
+  harbor.write('trash/Projects/Long.md', 'a long one\n'.repeat(80))
+  harbor.write('trash/Projects/Short.md', 'a short one\n')
   harbor.write(ENTRY, 'one\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await command(page, 'r')
-  const row = page.locator('dialog .row', { hasText: 'Projects' }).or(page.locator('dialog .row', { hasText: 'Long' })).first()
+  const row = page.locator('dialog .row', { hasText: 'Long' })
   for (let i = 0; i < 6; i++) {
-    await row.click()
-    await expect(page.getByRole('button', { name: 'Back to the trash' })).toBeVisible()
+    await (i % 2 ? row.click() : row.press('Enter'))
+    await expect(page.getByRole('region', { name: 'The note' })).toBeFocused()
+    await page.keyboard.press('End')
+    await expect.poll(() => atEnd(page)).toBe(true)
     await page.keyboard.press('Escape')
-    await expect(row).toBeFocused()
+    await expect(row).toBeFocused() // the next one is one key away
   }
   await page.keyboard.press('Escape')
   await expect(page.locator('dialog')).toHaveCount(0)

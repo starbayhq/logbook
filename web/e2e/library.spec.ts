@@ -436,7 +436,7 @@ async function twice(button: Locator, position?: { x: number; y: number }) {
   await page.evaluate(() => (window as unknown as { twice: Promise<void> }).twice)
 }
 
-for (const how of ['a double click', 'Enter twice']) test(`${how} does not say yes to what nobody has read yet`, async ({ harbor }) => {
+test('a double click or Enter twice does not say yes to what nobody has read yet', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'before\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -450,18 +450,16 @@ for (const how of ['a double click', 'Enter twice']) test(`${how} does not say y
   await page.getByRole('button', { name: 'Sign out…' }).dblclick()
   await expect(dialog).toContainText('1 note is not on the server yet and would be lost.')
   await write('a newer draft')
-  if (how === 'Enter twice') {
-    await out.focus()
-    await page.keyboard.press('Enter')
-    await expect(dialog).toContainText('Some of it is newer than a moment ago.')
-    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
-    await expect(page.getByRole('button', { name: 'Cancel' })).toHaveAccessibleDescription(/Some of it is newer than a moment ago/)
-    await page.keyboard.press('Enter')
-    await page.getByRole('button', { name: 'Sign out…' }).click()
-  } else {
-    await twice(out)
-    await expect(dialog).toContainText('Some of it is newer than a moment ago.')
-  }
+  await twice(out)
+  await expect(dialog).toContainText('Some of it is newer than a moment ago.')
+  await write('one more')
+  await expect(out).toBeEnabled()
+  await out.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveAccessibleDescription(/Some of it is newer than a moment ago/)
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Sign out…' }).click()
   // What was downloaded is what they know of. After Undo it is something else again.
   await write('another one')
   await expect(field(page)).toHaveValue('another one') // or it downloads the one before
@@ -484,25 +482,27 @@ test('a double click on a phone only asks', async ({ harbor }) => {
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
 })
 
-for (const how of ['Cancel', 'Escape']) test(`${how} still stops signing out while it waits for another window`, async ({ harbor }) => {
+test('Cancel and Escape still stop signing out while it waits for another window', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'before\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('before')
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Sign out…' }).click()
-  const over = other.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end;) { /* on */ } })
-  await page.waitForTimeout(200)
-  // With the keys, as a click of the test can take two seconds while the other window does nothing.
-  await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
-  if (how === 'Cancel') await page.getByRole('button', { name: 'Cancel' }).press('Enter')
-  await page.keyboard.press('Escape')
-  await over
-  await field(page).fill('on with it')
-  await page.waitForTimeout(500)
-  await expect(field(page)).toHaveValue('on with it')
-  await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md')).toBe('on with it\n')
+  for (const how of ['Cancel', 'Escape']) {
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Sign out…' }).click()
+    const over = other.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end;) { /* on */ } })
+    await page.waitForTimeout(200)
+    // With the keys, as a click of the test can take two seconds while the other window does nothing.
+    await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
+    if (how === 'Cancel') await page.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await page.keyboard.press('Escape')
+    await over
+    await field(page).fill('on after ' + how)
+    await page.waitForTimeout(500)
+    await expect(field(page)).toHaveValue('on after ' + how)
+    await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md')).toBe(`on after ${how}\n`)
+  }
   expect(laptop.problems).toEqual([])
 })
 

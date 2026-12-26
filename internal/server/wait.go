@@ -1,8 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +22,8 @@ const (
 	lookEvery = 3 * time.Second
 	// maxWaiting is for all devices together. The others look now and then.
 	maxWaiting = 64
+	// maxNews is how many notes are remembered as changed. After more, every device gets the whole list once.
+	maxNews = 5000
 )
 
 // waiting is what the windows that wait for a change have in common.
@@ -25,6 +31,11 @@ type waiting struct {
 	windows atomic.Int32
 	mu      sync.Mutex
 	last    look
+	// news has the path of every note that changed or went away, with the number of the last look that
+	// saw this. The numbers only mean something together with the beginning, which is another one after
+	// each start of the server.
+	news      map[string]int
+	beginning string
 }
 
 // look is the list as it was at one time.
@@ -36,6 +47,8 @@ type look struct {
 	skipped []vault.Skipped
 	empty   []string
 	mark    string
+	number  int
+	name    string // of the list, for a device that wants to know what is different later, see since
 }
 
 func (l look) tag(id string) string { return `"` + id[:8] + l.mark + `"` }
@@ -60,8 +73,72 @@ func (s *Server) look(now bool) (look, error) {
 	if err != nil {
 		return look{}, err
 	}
-	s.waiting.last = look{time.Now(), time.Since(begun), changed, notes, skipped, empty, vault.Fingerprint(s.vault.Logs(), notes, skipped, empty)}
-	return s.waiting.last, nil
+	next := look{at: time.Now(), took: time.Since(begun), changed: changed, notes: notes, skipped: skipped, empty: empty,
+		mark: vault.Fingerprint(s.vault.Logs(), notes, skipped, empty)}
+	s.waiting.add(&next)
+	return next, nil
+}
+
+// add makes this the last look, and remembers which notes are not as they were at the one before.
+// Both are sorted by path.
+func (w *waiting) add(next *look) {
+	next.number = w.last.number + 1
+	old := w.last.notes
+	if w.news == nil { // this is the first one
+		old = next.notes
+	}
+	for _, one := range next.notes {
+		for len(old) > 0 && old[0].Path < one.Path {
+			w.news[old[0].Path], old = next.number, old[1:]
+		}
+		if len(old) > 0 && old[0] == one {
+			old = old[1:]
+		} else {
+			w.news[one.Path] = next.number
+		}
+	}
+	for _, one := range old {
+		w.news[one.Path] = next.number
+	}
+	if w.news == nil || len(w.news) > maxNews {
+		w.beginning, w.news = rand.Text(), map[string]int{}
+	}
+	next.name = w.beginning + strconv.Itoa(next.number)
+	w.last = *next
+}
+
+// since tells what is different now from the list with this name: notes that are new or changed, and
+// paths where none is any more. If the server does not know that list, known is false.
+func (w *waiting) since(name string, now look) (notes []vault.Note, gone []string, known bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	digits, same := strings.CutPrefix(name, w.beginning)
+	number, err := strconv.Atoi(digits)
+	if !same || err != nil {
+		return nil, nil, false
+	}
+	notes, gone = []vault.Note{}, []string{}
+	for p, at := range w.news {
+		if at <= number {
+			continue
+		}
+		if i, there := slices.BinarySearchFunc(now.notes, p, func(n vault.Note, p string) int { return cmp.Compare(n.Path, p) }); there {
+			notes = append(notes, now.notes[i])
+		} else {
+			gone = append(gone, p)
+		}
+	}
+	return notes, gone, true
+}
+
+// sum adds up the first digits of all hashes. A device that puts the list together from an older one
+// and what is different can tell with it whether that is the list.
+func (l look) sum() (sum uint64) {
+	for _, one := range l.notes {
+		first, _ := strconv.ParseUint(one.Hash[:8], 16, 64)
+		sum += first
+	}
+	return sum
 }
 
 // has tells whether the app has the list with this tag. A proxy may have marked it as weak.

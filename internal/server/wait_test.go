@@ -3,15 +3,20 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/big"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/starbayhq/logbook/internal/vault"
 )
 
 // direct hands a request to the server without a network, so that a test can
@@ -162,6 +167,75 @@ func TestWaitHasALimit(t *testing.T) {
 			t.Fatalf("after the others left: %+v", got)
 		}
 	})
+}
+
+func TestADeviceGetsOnlyWhatChanged(t *testing.T) {
+	f := start(t, map[string]string{"A.md": "one", "B.md": "two", "C.md": "three"})
+	f.signIn()
+	_, list, _ := f.do("GET", "/api/notes", nil)
+	f.do("POST", "/api/save", m{"path": "D.md", "text": "four"})
+	os.Remove(filepath.Join(f.dir, "B.md"))
+	_, list, _ = f.do("GET", "/api/notes", nil, "X-Logbook-List", list["name"].(string))
+	if notes := list["notes"].([]any); len(notes) != 1 || notes[0].(m)["path"] != "D.md" || fmt.Sprint(list["gone"]) != "[B.md]" {
+		t.Errorf("after a change: %v", list)
+	}
+	_, list, _ = f.do("GET", "/api/notes", nil, "X-Logbook-List", "from before the server started1")
+	if len(list["notes"].([]any)) != 3 || list["gone"] != nil {
+		t.Errorf("with a name that the server does not know: %v", list)
+	}
+
+	// Some devices ask often and others seldom, and each puts its list together from what it hears.
+	var w waiting
+	devices := make([]struct {
+		name  string
+		notes map[string]vault.Note
+	}, 6)
+	notes, changes, whole := map[string]vault.Note{}, 0, 0
+	for turn := range 100 {
+		for range rand.IntN(maxNews / 16) {
+			changes++
+			p := fmt.Sprint(changes)
+			for old := range notes {
+				if rand.IntN(2) > 0 {
+					p = old
+				}
+				break
+			}
+			if _, there := notes[p]; there && rand.IntN(2) > 0 {
+				delete(notes, p)
+			} else {
+				notes[p] = vault.Note{Path: p, Hash: fmt.Sprint(changes)}
+			}
+		}
+		now := look{}
+		for _, p := range slices.Sorted(maps.Keys(notes)) {
+			now.notes = append(now.notes, notes[p])
+		}
+		w.add(&now)
+		for i := range devices {
+			d := &devices[i]
+			if turn%(1<<i) > 0 {
+				continue
+			}
+			some, gone, known := w.since(d.name, now)
+			if !known {
+				whole++
+				d.notes, some = map[string]vault.Note{}, now.notes
+			}
+			for _, one := range some {
+				d.notes[one.Path] = one
+			}
+			for _, p := range gone {
+				delete(d.notes, p)
+			}
+			if d.name = now.name; !maps.Equal(d.notes, notes) {
+				t.Fatalf("turn %d: what a device has is not the list", turn)
+			}
+		}
+	}
+	if whole < 2*len(devices) || whole > 3*len(devices) { // the first, and when it was too much to remember
+		t.Errorf("%d changes, and the whole list was sent %d times", changes, whole)
+	}
 }
 
 // A save says what it does to the tag, so that a device knows its own.

@@ -266,11 +266,6 @@ func TestTheRecordOfChanges(t *testing.T) {
 	if all := c.changed(); strings.Join(all, "|") != strings.Join(want, "|") {
 		t.Fatal(all)
 	}
-	for _, one := range c.changedBy() { // the owner finds what they wrote themselves
-		if want := map[string]string{"edited": "trash/Projects/a.md"}[one.Did]; one.Before != want {
-			t.Fatal(one)
-		}
-	}
 	data, _ := os.ReadFile(c.state.changesPath())
 	info, err := os.Stat(c.state.changesPath())
 	if err != nil || info.Mode().Perm() != 0o600 || strings.Contains(string(data), "kraken") {

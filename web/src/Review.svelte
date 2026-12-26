@@ -1,4 +1,4 @@
-<!-- Two versions of one note. Nothing is lost until the owner has chosen. Without that, it shows what an agent changed. -->
+<!-- Two versions of one note. Nothing is lost until the owner has chosen. -->
 <script lang="ts">
   import { tick } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
@@ -18,18 +18,10 @@
   }
   const choose = (choice: Choice) => press(() => app.resolve(choice))
   const other = $derived(note.conflict === 'gone' || !note.conflict ? null : note.conflict)
-  const before = $derived(note.conflict ? null : app.before)
 </script>
 
-<section aria-label={before ? 'What an agent changed' : 'Needs review'}>
-  {#if before}
-    <p><strong>{before.by.agent} changed this note</strong> on {fullDate(Date.parse(before.by.at))}. A minus marks what you had before, a plus what is there now.</p>
-    <Differences from={before.text} to={textOf(note)} />
-    <div class="actions">
-      <button class="button" onclick={() => press(() => app.putBack())}>Take my version back</button>
-      <button class="button" onclick={() => press(() => { app.before = null })}>Close</button>
-    </div>
-  {:else if other}
+<section aria-label="Needs review">
+  {#if other}
     <p><strong>This note was also changed somewhere else.</strong> Below is what you wrote here. Nothing is synced until you choose.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>

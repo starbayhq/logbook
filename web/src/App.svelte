@@ -142,7 +142,7 @@
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin() },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
-    { key: 'y', name: 'History', run: () => { if (app.page) show('history') } },
+    { key: 'y', name: 'History', run: () => past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
     { key: 'd', name: 'Move to trash', run: () => app.trash() },
@@ -253,12 +253,19 @@
     part.scrollIntoView()
   }
 
+  /** When an agent made the change that led to the history. */
+  let since = $state<number>()
+  function past(at?: number) {
+    since = at
+    if (app.page) show('history')
+  }
+
   /** The menu of one row in the list. */
   let spot = $state.raw({ row: { path: '', depth: 0 } as Row, name: '', x: 0, y: 0 })
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); show('history') } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -489,7 +496,7 @@
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => app.type(app.shared)}>Save</button></div>{/if}
-      {#if app.page && (app.page.conflict || app.before) && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
+      {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
       <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} suggest={app.names} known={app.loaded && app.known} />
@@ -508,13 +515,13 @@
       {/if}
     </main>
   </div>
-  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={() => closed()} />
+  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) past(at) }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'history'}
-    {#await import('./History.svelte') then { default: History }}<History {app} onclose={() => closed()} />{/await}
+    {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxy'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
 {/if}

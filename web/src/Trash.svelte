@@ -100,7 +100,7 @@
     <p>The folder {whole.from} with {amount(whole) || 'no notes'}, in the trash since {fullDate(whole.modified)}.{#if taken}{' '}A folder with this name is there now. It stays, and this one gets another name beside it.{/if}
       {#if unseen}{unseen === 1 ? 'One file is not shown here, but it comes' : `${unseen.toLocaleString()} files are not shown here, but they come`} back with the folder.{/if}</p>
     <div class="actions"><button class="button main" disabled={work.busy} onclick={takeBack}>Take back the whole folder</button></div>
-  {:else}<p>Deleted notes and files, and earlier versions of notes that an agent changed.</p>{/if}
+  {:else}<p>Deleted notes and files.</p>{/if}
   {@render problem()}
   <div class="list">
     {#each rows as row (row.path)}

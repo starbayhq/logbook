@@ -405,12 +405,7 @@ func TestTrashInAnyCapitals(t *testing.T) {
 	if _, err := v.Save("TRASH/x.md", "", "x"); !errors.Is(err, ErrPath) {
 		t.Fatal(err)
 	}
-	// The copy of a person's version, and then the note itself.
-	saved, err := v.SaveByAgent("pilot", "Projects/a.md", hashOf([]byte("a")), "b")
-	if err != nil || get(t, dir, "trash/Projects/a.md") != "a" {
-		t.Fatal(err)
-	}
-	if where, err := v.Trash("Projects/a.md", saved.Hash); err != nil || get(t, dir, where) != "b" {
+	if where, err := v.Trash("Projects/a.md", hashOf([]byte("a"))); err != nil || get(t, dir, where) != "a" {
 		t.Fatal(where, err)
 	}
 	// The last one to be deleted comes first, however old its text is.
@@ -427,7 +422,7 @@ func TestTrashInAnyCapitals(t *testing.T) {
 	}
 	want := map[string]string{
 		"Trash/old.md": "old.md", "trash/projects/A.md": "projects/A.md", "Logs/TRASH/entry.md": "Logs/entry.md",
-		"trash/Projects/a.md": "Projects/a.md", "trash/Projects/a-2.md": "Projects/a-2.md", last: "Projects/trash/c.md",
+		"trash/Projects/a.md": "Projects/a.md", last: "Projects/trash/c.md",
 	}
 	if err != nil || !maps.Equal(got, want) || notes[0].Path != last {
 		t.Fatalf("%v %v", notes, err)

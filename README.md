@@ -208,24 +208,24 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
-- **Deleted notes and files** move to `trash/`, and so does your version of a note that an
-  agent changes. Nothing is erased, and the app can take them back. A whole folder
-  gets the time in its name there, such as `trash/Projects (2026-05-04 09.30.00)`.
-  If you gave a folder such a name yourself, it has two pairs of brackets there.
+- **Deleted notes and files** move to `trash/`. Nothing is erased, and the app can take
+  them back. A whole folder gets the time in its name there, such as
+  `trash/Projects (2026-05-04 09.30.00)`. If you gave a folder such a name yourself, it
+  has two pairs of brackets there.
 - **State** is the folder you give to `--state`: an ID, hashes of the access key,
   of each signed-in device and of each agent's key, and the public half of each
   passkey, which cannot sign anybody in. It also has the names of
   the last 100 notes and files that agents changed or added, and the history of your
-  notes. It must be outside the notes. If you
-  lose it, no note on the server is lost, but every device and agent needs a new
-  key, and passkeys have to be added again.
+  notes. It must be outside the notes. If you lose it, the notes are as they were, but
+  their history is gone, every device and agent needs a new key, and passkeys have to be
+  added again.
 - **The history** is what each note said before it changed. While you write, Logbook keeps
   a version every 10 minutes, and always before a longer piece disappears. Every change
   by an agent has a version of its own. Everything stays for 7 days, then the last version
-  of each day, and after 30 days the last one of each month. The versions are small
-  files that every program can unpack, in `history/` in the state folder. They go along
-  when a note moves, also to the trash and back. When another program deletes a note, its
-  history stays for 30 days.
+  of each day, and after 30 days the last one of each month. What you wrote and an agent
+  replaced stays for good. The versions are small files that every program can unpack, in
+  `history/` in the state folder. They go along when a note moves, also to the trash and
+  back. When another program deletes a note, its history stays for 30 days.
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.
@@ -296,8 +296,8 @@ Pilot. To change what an agent may do, add it again with the same name. It gets 
 new key then. Logbook shows the new key once, with buttons that copy what Claude
 Code, Codex and other agents need to connect. There you also remove an agent, and see
 when each was last used, to the hour, and the last 100 changes that agents made, also
-from where to where one moved a note. Open one to see what differs from your version of
-the note, and to take yours back.
+from where to where one moved a note. A note that one edited opens with its history, at
+what you had written before.
 
 The command line on the server does the same. There too, an agent can only read
 unless you say `--write`, and it gets all notes unless you name folders:
@@ -372,10 +372,10 @@ its text, and moving, deleting and restoring only a little. No agent changes any
 while the disk has only about 1 GB left. They can still search and read then, and nothing
 of this holds you up.
 
-Before an agent changes something you wrote, your version is copied to `trash/`.
-What another agent wrote gets no such copy. To replace a whole note, an agent has to
-give its version, which comes only with the end of the note. To edit a passage, it has
-to give the exact words, and they must be there only once.
+What an agent replaces stays in the [history](#in-a-note), and what it deletes in the
+trash. To replace a whole note, an agent has to give its version, which comes only with
+the end of the note. To edit a passage, it has to give the exact words, and they must be
+there only once.
 
 An agent that is limited to some folders is not told that others exist. When you or an
 agent rename or move such a folder in Logbook, the limit goes along, also to the

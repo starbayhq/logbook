@@ -35,7 +35,7 @@ type tool struct {
 	Input       json.RawMessage `json:"inputSchema"`
 	Hints       struct {
 		ReadOnly    bool `json:"readOnlyHint"`
-		Destructive bool `json:"destructiveHint"` // never: the trash keeps what is replaced or deleted
+		Destructive bool `json:"destructiveHint"` // never: the history keeps what is replaced, and the trash what is deleted
 		OpenWorld   bool `json:"openWorldHint"`
 	} `json:"annotations"`
 	run func(*desk, json.RawMessage) (string, error)
@@ -124,7 +124,7 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 var tools = []tool{
 	define("search", true,
 		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. "- [ ]" lists open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. Pin with a [[path]] line in Pinned.md. For backlinks give a path in linksTo instead of query. `+careful,
-		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted and replaced notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
+		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
 		`Read paths or [[note names]]. For long notes use heading or limit lines. Each note starts with the same random code and ===. Its end gives the version for write. For PNG, JPEG, GIF, WebP or PDF use the linked name. `+careful,
@@ -180,7 +180,7 @@ func (s *Server) explain(err error) string {
 	case errors.Is(err, vault.ErrName):
 		return "Something else has this name, or one that differs only in capitals. Choose another name."
 	case errors.Is(err, vault.ErrLong):
-		return "This name or path is too long, here or for the copy in the trash. Nothing was changed. Use a shorter one, or give the note a shorter one with move first."
+		return "This name or path is too long, here or in the trash. Nothing was changed. Use a shorter one, or give the note a shorter one with move first."
 	case errors.Is(err, vault.ErrPath):
 		return "This cannot be a note's path. Use a path like Projects/Harbor.md, with no hidden folders and not in the trash."
 	case errors.Is(err, vault.ErrFolder):
@@ -923,7 +923,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			return "", err
 		}
 		if saved.Step != "" { // or the note was like this already
-			d.saved("wrote", saved)
+			d.changed(map[bool]string{true: "wrote", false: "edited"}[base == ""], saved.Path)
 		}
 		return fmt.Sprintf("Saved %s, version %s.", saved.Path, version(saved)), nil
 	}
@@ -990,7 +990,7 @@ func (d *desk) edit(in struct {
 		}
 		did := "Nothing was changed in"
 		if saved.Step != "" {
-			d.saved("edited", saved)
+			d.changed("edited", saved.Path)
 			did = "Changed"
 		}
 		return fmt.Sprintf("%s %s.%s", did, in.Path, again), nil

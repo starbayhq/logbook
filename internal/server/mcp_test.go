@@ -133,14 +133,10 @@ func TestAgentDoesEverything(t *testing.T) {
 		t.Fatal(part)
 	}
 
-	// Two changes in one step. The version before the agent came is kept, once.
+	// Two changes in one step.
 	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Friday", "replace": "Monday"}}, "append": "- [ ] wire the relay", "heading": "Next steps"})
 	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "- [ ] order", "replace": "- [x] order"}}})
 	c.file("Projects/Harbor.md", strings.NewReplacer("Friday", "Monday", "- [ ] order the lenses\n", "- [x] order the lenses\n- [ ] wire the relay\n").Replace(harbor))
-	c.file("trash/Projects/Harbor.md", harbor)
-	if kept := c.do("search", m{"folder": "trash"}); !strings.HasPrefix(kept, "1 note.") {
-		t.Fatal(kept)
-	}
 	c.refused("in the note 2 times", "edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Next steps", "replace": "Later"}}})
 	c.refused(`Headings from the note: ["Harbor" "Next steps" "Notes"]`, "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
 
@@ -184,12 +180,20 @@ func TestAgentCannotDestroyANote(t *testing.T) {
 	c.do("move", m{"from": "b.md", "to": "c.md"})
 	c.do("trash", m{"path": "a.md"})
 	c.do("move", m{"from": "c.md", "to": "a.md"})
-	replace("a.md", "junk") // the trash has this text already
+	replace("a.md", "junk") // and what that takes away is the agent's
 	c.do("trash", m{"path": "a.md"})
 	c.do("restore", m{"path": "trash/a.md"})
 	c.do("move", m{"from": "a.md", "to": "b.md"})
 	replace("b.md", "more junk")
-	c.file("trash/b.md", diary)
+	c.notes.Sweep(time.Now().AddDate(2, 0, 0))
+	versions, err := c.notes.History("b.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := versions[len(versions)-1]
+	if text, err := c.notes.Said("b.md", first.ID); text != diary || first.Agent != "" {
+		t.Fatal(versions, err)
+	}
 }
 
 // An answer can get lost, and then an agent tries again.

@@ -11,7 +11,8 @@
   import Differences from './Differences.svelte'
   import Icon from './Icon.svelte'
 
-  let { app, onclose }: { app: App; onclose: () => void } = $props()
+  /** At is when an agent changed the note, if that is what the owner wants to see. */
+  let { app, at, onclose }: { app: App; at?: number; onclose: () => void } = $props()
   const note = untrack(() => app.page!)
   const work = new Work(untrack(() => app))
   const wide = matchMedia('(min-width: 640px)')
@@ -30,7 +31,12 @@
 
   void work.ask(() => app.versions(note.id), async found => {
     all = found
-    if (wide.matches) chosen = found[1]?.id ?? ''
+    const older = found.slice(at ? found.findIndex(one => one.modified <= at) + 1 : 1)
+    const first = at && older.find(one => !one.agent) || older[0] // what the agent took away, and not only its last step
+    if (first && (at || wide.matches)) {
+      chosen = first.id!
+      limit += found.indexOf(first)
+    }
     await tick()
     dialog.querySelector<HTMLElement>(':checked')?.focus()
   }, true)
@@ -81,7 +87,7 @@
     </div>
     {#if rows.length === 1}<p>There are no earlier versions yet.</p>
     {:else if leaving}
-      <p id="forget">All earlier versions of this note are deleted for good. Copies in the trash and in your backups stay.</p>
+      <p id="forget">All earlier versions of this note are deleted for good. Those in your backups stay.</p>
       <div class="actions"><button class="button" disabled={work.busy} aria-describedby="forget" onclick={forget}>Delete them</button><button class="button" {@attach focus} onclick={() => leaving = false}>Cancel</button></div>
     {:else if rows.length}<p><button class="link" onclick={() => leaving = true}>Delete earlier versions…</button></p>{/if}
   </div>

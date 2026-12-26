@@ -14,8 +14,9 @@
   import Passkeys from './Passkeys.svelte'
   import Trash from './Trash.svelte'
 
-  /** At is the part of the section to show first, by its id. */
-  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: () => void } = $props()
+  /** At is the part of the section to show first, by its id. If it closes for the history of the open note, that
+   *  begins at a change of that time. */
+  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: (change?: number) => void } = $props()
   let dialog: HTMLDialogElement
   let open = $derived(section)
   /** A section with more than one view goes one back, or tells that it is at its first. */
@@ -47,9 +48,9 @@
 
 <!-- After a few Esc the browser closes it, whatever oncancel says, so it never hears of them. Back on Android is
      not a key. If it does close, nothing of it may stay, such as the key of an agent. -->
-<dialog class="sheet" bind:this={dialog} {onclose} oncancel={back} onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) back(event) }}
+<dialog class="sheet" bind:this={dialog} onclose={() => onclose()} oncancel={back} onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) back(event) }}
   onclick={event => { if (event.target === dialog) onclose() }} aria-labelledby="settings">
-  <header><h1 id="settings">Settings</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
+  <header><h1 id="settings">Settings</h1><button class="icon" aria-label="Close" onclick={() => onclose()}><Icon name="close" /></button></header>
   <div class="sections" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
     {#each SECTIONS as one (one)}
       <button id="section-{one}" role="tab" aria-selected={one === open} aria-controls="section" tabindex={one === open ? 0 : -1} onclick={() => open = one}>{one}</button>

@@ -99,11 +99,7 @@ func TestASaveNeverReplacesOneOfAnEditor(t *testing.T) {
 			if get(t, dir, "P/a.md") != "editor" {
 				t.Fatal("the save of the editor is gone")
 			}
-			want := []string{"P/a.md"}
-			if name == "agent" {
-				want = append(want, "trash/P/a.md") // what it was about to replace
-			}
-			if got := files(t, dir); !slices.Equal(got, want) {
+			if got := files(t, dir); !slices.Equal(got, []string{"P/a.md"}) {
 				t.Fatalf("%q", got)
 			}
 		})
@@ -285,12 +281,12 @@ func TestTheTrashTakesOnlyWhatCanComeBack(t *testing.T) {
 				if !errors.Is(err, ErrLong) || !errors.Is(err, ErrPath) {
 					t.Fatal(err)
 				}
-				// The copy of what an agent replaces has no room either.
-				if _, err := v.SaveByAgent("pilot", c.p, saved.Hash, "more"); !errors.Is(err, ErrLong) {
-					t.Fatal(err)
-				}
 				if got := files(t, dir); !slices.Equal(got, []string{c.p}) || get(t, dir, c.p) != "words" {
 					t.Fatalf("%q", got)
+				}
+				// The history has room for what an agent replaces.
+				if _, err := v.SaveByAgent("pilot", c.p, saved.Hash, "more"); err != nil {
+					t.Fatal(err)
 				}
 				return
 			}
@@ -459,59 +455,6 @@ func TestAMoveWithoutLinksChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAnAgentNeverReplacesTheOwnersTextWithoutACopy(t *testing.T) {
-	for name, change := range map[string]func(t *testing.T, v *Vault, dir string){
-		"saved and changed back": func(t *testing.T, v *Vault, _ string) {
-			for _, text := range [][2]string{{"plan", "plan with changes"}, {"plan with changes", "plan"}} {
-				if _, err := v.Save("a.md", hashOf([]byte(text[0])), text[1]); err != nil {
-					t.Fatal(err)
-				}
-			}
-		},
-		"saved with the same text": func(t *testing.T, v *Vault, _ string) {
-			if _, err := v.Save("a.md", "", "plan"); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"changed and changed back by an editor": func(t *testing.T, _ *Vault, dir string) {
-			editor(t, dir, "a.md", "plan with changes")
-			editor(t, dir, "a.md", "plan")
-		},
-		"changed back in the file itself": func(t *testing.T, _ *Vault, dir string) {
-			time.Sleep(20 * time.Millisecond) // the clock of the file system goes in steps
-			put(t, dir, "a.md", "plan with changes")
-			put(t, dir, "a.md", "plan")
-		},
-		"moved and moved back": func(t *testing.T, v *Vault, _ string) {
-			if err := errors.Join(v.Move("a.md", "b.md"), v.Move("b.md", "a.md")); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"deleted and written again": func(t *testing.T, v *Vault, dir string) {
-			os.Remove(filepath.Join(dir, "a.md"))
-			if _, err := v.Save("a.md", "", "plan"); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			v, dir := open(t, nil)
-			if _, err := v.SaveByAgent("pilot", "a.md", "", "plan"); err != nil {
-				t.Fatal(err)
-			}
-			change(t, v, dir)
-			for _, text := range [][2]string{{"plan", "new plan"}, {"new plan", "newer plan"}} {
-				if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte(text[0])), text[1]); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if got := files(t, dir); !slices.Equal(got, []string{"a.md", "trash/a.md"}) || get(t, dir, "trash/a.md") != "plan" {
-				t.Fatalf("%q", got)
-			}
-		})
-	}
-}
-
 // A copy or an unpacked archive can bring a note with the size and the time of the old one.
 func TestListSeesAChangeWithTheSameTime(t *testing.T) {
 	stamp := time.Unix(1_700_000_000, 0)
@@ -636,14 +579,6 @@ func TestATimeInTheNameOfAFolder(t *testing.T) {
 	}
 	if got := files(t, dir); !slices.Equal(got, before) {
 		t.Fatalf("%q", got)
-	}
-
-	// The copy of what an agent replaces too.
-	if _, err := v.SaveByAgent("pilot", work+"/Team/a.md", hashOf([]byte("a")), "more"); err != nil {
-		t.Fatal(err)
-	}
-	if folders, _ := v.TrashedFolders(); len(folders) != 0 {
-		t.Fatal(folders)
 	}
 }
 
@@ -828,40 +763,6 @@ func TestAFolderThatChangesDuringAFile(t *testing.T) {
 	}
 }
 
-// The vault is held while an agent's change is saved, so the versions that are in the trash already are not all read.
-func TestManyKeptVersionsCostLittle(t *testing.T) {
-	files := map[string]string{"a.md": "the last one"}
-	for i := range 300 {
-		files["trash/a"+strings.TrimSuffix(fmt.Sprintf("-%d", i+1), "-1")+".md"] = fmt.Sprintf("%05d", i) + strings.Repeat("x", 500_000)
-	}
-	files["trash/a.md"] = "the first one"
-	v, dir := open(t, files)
-	long := cost(func() {
-		if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("the last one")), "of an agent"); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if get(t, dir, "trash/a-301.md") != "the last one" {
-		t.Fatal("no copy")
-	}
-	// One that is there already is still found if there are few.
-	put(t, dir, "a.md", "the first one")
-	if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("the first one")), "of an agent again"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "trash/a-302.md")); err == nil {
-		t.Fatal("a second copy")
-	}
-	all := cost(func() {
-		for i := range 300 {
-			v.is("trash/a-"+fmt.Sprint(i+2)+".md", "")
-		}
-	})
-	if long > all/3 {
-		t.Fatalf("it took %v, and to read all of them %v", long, all)
-	}
-}
-
 // While a free name is looked for, nobody else can save. So a name that is taken has to
 // cost next to nothing, or an agent could hold the owner up with a thousand of them.
 func TestTakenNamesCostNothing(t *testing.T) {
@@ -879,21 +780,8 @@ func TestTakenNamesCostNothing(t *testing.T) {
 	}
 	links, before := 0, link
 	t.Cleanup(func() { link = before })
-	link = func(root *os.Root, from, to string) error {
-		if root == v.root {
-			links++
-		}
-		return before(root, from, to)
-	}
-
-	if _, err := v.SaveByAgent("pilot", "a.md", hashOf([]byte("mine")), "changed"); err != nil {
-		t.Fatal(err)
-	}
-	if kept := get(t, dir, fmt.Sprintf("trash/a-%d.md", names+1)); kept != "mine" || links != 1 {
-		t.Fatalf("%q was kept, after %d tries", kept, links)
-	}
-	links = 0
-	if to, err := v.Trash("a.md", hashOf([]byte("changed"))); err != nil || to != fmt.Sprintf("trash/a-%d.md", names+2) || links != 2 {
+	link = func(root *os.Root, from, to string) error { links++; return before(root, from, to) }
+	if to, err := v.Trash("a.md", hashOf([]byte("mine"))); err != nil || to != fmt.Sprintf("trash/a-%d.md", names+1) || links != 2 {
 		t.Fatal(to, err, links)
 	}
 	// It would look at 1000 notes for each of 900 names.

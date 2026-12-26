@@ -8,11 +8,11 @@
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
   import { folders } from './lib/rename.ts'
-  import { fileName, folder, isTimed, summary, toEditor } from './lib/text.ts'
+  import { fileName, folder, isTimed, summary } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
 
-  let { app, onclose, ontrash }: { app: App; onclose: () => void; ontrash: () => void } = $props()
+  let { app, onclose, ontrash }: { app: App; onclose: (change?: number) => void; ontrash: () => void } = $props()
   const DID = { wrote: 'Written', edited: 'Edited', added: 'File added', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
   const every = folders(untrack(() => app.store.paths()))
   let all = $state.raw<Agents | null>(null)
@@ -102,14 +102,11 @@
     else work.problem = 'Your notes are still on their way. Try again in a moment.'
   }
 
-  function visit(by: Change) {
-    const { path, did, before } = by
-    if (did === 'added') return void open(fileAddress(path, ''), '_blank', 'noopener')
-    void work.ask(async () => before && (await app.readTrash([before])).notes[0], old => {
-      if (app.visit(path, old ? { text: toEditor(old.text), by } : null)) onclose()
-      else if (did.startsWith('trashed')) ontrash()
-      else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
-    })
+  function visit({ path, did, at }: Change) {
+    if (did === 'added') open(fileAddress(path, ''), '_blank', 'noopener')
+    else if (app.visit(path)) onclose(did === 'edited' ? Date.parse(at) : undefined)
+    else if (did.startsWith('trashed')) ontrash()
+    else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
   }
 </script>
 
@@ -186,7 +183,7 @@
       <p>What each of them should know, such as who you are, where things are and where new ones go. Every agent is told to read it first, also one that gets only some folders. No agent can change it.</p>
       <div class="actions"><button class="button" onclick={tell}>{app.store.paths().includes(FOR_AGENTS) ? 'Open this note' : 'Write this note'}</button></div>
       <h2>What agents changed</h2>
-      {#if all.changes.some(one => one.before)}<p>Open a note to see what differs from your version, and to take yours back.</p>{/if}
+      {#if all.changes.some(one => one.did === 'edited')}<p>Open an edited note to see what differs from your version, and to bring yours back.</p>{/if}
       {#each all.changes as one}
         <button class="row" title={one.path} onclick={() => visit(one)}>
           <span class="title">{title(one.path)}</span>

@@ -15,8 +15,8 @@ that differ, pictures, PDFs and other files, a list of them that shows which
 ones no note uses, passkeys, saving pages from the browser and from Android's
 share menu, and agents over MCP, which also look at pictures, read PDFs and add
 files, but cannot fill the disk. One note tells all of them what they should
-know, and only you can change it. The app shows what they changed in the others,
-and one press brings your version back.
+know, and only you can change it. The app shows what they changed in the others.
+One press brings back any earlier version of a note.
 
 Still to do:
 

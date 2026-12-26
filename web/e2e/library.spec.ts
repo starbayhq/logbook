@@ -158,26 +158,22 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Open this note' }).click()
   await expect(page.locator('main > header .path')).toHaveText('For my agents.md')
 
-  // What the owner had written is shown with the change, and comes back if they want it.
-  const file = 'Projects/Harbor.md', mine = harbor.read(file)!, theirs = mine.replace('at dusk', 'at dawn')
+  // The history opens at what the owner had written, not at the last step of the agent.
+  const file = 'Projects/Harbor.md', mine = harbor.read(file)!
   expect(await harbor.use(key, 'edit', { path: file, edits: [{ find: 'at dusk', replace: 'at dawn' }] })).toContain('Changed')
+  expect(await harbor.use(key, 'edit', { path: file, append: 'Fog.' })).toContain('Changed')
+  const theirs = harbor.read(file)
   await agents()
-  await panel.locator('.row', { hasText: 'Harbor' }).click()
-  const change = page.getByRole('region', { name: 'What an agent changed' })
-  const back = change.getByRole('button', { name: 'Take my version back' }), undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
-  await expect(change).toContainText('pilot changed this note')
-  await expect(change.locator('b')).toHaveText(['dusk', 'dawn'])
-  await back.click()
-  await expect(change).toHaveCount(0)
+  await panel.locator('.row', { hasText: 'Harbor' }).last().click()
+  const past = page.getByRole('dialog', { name: 'History of Harbor' })
+  await expect(past.getByRole('radio').nth(2)).toBeChecked()
+  await expect(past.locator('b')).toHaveText(['dusk', 'dawn'])
+  await past.getByRole('button', { name: 'Bring this version back' }).click()
   await expect.poll(() => harbor.read(file)).toBe(mine)
-  await undo.click()
-  await expect.poll(() => harbor.read(file)).toBe(theirs)
   // Undo leaves alone what was written since.
-  await back.click()
   await page.keyboard.press('Control+e')
   await page.keyboard.type('Bring a torch. ')
-  await expect(change).toHaveCount(0)
-  await undo.click()
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('main > header .path')).toHaveText('Projects/Harbor-2.md')
   await expect.poll(() => [harbor.read(file), harbor.read('Projects/Harbor-2.md')]).toEqual([expect.stringContaining('Bring a torch. '), theirs])
 
@@ -188,7 +184,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(panel).toContainText('No agent can use your notes yet.')
-  await expect(panel.locator('.row')).toHaveCount(6)
+  await expect(panel.locator('.row')).toHaveCount(7)
   expect(await harbor.use(key, 'read', { paths: ['Projects/Plan.md'] })).toBe(401)
 
   await page.keyboard.press('Escape')

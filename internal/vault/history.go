@@ -250,8 +250,8 @@ func (v *Vault) Forget(p string) error {
 }
 
 // Sweep thins the history out. Everything of the last 7 days stays, then the last version of each
-// day, and after 30 days the last one of each month, for each writer. The history of a note that
-// another program removed stays for 30 days.
+// day, and after 30 days the last one of each month, for each writer. What an agent replaced and
+// no agent wrote stays for good. The history of a note that another program removed stays for 30 days.
 func (v *Vault) Sweep(now time.Time) (first error) {
 	fs.WalkDir(tree{v.past.root}, ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() && p != "." {
@@ -295,7 +295,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 			span = "2006-01"
 		}
 		span = at.Format(span) + fmt.Sprint(one.Writer)
-		if seen[span] && now.Sub(at) > 7*day {
+		if seen[span] && now.Sub(at) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
 			err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
 		}
 		seen[span] = true

@@ -57,8 +57,7 @@ func (d *desk) charge(p string, size int64) (back func(error), err error) {
 	one.size += size
 	d.spent[d.agent.Hash] = one
 	return func(why error) {
-		var system syscall.Errno
-		if errors.As(why, &system) {
+		if _, ok := errors.AsType[syscall.Errno](why); ok {
 			return
 		}
 		d.mu.Lock()

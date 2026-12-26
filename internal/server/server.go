@@ -187,8 +187,7 @@ func receive(w http.ResponseWriter, r *http.Request, into any) bool {
 		return false
 	}
 	err := json.NewDecoder(r.Body).Decode(into)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		fail(w, http.StatusRequestEntityTooLarge, "text")
 		return false
 	}
@@ -220,8 +219,7 @@ func (s *Server) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, http.StatusInsufficientStorage, "full")
 	default:
 		// The system's reason, without the path it was about.
-		var system syscall.Errno
-		errors.As(err, &system)
+		system, _ := errors.AsType[syscall.Errno](err)
 		s.log.Error("a note could not be read or written", "reason", system.Error())
 		fail(w, http.StatusInternalServerError, "server")
 	}
@@ -571,8 +569,7 @@ func (s *Server) store(w http.ResponseWriter, r *http.Request, in, p string, siz
 	body := &slowly{body: http.MaxBytesReader(w, r.Body, size), wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
 	body.wire.SetWriteDeadline(body.end.Add(filePause))
 	added, err := s.vault.AddFile(in, p, body, sure)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return added, errLarge
 	}
 	if body.broken {
@@ -728,9 +725,7 @@ func (s *Server) pack(w http.ResponseWriter, _ *http.Request, _ string) {
 	if err := s.vault.Export(w); err != nil {
 		reason := err
 		if !errors.Is(err, vault.ErrExport) { // without the path it was about
-			var system syscall.Errno
-			errors.As(err, &system)
-			reason = system
+			reason, _ = errors.AsType[syscall.Errno](err)
 		}
 		s.log.Warn("an export stopped", "reason", reason.Error())
 		panic(http.ErrAbortHandler) // the browser says that it failed

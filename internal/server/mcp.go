@@ -109,11 +109,9 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&req); err != nil {
 		problem := &rpcError{Code: -32700, Message: "This is not one JSON-RPC request", status: http.StatusBadRequest}
-		var tooLarge *http.MaxBytesError
-		var kind *json.UnmarshalTypeError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			problem = &rpcError{Code: -32600, Message: "The request is too large. A note can have 2 MB", status: http.StatusRequestEntityTooLarge}
-		} else if errors.As(err, &kind) && kind.Value == "array" && kind.Field == "" {
+		} else if kind, ok := errors.AsType[*json.UnmarshalTypeError](err); ok && kind.Value == "array" && kind.Field == "" {
 			problem = &rpcError{Code: -32600, Message: "Batches are not supported. Send one request at a time", status: http.StatusBadRequest}
 		}
 		reply(w, nil, nil, problem)

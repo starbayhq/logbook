@@ -197,8 +197,7 @@ func (s *Server) explain(err error) string {
 	case errors.Is(err, syscall.ENOSPC):
 		return "The server's disk is full. Nothing was changed. Tell the owner."
 	}
-	var system syscall.Errno
-	errors.As(err, &system)
+	system, _ := errors.AsType[syscall.Errno](err)
 	s.log.Error("a note could not be read or written", "reason", system.Error())
 	return "The server could not read or write the note. Tell the owner."
 }
@@ -735,8 +734,7 @@ func (d *desk) read(in struct {
 		} else {
 			note, err = d.open(p)
 		}
-		var missing advice
-		if errors.As(err, &missing) && len(in.Paths) > 1 {
+		if missing, ok := errors.AsType[advice](err); ok && len(in.Paths) > 1 {
 			fmt.Fprintf(&out, "%s %s\n", mark, missing)
 			continue
 		}
@@ -764,7 +762,7 @@ func (d *desk) read(in struct {
 			}
 			err = advice(fmt.Sprintf("This %s ends at line %d.", what, to))
 		}
-		if errors.As(err, &missing) && len(in.Paths) > 1 {
+		if missing, ok := errors.AsType[advice](err); ok && len(in.Paths) > 1 {
 			fmt.Fprintf(&out, "%s %s: %s\n", mark, p, clip(string(missing), 0))
 			continue
 		}
@@ -824,8 +822,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			base = found.Hash
 		}
 		saved, err := d.save(in.Path, base, in.Text)
-		var conflict *vault.Conflict
-		if errors.As(err, &conflict) && base == "" {
+		if _, ok := errors.AsType[*vault.Conflict](err); ok && base == "" {
 			if entry && i < 100 { // two entries in one second
 				in.Path = path.Join(d.vault.Logs(), fmt.Sprintf("%s-%d.md", d.now().Format("2006-01-02-150405"), i))
 				continue
@@ -892,8 +889,7 @@ func (d *desk) edit(in struct {
 			text = strings.ReplaceAll(text, "\n", "\r\n")
 		}
 		saved, err := d.save(in.Path, note.Hash, text)
-		var conflict *vault.Conflict
-		if errors.As(err, &conflict) && try < 5 {
+		if _, ok := errors.AsType[*vault.Conflict](err); ok && try < 5 {
 			continue // someone saved in between, so look for the text again
 		}
 		if err != nil {
@@ -923,8 +919,7 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 		return "", err
 	}
 	err := d.relocate(in.From, in.To)
-	var conflict *vault.Conflict
-	if errors.As(err, &conflict) && conflict.Current == nil {
+	if conflict, ok := errors.AsType[*vault.Conflict](err); ok && conflict.Current == nil {
 		return "", missing
 	}
 	if err != nil {
@@ -1021,8 +1016,7 @@ func (d *desk) trash(in struct {
 		return "", err
 	}
 	note, err := d.open(in.Path)
-	var missing advice
-	if errors.As(err, &missing) && d.may(in.Path) {
+	if _, ok := errors.AsType[advice](err); ok && d.may(in.Path) {
 		// The number shows that the agent knows what it is about to clear.
 		gone, bad := d.bin(in.Path, func(all vault.Folder) bool { return in.Notes != nil && *in.Notes == all.Notes })
 		switch {
@@ -1071,8 +1065,7 @@ func (d *desk) restore(in struct{ Path string }) (string, error) {
 		return "", err
 	}
 	_, err := d.open(in.Path)
-	var missing advice
-	if errors.As(err, &missing) && d.may(in.Path) {
+	if _, ok := errors.AsType[advice](err); ok && d.may(in.Path) {
 		// Its limit goes along, or the place has to be in it. A folder of its own can have a time in its name.
 		if !slices.ContainsFunc(d.agent.Only, func(dir string) bool { return within(dir, in.Path) }) {
 			if err := d.place(to); err != nil {

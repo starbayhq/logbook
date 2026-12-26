@@ -232,7 +232,7 @@ func day(n vault.Note) string { return time.UnixMilli(n.Modified).Format("2006-0
 // maxQuery is far more than 20 words need. To take one of some megabytes apart needs a hundred times that.
 const maxQuery = 10_000
 
-var quoted = regexp.MustCompile(`"([^"]+)"|\S+`)
+var quoted = regexp.MustCompile(`"([^"]+)"[,;:.!?]*|\S+`)
 
 // A tag as the app has it: #sea in the text, or sea in the list that Obsidian keeps at the top.
 var (

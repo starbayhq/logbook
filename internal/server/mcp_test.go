@@ -944,6 +944,15 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 	c.refused(`Headings from the note: ["B" "Crew"]`, "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
 }
 
+func TestMarksAfterAQuotedPhrase(t *testing.T) {
+	c := start(t, map[string]string{"a.md": "a night sky above the sea", "b.md": "night sky? no sea!"}).agent(Agent{})
+	for q, want := range map[string]string{`"night sky", sea`: "2 notes.", `sea "night sky"?`: "2 notes.", `"night sky?"`: "1 note.", `"?"`: "1 note."} {
+		if got := c.do("search", m{"query": q}); !strings.HasPrefix(got, want) {
+			t.Errorf("%q: %s", q, got)
+		}
+	}
+}
+
 func TestSearchForADecision(t *testing.T) {
 	const target = "Work/Kestrel/Release.md"
 	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}

@@ -38,7 +38,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(differs(page).locator('b')).toHaveText(' Call first.') // what it replaced is kept, although that is little
   await expect(rows(page)).toHaveCount(4)
   const { asked, go } = hold(harbor, '/api/history')
-  await page.keyboard.press('ArrowUp')
+  await rows(page).last().click()
   await asked
   await expect(page.getByRole('button', { name: 'Bring this version back' })).toBeDisabled() // the last one is still there to read
   go()

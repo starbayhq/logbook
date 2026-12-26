@@ -16,7 +16,7 @@ config=${XDG_CONFIG_HOME:-$HOME/.config}/hypr
 main=$config/hyprland.lua
 bindings=$HOME/.config/hypr/bindings.lua # where Omarchy looks for it
 program=$HOME/.local/bin/logbook-entry
-new=.quick-log-new-$$ kept=.quick-log-old-$$
+settings_dir='' program_dir=''
 system=Hyprland name='Quick Log'
 at='' real='' nr='' old='' had='' was='' # the line there is: its file, number and text, with its keys and address
 undo='' made=''
@@ -120,11 +120,11 @@ soon() {
 }
 
 answers() { case $(hyprctl binds 2>/dev/null) in *modmask:*) ;; *) return 1 ;; esac; }
-errors() { hyprctl configerrors 2>/dev/null | grep '[^[:space:]]'; }
+errors() { hyprctl configerrors 2>/dev/null; }
 # Hyprland reads new settings by itself for most people, but not for all.
-reload() { [ "$(hyprctl reload config-only 2>&1)" = ok ]; }
+reload() { reply=$(hyprctl reload config-only 2>&1) && [ "$reply" = ok ]; }
 # Whether it could read them, with no errors that were not there $before.
-accepts() { now=; reload || return 1; now=$(errors); [ -z "$now" ] || [ "$now" = "$before" ]; }
+accepts() { now=; reload && now=$(errors) || return 1; [ -z "$now" ] || [ "$now" = "$before" ]; }
 
 is_program() { [ -f "$1" ] && sed -n 2p "$1" | grep -q 'Quick Log, the small window of Logbook'; }
 
@@ -195,44 +195,55 @@ can_write() { [ -w "$real" ] && [ -w "${real%/*}" ]; }
 # Gives a file the text that comes in, and keeps the old one beside it until all is done.
 swap() {
   if [ -e "$1" ]; then
-    cp -p "$1" "$1$new" && { ln "$1" "$1$kept" 2>/dev/null || cp -p "$1" "$1$kept"; } || return 1
+    cp -p "$1" "$2/new" || return 1
+    # A copy can stop half way. Only a complete one may go back in place of the original.
+    ln "$1" "$2/old" 2>/dev/null || { cp -p "$1" "$2/copy" && mv "$2/copy" "$2/old"; } || return 1
   fi
-  cat >"$1$new" && mv -f "$1$new" "$1"
+  cat >"$2/new" && mv -f "$2/new" "$1"
 }
 
 # Puts $line in the place of the old one, or at the end. Without a $line, the old one goes.
 write_settings() {
   [ -z "$old" ] || [ "$(sed -n "${nr}p" "$real")" = "$old" ] || stop "$(short "$at") has changed since. Run this again."
+  settings_dir=$(mktemp -d "${real%/*}/.quick-log.XXXXXXXXXX") || stop "$(short "$at") could not be written."
   line=$line awk -v nr="${nr:-0}" '
     NR == nr { if (ENVIRON["line"] != "") print ENVIRON["line"]; next }
     { print }
-    END { if (!nr) print ENVIRON["line"] }' "$real" >"$tmp/settings" && swap "$real" <"$tmp/settings" || stop "$(short "$at") could not be written."
+    END { if (!nr) print ENVIRON["line"] }' "$real" >"$tmp/settings" && swap "$real" "$settings_dir" <"$tmp/settings" || stop "$(short "$at") could not be written."
 }
 
 put_program() {
   [ -n "$put" ] || return 0
   [ -e "$program" ] || made=1
-  mkdir -p "${program%/*}" && swap "$program" <"$tmp/logbook-entry" && chmod 755 "$program" || stop "$(short "$program") could not be written."
+  mkdir -p "${program%/*}" && program_dir=$(mktemp -d "${program%/*}/.quick-log.XXXXXXXXXX") &&
+    swap "$program" "$program_dir" <"$tmp/logbook-entry" && chmod 755 "$program" || stop "$(short "$program") could not be written."
 }
 
-finished() {
-  undo=
-  rm -f "$program$kept" ${real:+"$real$kept"}
+finished() { undo=; }
+
+tidy() {
+  [ -n "$2" ] || return 0
+  if [ -n "$undo" ] && [ -f "$2/old" ] && [ ! "$2/old" -ef "$1" ] && ! mv -f "$2/old" "$1"; then
+    back=
+    say "The old $(short "$1") is still in $(short "$2/old")."
+    return
+  fi
+  rm -rf "$2"
 }
 
 # Runs at every end. If the work stopped half way, for whatever reason, the old files come back.
 leave() {
+  back=1
+  tidy "$real" "$settings_dir" >&2
+  tidy "$program" "$program_dir" >&2
   if [ -n "$undo" ]; then
-    back=1
-    for one in "$real" "$program"; do
-      if [ -z "$one" ] || [ ! -e "$one$kept" ]; then continue; fi
-      { mv -f "$one$kept" "$one" && rm -f "$one$kept"; } || { back=; say "The old $(short "$one") is still in $(short "$one$kept")."; }
-    done
     [ -z "$made" ] || rm -f "$program"
-    [ -z "$real" ] || reload
+    if [ -n "$real" ] && ! reload; then
+      back=
+      say 'Hyprland could not read the old settings. Log out and in again.'
+    fi
     [ -z "$back" ] || say 'Everything was put back as it was.'
   fi >&2
-  rm -f "$program$new" ${real:+"$real$new"}
   rm -rf "$tmp"
 }
 
@@ -349,14 +360,16 @@ install() {
   done
 
   [ -z "$write" ] || can_write || by_hand "This script cannot change $(short "$at")."
-  before=$(errors)
+  before=$(errors) || stop 'Hyprland cannot report errors in its settings. Nothing was changed.'
   undo=1
   put_program
   if [ -n "$write" ]; then
     write_settings
     name='Quick Log'
     accepts || stop "Hyprland does not accept the line.${now:+ It says: $now}"
-  else listed "$keys" || reload; fi
+  elif ! listed "$keys"; then
+    accepts || stop "Hyprland does not accept the line.${now:+ It says: $now}"
+  fi
   soon listed "$keys" || stop 'The line is there, but Hyprland does not list the shortcut. hyprctl configerrors may say why.'
   finished
 
@@ -407,7 +420,8 @@ remove() {
   still=
   if [ -n "$old" ]; then
     can_write || stop "This script cannot change $(short "$at"). Nothing was changed. Take the line out yourself, and run this again."
-    before=$(errors) line=
+    before= line=
+    if answers; then before=$(errors) || stop 'Hyprland cannot report errors in its settings. Nothing was changed.'; fi
     undo=1
     write_settings
     if ! answers; then still='Hyprland does not answer here. The shortcut may work until it reads its settings again.'
@@ -426,7 +440,7 @@ start() {
   trap leave EXIT
   trap 'exit 1' HUP INT TERM
   open_terminal
-  helper >"$tmp/logbook-entry"
+  helper >"$tmp/logbook-entry" || stop 'The program could not be unpacked. Nothing was changed.'
   is_program "$tmp/logbook-entry" || stop 'This copy of the script has no program in it. Take it from your Logbook: Settings > General > Quick Log.'
   case $1 in
     --remove) remove ;;

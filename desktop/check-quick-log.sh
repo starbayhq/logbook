@@ -317,6 +317,31 @@ fresh 'no Hyprland'
 no '\n' $A; says 'does not answer here'; same
 
 # From here on something goes wrong on the way. The program and the settings are then as they were.
+fresh 'the backup could not be finished'
+# On a disk without hard links, even a copy may stop in the middle.
+mv "$dir/bin/ln" "$dir/link"; mv "$dir/bin/cp" "$dir/copy"
+printf '#!/bin/sh\nexit 1\n' >"$dir/bin/ln"
+cat >"$dir/bin/cp" <<'EOS'
+#!/bin/sh
+case $3 in
+  *quick-log-old*|*/copy) echo 'only half the file' >"$3"; exit 1 ;;
+  *) exec "$dir/copy" "$@" ;;
+esac
+EOS
+chmod +x "$dir/bin/ln" "$dir/bin/cp"
+no '\n' $A; same
+mv "$dir/copy" "$dir/bin/cp"
+: >"$dir/refuses"
+no '\n' $A; same
+mv "$dir/link" "$dir/bin/ln"
+
+fresh 'only the first lines of the program fit'
+mv "$dir/bin/cat" "$dir/cat"
+printf '#!/bin/sh\nsed -n "1,3p"\nexit 1\n' >"$dir/bin/cat"
+chmod +x "$dir/bin/cat"
+no '\n' --program; says 'could not be unpacked'; same
+mv "$dir/cat" "$dir/bin/cat"
+
 mine() { { cat "$here/logbook-entry"; echo '# mine'; } >"$program"; chmod +x "$program"; keep; }
 
 fresh 'Hyprland does not list the shortcut'; mine
@@ -325,7 +350,7 @@ no '\n' $A; says 'does not list the shortcut' 'put back as it was'; silent Done;
 
 fresh 'Hyprland does not read its settings'; mine
 : >"$dir/refuses"
-no '\n' $A; says 'does not accept the line' 'put back as it was'; silent Done; same
+no '\n' $A; says 'does not accept the line' 'could not read the old settings'; silent Done 'Everything was put back'; same
 
 fresh 'no program there before, and none after'
 : >"$dir/deaf"
@@ -345,6 +370,12 @@ sed 's/^ return/return/' "$dir/before/.config/hypr/bindings.lua" >"$hypr/binding
 ok '\n' $A; says 'Hyprland has Alt+A'; installed
 ok '\n' $B; has "$hypr/bindings.lua" "$(line_o 'ALT + A' $B)"
 ok '\n' --remove; settings_same
+
+fresh 'Hyprland cannot say whether it accepted the settings'
+cp "$dir/bin/hyprctl" "$dir/hyprctl"
+sed 's/configerrors) cat/configerrors) [ ! -s "$dir\/calls" ] || exit 1; cat/' "$dir/hyprctl" >"$dir/bin/hyprctl"
+no '\n' $A; silent 'Done.'; says 'put back as it was'; same
+cat "$dir/hyprctl" >"$dir/bin/hyprctl"
 
 fresh 'errors from before'
 echo 'colors.lua:3: no such color' | tee "$dir/errors" >"$dir/old-errors"

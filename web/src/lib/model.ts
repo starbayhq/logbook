@@ -107,7 +107,10 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
     // It was removed on the server while the owner was writing in it.
     return [gone({})]
   }
-  if (stored.rev === from.rev || textOf(stored) === text) {
+  // A window can bring a removed note back with a revision that another window saw
+  // before it was removed. Check the words too. An answer to a save leaves those alone.
+  const same = stored.rev === from.rev && (stored.draft === null && from.draft === null ? stored.base === from.base : textOf(stored) === textOf(from))
+  if (same || textOf(stored) === text) {
     const { refused: _refused, ...rest } = stored
     const next = withDraft({ ...rest, rev: stored.rev + 1, modified: at }, text)
     if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === text) return [adopted(next, next.conflict)]

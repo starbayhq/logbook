@@ -1003,6 +1003,35 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   expect(laptop.problems).toEqual([])
 })
 
+test('a note that comes back with the same revision does not lose either window’s words', async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  const laptop = await harbor.device()
+  const a = await laptop.signIn()
+  const old = await deaf(laptop)
+  await expect(field(old.b)).toHaveValue('one')
+  await old.busy(true)
+  await field(a).fill('one two')
+  await expect(status(a)).toHaveText('Synced')
+  const recent = await deaf(laptop)
+  await expect(field(recent.b)).toHaveValue('one two')
+  await recent.busy(true)
+  rmSync(join(harbor.notes, ENTRY))
+  await wake(a)
+  await expect(a.locator('.row')).toHaveCount(0)
+
+  // The first window brings the note back here, with the same revision as the second one still sees.
+  await field(old.b).fill('one and a half')
+  await expect(status(old.b)).toHaveText('Needs review')
+  await expect(a.locator('.row')).toContainText('one and a half')
+  await field(recent.b).fill('one two three')
+  await expect(a.locator('.row', { hasText: 'one two three' })).toHaveCount(1)
+  await a.reload()
+  await expect(a.locator('.row')).toHaveCount(2)
+  await expect(a.locator('.row', { hasText: 'one and a half' })).toHaveCount(1)
+  await expect(a.locator('.row', { hasText: 'one two three' })).toHaveCount(1)
+  expect(laptop.problems).toEqual([])
+})
+
 test('a window that did not hear of a choice does not settle the next one', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const laptop = await harbor.device()

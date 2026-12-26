@@ -295,3 +295,12 @@ test('words in a note only go to another place if this device moved it there', (
   assert.deepEqual(compare(all, [], notes, { from: 'Old', to: 'New' }).moved,
     [{ id: notes[0].id, path: 'New/b/a.md', sure: true }, { id: notes[1].id, path: 'New/a.md', sure: true }])
 })
+
+test('two windows can have the same revision of a removed note with different words', () => {
+  const first = synced('one.md', 'one\n')
+  const later = received(first, version('one two\n'))
+  const [back] = edited(undefined, { from: first, text: 'one and a half', at: 10 }, id, none)
+  assert.equal(back.rev, later.rev)
+  const both = edited(back, { from: later, text: 'one two three', at: 11 }, id, () => ['one.md'])
+  assert.deepEqual(both.map(textOf), ['one and a half', 'one two three'])
+})

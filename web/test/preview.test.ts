@@ -179,6 +179,15 @@ test('a note cannot stop the app', () => {
     assert.ok(process.cpuUsage(start).user < 5_000_000, text.slice(0, 9)) // one or two seconds
     assert.ok(html.includes('&lt;img src=x onerror=y&gt;') && !html.includes('<img'))
   }
+  // Short texts for more work or a longer page than any browser can take.
+  const long = 'https://a.example/' + 'b'.repeat(200_000)
+  for (const text of ['`'.repeat(160_000) + ' a`', '|a'.repeat(1200) + '|\n' + '|-'.repeat(1200) + '|\n' + '|\n'.repeat(1200), '-\n'.repeat(400_000), '#a '.repeat(200_000),
+    'https://a.example/' + 'b/'.repeat(400_000), `[x]: ${long}\n\n` + '[x] ![x] '.repeat(5000), '![[Crew]]\n\n'.repeat(5000), Array.from({ length: 60_000 }, (_, i) => `^[${i}] `).join('')]) {
+    const start = process.cpuUsage()
+    const html = show(text)
+    assert.ok(process.cpuUsage(start).user < 5_000_000, text.slice(0, 9))
+    assert.ok(html.length < 20_000_000 && html.split('<').length < 500_000, text.slice(0, 9))
+  }
 })
 
 test('open tasks follow pins, then the latest notes, with each box in its own place', () => {

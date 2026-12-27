@@ -17,18 +17,22 @@ export interface Around {
   frames: boolean
 }
 
-/** A note with more than this in it, in embedded notes, gets links to the others. */
+/** A page has no more than this in embedded notes, and in addresses, as every [x] gets the one that stands after [x]: */
 const MOST = 8 << 20
+let added = 0
 
 const plain = new Renderer()
 
 /** Some texts would take marked minutes, such as thousands of ** that never end. After a second, and one more for
- *  every 50 KB, but never more than ten, the rest of the note is shown as it is written. */
+ *  every 50 KB, but never more than ten, the rest of the note is shown as it is written. So is what comes after this
+ *  many parts, or the browser would take a minute for them. */
+const MANY = 100_000
 let until = 0
 let latest = 0
+let parts = 0
 const late = (level: 'block' | 'inline'): TokenizerExtension => ({
   name: 'late-' + level, level,
-  tokenizer: raw => performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
+  tokenizer: raw => ++parts > MANY || performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
 })
 
 /** marked goes through a whole list or quote again and again, so it gets a very long one in parts. */
@@ -39,9 +43,9 @@ const WEB = /^(?:https?:\/\/|mailto:)/i
 const WIKI = /^(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/
 const EMBED = /^ {0,3}!\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\][ \t]*(?:\n|$)/
 const CODE = [
-  /^(?:[ \t>]|[-*+] |\d+[.)] )*(?<fence>`{3,}(?!.*`)|~{3,}).*(?:\n(?![ \t>]*\k<fence>[`~]*[ \t]*$).*)*(?:\n.*)?/,
+  /^(?:[ \t>]|[-*+] |\d+[.)] )*(?<fence>`{3,}(?!`)(?!.*`)|~{3,}).*(?:\n(?![ \t>]*\k<fence>[`~]*[ \t]*$).*)*(?:\n.*)?/,
   /(?<=\n\n)(?:(?: {4}|\t).*\n?)+/,
-  /(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)/,
+  /(?<!`)(?<tick>`{1,9})(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)/,
 ].map(one => one.source).join('|')
 // A comment can hold several blocks, so it goes before they are told apart, and
 // with it the line that it had for itself. A picture or a PDF that has the line
@@ -103,10 +107,9 @@ const called = (box: string, beside: string) => {
 function read(text: string, path: string, around: Around, number = 0, section = ''): string {
   until += text.length / 50
   let embeds = 0
-  let embedded = 0
   let inLink = false
   const footnotes = new Map<string, string>()
-  const used: string[] = []
+  const used = new Map<string, number>()
 
   const note = (target: string, inner: string) => `<a href="/" data-note="${esc(target)}">${inner}</a>`
   const isFile = (name: string) => PICTURE.test(name) || PDF.test(name) || ENDING.test(name) && !around.find(name, path)
@@ -138,7 +141,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   }
 
   // An address can break after each / and leaves no hole in the line before it.
-  const web = (href: string, inner: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${WEB.test(inner) && !inner.includes('<') ? inner.replace(/(?<=[^/]\/)(?=[^/])/g, '<wbr>') : inner}</a>`
+  const web = (href: string, inner: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${WEB.test(inner) && !inner.includes('<') ? inner.replace(/(?<=[^/]\/)(?=[^/])/g, () => ++parts > MANY ? '' : '<wbr>') : inner}</a>`
 
   /** The file that an ordinary link means. */
   function local(href: string): [name: string, part?: string] | undefined {
@@ -147,8 +150,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   }
 
   function footnote(text: string): string {
-    const known = used.indexOf(text) + 1
-    const n = known || used.push(text)
+    const known = used.get(text), n = known ?? used.size + 1
+    used.set(text, n)
     const id = `foot-${number}-${n}`
     return `<sup><a href="#${id}"${known ? '' : ` id="${id}-from"`}>${n}</a></sup>`
   }
@@ -157,8 +160,17 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     gfm: true,
     breaks: true, // a new line in a note is a new line to its writer
     tokenizer: {
-      list(text) { return Tokenizer.prototype.list.call(this, part(text)) },
+      list(text) {
+        const found = Tokenizer.prototype.list.call(this, part(text))
+        parts += found?.items.length ?? 0
+        return found
+      },
       blockquote(text) { return Tokenizer.prototype.blockquote.call(this, part(text)) },
+      table(text) {
+        const [all, head] = this.rules.block.table.exec(text) ?? ['', '']
+        parts += head.split('|').length * all.split('\n').length // marked fills up every row, so 7 KB can have a million cells
+        return parts > MANY ? undefined : Tokenizer.prototype.table.call(this, text)
+      },
     },
     renderer: {
       html: ({ text }) => esc(text),
@@ -166,12 +178,13 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       text(token) {
         if ('escaped' in token) token.escaped = false
         if (inLink || 'tokens' in token && token.tokens || !token.text.includes('#')) return false
-        return plain.text(token).replace(TAG, (all, tag) => `<a href="/" data-tag="${tag}">${all}</a>`)
+        return plain.text(token).replace(TAG, (all, tag) => ++parts > MANY ? all : `<a href="/" data-tag="${tag}">${all}</a>`)
       },
       link({ href, tokens }) {
         inLink = true
         const inner = this.parser.parseInline(tokens)
         inLink = false
+        if ((added += href.length) > MOST) return inner
         if (WEB.test(href)) return web(href, inner)
         if (/^(?:[^:]+\.(?:md|markdown))?(?:#.+)?$/i.test(href)) return note(decoded(href), inner)
         const found = local(href)
@@ -179,6 +192,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       },
       // A picture on another website is a link, because Logbook asks no other server for anything.
       image({ href, text }) {
+        if ((added += href.length) > MOST) return esc(text)
         const found = local(href)
         if (found) return shown(found[0], found[1], text)
         const name = `[${esc(text || href)}]`
@@ -213,8 +227,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       extra('embed', 'block', EMBED, ([, target, label]) => {
         const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
         const inner = found ? around.text(found) : ''
-        embedded += inner.length
-        if (!found || embedded > MOST) return `<p>${wiki('!', target, label)}</p>`
+        added += inner.length + 10_000
+        if (!found || added > MOST) return `<p>${wiki('!', target, label)}</p>`
         return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
           read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')).replace(PLACE, '\ufffd') + '</section>'
       }),
@@ -246,12 +260,12 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     const { code, alone } = found.at(-1)
     return code ?? (alone === undefined ? '' : alone + '!')
   }), section)
-  if (used.length) html += '<ol class="footnotes">'
-  for (let i = 0; i < used.length; i++) { // a footnote can bring in another one
-    const id = `foot-${number}-${i + 1}`
-    html += `<li>${parse(used[i]).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">\u21a9\ufe0e</a>${end}`)}</li>`
+  if (used.size) html += '<ol class="footnotes">'
+  for (const [text, n] of used) { // a footnote can bring in another one
+    const id = `foot-${number}-${n}`
+    html += `<li>${parse(text).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">\u21a9\ufe0e</a>${end}`)}</li>`
   }
-  return html + (used.length ? '</ol>' : '')
+  return html + (used.size ? '</ol>' : '')
 }
 
 const PLACE = /[\ufdd0\ufdd1]/g
@@ -274,6 +288,7 @@ export function render(text: string, path: string, around: Around): string {
   let page: string
   until = performance.now() + 1000
   latest = until + 9000
+  parts = added = 0
   try {
     page = read(placed.slice(top), path, around)
   } catch { // thousands of quotes in each other are too deep

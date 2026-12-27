@@ -865,9 +865,9 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
-  await field(page).focus()
-  await page.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
-  await page.keyboard.press('Control+End')
+  const { x, y } = await middle(page, 'line 299')
+  await page.touchscreen.tap(x, y)
+  await page.setViewportSize({ width: 393, height: 330 }) // the keyboard opens
   const inSight = (words = '') => page.evaluate(words => {
     const range = document.createRange()
     range.selectNodeContents(document.querySelector('.paint > :last-child')!)
@@ -877,6 +877,8 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
     const last = lines[lines.length - 1]
     return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
   }, words)
+  await expect.poll(() => inSight('line 299')).toBe(true) // before the first letter
+  await page.keyboard.press('Control+End')
   await page.keyboard.type('\nlast words\n- one')
   await expect.poll(inSight).toBe(true)
   await page.keyboard.press('Enter') // the app begins the next item, and the browser does not follow that

@@ -220,6 +220,16 @@
     scroller.scrollTop += Math.min(0, height(field.selectionStart) - 16 - top)
   })
 
+  let tall = innerHeight
+  /** The keyboard of a phone comes up, or another window takes some of the room. The caret stays in sight, if it was. */
+  function lower() {
+    const { top, bottom } = scroller.getBoundingClientRect(), before = bottom + tall - innerHeight
+    tall = innerHeight
+    if (before <= bottom || document.activeElement !== field) return
+    const caret = height(field.selectionEnd)
+    if (caret > top && caret < before) keepUp()
+  }
+
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
   /** Where the line with the caret begins and ends, or all lines that are chosen. */
   function whole(): [from: number, to: number] {
@@ -517,6 +527,7 @@
   }
 </script>
 
+<svelte:window onresize={lower} />
 <div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>

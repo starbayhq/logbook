@@ -760,6 +760,7 @@ test('going to a heading, while reading, while writing and with a finger', async
     await page.getByRole('button', { name }).click()
     await thereAndBack('Splice')
     await expect(page.getByRole('button', { name, pressed: true })).toBeVisible()
+    await expect(page.locator('.row[aria-current]')).toBeFocused() // the log that was open is behind the list again
   }
   await page.locator('.row', { hasText: 'Long' }).click()
   await page.keyboard.press('Control+e')
@@ -768,6 +769,11 @@ test('going to a heading, while reading, while writing and with a finger', async
   for (const task of ['Splice', 'Ashore']) await thereAndBack(task)
   await page.keyboard.press('Backspace') // the keys go on where the caret was
   await expect(field(page)).toHaveValue(/Ashor$/)
+  await newNote(page)
+  await thereAndBack('Splice')
+  await page.keyboard.type('Ahoy')
+  await expect(field(page)).toHaveValue('Ahoy')
+  await expect(status(page)).toHaveText('Synced') // the list of headings comes back if the note changes meanwhile
 
   const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
   await small.getByRole('button', { name: 'Commands' }).tap()

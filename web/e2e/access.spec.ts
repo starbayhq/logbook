@@ -361,6 +361,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   await expect(links.filter({ hasText: 'The plan' })).toBeInViewport()
   await page.goForward()
   await expect(path(page)).toHaveText('Projects/Plan.md')
+  await expect(line).toBeInViewport() // where it was left
   await page.goBack()
   await links.filter({ hasText: 'The plan' }).press('Enter')
   await expect(line).toBeInViewport()

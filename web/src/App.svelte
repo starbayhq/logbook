@@ -63,7 +63,7 @@
     const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
     if (touch || untrack(() => app.shared)) return
     if (!list && !at?.closest('article, textarea')) app.focusEditor()
-    else if (list && !wide.current && at !== document.body && !at?.closest('aside')) toRow()
+    else if (list && !wide.current && !at?.closest('aside')) toRow()
   })
   // A site can open this window under a click or a key that was meant for the site, or close the one in
   // front of it. So a shared page is not ready to type in, and nothing happens in the first second. What

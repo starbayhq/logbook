@@ -101,7 +101,7 @@
     floor = next
     stale = 'history'
     if (other) {
-      const place = nextId ? places.get(nextId) : undefined
+      const place = nextId ? places.get(old === next ? shown! : nextId) : undefined // the same words: both were kept, and the owner goes on
       from = to = end ? next.length : 0
       if (place) stay(place.text, place.start, place.end)
       top = place?.top ?? (end ? Infinity : 0)

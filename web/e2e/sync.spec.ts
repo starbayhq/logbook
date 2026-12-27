@@ -290,11 +290,14 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   await lost.keyboard.type('!')
   await lost.waitForTimeout(1500)
   expect(harbor.read(path)).toBe(theirs + '\n')
+  await lost.keyboard.press('ArrowLeft')
   await lost.getByRole('button', { name: 'Keep both' }).click()
   await expect(status(lost)).toHaveText('Synced')
-  await expect(field(lost)).toHaveValue(mine + '!')
+  await lost.keyboard.type('?') // where the caret was
+  await expect(field(lost)).toHaveValue(mine + '?!')
+  await expect(status(lost)).toHaveText('Synced')
   expect(harbor.files()).toEqual(['Logs/2026-12-01-080000-2.md', path])
-  expect(harbor.read('Logs/2026-12-01-080000-2.md')).toBe(mine + '!\n')
+  expect(harbor.read('Logs/2026-12-01-080000-2.md')).toBe(mine + '?!\n')
   expect(harbor.read(path)).toBe(theirs + '\n')
 })
 

@@ -1307,6 +1307,7 @@ export class App {
     const { page, place } = this
     if (!page?.conflict || this.fixed() || !await this.store.flush()) return
     let next: Note | undefined, settled = false
+    if (choice === 'both') this.compose(1000) // the page waits for the note with the same words, and the caret stays in them
     await this.store.change(choice === 'there' && place ? [page.id, place.id] : [page.id], ([note, there]) => {
       // Something changed at this moment, so the owner looks and chooses again.
       if (!note || !seen(note, page)) return [note, there]

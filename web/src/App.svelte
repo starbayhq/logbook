@@ -93,7 +93,8 @@
     const timer = setTimeout(count, 200)
     return () => clearTimeout(timer)
   })
-  $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
+  // The text that is there says something else then. If it left the page, Undo would take back one letter of the first line at a time.
+  $effect(() => { (document.querySelector('title')!.firstChild as Text).data = title ? `${title} – Logbook` : 'Logbook' })
 
   let matches = $state.raw<Hit[]>([])
   let current = $state(0)
@@ -485,14 +486,11 @@
       {#if app.hint && wide.current && app.scope === 'log' && app.rail}<Hint {app} onsetup={quickLog} />{/if}
       <footer>
         {#if !app.quick}<button class="icon" aria-label="Settings" title="Settings" onclick={() => settings()}><Icon name="gear" /></button>{/if}
-        <span class="sync">
-          {#if app.progress}Getting notes, {app.progress.done} of {app.progress.all}
-          {:else if app.sync === 'offline'}No connection{app.counts.waiting ? `, ${app.counts.waiting} waiting` : app.complete ? '' : ', some notes are missing'}
-          {:else if app.sync === 'signed-out'}Signed out
-          {:else if !app.complete}Getting notes
-          {:else if app.counts.waiting}{app.counts.waiting} waiting to sync
-          {:else}Synced{/if}
-        </span>
+        <span class="sync">{app.progress ? `Getting notes, ${app.progress.done} of ${app.progress.all}`
+          : app.sync === 'offline' ? `No connection${app.counts.waiting ? `, ${app.counts.waiting} waiting` : app.complete ? '' : ', some notes are missing'}`
+          : app.sync === 'signed-out' ? 'Signed out'
+          : !app.complete ? 'Getting notes'
+          : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : 'Synced'}</span>
         {#if app.update}<button class="link" onclick={() => app.update?.()}>Update</button>{/if}
         <button class="icon main narrow" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </footer>

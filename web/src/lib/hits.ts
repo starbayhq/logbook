@@ -7,6 +7,13 @@ import { frontMatter, plain } from './text.ts'
 export const LIMIT = 999
 export interface Hit { range: Range; at: number }
 
+/** The pieces of text in this part of the page. */
+export function texts(root: Node): Text[] {
+  const all: Text[] = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) all.push(walk.currentNode as Text)
+  return all
+}
+
 /** The title has its own place in the list. Go to the line below it that the list shows. */
 function titleLine(note: Note, root: HTMLElement, writing: boolean) {
   const text = textOf(note).slice(0, 4096), start = frontMatter(text)
@@ -26,10 +33,9 @@ export function hits(root: HTMLElement, note: Note, query: string, writing: bool
   const mark = pattern(query), all: Hit[] = []
   if (!mark) return all
   const [from, to] = titleLine(note, root, writing)
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   let at = 0
-  while (walk.nextNode()) {
-    const one = walk.currentNode as Text, parent = one.parentElement!
+  for (const one of texts(root)) {
+    const parent = one.parentElement!
     if (writing && parent.classList.contains('hint')) continue
     const start = at
     at += one.length

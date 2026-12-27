@@ -68,6 +68,9 @@ test('keys', async ({ harbor }) => {
 
   await newNote(page)
   await page.keyboard.type('second')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(/^s?$/) // all of it. The first letter also makes the note, and that can be a step of its own
+  await page.keyboard.press('Control+Shift+z')
   await page.keyboard.press('Alt+ArrowDown')
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
   await page.keyboard.press('Alt+ArrowUp')

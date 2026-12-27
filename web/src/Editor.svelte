@@ -6,7 +6,7 @@
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
   import { placeIn } from './lib/diff.ts'
-  import { reveal, type Hit } from './lib/hits.ts'
+  import { reveal, texts, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
@@ -43,7 +43,7 @@
   let paper: HTMLDivElement
   let value = $state.raw('')
   let native = $state(false)
-  let painted: Block[] = []
+  let painted: (Block & { /** The one that had its element before. */ first?: Block })[] = []
   let shown: string | null | undefined // the note the field has now
   let foreign = false // it was changed from elsewhere since then
   let floor = '' // what it said then
@@ -66,7 +66,11 @@
   /** How far down the field was while it was last seen. Chrome forgets it when the field is hidden. */
   let down = 0
 
-  const parts = $derived.by(() => painted = blocks(value, painted))
+  const parts = $derived.by(() => {
+    const next: typeof painted = blocks(value, painted)
+    if (next.length === painted.length) next.forEach((one, i) => { if (one !== painted[i]) one.first = painted[i].first ?? painted[i] })
+    return painted = next
+  })
 
   // Puts text into the field that did not come from it: another note, or a
   // change to this one from another device.
@@ -454,9 +458,15 @@
     typed()
   }
 
-  /** Hides the hints that have no room beside their line. */
-  function fit(node: HTMLElement) {
-    const check = () => {
+  /** Paints a block. Where only letters are new, they go into the old ones: when anything leaves the page, Chrome begins
+   *  another step for Undo, and one would take back a single letter. */
+  const draw = (part: Block) => (node: HTMLElement) => {
+    const next = document.createElement('div')
+    next.innerHTML = paint(part.text, part.inside)
+    const old = texts(node), now = texts(next)
+    if (old.length === now.length) old.forEach((one, i) => { if (one.data !== now[i].data) one.data = now[i].data })
+    if (!node.isEqualNode(next)) node.replaceChildren(...next.childNodes)
+    const check = () => { // hides the hints that have no room beside their line
       const right = node.getBoundingClientRect().right
       for (const hint of node.querySelectorAll<HTMLElement>('.hint')) {
         hint.classList.remove('tight')
@@ -472,8 +482,8 @@
 <div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
-      {#each parts as part (part)}
-        <div {@attach fit}>{@html paint(part.text, part.inside)}</div>
+      {#each parts as part (part.first ?? part)}
+        <div {@attach draw(part)}></div>
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"

@@ -6,7 +6,7 @@
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
   import { placeIn } from './lib/diff.ts'
-  import { reveal, type Hit } from './lib/hits.ts'
+  import { reveal, texts, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { placeOf, textOf, type Note } from './lib/model.ts'
   import { isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
@@ -217,12 +217,7 @@
   const OTHER = '.embed, .from'
 
   /** The words on the page, without those of other notes. */
-  function words(): Text[] {
-    const all: Text[] = []
-    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
-    while (walk.nextNode()) if (!walk.currentNode.parentElement!.closest(OTHER)) all.push(walk.currentNode as Text)
-    return all
-  }
+  const words = () => texts(page).filter(one => !one.parentElement!.closest(OTHER))
 
   /** How high on the screen that word is. */
   function heightOf({ word, times }: Pick<Sight, 'word' | 'times'>): number | undefined {

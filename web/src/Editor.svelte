@@ -89,9 +89,11 @@
     let { selectionStart: from, selectionEnd: to } = field
     let top = down
     // Words stay chosen while they are the same, or the next letter would replace what somebody else has put there.
+    // If they are gone, the same ones can be just before that place.
     const stay = (old: string, start: number, end: number) => {
       to = placeIn(next, old, end)
-      from = next.endsWith(old.slice(start, end), to) ? to - end + start : to
+      from = to - end + start
+      if (from < placeIn(next, old, start) || !next.endsWith(old.slice(start, end), to)) from = to
     }
     field.value = value = next
     foreign = !other

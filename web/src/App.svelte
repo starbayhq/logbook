@@ -43,8 +43,7 @@
   }
   app.become = id => editor?.become(id)
   app.focusSearch = () => {
-    if (!app.rail) app.toggleRail()
-    if (app.show === 'page' && matchMedia('(width < 40em)').matches) app.openList()
+    app.showList()
     flushSync() // the next letter already belongs in the search
     search?.focus()
     search?.select()
@@ -359,9 +358,9 @@
     keepKeys()
   }
 
-  /** Another list. The row that had the keys may not be in it. */
-  const scope = (to: Scope) => { app.setScope(to); keepKeys() }
-  const order = () => { app.toggleTree(); keepKeys() }
+  /** Another list, which may be hidden. The row that had the keys may not be in it. */
+  const scope = (to: Scope) => { app.setScope(to); app.showList(); keepKeys() }
+  const order = () => { app.toggleTree(); app.showList(); keepKeys() }
 
   /** The keys go on in the note, or at a row in the list. */
   function closed(path?: string) {

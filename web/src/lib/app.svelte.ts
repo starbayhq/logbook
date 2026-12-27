@@ -81,7 +81,7 @@ const narrow = () => matchMedia('(width < 40em)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'folders', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'showList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'folders', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
   'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -811,8 +811,6 @@ export class App {
     } else record(show === home ? 'replaceState' : 'pushState', { show, id: this.open, steps: show === home ? 0 : 1 })
   }
 
-  openList() { this.#go('list') }
-
   setScope(scope: Scope) {
     if (scope === this.scope) return
     this.scope = scope
@@ -834,6 +832,9 @@ export class App {
     remember('rail', this.rail ? 'shown' : 'hidden')
   }
 
+  /** The list comes beside the page, or in front of it. */
+  showList() { if (narrow() ? this.show === 'page' : !this.rail) this.toggleRail() }
+
   find(query: string) {
     this.result = undefined
     this.query = query
@@ -850,7 +851,7 @@ export class App {
   findTag(tag: string) {
     this.setScope('all')
     this.find('#' + tag)
-    if (narrow() ? this.show === 'page' : !this.rail) this.toggleRail()
+    this.showList()
   }
 
   /** A miss in Logs may still have a match in Notes. */

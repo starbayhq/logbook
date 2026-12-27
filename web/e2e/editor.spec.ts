@@ -520,6 +520,9 @@ test('a phone: list, page and Back', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   await page.goBack()
   await expect(field(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await page.getByRole('button', { name: 'Show the notes' }).tap()
+  await expect(page.getByPlaceholder('Search all notes')).toBeVisible()
 
   await page.goto('/')
   await page.getByRole('button', { name: 'Projects', exact: true }).tap()

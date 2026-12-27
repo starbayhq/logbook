@@ -177,7 +177,7 @@
     app.sight = app.reading ? null : editor?.sight() ?? null
     app.read()
     flushSync()
-    if (place && !app.reading) editor?.edit(...place)
+    if (place && !app.reading) editor?.focus(...place)
     else app.focusEditor()
   }
 
@@ -185,7 +185,7 @@
   function edit(place: number, y: number) {
     app.read()
     flushSync()
-    if (!app.reading) editor?.edit(place, y)
+    if (!app.reading) editor?.focus(place, y)
   }
 
   /** A link that was pressed while writing leads where it leads in the preview. */
@@ -388,10 +388,11 @@
     act()
   }
 
-  /** What the button in the message does. The button is gone afterwards, so the keys go on in the note. */
+  /** What the button in the message does. It is gone afterwards, so the keys go on in the note. On a touch screen that would open the keyboard. */
   function act() {
     app.toast?.act?.()
-    goOn()
+    flushSync()
+    if (!touch && document.activeElement === document.body) app.focusEditor()
   }
 
   /** Undo finds nothing more that was typed here. What was done last may have an Undo of its own, and that can be the only way back. */
@@ -399,12 +400,6 @@
     const path = app.page?.path
     if (app.toast?.label === 'Undo') act()
     else if (foreign) app.say('These lines have changed since, so Undo stops here.', 'Open the history', app.quick || !path ? undefined : () => { if (app.visit(path)) app.past() })
-  }
-
-  /** The keys go on in the note, if what had them is gone. On a touch screen that would open the keyboard. */
-  function goOn() {
-    flushSync()
-    if (!touch && document.activeElement === document.body) app.focusEditor()
   }
 
   /** The browser finds words in the note, and not also in the list. */
@@ -620,7 +615,7 @@
   {#if app.toast}
     <!-- svelte-ignore a11y_no_static_element_interactions (it only waits) -->
     <div class="toast" onpointerenter={() => app.linger(true)} onpointerleave={event => app.linger(event.currentTarget.contains(document.activeElement))}
-      onfocusin={() => app.linger(true)} onfocusout={() => app.linger(false)}><span>{app.toast.text}</span>{#if app.toast.act}<button class="link" onclick={() => act()}>{app.toast.label}</button>{/if}</div>
+      onfocusin={() => app.linger(true)} onfocusout={() => app.linger(false)}><span>{app.toast.text}</span>{#if app.toast.act}<button class="link" onclick={act}>{app.toast.label}</button>{/if}</div>
   {/if}
 </div>
 {/snippet}

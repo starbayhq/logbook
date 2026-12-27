@@ -119,16 +119,12 @@
     down = scroller.scrollTop
   }
 
-  export function focus(at?: number) {
+  /** Also with the caret at this place of the text, and that at this height of the screen. */
+  export function focus(at?: number, y?: number) {
     field.focus({ preventScroll: true })
-    if (at !== undefined) field.setSelectionRange(at, at)
-  }
-
-  /** Puts the caret at this place of the text, and the text at this height of the screen. */
-  export function edit(place: number, y: number) {
-    field.focus({ preventScroll: true })
-    field.setSelectionRange(place, place)
-    scroller.scrollTop += height(place) - y
+    if (at === undefined) return
+    field.setSelectionRange(at, at)
+    if (y !== undefined) scroller.scrollTop += height(at) - y
   }
 
   /** Where the middle of the line with this place is on the screen. */
@@ -161,9 +157,9 @@
 
   /** Changes the text, and Undo takes it back. The caret is in sight then, or with follow what is chosen. A box can be far away
    *  from the caret, and to tick it opens no keyboard on a phone. */
-  function apply(change: Change | null, follow = change?.select[0] === change?.select[1], focus = true) {
+  function apply(change: Change | null, follow = change?.select[0] === change?.select[1], takeFocus = true) {
     if (!change) return
-    if (focus) field.focus({ preventScroll: true })
+    if (takeFocus) focus()
     const [old, ...from] = at()
     set(old.slice(0, change.from) + change.insert + old.slice(change.to))
     field.setSelectionRange(...change.select)
@@ -204,7 +200,7 @@
 
   /** Takes back what was changed here last, also if somebody else has changed other lines since. Again: does it once more. */
   export function undo(again = false) {
-    field.focus({ preventScroll: true })
+    focus()
     const [from, to] = again ? [undone, done] : [done, undone], step = from.at(-1)
     if (!step) return again ? undefined : onstuck(false)
     const [gone, come, chosen] = again ? [step.was, step.is, step.to] : [step.is, step.was, step.from]

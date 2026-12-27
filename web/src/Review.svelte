@@ -11,12 +11,11 @@
   let open = $state(false)
 
   /** The buttons are gone afterwards, and the owner goes on in the note. */
-  async function press(act: () => unknown) {
-    await act()
+  async function choose(choice: Choice) {
+    await app.resolve(choice)
     await tick()
     if (document.activeElement === document.body && !matchMedia('(pointer: coarse)').matches) app.focusEditor()
   }
-  const choose = (choice: Choice) => press(() => app.resolve(choice))
   const other = $derived(note.conflict === 'gone' || !note.conflict ? null : note.conflict)
 </script>
 

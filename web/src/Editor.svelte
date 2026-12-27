@@ -477,15 +477,13 @@
   const draw = (part: Block) => (node: HTMLElement) => {
     const next = document.createElement('div')
     next.innerHTML = paint(part.text, part.inside)
+    node.querySelectorAll('.tight').forEach(hint => hint.classList.remove('tight')) // nobody has measured the new ones yet
     const old = texts(node), now = texts(next)
     if (old.length === now.length) old.forEach((one, i) => { if (one.data !== now[i].data) one.data = now[i].data })
     if (!node.isEqualNode(next)) node.replaceChildren(...next.childNodes)
     const check = () => { // hides the hints that have no room beside their line
       const right = node.getBoundingClientRect().right
-      for (const hint of node.querySelectorAll<HTMLElement>('.hint')) {
-        hint.classList.remove('tight')
-        hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
-      }
+      for (const hint of node.querySelectorAll('.hint')) hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
     }
     const watch = new ResizeObserver(check)
     watch.observe(node)

@@ -28,6 +28,13 @@ test('the calculator beside the text', async ({ harbor }) => {
   await expect(field(page)).toBeFocused()
   await page.keyboard.press('Tab') // nothing more to take, so it leaves the field
   await expect(field(page)).not.toBeFocused()
+  await page.setViewportSize({ width: 400, height: 700 })
+  await newNote(page)
+  await page.keyboard.type(' '.repeat(15) + '67 miles to km\nShip')
+  await expect(page.locator('.hint')).toBeHidden() // it has no room, and Undo still takes back more than a letter
+  await page.keyboard.type('wrecks')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).not.toHaveValue(/Shipw/)
 })
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {

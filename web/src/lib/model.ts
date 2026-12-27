@@ -2,7 +2,7 @@
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
 import { merged } from './diff.ts'
-import { freePath, fromEditor, isBlank, summary, toEditor, within } from './text.ts'
+import { bare, beside, freePath, fromEditor, isBlank, noteEnd, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
 export interface Version { hash: string; text: string; modified: number; agent?: string }
@@ -80,6 +80,12 @@ export function isDue(note: Note, now: number): boolean {
   return note.draft !== null && !isBlank(note.draft)
 }
 
+/** The path, or path-2, path-3 … if it is taken. No note in another folder has that name, as this one could get the links to it. */
+export function freeName(path: string, taken: Iterable<string>): string {
+  const paths = [...taken]
+  return freePath(path, paths) === path ? path : freePath(path, paths.map(one => beside(path, bare(one.slice(one.lastIndexOf('/') + 1)) + noteEnd(path))))
+}
+
 export function newNote(id: string, path: string, text: string, now: number): Note {
   return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now, typed: now }
 }
@@ -139,7 +145,7 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, ...when,
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
-  return [stored, newNote(newId(), freePath(from.path, taken()), text, at)]
+  return [stored, newNote(newId(), freeName(from.path, taken()), text, at)]
 }
 
 /** Where the next edit begins, now that this one is in the note. If somebody else's words came in with it, the
@@ -269,7 +275,7 @@ export function resolved(note: Note, choice: Choice, newId: () => string, taken:
   }
   const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, agent: conflict.agent, draft: null, rev: note.rev + 1, modified: conflict.modified }
   if (choice === 'theirs') return [theirs]
-  return [theirs, newNote(newId(), freePath(note.path, taken()), textOf(note), now)]
+  return [theirs, newNote(newId(), freeName(note.path, taken()), textOf(note), now)]
 }
 
 /** Notes at the place of another one, by ID. What a closed window left can bring that about. Only one

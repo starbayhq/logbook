@@ -4,7 +4,7 @@ import { linkedFrom, type From } from './backlinks.ts'
 import { received } from './clip.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
-import { bytesOf, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
+import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
@@ -696,7 +696,7 @@ export class App {
     const from = this.page?.path ?? this.#newPath(), now = entryName(new Date())
     const at = folder(from) === this.store.server.logs ? now : beside(from, now)
     // With the name of a note in another folder, it could get the links to that one.
-    const path = suggested(at, text, this.store.paths().map(one => beside(at, one.slice(one.lastIndexOf('/') + 1)))) + '.md'
+    const path = suggested(at, text, this.store.paths().map(one => beside(at, last(one) + '.md'))) + '.md'
     const id = this.store.create(path, text, this.page?.id)
     this.#sync.typed()
     this.say(`${fileName(path)} is a note of its own now.`, 'Open it', () => { const note = this.store.note(id); if (note) this.arrive(note) })
@@ -1317,7 +1317,7 @@ export class App {
 
   /** What was dropped comes back beside the note that was at this path. */
   #apart(path: string, text: string) {
-    this.#visit(this.store.note(this.store.create(freePath(path, this.store.paths()), text))!)
+    this.#visit(this.store.note(this.store.create(freeName(path, this.store.paths()), text))!)
     this.say('It is a note of its own now.')
     this.#sync.soon(0)
   }

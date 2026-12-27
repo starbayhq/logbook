@@ -3,7 +3,7 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, asNew, bytesOf, compare, doubles, followed, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
 import { fileName, folder, freePath, isBlank, same, within } from './text.ts'
@@ -534,7 +534,7 @@ export class Sync {
       was = now.path
       if (now.base !== null) return now
       const path = spelled(now.path, every, same)
-      return { ...now, path: freePath(path, path === now.path ? paths.concat(path) : paths.filter(one => one !== now.path)), sent: undefined,
+      return { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
     })
     const from = note?.source && this.#store.note(note.source)
@@ -575,7 +575,7 @@ export class Sync {
     await store.flush()
     this.partly = true
 
-    for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freePath(now.path, store.paths()) })
+    for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freeName(now.path, store.paths()) })
     const had = new Map(store.notes) // news from another window can come in before the plan is carried out
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
     const byPath = new Map(listed.notes.map(one => [one.path, one]))

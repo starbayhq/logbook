@@ -956,14 +956,15 @@ test('chosen words in a log become a note, and a link takes their place', async 
 
 test('a copy of a note, to go on from', async ({ harbor }) => {
   harbor.write('Trips/Packing.md', '# Packing\n\n- [ ] Rope\n')
+  harbor.write('Old/Packing-2.md', 'See [[Packing-2]]\n') // it keeps the links to it
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Trips/Packing.md')
   await command(page, 'c')
-  await expect(page.getByLabel('Folder and name')).toHaveValue('Trips/Packing-2')
+  await expect(page.getByLabel('Folder and name')).toHaveValue('Trips/Packing-3')
   await page.keyboard.type('Island') // over the name, and the folder stays
   await page.keyboard.press('Enter')
   await expect(page.locator('main > header .path')).toHaveText('Trips/Island.md')
-  await expect.poll(() => harbor.files().map(path => [path, harbor.read(path)])).toEqual(['Trips/Island.md', 'Trips/Packing.md'].map(path => [path, '# Packing\n\n- [ ] Rope\n']))
+  await expect.poll(() => harbor.files().map(path => [path, harbor.read(path)])).toEqual([['Old/Packing-2.md', 'See [[Packing-2]]\n'], ...['Trips/Island.md', 'Trips/Packing.md'].map(path => [path, '# Packing\n\n- [ ] Rope\n'])])
   expect(laptop.problems).toEqual([])
 })
 

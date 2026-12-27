@@ -35,7 +35,7 @@ test('a place stays at its words', () => {
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
     ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
     ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
-    ['- B\n  b\n- [ ] A\n  a\n  c|\n  d', '- [x] A\n  a\n  c|\n  d\n- B\n  b'], // but a ticked task is the same one
+    ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
   ]) assert.equal(placeIn(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), next.indexOf('|'), old)
 })
 
@@ -49,9 +49,11 @@ test('two changes of one text', () => {
     ['- a\n\t- b', '- a\n\t- b\n\t- mine', '- a\n\t- b\n\t\ttheirs', '- a\n\t- b\n\t\ttheirs\n\t- mine'],
     ['- [ ] a\n- b', '- [x] a\n- b', '- [ ] a\n  theirs\n- b', '- [x] a\n  theirs\n- b'],
     ['- a\n- b\n- c', '- a\n- c', '- a\n- b\n  theirs\n- c', null], ['- a\n- b', '- a\n  mine', '- a\n- theirs\n- b', null], ['- a', '', '- a\n  theirs', null], // it would come below another one
-    ['- a\n- b', '- a\n\n  - b', '- a\n- b\n  - theirs', null], ['- a\n  - b', '- a\n- b', '- a\n  - b\n  - theirs', null], ['- a\n- b\n  b\n- c', '- a\n  mine\n- b\n  b\n- c', '- c\n- b\n  b\n- a', null],
+    ['- a\n- b', '- a\n\n  - b', '- a\n- b\n  - theirs', null], ['- a\n  - b', '- a\n- b', '- a\n  - b\n  - theirs', null], ['- go a\n- b\n  b\n- go c', '- go a\n  mine\n- b\n  b\n- go c', '- go c\n- b\n  b\n- go a', null],
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
-    ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null],
+    ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null], ['## A\n- a\n## B\n- b', '## A\n- a\n- mine', '## A\n- a\n## C\n## B\n- b', null],
+    ['- a\n  b', '- a\n  b\n- mine', '- a at ten\n  b\n## Theirs\n- c\n  b', null], // also if an equal line hides it
+    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
     ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
@@ -63,11 +65,13 @@ test('two changes of one text', () => {
     ['- [ ] Book\n  ferry\n- [ ] Book\n  hotel', '- [ ] Book\n  hotel', '- [x] Book\n  ferry\n- [ ] Book\n  hotel', null],
     ['- [ ] Book\n  ferry', '- [ ] Book\n  hotel\n- [ ] Book\n  ferry', '- [x] Book\n  ferry', null],
     ['- [ ] Book\n  ferry', '- [ ] Book\n  ferry\n- [ ] Book\n  hotel', '- [x] Book\n  ferry', '- [x] Book\n  ferry\n- [ ] Book\n  hotel'],
+    ['- [ ] Book\n  ferry', '- [ ] Book\n  mine\n  ferry', '- [ ] Book\n  hotel\n- [ ] Book\n  ferry', null], // or a detail
     ['- [ ] Book\n- [ ] Book', '- [x] Book\n- [ ] Book', '- [ ] Book\n- [x] Book', '- [x] Book\n- [x] Book'],
     // Or they change places, and nobody knows which one a tick or a new line was for.
     ...['- [x] Book\n  ferry\n  Monday\n- [ ] Book\n  hotel\n  Monday', '- [ ] Book\n  ferry\n  Monday\n  at ten\n- [ ] Book\n  hotel\n  Monday'].map(mine =>
       ['- [ ] Book\n  ferry\n  Monday\n- [ ] Book\n  hotel\n  Monday', mine, '- [ ] Book\n  hotel\n  Monday\n- [ ] Book\n  ferry\n  Monday', null] as const),
-    ['- [ ] Book\n  ferry\n- c\n- [ ] Book\n  hotel', '- [x] Book\n  ferry\n- c\n- [ ] Book\n  hotel', '- [ ] Book\n  hotel\n- c\n- [ ] Book\n  ferry', null],
+    ...[['', '  '], ['', ''], ['> ', '  '], ['', `${'  same\n'.repeat(30)}  `]].map(([all, detail]) => // below it with spaces or without, in a quote, or far down
+      ['[ ] ferry hotel', '[x] ferry hotel', '[ ] hotel ferry'].map(way => way.replace(/^(...) (\w+) (\w+)/, `- $1 Book\n${detail}$2\n- c\n- [ ] Book\n${detail}$3`).replace(/^/gm, all)).concat(null!) as [string, string, string, null]),
     // The same words are below two headings or names, and these change places or get another name. No change may get to the other one.
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
     ['```a```\n # A\ndue\nb\n # B\ndue\nb', '```a```\n # A\ndue at ten\nb\n # B\ndue\nb', '```a```\n # B\ndue\nb\n # A\ndue\nb', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
@@ -76,7 +80,11 @@ test('two changes of one text', () => {
     ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
     ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null], ['- [ ] a\n- b\n- [ ] a\n- c', '- [x] a\n- b\n- [ ] a\n- c', '- [ ] a\n- theirs\n- c\n- b\n- [ ] a', '- [x] a\n- theirs\n- c\n- b\n- [ ] a'],
     ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], ['- A\n\n  owes 1\n- B\n\n  owes 1', '- A\n\n  owes 2\n- B\n\n  owes 1', '- B\n\n  owes 1\n- A\n\n  owes 1', null], // also with an empty line between
+    ['\na\n- b', '\na and mine\n- b', '- b\n\na', '- b\n\na and mine'], // which is the same everywhere
+    ['- a\n- b\nText', '- a\n- b\nText and mine', '- b\n- a\nText', '- b\n- a\nText and mine'], // as is a text right below a list
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
+    // Each day has the same heading below it, and a task goes from one day to the other.
+    ['# A\n## Tasks\n- a\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a and mine\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a\n# B\n## Tasks\n- c\n- b', '# A\n## Tasks\n- a and mine\n# B\n## Tasks\n- c\n- b'],
     ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\na 2\ne\n- [ ] b\n  c\n  f 2\n# D\nd', '# D\nd\n# A 2\na\ne\n- [x] b\n  c 2\n  f', '# D\nd\n# A 2\na 2\ne\n- [x] b\n  c 2\n  f 2'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
   const long = Array.from({ length: 150_000 }, (_, i) => i % 9).join('\n')

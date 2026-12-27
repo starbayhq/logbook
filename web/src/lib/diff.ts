@@ -1,5 +1,5 @@
 // What differs between two versions of a note, for the owner to see before choosing.
-import { after, type Inside } from './markdown.ts'
+import { after, isListLine, type Inside } from './markdown.ts'
 import { isBlank } from './text.ts'
 
 type Kind = ' ' | '-' | '+'
@@ -42,27 +42,41 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
 
 /** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
  *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it.
- *  Of some that say the same, what is below each tells which one it is. */
+ *  Of some that say the same, all that is below each tells which one it is. */
 function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, line: string, below?: string][] {
   const { pairs } = left, plain = way(a, b, left), only = (kind: Kind) => plain.flatMap(([one, line]) => one === kind ? [line] : [])
   if (left.pairs === pairs || !share(only('-'), only('+'))) return plain
-  const numbers = new Map<string, number>(), twins = new Set([a, b].flatMap(lines => [...places(lines)].flatMap(([name, at]) => at < 0 ? name : [])))
-  const placed = (lines: string[], others: string[]) => {
-    const both = new Set(others.map(unticked)), above: [depth: number, number: number][] = []
-    let code: Inside = null // a # begins no section there
-    return lines.map((line, i) => {
-      if (isBlank(line)) return `${line}\n${above.findLast(([level]) => level < 7)?.[1] ?? 0}` // only by its section
-      code = after(line, code)
-      const level = code ? 7 + indent(line) : depth(line), name = unticked(line), twin = twins.has(name)
-      while (above.length && above.at(-1)![0] >= level) above.pop()
-      const next = twin ? lines.slice(i + 1, i + 20) : [], end = next.findIndex(line => !isBlank(line) && depth(line) <= level)
-      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name} ${next.slice(0, end < 0 ? 20 : end).join('\n').trimEnd()}`
-      const number = numbers.get(key) ?? numbers.set(key, numbers.size + 1).size
-      if (both.has(name)) above.push([level, number])
-      return `${line}\n${twin ? number : below}`
+  const numbers = new Map<string, number>(), number = (key: string) => numbers.get(key) ?? numbers.set(key, numbers.size + 1).size
+  const texts = [a, b].map(lines => {
+    const deep = depths(lines), heads: number[] = []
+    const names = lines.map((line, i) => {
+      if (deep[i] > 6) return unticked(line)
+      heads.length = deep[i]
+      const name = `${heads}\n${unticked(line)}` // each day of a week can have the same headings below it
+      heads.push(number(name))
+      return name
     })
-  }
-  return way(placed(a, b), placed(b, a), { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])
+    return { lines, deep, names }
+  })
+  const twins = new Set(texts.flatMap(({ names }) => [...places(names)].flatMap(([name, at]) => at < 0 ? name : [])))
+  const [old, next] = texts.map(({ lines, deep, names }, n) => {
+    const trees: number[] = [], right: number[] = [] // a number for each line with all that is below it, and the lines that are below none yet
+    for (let i = lines.length - 1; i >= 0; i--) if (!isBlank(lines[i])) {
+      let key = names[i]
+      while (right.length && deep[right.at(-1)!] > deep[i]) key += '\n' + trees[right.pop()!]
+      trees[i] = number(key)
+      right.push(i)
+    }
+    const both = new Set(texts[1 - n].names), above: [depth: number, number: number][] = []
+    return lines.map((line, i) => {
+      if (isBlank(line)) return line + '\n' // the same everywhere
+      while (above.length && above.at(-1)![0] >= deep[i]) above.pop()
+      const twin = twins.has(names[i]), below = above.at(-1)?.[1] ?? 0, own = number(below + (twin ? '\n' + trees[i] : ' ' + names[i]))
+      if (both.has(names[i])) above.push([deep[i], own])
+      return `${line}\n${twin ? own : deep[i] % 1 ? '' : below}`
+    })
+  })
+  return way(old, next, { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])
 }
 
 /** Where a place in the old text is in the next one: at the same words, or where they were. */
@@ -92,23 +106,33 @@ export function placeIn(next: string, old: string, at: number): number {
 
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
  *  ones beside them could be meant as well. Low and high are how far that goes. */
-interface Part { from: number; to: number; low: number; high: number; lines: string[]; /** Those that came or went, each with what it is below. */ said: Set<string>; /** One that was here is at another place now. */ moved?: boolean }
+interface Part {
+  from: number; to: number; low: number; high: number; lines: string[]
+  /** How deep these are, and those that were here. */ deep: number[]; was: number[]
+  /** Those that came or went, each with what it is below. */ said: Set<string>
+  /** There is more to it than other words in the same lines. */ turned: boolean
+}
 
 function changes(old: string[], next: string[]): Part[] {
-  const all: Part[] = [], was: string[] = []
-  let at = 0, last: Kind = ' '
+  const all: Part[] = [], was: string[] = [], [before, now] = [old, next].map(depths)
+  let at = 0, to = 0, last: Kind = ' '
   for (const [kind, line, below] of ways(old, next, { pairs: MOST })) {
     const said = `${line}\n${below}`
-    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], said: new Set() })
-    if (kind !== ' ') all.at(-1)!.said.add(said)
-    if (kind === '+') all.at(-1)!.lines.push(line)
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], deep: [], was: [], said: new Set(), turned: false })
+    const one = all.at(-1)!
+    if (kind !== ' ') one.said.add(said)
+    if (kind === '+') { one.lines.push(line); one.deep.push(now[to]) }
     else was[at++] = said
-    if (kind === '-') all.at(-1)!.to = all.at(-1)!.high = at
+    if (kind === '-') one.to = one.high = at
+    else to++
     last = kind
   }
   const came = new Map(all.flatMap(one => one.lines.map(line => [unticked(line), one] as const)))
   all.forEach((one, n) => {
-    one.moved = old.slice(one.from, one.to).some(line => !isBlank(line) && (came.get(unticked(line)) ?? one) !== one)
+    const [gone, come] = [old.slice(one.from, one.to), one.lines].map(lines => lines.filter(line => !isBlank(line)))
+    one.was = before.slice(one.from, one.to)
+    // Lines came or went, one is at another place now, or another one took its place.
+    one.turned = shape(one.was) !== shape(one.deep) || gone.some((line, i) => (came.get(unticked(line)) ?? one) !== one || !share(terms(line), terms(come[i])))
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
     const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
@@ -123,19 +147,30 @@ const places = (lines: string[]) => { const all = new Map<string, number>(); for
 /** Whether a line with words is in both, ticked or not. */
 const share = (some: string[], others: string[]) => { const said = new Set(others.map(unticked)); return some.some(line => !isBlank(line) && said.has(unticked(line))) }
 
-/** How far to the right a line begins. */
-const indent = (line: string) => line.replaceAll('\t', '    ').search(/\S|$/)
-/** How deep a heading is. All other lines are deeper, the more the further they begin to the right. */
-const depth = (line = '') => /^ {0,3}(#{1,6})\s/.exec(line)?.[1].length ?? 7 + indent(line)
-const begins = (lines: string[]) => lines.find(line => !isBlank(line))
-const shape = (lines: string[]) => lines.filter(line => !isBlank(line)).map(indent).join()
-const isDetail = (line = '') => /^\s+\S/.test(line)
+/** How deep each line is: a heading by its #, all others deeper, the more the further they begin to the right. What goes on with an
+ *  item is below it, also without spaces. The marks of a quote do not count, and in code a # begins no section. */
+function depths(lines: string[]): number[] {
+  let code: Inside = null, item = 0
+  return lines.map(line => {
+    code = after(line, code)
+    const bare = line.replace(/^(?:[ \t]*>)+ ?/, ''), heading = code ? null : /^ {0,3}(#{1,6})\s/.exec(line)
+    const own = heading ? heading[1].length : 7 + bare.replaceAll('\t', '    ').search(/\S|$/)
+    if (code || heading || isBlank(bare)) item = 0
+    else if (isListLine(bare, 0)) item = own
+    else if (item) return Math.max(own, item + 0.5)
+    return isBlank(line) ? Infinity : own
+  })
+}
+const terms = (line: string) => line.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+const shape = (deep: number[]) => deep.filter(one => one < Infinity).map(one => one < 7 ? 0 : one).join()
+/** How deep the first line with words is. */
+const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
-const fits = (lines: string[], above: string[], own = depth(begins(lines))) => !above.some(line => !isBlank(line) && depth(line) < own)
+const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
 /** Whether something new would come below other words than it was written for, as the line above went, moved or got company. */
-const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && (other.moved || shape(other.lines) !== shape(lines.slice(other.from, other.to))) &&
-  (isDetail(begins(one.lines)) || one.lines.length > one.to - one.from && !fits(one.lines, [...lines.slice(other.from, other.to), ...other.lines]))
+const adrift = (one: Part, other: Part) => one.turned && other.turned && one.from >= other.to && one.from <= other.high && other.low < one.to &&
+  begins(one.deep) > 0 && !fits(one.deep, [...other.was, ...other.deep])
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
@@ -153,16 +188,16 @@ export function merged(old: string, mine: string, theirs: string): string | null
   const own = [...a].filter(([key]) => !b.has(key)), more = [...b].filter(([key]) => !a.has(key))
   const gone = [...a].flatMap(([key, one]) => b.has(key) ? lines.slice(one.from, one.to) : [])
   if (share([...own, ...more].flatMap(([, one]) => one.lines), gone)) return null
-  if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high || adrift(one, other, lines) || adrift(other, one, lines)))) return null
+  if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high || adrift(one, other) || adrift(other, one)))) return null
   let at = 0, last: Part | undefined
   for (const one of [...new Map([...a, ...b]).values()].sort((one, other) => one.from - other.from || one.to - other.to)) {
     if (one.from === last?.from && one.to === last.to) {
       if (share(one.lines, last.lines)) return null
-      const ways = [[last.lines, one.lines], [one.lines, last.lines]]
+      const ways = [[last, one], [one, last]]
       if (isBlank(last.lines[0]) && !isBlank(one.lines[0])) ways.reverse() // a new paragraph comes after what goes on with the old one
-      const way = ways.find(([above, below]) => fits(below, above))
+      const way = ways.find(([above, below]) => fits(below.deep, above.deep))
       if (!way) return null
-      out.splice(-1, 1, ...way)
+      out.splice(-1, 1, ...way.map(({ lines }) => lines))
     } else out.push(lines.slice(at, one.from), one.lines)
     at = one.to
     last = one

@@ -493,12 +493,13 @@ export class App {
     const note = this.#stays || narrow() && this.show === 'list' ? undefined : this.store.note(id)
     if (!this.#stays) this.setScope(log && (!note || folder(note.path) === this.store.server.logs) ? 'log' : 'all')
     this.#stays = false
-    if (note && note.trashed === undefined && note.id !== this.open) {
-      this.select(note.id)
+    if (note && note.trashed === undefined) {
+      if (note.id !== this.open) this.select(note.id)
+      else if (this.reading && reading) this.depth(top)
       if (reading !== undefined && !this.fixed()) this.reading = reading // as it was left
       this.top = top ?? 0
       this.goal = '' // the note that was left may not be drawn yet
-    } else if (note && this.reading && top !== undefined) this.depth(top)
+    }
     this.#mark()
   }
 
@@ -674,7 +675,7 @@ export class App {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
     const listed = narrow() && this.show === 'list' // from there the page is a step of its own
-    if (this.store.note(note.id) && (listed || note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
+    if (this.store.note(note.id) && (listed || note.id !== this.open || goal !== '')) this.step(note.id)
     this.result = undefined
     this.#visit(note)
     if (this.open !== note.id) return // it is still to come

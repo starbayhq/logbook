@@ -750,24 +750,24 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.goBack()
   await expect(page.locator('article')).toContainText('Fog')
   await page.keyboard.press('Control+\\')
-  const splice = async () => {
+  const thereAndBack = async (task: string) => {
     await command(page, 'x')
-    await page.getByRole('dialog').getByRole('button', { name: 'Splice' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: task }).click()
     await expect(page.locator('aside')).toBeHidden()
     await page.goBack()
   }
   for (const name of [/^Logs/, /^Notes/]) {
     await page.getByRole('button', { name }).click()
-    await splice()
+    await thereAndBack('Splice')
     await expect(page.getByRole('button', { name, pressed: true })).toBeVisible()
   }
   await page.locator('.row', { hasText: 'Long' }).click()
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+End')
-  await page.keyboard.type('Ashore')
-  await splice()
-  await page.keyboard.type('!') // it goes on where the caret was
-  await expect(field(page)).toHaveValue(/Ashore!$/)
+  await page.keyboard.type('\n- [ ] Ashore')
+  for (const task of ['Splice', 'Ashore']) await thereAndBack(task)
+  await page.keyboard.press('Backspace') // the keys go on where the caret was
+  await expect(field(page)).toHaveValue(/Ashor$/)
 
   const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
   await small.getByRole('button', { name: 'Commands' }).tap()

@@ -487,7 +487,7 @@
 </script>
 
 <svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
-  onpopstate={() => { if (panel) closed(); else goOn() }} /><!-- what is open was about the note that Back leaves -->
+  onpopstate={() => { if (panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
 {#if app.phase === 'sign-in'}

@@ -106,7 +106,7 @@
   </div>
   {#if shown}
     <section {@attach node => { if (!wide.matches) node.querySelector<HTMLElement>('.raw')?.focus() }}>
-      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}.{#if !whole}{' '}A minus marks what it had, a plus what is there now. Bringing it back undoes all of these changes.{/if}</p>
+      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}.{#if !whole}{' '}A minus marks what it had, a plus what is there now.{/if} Bringing it back undoes every change since then.</p>
       {#if whole}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
         <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>

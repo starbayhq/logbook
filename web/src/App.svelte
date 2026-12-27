@@ -2,7 +2,7 @@
   import { flushSync, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { deviceAddress, fileAddress } from './lib/api.ts'
-  import { App, serviceWorker } from './lib/app.svelte.ts'
+  import { App, serviceWorker, type Scope } from './lib/app.svelte.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
@@ -140,8 +140,8 @@
     { key: 'h', name: 'Go to a heading', run: contents },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
-    { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => { app.setScope(app.scope === 'log' ? 'all' : 'log'); keepKeys() }, quick: true },
-    { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => { app.toggleTree(); keepKeys() }, quick: true },
+    { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => scope(app.scope === 'log' ? 'all' : 'log'), quick: true },
+    { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => order(), quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
     ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
     { key: 't', name: 'Make or tick tasks', run: () => editor?.task(), keys: 'mod+enter', quick: true },
@@ -236,6 +236,10 @@
   function quickLog() {
     app.hinted()
     settings('General', 'quick-log')
+  }
+  /** The mouse on a button beside the text leaves the keys in the text. On a phone, that would bring the keyboard back. */
+  function leaveKeys(event: MouseEvent) {
+    if (!touch && (event.target as Element).closest('main > header, .scopes')) event.preventDefault()
   }
 
   /** What is being renamed or made, also if it changes meanwhile. */
@@ -344,6 +348,10 @@
     app.pin(note)
     keepKeys()
   }
+
+  /** Another list. The row that had the keys may not be in it. */
+  const scope = (to: Scope) => { app.setScope(to); keepKeys() }
+  const order = () => { app.toggleTree(); keepKeys() }
 
   /** The keys go on in the note, or at a row in the list. */
   function closed(path?: string) {
@@ -464,7 +472,7 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
@@ -493,12 +501,12 @@
         <button class="icon wide" aria-label="New note" title="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </div>
       <div class="scopes" role="group" aria-label="Which notes">
-        <button aria-pressed={app.scope === 'log'} onclick={() => app.setScope('log')}>Logs <span>{app.counts.log}</span></button>
-        <button aria-pressed={app.scope === 'all'} onclick={() => app.setScope('all')}>Notes <span>{app.counts.all}</span></button>
+        <button aria-pressed={app.scope === 'log'} onclick={() => scope('log')}>Logs <span>{app.counts.log}</span></button>
+        <button aria-pressed={app.scope === 'all'} onclick={() => scope('all')}>Notes <span>{app.counts.all}</span></button>
         {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)} {placeOf(app.result.note)}</span>{/if}</span>
         {:else if app.scope === 'all'}
           {#if app.tree && !app.quick}<button class="icon" aria-label="New folder" title="New folder" onclick={() => name({ path: '', make: true })}><Icon name="folder" /></button>{/if}
-          <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={() => app.toggleTree()}><Icon name="clock" /></button>{/if}
+          <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={order}><Icon name="clock" /></button>{/if}
       </div>
       {#if app.rows?.length}<Tree {app} rows={app.rows} onmenu={rowMenu} onkey={rowKeys} />{:else}<List {app} onmenu={rowMenu} onkey={rowKeys} />{/if}
       {#if app.hint && wide.current && app.scope === 'log' && app.rail}<Hint {app} onsetup={quickLog} />{/if}

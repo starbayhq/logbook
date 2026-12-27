@@ -109,13 +109,13 @@ func (v *Vault) version(p, id string, text *string) (one Version, err error) {
 	return one, err
 }
 
-// newest is the last version of a note. If there is none, or nobody can read it, it says nothing.
-func (v *Vault) newest(p string) (last Version, err error) {
-	ids, err := v.versions(p)
+// newest is the last version of a note, with the names of all. If there is none, or nobody can read it, it says nothing.
+func (v *Vault) newest(p string) (last Version, ids []string, err error) {
+	ids, err = v.versions(p)
 	if len(ids) > 0 {
 		last, _ = v.version(p, ids[len(ids)-1], nil)
 	}
-	return last, err
+	return last, ids, err
 }
 
 // remember keeps what the note at p says now, before the text next with this hash takes its place.
@@ -130,7 +130,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 			return err
 		}
 	}
-	last, err := v.newest(p)
+	last, _, err := v.newest(p)
 	if err != nil {
 		return err
 	}
@@ -220,7 +220,7 @@ func (v *Vault) follow() error {
 
 // WrittenBy is who wrote the text with this hash, which the note at p has now.
 func (v *Vault) WrittenBy(p, hash string) Writer {
-	last, _ := v.newest(p)
+	last, _, _ := v.newest(p)
 	return last.writer(hash)
 }
 
@@ -235,10 +235,9 @@ func (v *Vault) History(p string) ([]Version, error) {
 		err = &Conflict{}
 	}
 	behind := v.follow()
-	last, bad := v.newest(p)
-	ids, worse := v.versions(p)
+	last, ids, bad := v.newest(p)
 	v.mu.Unlock() // a version never changes, and thousands of them take a while
-	if err := cmp.Or(err, behind, bad, worse); err != nil {
+	if err := cmp.Or(err, behind, bad); err != nil {
 		return nil, err
 	}
 	all := []Version{{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash}}

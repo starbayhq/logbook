@@ -688,6 +688,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request, _ string) {
 		s.problem(w, r, err)
 		return
 	}
+	s.sign(&note)
 	send(w, r, http.StatusOK, note)
 }
 

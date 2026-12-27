@@ -246,8 +246,10 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	}
 	_, read, _ := f.do("POST", "/api/read", m{"paths": []string{"P/a.md"}})
 	_, stale, _ := f.do("POST", "/api/save", m{"path": "P/a.md", "base": digest("old\n"), "text": "mine\n"})
-	if read["notes"].([]any)[0].(m)["agent"] != "pilot" || stale["current"].(m)["agent"] != "pilot" {
-		t.Fatal(read, stale)
+	_, gone, _ := f.do("POST", "/api/trash", m{"path": "P/a.md", "base": digest("a plan\n")})
+	_, back, _ := f.do("POST", "/api/restore", m{"from": gone["path"], "to": "P/a.md"})
+	if read["notes"].([]any)[0].(m)["agent"] != "pilot" || stale["current"].(m)["agent"] != "pilot" || back["agent"] != "pilot" {
+		t.Fatal(read, stale, back)
 	}
 	versions := history(m{})["versions"].([]any)
 	if len(versions) != 3 || versions[0].(m)["agent"] != "pilot" || versions[0].(m)["id"] != nil || versions[1].(m)["owner"] != true || versions[2].(m)["owner"] != nil {

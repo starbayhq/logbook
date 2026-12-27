@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"math"
 	"net/url"
 	"path"
@@ -863,8 +864,12 @@ func (d *desk) read(in struct {
 			return "", err
 		}
 		from = max(from, max(1, in.Line)-1)
+		most, more := in.Lines, ""
+		if heading == "" && in.Line == 0 && most == 0 && len(text) > maxAnswer { // or whoever needs one line gets thousands
+			most, more = 12, "This is the beginning of a long note. To find something in it, search with its path as folder, or read by heading. "+outline(lines)+" "
+		}
 		end, size, whole := from, out.Len(), heading == ""
-		for end < to && (in.Lines <= 0 || end-from < in.Lines) && size+len(lines[end]) <= maxAnswer {
+		for end < to && (most <= 0 || end-from < most) && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
 			end++
 		}
@@ -894,7 +899,7 @@ func (d *desk) read(in struct {
 			fmt.Fprintf(&out, "%s Links in this note: %s.\n", mark, other)
 		}
 		if end < to {
-			fmt.Fprintf(&out, "%s To read on, use line %d.\n", mark, end+1)
+			fmt.Fprintf(&out, "%s %sTo read on, use line %d.\n", mark, more, end+1)
 		}
 	}
 	return out.String(), nil
@@ -1237,27 +1242,10 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 		said, heading = letters, heading[strings.LastIndex(heading, "#")+1:]
 	}
 	want := said(strings.TrimSpace(strings.TrimLeft(heading, "#")))
-	var names, found []string
-	open, level := "", 0
+	var found []string
+	level := 0
 	from, to = -1, len(lines)
-	for i, line := range lines {
-		if start := strings.TrimLeft(line, " "); start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
-			continue // as most are, and the patterns take long for many lines
-		}
-		if mark := fence.FindStringSubmatch(line); mark != nil {
-			// ```code``` in one line opens nothing, and a fence closes with nothing after it.
-			if open == "" && !(mark[1][0] == '`' && strings.Contains(mark[2], "`")) {
-				open = mark[1]
-			} else if open != "" && mark[2] == "" && strings.HasPrefix(mark[1], open) {
-				open = ""
-			}
-			continue
-		}
-		part := title.FindStringSubmatch(line)
-		if open != "" || part == nil {
-			continue
-		}
-		names = append(names, part[2])
+	for i, part := range titles(lines) {
 		if from >= 0 && to == len(lines) && len(part[1]) <= level {
 			to = i
 		}
@@ -1269,14 +1257,47 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 		}
 	}
 	switch {
-	case len(names) == 0:
-		return 0, 0, advice("The note has no headings.")
 	case len(found) == 0:
-		return 0, 0, advice(fmt.Sprintf("There is no such heading. Headings from the note: %q", few(names)))
+		return 0, 0, advice("There is no such heading. " + outline(lines))
 	case len(found) > 1 && !link:
 		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Use line or edits instead.")
 	}
 	return from, to, nil
+}
+
+func outline(lines []string) string {
+	var names []string
+	for _, part := range titles(lines) {
+		names = append(names, part[2])
+	}
+	if len(names) == 0 {
+		return "The note has no headings."
+	}
+	return fmt.Sprintf("Headings from the note: %q", few(names))
+}
+
+// titles goes through the headings, each with its line, its marks and its words. In code, # is no heading.
+func titles(lines []string) iter.Seq2[int, []string] {
+	return func(yield func(int, []string) bool) {
+		open := ""
+		for i, line := range lines {
+			if start := strings.TrimLeft(line, " "); start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
+				continue // as most are, and the patterns take long for many lines
+			}
+			if mark := fence.FindStringSubmatch(line); mark != nil {
+				// ```code``` in one line opens nothing, and a fence closes with nothing after it.
+				if open == "" && !(mark[1][0] == '`' && strings.Contains(mark[2], "`")) {
+					open = mark[1]
+				} else if open != "" && mark[2] == "" && strings.HasPrefix(mark[1], open) {
+					open = ""
+				}
+				continue
+			}
+			if part := title.FindStringSubmatch(line); part != nil && open == "" && !yield(i, part) {
+				return
+			}
+		}
+	}
 }
 
 // Leave room to quote the headings. One control character can take four bytes.

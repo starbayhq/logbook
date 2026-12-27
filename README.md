@@ -391,9 +391,10 @@ can also ask only for what changed since a day or a time, and `- [ ]` finds all 
 
 With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
 by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
-read. It can read a few lines or one section of a long note. If you give it a link to a
-heading, it gets only that section, and it can give you such a link too. One that may
-change `Pinned` can pin a note for you.
+read. It can read a few lines or one section of a note, and of one over 48 KB it first gets
+the beginning and the headings. If you give it a link to a heading, it gets only that
+section, and it can give you such a link too. One that may change `Pinned` can pin a note
+for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12

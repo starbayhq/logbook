@@ -60,6 +60,7 @@ type Server struct {
 	turns     map[string]chan bool // by the hash of the agent's key, one for each call at work
 
 	moves   sync.Mutex // held while a folder moves, until the limits of agents have followed
+	links   sync.Mutex // held while an agent moves something, until the links have followed
 	waiting waiting
 }
 

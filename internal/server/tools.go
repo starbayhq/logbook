@@ -1017,6 +1017,8 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if err := d.place(in.To); err != nil {
 		return "", err
 	}
+	d.links.Lock()
+	defer d.links.Unlock()
 	if _, err := d.charge(in.To, 0); err != nil {
 		return "", err
 	}

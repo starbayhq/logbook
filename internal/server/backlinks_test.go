@@ -138,3 +138,25 @@ func TestALinkInTheNameOfALink(t *testing.T) {
 	c.do("move", m{"from": "A", "to": "B"})
 	c.file("b.md", "[x]: B/[[A/Crew]].md")
 }
+
+// Another one moves the note on as soon as it is there.
+func TestLinksAfterTwoMovesAtOnce(t *testing.T) {
+	files := map[string]string{"A.md": "", "Pinned.md": "- [[A]]\n"}
+	for i := range 60 {
+		files[fmt.Sprint(i, ".md")] = "[[A]]"
+	}
+	c := start(t, files).agent(Agent{})
+	done := make(chan bool)
+	go func() {
+		for failed := true; failed; {
+			_, failed = c.try("move", m{"from": "B.md", "to": "C.md"})
+		}
+		close(done)
+	}()
+	c.do("move", m{"from": "A.md", "to": "B.md"})
+	<-done
+	delete(files, "A.md")
+	for p, text := range files {
+		c.file(p, strings.ReplaceAll(text, "A", "C"))
+	}
+}

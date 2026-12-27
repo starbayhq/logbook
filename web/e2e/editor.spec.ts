@@ -1152,14 +1152,13 @@ test('the settings have a section for each thing, and Esc goes one step back', a
 test('Esc waits for the key of a new agent, and closing the settings leaves none behind', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  const { promise: held, resolve: go } = Promise.withResolvers<void>()
-  harbor.before = (path, body) => path === '/api/agents' && body ? held : undefined
   await page.keyboard.press('Control+,')
   await page.getByRole('tab', { name: 'Agents' }).click()
   await page.getByRole('button', { name: 'Add an agent…' }).click()
   await page.getByLabel('Name', { exact: true }).fill('pilot')
   await page.getByRole('radio', { name: 'All notes' }).check()
   await page.getByLabel('Your access key').fill(harbor.key)
+  const { go } = hold(harbor, '/api/agents')
   await page.keyboard.press('Enter')
   for (let i = 0; i < 4; i++) await page.keyboard.press('Escape') // it is shown only once
   await expect(page.getByRole('heading', { name: 'Add an agent' })).toBeVisible()

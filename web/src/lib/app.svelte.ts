@@ -251,7 +251,11 @@ export class App {
     this.#sync.wanted = () => this.#wish?.path ?? (this.open || this.#blank ? undefined : this.#linked ?? this.#first()?.path)
     addEventListener('beforeunload', event => { if (this.failed || !this.store.backup()) event.preventDefault() })
 
-    const fresh = sent || shared || location.pathname === '/log/new'
+    // Some texts are too much for a browser, and the app would stop at every start. What began just now is another window.
+    const [, since, name] = /^(\d+) (.+)/.exec(recalled('opening') ?? '') ?? []
+    const stuck = Date.now() - Number(since) > 5000 && name
+    document.addEventListener('visibilitychange', () => remember('opening', '')) // a page that can say this did not stop
+    const fresh = sent || shared || stuck || location.pathname === '/log/new'
     try {
       const last = await this.store.start(new URLSearchParams(location.search).get('open'))
       this.complete = Boolean(this.store.server.etag)
@@ -260,6 +264,7 @@ export class App {
       if (fresh) {
         this.#fresh()
         if (shared) this.#share(shared)
+        if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
       }
       else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) this.#begin(last.id)
       await this.store.load()
@@ -446,6 +451,8 @@ export class App {
     this.#wants()
     this.open = id
     this.page = id ? this.store.note(id) : undefined
+    remember('opening', this.page && !document.hidden ? `${Date.now()} ${this.page.path}` : '') // the system can end an app that nobody looks at
+    setTimeout(() => { if (document.body.offsetHeight) remember('opening', '') }, 2000) // the height is there once the page is laid out
     this.typed = id !== null && this.store.isTyped(id)
     this.#blank = id === null
     if (!id) this.reading = false // a blank page is for writing

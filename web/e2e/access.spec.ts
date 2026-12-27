@@ -239,6 +239,25 @@ test('the browser does not promise to keep the notes', async ({ harbor }) => {
   await expect(page.getByRole('dialog').getByText('It said no.')).toBeInViewport()
 })
 
+test('a note that was too much for the browser does not open by itself again', async ({ harbor }) => {
+  harbor.write('Harbor.md', 'words\n')
+  const laptop = await harbor.device()
+  const page = await laptop.signIn('/note/Harbor.md')
+  // The page stops before the note is laid out, and cannot say that it goes.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLBodyElement.prototype, 'offsetHeight', { value: 0 })
+    document.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true)
+  })
+  await page.reload()
+  await expect(page.locator('article')).toHaveText('words')
+  await page.addInitScript(() => { const now = Date.now; Date.now = () => now() + 6000 }) // before that, it can be another window that is still at it
+  await page.reload()
+  await expect(page.locator('.toast')).toHaveText('Harbor.md took too long to open, so no note is open now.')
+  await expect(field(page)).toHaveValue('')
+  await page.getByRole('button', { name: 'Harbor', exact: true }).click()
+  await expect(page.locator('article')).toHaveText('words')
+})
+
 test('an empty notebook leads straight to the first note', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const page = await device.signIn('/')

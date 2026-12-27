@@ -89,10 +89,10 @@ export function placeIn(next: string, old: string, at: number): number {
  *  ones beside them could be meant as well. Low and high are how far that goes. */
 interface Part { from: number; to: number; low: number; high: number; lines: string[]; /** Those that came or went, each with what it is below. */ said: Set<string> }
 
-function changes(old: string[], next: string): Part[] {
+function changes(old: string[], next: string[]): Part[] {
   const all: Part[] = [], was: string[] = []
   let at = 0, last: Kind = ' '
-  for (const [kind, line, below] of ways(old, next.split('\n'), { pairs: MOST })) {
+  for (const [kind, line, below] of ways(old, next, { pairs: MOST })) {
     const said = `${line}\n${below}`
     if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], said: new Set() })
     if (kind !== ' ') all.at(-1)!.said.add(said)
@@ -132,8 +132,16 @@ const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.fro
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
-  const lines = old.split('\n'), out: string[][] = []
-  const [a, b] = [mine, theirs].map(text => new Map(changes(lines, text).map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
+  const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n')), out: string[][] = []
+  // A tick goes along with its task, wherever the other side moved it.
+  const [here, there] = [one, two].map(places)
+  for (const [task, at] of places(lines)) {
+    const i = here.get(task) ?? -1, j = there.get(task) ?? -1
+    if (at < 0 || i < 0 || j < 0) continue
+    if (two[j] === lines[at]) lines[at] = two[j] = one[i]
+    else if (one[i] === lines[at]) lines[at] = one[i] = two[j]
+  }
+  const [a, b] = [one, two].map(side => new Map(changes(lines, side).map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
   // What both did counts once, and is in nobody's way. But a line that both took away can have come to another place.
   const own = [...a].filter(([key]) => !b.has(key)), more = [...b].filter(([key]) => !a.has(key))
   const gone = [...a].flatMap(([key, one]) => b.has(key) ? lines.slice(one.from, one.to) : [])

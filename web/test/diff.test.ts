@@ -71,6 +71,9 @@ test('two changes of one text', () => {
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
     [' # A\ndue\n # B\ndue', ' # A\ndue at ten\n # B\ndue', ' # B\ndue\n # A\ndue', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
     ['- A\n  - c\n    - a\n- C\n  - a\n- B\n  - c\n    - a', '- A\n  - c\n    - a 2\n- C\n  - a\n- B\n  - c\n    - a', '- B\n  - c\n    - a\n- C\n  - a\n- A\n  - c\n    - a', null],
+    // A tick goes along with its task, but not if somebody could mistake it.
+    ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
+    ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null],
     ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], // an empty line belongs to the words above it
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
     ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\na 2\ne\n- [ ] b\n  c\n  f 2\n# D\nd', '# D\nd\n# A 2\na\ne\n- [x] b\n  c 2\n  f', '# D\nd\n# A 2\na 2\ne\n- [x] b\n  c 2\n  f 2'],

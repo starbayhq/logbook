@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clipping } from '../src/lib/clip.ts'
+import { clipping, fromForm } from '../src/lib/clip.ts'
 import { summary } from '../src/lib/text.ts'
+
+test('a draft keeps the exact words, spaces and trailing address', () => {
+  const text = '  - [ ] Café ⛵  \r\n\tRead https://example.com/a'
+  assert.equal(fromForm({ mode: 'draft', text }), text.replace('\r\n', '\n'))
+  assert.equal(fromForm({ mode: 'draft', text: 'one  ' }), 'one  ')
+  assert.equal(fromForm({ mode: 'draft', text: ' \n\t' }), '')
+  assert.equal(fromForm({ mode: 'draft' }), '')
+  assert.equal(fromForm({ text }), clipping({ text }))
+})
 
 test('a page becomes a link and a quote', () => {
   assert.equal(clipping({ title: 'Lighthouses', text: 'One\r\n\r\nTwo \n', url: 'https://example.com/a' }), '[Lighthouses](https://example.com/a)\n\n> One\n>\n> Two')

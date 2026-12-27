@@ -101,6 +101,14 @@ again. Settings has the steps for GNOME, KDE, other Linux desktops, macOS and
 Windows, where the key opens a new window each time. Those are not tested yet.
 [The guide](docs/entry-window.md) has the details.
 
+## From Hatchway
+
+Sign in to Logbook in your default browser. In [Hatchway](https://github.com/starbayhq/hatchway),
+press `Ctrl+,` and set **Logbook Address** to your server’s address without `/log`.
+Type in **All** and choose **Add to Logbook** to open a draft. Markdown, spaces and
+links stay where you put them. Press **Save** or start editing to keep it.
+The entry you had open in Quick Log stays as you left it.
+
 ## In a note
 
 Notes open to be read, and logs to be written. To edit a note, double-click a

@@ -10,10 +10,16 @@ const MOST = 500_000
 export function received(): { text: string; problem?: string } {
   const sent = document.querySelector<HTMLMetaElement>('meta[name="shared"]')?.content ?? '{}'
   if (sent.length + location.hash.length > MOST) return { text: '', problem: 'That was too long for one entry. Go back and select less.' }
-  const text = clipping(JSON.parse(sent))
+  const text = fromForm(JSON.parse(sent))
   if (text) return { text }
   if (!location.hash) return { text, problem: 'Nothing arrived. Go back to the page and save it once more.' }
   return { text: clipping(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))), problem: 'That site let only the title and the address through.' }
+}
+
+/** Hatchway sends the owner's own words. Only a posted draft skips the page formatting. */
+export function fromForm(form: Shared & { mode?: string }): string {
+  if (form.mode !== 'draft') return clipping(form)
+  return form.text?.trim() ? form.text.replace(/\r\n?/g, '\n') : ''
 }
 
 /** The entry: a link to the page, and what was selected there as a quote. */

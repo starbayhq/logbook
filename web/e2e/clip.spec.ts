@@ -92,6 +92,36 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('a Hatchway draft waits for review and saves as a new log with the original text', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  await laptop.smallWindows()
+  const quick = await laptop.signIn('/log?small')
+  await laptop.readyOffline()
+  await quick.keyboard.type('Still writing')
+  await expect(status(quick)).toHaveText('Synced')
+
+  const text = '  - [ ] Café ⛵ & "tea"\nRead https://example.com/a?b=1&c=2'
+  const page = await laptop.context.newPage()
+  await page.goto(address + '/page')
+  await page.evaluate(([to, text]) => {
+    const form = Object.assign(document.createElement('form'), { method: 'post', action: to, acceptCharset: 'utf-8' })
+    for (const [name, value] of Object.entries({ mode: 'draft', text })) {
+      form.append(Object.assign(document.createElement('input'), { type: 'hidden', name, value }))
+    }
+    document.body.append(form)
+    form.submit()
+  }, [harbor.url + '/share', text])
+  await expect(field(page)).toHaveValue(text)
+  await expect(notice(page)).toBeVisible()
+  expect(harbor.files()).toHaveLength(1)
+  await save(page)
+  await expect(notice(page)).toHaveCount(0)
+  await expect(status(page)).toHaveText('Synced')
+  await expect(field(quick)).toHaveValue('Still writing')
+  const logs = harbor.files().filter(file => file.startsWith('Logs/'))
+  expect(logs.map(file => harbor.read(file)).sort()).toEqual([text + '\n', 'Still writing\n'])
+})
+
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
   const laptop = await harbor.device()
   const first = await laptop.signIn()

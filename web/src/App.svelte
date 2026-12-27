@@ -691,7 +691,7 @@
   @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }
-  .notice p { flex: 1 1 16rem; }
+  .notice p { flex: 1 1 16rem; overflow-wrap: anywhere; }
   .notice.bad p { color: var(--red); }
 
   /* A long answer has a row of its own. The last button does not move for it. */

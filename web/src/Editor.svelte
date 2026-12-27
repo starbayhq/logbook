@@ -87,30 +87,14 @@
     if (other && shown) places.set(shown, { text: value, start: field.selectionStart, end: field.selectionEnd, top: down })
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
-    let { selectionStart: from, selectionEnd: to } = field
-    let top = down
-    // Words stay chosen while they are the same, or the next letter would replace what somebody else has put there.
-    // With more or fewer of them than before, nobody knows which ones were chosen.
-    const stay = (old: string, start: number, end: number) => {
-      const words = old.slice(start, end)
-      to = placeIn(next, old, end)
-      from = to - words.length
-      if (words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length !== old.split(words).length)) from = to
-    }
+    const place = other ? places.get(nextId!) : { text: old, start: field.selectionStart, end: field.selectionEnd, top: down }
     set(next)
     value = next
-    if (other) {
-      done = []
-      undone = []
-      const place = nextId ? places.get(nextId) : undefined
-      from = to = end ? next.length : 0
-      if (place) stay(place.text, place.start, place.end)
-      top = place?.top ?? (end ? Infinity : 0)
-    } else stay(old, from, to)
+    if (other) [done, undone] = [[], []]
     shown = nextId
     names = []
-    field.setSelectionRange(from, to)
-    down = top
+    field.setSelectionRange(...place ? still(next, place.text, place.start, place.end) : [end ? next.length : 0, end ? next.length : 0] as const)
+    down = place?.top ?? (end ? Infinity : 0)
     settle = () => {
       settle = null
       scroller.scrollTop = Math.min(down, scroller.scrollHeight)
@@ -119,6 +103,12 @@
     }
     requestAnimationFrame(() => settle?.())
     look()
+  }
+  /** What was chosen in the old text, in the next one. Words stay chosen while they are the same, or the next letter would replace
+   *  what somebody else has put there. With more or fewer of them than before, nobody knows which ones were chosen. */
+  function still(next: string, old: string, start: number, end: number): [number, number] {
+    const words = old.slice(start, end), to = placeIn(next, old, end), from = to - words.length
+    return words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length !== old.split(words).length) ? [to, to] : [from, to]
   }
   /** The rest of the last change, for when the new text is painted. */
   let settle: (() => void) | null = null
@@ -227,7 +217,7 @@
     kind = ''
     const caret = field.selectionEnd
     set(next)
-    field.setSelectionRange(placeIn(next, come, chosen[0]), placeIn(next, come, chosen[1]))
+    field.setSelectionRange(...still(next, come, ...chosen))
     typed()
     if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }

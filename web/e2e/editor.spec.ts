@@ -91,15 +91,16 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.type('second')
   await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue('') // all of it, also the first letter, which makes the note
-  await page.keyboard.press('Control+Shift+z')
-  await page.keyboard.press('Alt+ArrowDown')
+  for (const key of ['Control+Shift+z', 'Home', 'Alt+ArrowDown']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
   await page.keyboard.press('Alt+ArrowUp')
   await expect(field(page)).toHaveValue('second')
+  await page.keyboard.type('My ') // the caret is where it was
+  await page.keyboard.press('End')
   await page.keyboard.type(' thought')
   await page.setViewportSize({ width: 560, height: 800 })
   for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command
-  await expect(page.locator('article')).toHaveText('second thought')
+  await expect(page.locator('article')).toHaveText('My second thought')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('two')
@@ -113,8 +114,8 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.type('sea')
   for (const key of ['Control+a', 'x', 'Control+z']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue('sea')
-  for (const key of ['Control+a', 'Control+b', 'Control+z', 'End', '?', 'Control+z', '!']) await page.keyboard.press(key)
-  await expect(field(page)).toHaveValue('sea!')
+  for (const key of ['Control+a', 'Control+b', 'Control+z', 'ArrowLeft', '?', 'Control+z', '!']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('!sea') // the words are chosen again, so the arrow goes before them
   await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue('sea')
   for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z')
@@ -185,6 +186,15 @@ test('a list ends with an empty line, several tasks change together, and code st
   }
   await page.keyboard.type('!') // the same words are chosen
   await expect(field(page)).toHaveValue('\n- a\n- b!')
+
+  // Undo chooses nothing that somebody else wrote in between, or the next letter would take its place.
+  await field(page).fill('- [ ] one\n- [ ] two')
+  for (const key of ['Control+a', 'Control+Enter']) await page.keyboard.press(key)
+  await expect(status(page)).toHaveText('Synced')
+  await harbor.use(harbor.agent('pilot'), 'edit', { path: harbor.files()[0], edits: [{ find: '- [x] two', replace: '- [ ] new\n- [x] two' }] })
+  await expect(field(page)).toHaveValue('- [x] one\n- [ ] new\n- [x] two')
+  for (const key of ['Control+z', '!']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] new\n- [ ] two!')
 
   const code = '~~~sh\n[] words\n> status\n- one\n2 + 2 ='
   await field(page).fill('')

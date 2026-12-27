@@ -5,11 +5,14 @@ import { fileName, folder, isTimed } from './text.ts'
 /** A note that is named after a moment is shown by its first line, and any other one by its name. */
 export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : fileName(note.path)
 
-/** What is beside its name: the agent that wrote it last. For one of the pins it is the folder if there is no agent, and
- *  the whole way there if another pin has the same name. */
-export function near(note: Note, pins?: Note[]): string {
-  if (pins?.some(one => one.id !== note.id && shownAs(one) === shownAs(note))) return folder(note.path)
-  return note.agent && !isWaiting(note) ? `by ${note.agent}` : pins ? folder(note.path).split('/').pop()! : ''
+/** What is beside its name: the agent that wrote it last. For one of the pins it is the folder if there is no agent. If
+ *  another pin has the same name, it is as much of the way there as tells them apart, from the end. */
+export function near(note: Note, pins: Note[] = []): string {
+  const twins = pins.filter(one => one.id !== note.id && shownAs(one) === shownAs(note)).map(one => '/' + folder(one.path))
+  if (note.agent && !isWaiting(note) && !twins.length) return `by ${note.agent}`
+  if (!pins.length) return ''
+  const way = folder(note.path).split('/'), ends = way.map((_, i) => way.slice(-1 - i).join('/'))
+  return ends.find(end => !twins.some(one => one.endsWith('/' + end))) ?? folder(note.path)
 }
 
 /** A note, or a folder if there is none. */

@@ -301,8 +301,9 @@ Agents can search and read your notes, and ask what a note is linked from. With 
 and change** they also write, edit, move, delete and restore notes, and make and move
 folders. Links to what they move are updated as if you had moved it, in all notes that the
 agent may change. To move a folder with notes to the trash, an agent has to say how many
-notes are in it, so that a misunderstanding does not clear a notebook. They connect to
-`/mcp` with a key of their own.
+notes are in it, so that a misunderstanding does not clear a notebook. If two notes have the
+same name, an agent that reads a link to one of them hears which one it means. They connect
+to `/mcp` with a key of their own.
 
 Several agents can share a memory. What one of them writes down, the next one finds,
 if both may use the folder. Logbook asks every agent that can write to search first,

@@ -205,6 +205,7 @@ type desk struct {
 	room     int64 // for more of them
 	noPDF    bool  // its client cannot take one
 	address  string
+	lead     func(from string) func(name string) string // what leads gives
 }
 
 func (d *desk) tools() []tool {
@@ -787,7 +788,6 @@ func (d *desk) read(in struct {
 	var out strings.Builder
 	looked := 0
 	mark := rand.Text()[:6] + " ===" // or a note could have a line that looks like the start of another one
-	var linked func(string) string
 	for i, p := range in.Paths {
 		var note *vault.Content
 		var err error
@@ -799,19 +799,16 @@ func (d *desk) read(in struct {
 			note, err = d.open(p)
 			// Exact paths need no list. Resolve short names among this agent's notes only.
 			if _, missing := err.(advice); missing {
-				if linked == nil {
-					notes, _, _, bad := d.vault.List()
-					if bad != nil {
-						return "", bad
-					}
-					linked = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")("")
+				lead, bad := d.leads()
+				if bad != nil {
+					return "", bad
 				}
 				name := strings.TrimSpace(p)
 				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
 					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
 				}
 				name, part, _ = strings.Cut(name, "#")
-				if path := linked(name); path != "" {
+				if path := lead("")(name); path != "" {
 					p = path
 					note, err = d.open(p)
 				}
@@ -880,7 +877,13 @@ func (d *desk) read(in struct {
 		if from > 0 || end < len(lines) {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
-		fmt.Fprintf(&out, "%d lines)\n%s\n", len(lines), strings.TrimSuffix(strings.Join(lines[from:end], ""), "\n"))
+		said := strings.TrimSuffix(strings.Join(lines[from:end], ""), "\n")
+		fmt.Fprintf(&out, "%d lines)\n%s\n", len(lines), said)
+		if other, err := d.apart(p, said); err != nil {
+			return "", err
+		} else if other != "" {
+			fmt.Fprintf(&out, "%s In this note, %s.\n", mark, other)
+		}
 		if end < to {
 			fmt.Fprintf(&out, "%s To read on, use line %d.\n", mark, end+1)
 		}

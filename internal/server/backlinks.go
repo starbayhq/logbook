@@ -81,6 +81,43 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 	return out.String(), nil
 }
 
+// leads is noteLinks among what this agent may see, for one answer.
+func (d *desk) leads() (func(from string) func(name string) string, error) {
+	if d.lead == nil {
+		notes, _, _, err := d.vault.List()
+		files, bad := d.vault.Files()
+		if err := cmp.Or(err, bad); err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			notes = append(notes, vault.Note{Path: file.Path})
+		}
+		d.lead = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")
+	}
+	return d.lead, nil
+}
+
+// apart says where links in the text of the note at p lead, if read and download take their names for something else.
+func (d *desk) apart(p, text string) (string, error) {
+	var all []string
+	var here, alone func(name string) string
+	for one := range links(text) {
+		if here == nil { // a note without links needs no list
+			lead, err := d.leads()
+			if err != nil {
+				return "", err
+			}
+			here, alone = lead(p), lead("")
+		}
+		if to := here(one.name); to != "" && to != alone(one.name) {
+			all = append(all, clip("[["+one.name+"]] is "+to, 0))
+		}
+	}
+	slices.Sort(all)
+	all = slices.Compact(all)
+	return strings.Join(all[:min(len(all), 20)], ", "), nil
+}
+
 // maxLinking is how long a move looks for links. Thousands of notes take less than a second.
 const maxLinking = 10 * time.Second
 

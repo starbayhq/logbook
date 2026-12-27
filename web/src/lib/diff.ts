@@ -233,7 +233,7 @@ export function merged(old: string, mine: string, theirs: string): string | null
     const all = places(side)
     for (const part of changes(lines, side)) part.lines.slice(0, part.to - part.from).forEach((line, i) => {
       const was = unticked(lines[part.from + i]), is = unticked(line)
-      if (!known.has(is) && keeps(was, is)) all.set(was, all.get(is)!)
+      if (!(all.has(was) && letters(was)) && !known.has(is) && keeps(was, is)) all.set(was, all.get(is)!)
     })
     return all
   })

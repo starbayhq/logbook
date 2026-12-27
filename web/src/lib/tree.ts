@@ -5,8 +5,10 @@ import { fileName, folder, isTimed } from './text.ts'
 /** A note that is named after a moment is shown by its first line, and any other one by its name. */
 export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : fileName(note.path)
 
-/** What is beside its name: the agent that wrote it last, or for a pin the folder that it is in, without those around it. */
-export const near = (note: Note, pin?: boolean) => note.agent && !isWaiting(note) ? `by ${note.agent}` : pin ? folder(note.path).split('/').pop()! : ''
+/** What is beside its name: the agent that wrote it last. For one of the pins it is the folder, without those around it, if
+ *  there is no agent or another pin has the same name. */
+export const near = (note: Note, pins?: Note[]) => note.agent && !isWaiting(note) && !pins?.some(one => one.id !== note.id && shownAs(one) === shownAs(note)) ?
+  `by ${note.agent}` : pins ? folder(note.path).split('/').pop()! : ''
 
 /** A note, or a folder if there is none. */
 export interface Row {

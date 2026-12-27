@@ -41,7 +41,7 @@
         note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
         found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-        beside: near(note, pin && app.scope === 'all'),
+        beside: near(note, pin && app.scope === 'all' ? pins : undefined),
         place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too
       }
     })

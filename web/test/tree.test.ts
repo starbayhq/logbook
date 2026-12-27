@@ -50,5 +50,6 @@ test('folders with nothing in them', () => {
 
 test('beside a name is the agent that wrote it last, or the folder of a pin', () => {
   const [note] = notes('Projects/Old/a.md'), by: Note = { ...note, draft: null, agent: 'pilot' }
-  assert.deepEqual([near(by), near(by, true), near({ ...by, draft: 'more' }, true), near(note)], ['by pilot', 'by pilot', 'Old', ''])
+  const twin = { ...by, id: 'twin', path: 'a.md' }
+  assert.deepEqual([near(by), near(by, [by]), near({ ...by, draft: 'more' }, [by]), near(by, [by, twin]), near(note)], ['by pilot', 'by pilot', 'Old', 'Old', ''])
 })

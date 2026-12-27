@@ -97,7 +97,7 @@
       {:else}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.{/if}
     </p>
     {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
-    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
+    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
   {/if}
 </nav>
 

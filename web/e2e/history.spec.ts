@@ -8,6 +8,7 @@ const differs = (page: Page) => history(page).getByRole('region', { name: 'What 
 
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
+  harbor.write('Logs/2026-12-26-101530.md', 'A thought\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/' + FILE)
   await command(page, 'y')
@@ -59,10 +60,14 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(page.locator('.toast')).toContainText('The earlier versions are deleted.')
   await command(page, 'y')
   await expect(rows(page)).toHaveCount(1)
+  await page.goto('/note/Logs/2026-12-26-101530.md')
+  await command(page, 'y')
+  const log = page.getByRole('dialog', { name: 'History of A thought' })
+  await expect(log).toContainText('A log has no history.')
   await page.keyboard.press('Escape')
   harbor.wire = 'cut'
   await command(page, 'y')
-  await expect(history(page).getByRole('alert')).toHaveText('The server does not answer. This needs a connection, so try again later.')
+  await expect(log.getByRole('alert')).toHaveText('The server does not answer. This needs a connection, so try again later.')
   expect(laptop.problems).toEqual([])
 })
 

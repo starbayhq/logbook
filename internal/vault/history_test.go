@@ -106,6 +106,18 @@ func TestHistory(t *testing.T) {
 	want(slices.Concat([]string{"owner: now"}, agents[:2], agents[3:], rest)...)
 	most = 500
 
+	// A log keeps only what an agent replaces.
+	log := "Logs/2026-12-27-101530.md"
+	for i, by := range []Writer{{Owner: true}, {Owner: true}, {Agent: "pilot"}, {Owner: true}, {Owner: true}} {
+		before := map[bool]string{false: hashOf(fmt.Append(nil, "log ", i-1))}[i == 0]
+		if _, err := v.save(log, before, fmt.Sprint("log ", i), by, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := said(t, v, log); !slices.Equal(got, []string{": now", ": log 1"}) {
+		t.Fatalf("%q", got)
+	}
+
 	// What the owner wrote stays too when a version comes back, however little it is.
 	versions, err := v.History("P/a.md")
 	if err != nil {

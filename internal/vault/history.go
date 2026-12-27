@@ -130,6 +130,9 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 			return err
 		}
 	}
+	if by.Owner && !back && path.Dir(p) == v.logs { // a log changes all the time, so only what an agent replaces is kept
+		return nil
+	}
 	last, _, err := v.newest(p)
 	if err != nil {
 		return err

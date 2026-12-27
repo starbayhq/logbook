@@ -145,7 +145,7 @@
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
     { key: 'v', name: 'Move words to a new note', run: () => { if (!editor?.swap(text => app.takeOut(text))) app.say('Choose the words first.') } },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
-    { key: 'u', name: pinName(app.page), run: () => pin() },
+    { key: 'u', name: pinName(app.page), run: () => pin(about) },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'c', name: 'Make a copy', run: () => { if (app.page) name({ path: app.page.path, note: app.page, copy: true }) } },
     { key: 'y', name: 'History', run: () => app.past() },
@@ -330,7 +330,7 @@
     if (document.activeElement === document.body) (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()
   }
 
-  function pin(note?: Note) {
+  function pin(note: Note | undefined) {
     app.pin(note)
     keepKeys()
   }

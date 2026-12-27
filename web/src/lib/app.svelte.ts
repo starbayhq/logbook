@@ -936,9 +936,10 @@ export class App {
   }
 
   /** Puts a note at the top of the list, or takes it away from there. */
-  pin(note = this.page) {
-    if (!note) return
-    const all = this.#all(), list = all.find(hasPins)
+  pin(page = this.page) {
+    if (!page) return
+    const all = this.#all(), note = all.find(note => note.id === page.id), list = all.find(hasPins)
+    if (!note) return this.say(why(new Refused(409, 'gone')))
     if (list ? !this.store.note(list.id) : !this.#known) return this.say(MISSING)
     // It is still on its way to the trash, or the server cannot read it.
     if (!list && this.store.paths().some(path => hasPins({ path }))) return this.say('The note Pinned cannot be changed right now. Try again in a moment.')

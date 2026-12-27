@@ -358,15 +358,17 @@ test('a note is removed somewhere else while it is written, and the next words d
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.files().map(file => harbor.read(file)).sort()).toEqual(['my next words\n', 'other\n'])
   // Somebody who reads gets another note, but the commands that were there already do not mean that one.
-  harbor.write('Trip.md', 'Pack the ropes.\n')
-  await page.goto('/note/Trip.md')
-  await expect(page.locator('article')).toContainText('Pack the ropes.')
-  await page.keyboard.press('Control+k')
-  rmSync(join(harbor.notes, 'Trip.md'))
-  await expect(page.locator('main > header .path')).toContainText('Logs/')
-  await page.keyboard.press('d')
-  await expect(page.locator('.toast')).toHaveText('This note was removed or renamed somewhere else.')
-  expect(harbor.files()).toHaveLength(2)
+  for (const key of ['d', 'u']) {
+    harbor.write('Trip.md', 'Pack the ropes.\n')
+    await page.goto('/note/Trip.md')
+    await expect(page.locator('article')).toContainText('Pack the ropes.')
+    await page.keyboard.press('Control+k')
+    rmSync(join(harbor.notes, 'Trip.md'))
+    await expect(page.locator('main > header .path')).toContainText('Logs/')
+    await page.keyboard.press(key)
+    await expect(page.locator('.toast')).toHaveText('This note was removed or renamed somewhere else.')
+    expect(harbor.files()).toHaveLength(2)
+  }
   expect(laptop.problems).toEqual([])
 })
 

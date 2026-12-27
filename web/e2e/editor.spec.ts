@@ -513,6 +513,10 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await page.getByRole('button', { name: 'Task' }).tap()
   await expect(field(page)).toHaveValue('- [ ] 67 miles to km')
   await expect(field(page)).toBeFocused()
+  await command(page, 'v')
+  await page.keyboard.type('\n'.repeat(40) + 'pier')
+  await expect(page.locator('.toast')).toHaveText('Choose the words first.') // above the buttons, and not over the words
+  expect((await middle(page, 'pier')).y).toBeLessThan((await page.locator('.toast').boundingBox())!.y)
   expect(device.problems).toEqual([])
 })
 

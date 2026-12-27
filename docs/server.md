@@ -208,6 +208,17 @@ New entries go to the folder in `--entries`:
 If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
+If your app keeps the notes somewhere else, export them as Markdown first and unpack
+that. Leave the pictures and folders beside the notes.
+
+- **Notion:** choose **Markdown & CSV** with the subpages. A table of Notion is a CSV file
+  then, and the search looks only in notes. The names of the files are long, so choose
+  **Latest first** in the list to see titles.
+- **Joplin:** choose **Markdown + Front Matter**, which keeps the tags. A to-do of Joplin is
+  a whole note, and **Open tasks** finds only lines such as `- [ ] Call Sam`.
+- **Bear:** keep the tags in the export. A link to a heading is `[[Trip/Breakfast]]` there
+  and `[[Trip#Breakfast]]` here, so change those.
+
 Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
 files, also outside `assets/`. In the folders you allow, an agent can read notes,
 PDFs and pictures in PNG, JPEG, GIF and WebP.

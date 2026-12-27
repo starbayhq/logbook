@@ -1216,14 +1216,18 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await expect(field(a)).toHaveValue(new RegExp(come + chosen + '$'))
     await a.keyboard.type(' all')
   }
-  // With one less of them, those that are left may not be the ones that were chosen.
-  await a.keyboard.type('\nall for all')
-  await expect(field(b)).toHaveValue('start one two three, four five all\nall for all')
-  await field(a).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.length - 11, node.value.length - 8))
-  await field(b).fill('start one two three, four five all\nall')
-  await expect(field(a)).toHaveValue('start one two three, four five all\nall')
-  await a.keyboard.type('!')
-  await expect(field(a)).toHaveValue('start one two three, four five all\nall!')
+  // The same words that are left, or that are somewhere else, may not be the ones that were chosen.
+  for (const [was, start, end, now, typed] of [['all for all', 0, 3, 'all', 'all!'], ['red and red apples', 8, 11, 'red, and red apples!', 'red!, and red apples!']] as const) {
+    await expect(status(a)).toHaveText('Synced')
+    await field(b).fill(was)
+    await expect(field(a)).toHaveValue(was)
+    await field(a).evaluate((node: HTMLTextAreaElement, [start, end]) => node.setSelectionRange(start, end), [start, end])
+    await field(b).fill(now)
+    await expect(field(a)).toHaveValue(now)
+    await a.keyboard.type('!')
+    await expect(field(a)).toHaveValue(typed)
+    await expect(field(b)).toHaveValue(typed)
+  }
   expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 

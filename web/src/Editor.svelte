@@ -94,7 +94,7 @@
       const words = old.slice(start, end)
       to = placeIn(next, old, end)
       from = to - words.length
-      if (words && (!next.endsWith(words, to) || next.split(words).length < old.split(words).length)) from = to
+      if (words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length < old.split(words).length)) from = to
     }
     field.value = value = next
     foreign = !other

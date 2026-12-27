@@ -1290,12 +1290,12 @@ func outline(lines []string) string {
 	return fmt.Sprintf("Headings from the note: %q", few(names))
 }
 
-// titles goes through the headings, each with its line, its marks and its words. In code, # is no heading.
+// titles goes through the headings, each with its line, its marks and its words. In code and among the properties at the top, # is no heading.
 func titles(lines []string) iter.Seq2[int, []string] {
 	return func(yield func(int, []string) bool) {
-		open := ""
+		open, top := "", strings.Count(atTop.FindString(strings.Join(lines, "")), "\n")
 		for i, line := range lines {
-			if start := strings.TrimLeft(line, " "); start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
+			if start := strings.TrimLeft(line, " "); i < top || start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
 				continue // as most are, and the patterns take long for many lines
 			}
 			if mark := fence.FindStringSubmatch(line); mark != nil {

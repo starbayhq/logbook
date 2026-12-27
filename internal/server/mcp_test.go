@@ -238,8 +238,8 @@ func TestAgentKeepsLineEnds(t *testing.T) {
 }
 
 func TestAgentFindsHeadings(t *testing.T) {
-	c := start(t, map[string]string{"h.md": "# C#\n\nx\n\n## Two ##\n\n```code``` start\n\n# Three\n\n```go\n``` no end\n# Not one\n```\n\n# Four\nend\n"}).agent(Agent{})
-	for heading, want := range map[string]string{"C#": "lines 1 to 8 of", "Two": "lines 5 to 8 of", "Three": "lines 9 to 15 of", "Not one": `"C#" "Two" "Three" "Four"`} {
+	c := start(t, map[string]string{"h.md": "---\n# Not here\n---\n# C#\n\nx\n\n## Two ##\n\n```code``` start\n\n# Three\n\n```go\n``` no end\n# Not one\n```\n\n# Four\nend\n"}).agent(Agent{})
+	for heading, want := range map[string]string{"C#": "lines 4 to 11 of", "Two": "lines 8 to 11 of", "Three": "lines 12 to 18 of", "Not one": `["C#" "Two" "Three" "Four"]`} {
 		if text, _ := c.try("read", m{"paths": []string{"h.md"}, "heading": heading}); !strings.Contains(text, want) {
 			t.Errorf("%s: %s", heading, text)
 		}
@@ -249,7 +249,7 @@ func TestAgentFindsHeadings(t *testing.T) {
 		t.Fatalf("%q", text)
 	}
 	// Reading on in a long section.
-	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": 7, "lines": 2}); !strings.Contains(text, "lines 7 to 8 of") || !strings.Contains(text, "use line 9.") || strings.Contains(text, "added") {
+	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": 10, "lines": 2}); !strings.Contains(text, "lines 10 to 11 of") || !strings.Contains(text, "use line 12.") || strings.Contains(text, "added") {
 		t.Fatal(text)
 	}
 	c.refused("Only append uses heading", "edit", m{"path": "h.md", "heading": "Two", "edits": []m{{"find": "end", "replace": "gone"}}})

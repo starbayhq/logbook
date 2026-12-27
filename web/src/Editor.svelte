@@ -21,7 +21,8 @@
     hidden: boolean
     /** The browser looks for words, and should find them in the field only. */
     finding: boolean
-    oninput: (text: string) => void
+    /** It says which note has this text now. */
+    oninput: (text: string) => string | null
     onfiles: (files: File[]) => void
     /** A link was pressed. The rest of its line comes along. */
     onlink: (text: string, after: string) => void
@@ -83,7 +84,7 @@
   function put(nextId: string | null, next: string, end: boolean) {
     const other = nextId !== shown
     if (other && hidden) away = true
-    if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
+    if (field.value === next && !other) { value = next; return }
     if (other && shown) places.set(shown, { text: value, start: field.selectionStart, end: field.selectionEnd, top: down })
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
@@ -264,7 +265,7 @@
 
   function typed(offer = false) {
     value = field.value
-    oninput(value)
+    shown = oninput(value) // the first words on a blank page make it a note
     look(offer)
   }
 

@@ -885,19 +885,20 @@ export class App {
     }, wait)
   }
 
-  type(text: string) {
+  type(text: string): string | null {
     this.typing = true
     clearTimeout(this.#typingTimer)
     this.#typingTimer = setTimeout(() => { this.typing = false }, 500)
     if (this.open) this.store.edit(this.open, text, this.page)
     else {
       this.#share('')
-      if (isBlank(text)) return
+      if (isBlank(text)) return null
       this.#sheet.id = this.store.create(freePath(this.#newPath(), this.store.paths()), text)
       this.#show(this.#sheet.id)
     }
     this.#wants()
     this.#sync.typed()
+    return this.open
   }
 
   /** Keeps files on this device and returns the links to them. They are sent

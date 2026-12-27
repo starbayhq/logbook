@@ -107,18 +107,13 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 		return nil
 	}
 	linked := noteLinks(notes, "")
-	called := map[string]int{}
-	if len(d.agent.Only) > 0 {
-		for _, n := range notes {
-			called[bareName(path.Base(n.Path))]++
-		}
-	}
 	top := map[string]int{}
 	last := 0
 	firstLink(found[0].Text, func(name, line string, number, at int) bool {
 		if number != last && len(pinStart.FindString(line)) == at+2 {
-			// An agent with some folders could make a note only to find out if another one with that name is pinned.
-			if p := linked(name, found[0].Path); p != "" && top[p] == 0 && called[bareName(path.Base(p))] < 2 {
+			// To an agent with some folders, only a link with the whole path counts, as the app writes it. What
+			// another one leads to depends on notes that are not for this agent to know.
+			if p := linked(name, found[0].Path); p != "" && top[p] == 0 && (len(d.agent.Only) == 0 || bareName(path.Clean(name)) == bareName(p)) {
 				top[p] = number
 			}
 		}

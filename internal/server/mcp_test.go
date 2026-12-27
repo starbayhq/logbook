@@ -1045,8 +1045,10 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 	if got := f.agent(Agent{}).do("search", m{"query": "tide"}); !strings.HasSuffix(got, "\n1: tide  Old.md  (now)\n") { // nothing looks like another note
 		t.Error(got)
 	}
-	// There is another Harbor, and it is not for this agent to know.
-	if got := listed(Agent{Name: "pier", Only: []string{"Projects"}}, m{}); got != "Projects/Harbor\n" {
+	// There is a pin of a note called Gone, and it is not for this agent to know.
+	pier := Agent{Name: "pier", Only: []string{"Projects"}}
+	f.agent(pier).do("write", m{"path": "Projects/Gone.md", "text": "x"})
+	if got := listed(pier, m{}); got != "Projects/Harbor, pinned\nProjects/Gone\n" {
 		t.Error(got)
 	}
 }

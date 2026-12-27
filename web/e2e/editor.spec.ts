@@ -564,6 +564,13 @@ test('a phone: list, page and Back', async ({ harbor }) => {
     const box = (await button.boundingBox())!
     expect(Math.min(box.height, box.width + 8), await button.textContent() ?? '').toBeGreaterThanOrEqual(39)
   }
+  await page.locator('.row').first().tap()
+  await page.setViewportSize({ width: 760, height: 393 }) // the phone is turned
+  const search = page.getByPlaceholder('Search all notes')
+  await search.tap()
+  await page.setViewportSize({ width: 393, height: 760 })
+  await expect(search).toBeVisible()
+  await expect(search).toBeFocused()
   expect(device.problems).toEqual([])
 })
 

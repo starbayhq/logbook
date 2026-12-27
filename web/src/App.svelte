@@ -68,13 +68,14 @@
   // When the window gets another width, whoever writes in the search goes on there, and else the note is in front.
   $effect(() => {
     const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
-    const behind = broad !== wide.current && (list ? !wide.current && last !== search : last === search)
+    const seeks = search && last === search, behind = broad !== wide.current && (list ? !touch && !wide.current && !seeks : seeks)
     broad = wide.current
-    if (touch || untrack(() => app.shared)) return
+    if (untrack(() => app.shared)) return
     if (behind) {
       app.toggleRail()
-      return void tick().then(() => stay?.())
+      return void tick().then(() => { if (seeks) search?.focus(); stay?.() }) // Chrome can have taken the keys out of it by now
     }
+    if (touch) return
     if (!list && !at?.closest('article, textarea')) app.focusEditor()
     else if (list && !wide.current && !at?.closest('aside')) toRow()
   })

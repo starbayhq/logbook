@@ -59,7 +59,10 @@ test('Delete moves what is chosen in the list to the trash', async ({ harbor }) 
   write(harbor)
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Garden/Beans.md')
-  await row(page, 'Peas').press('Delete')
+  await row(page, 'Peas').focus()
+  await page.getByRole('button', { name: 'Actions for Peas' }).press('Enter')
+  await page.keyboard.press('Escape') // the keys are at the row again
+  await page.keyboard.press('Delete')
   await expect(toast(page)).toContainText('Moved to trash')
   await expect(page.locator('.row[aria-current]')).toBeFocused() // the keys go on in the list
   await expect(row(page, 'Peas')).toHaveCount(0)

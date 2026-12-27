@@ -269,7 +269,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { app.visit(note.path); app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -283,23 +283,24 @@
   /** From the button, the right button of the mouse, a long press on Android or the menu key. */
   function rowMenu(event: MouseEvent, row: Row, name: string) {
     event.preventDefault()
-    const at = (event.target as Element).getBoundingClientRect() // Enter on the button has no place of its own
+    const from = event.target as Element, at = from.getBoundingClientRect() // Enter on the button has no place of its own
     spot = { row, name, x: event.clientX || at.left, y: event.clientY || at.bottom }
+    from.closest('li')!.querySelector<HTMLElement>('.row')!.focus() // the button is hidden by then, and the keys come back here
     show('row')
   }
 
   /** F2 and Delete do what they do in the menu of the row. */
-  async function rowKeys(event: KeyboardEvent, row: Row) {
+  function rowKeys(event: KeyboardEvent, row: Row) {
     const key = pressed(event)
     if (app.quick || key !== 'f2' && key !== 'delete') return
     event.preventDefault() // also if the row has no such command, or F2 would rename the open note
     if (event.repeat) return
     spot = { ...spot, row }
-    await forRow.find(one => one.keys === key)?.run()
-    if (row.note) keepKeys() // not after a folder, which can take a while, or one more Delete would hit the open note
+    forRow.find(one => one.keys === key)?.run()
   }
 
-  /** The row that had the keys may be gone, and the one of its note far down where no row is yet. */
+  /** The row that had the keys may be gone, and the one of its note far down where no row is yet. This is not for
+   *  a folder, which can take a while, or one more Delete would hit the open note. */
   function keepKeys() {
     flushSync()
     if (document.activeElement === document.body) (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()

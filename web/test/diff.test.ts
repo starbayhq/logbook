@@ -107,7 +107,7 @@ test('two changes of one text', () => {
     // Two amounts went up, and one says now what the other one said, or what the one above it says.
     ['## A\n- [ ] Pay 9\n- [ ] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [x] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [ ] Pay 9\n## B\n- [ ] Pay 8', null],
     ...[['## A', '## B'], ['A:', 'B:']].map(([a, b]) => ['[ ] Pay 125 50', '[x] Pay 125 50', '[ ] Pay 200 125'].map(way => way.replace(/^(...) Pay (\d+) (\d+)/, `${a}\n- $1 Pay $2\n${b}\n- [ ] Pay $3`)).concat(null!) as [string, string, string, null]),
-    ...[['$1,000', '$1,025', '$975'], ['Dec 31', 'Dec 24', 'Jan 7'], ['Friday', 'Thursday', 'Monday']].map(([a, b, c]) => [`## A\n- [ ] ${a}\n## B\n- [ ] ${b}`, `## A\n- [x] ${a}\n## B\n- [ ] ${b}`, `## A\n- [ ] ${c}\n## B\n- [ ] ${a}`, null] as const),
+    ...[['$1,000', '$1,025', '$975'], ['Dec 31', 'Dec 24', 'Jan 7'], ['Due Friday', 'Due Thursday', 'Due Monday'], ['Jo pays in May', 'Kim pays in June', 'Max pays in July']].map(([a, b, c]) => [`## A\n- [ ] ${a}\n## B\n- [ ] ${b}`, `## A\n- [x] ${a}\n## B\n- [ ] ${b}`, `## A\n- [ ] ${c}\n## B\n- [ ] ${a}`, null] as const),
     ['## A\n- [ ] Call Ada\n## B\n- [ ] Buy milk', '## A\n- [x] Call Ada\n## B\n- [ ] Buy milk', '## A\n- [ ] Buy milk\n## B\n- [ ] Call Ada', '## A\n- [ ] Buy milk\n## B\n- [x] Call Ada'], // and here the words tell
     // So nobody is asked in the middle of a word, or in a new task, when something comes below it.
     ['- Eg', '- Eggs\n- b', '- Eg\n  theirs', '- Eggs\n  theirs\n- b'], ['- a\n- [ ] ', '- a\n- [ ] b', '- a\n- [ ] \ntheirs', '- a\n- [ ] b\ntheirs'],

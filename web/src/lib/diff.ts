@@ -243,7 +243,7 @@ const fits = (deep: number[], above: number[]) => !above.some(one => one < (begi
 
 /** Two prices went up, and one says now what the other one said. If a line is below another heading, item or name than before, this finds the
  *  lines that are new where it was and most of it. Then each of them can be that line, and what says the same can be another one.
- *  A price or a day has no words of its own. So any other one there will do, if this one also took the place of a line that is gone. */
+ *  Half of it is enough if this one also took the place of a line that is gone, and any other one for a price or a day, which has no words of its own. */
 function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
   const numbers = new Map<string, number>(), number = (line: string, below: number) => { const name = `${below}\n${unticked(line)}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
   const [had, has] = [old, next].map((lines, n, both) => {
@@ -256,8 +256,8 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
   const come = Map.groupBy(next.keys(), i => count(number(next[i], has[i]), -1) > 0 || isBlank(next[i]) ? -1 : has[i]) // also a second one that says the same
   const gone = new Set(had.filter((_, i) => !isBlank(old[i]) && left.get(own[i])! > 0)) // what lost a line
   return (at, to) => had[at] === has[to] ? [] : (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
-    const [line, now] = [old[at], next[i]].map(text => unticked(text).replace(/\d+/g, '0').match(/[\p{L}\p{M}\p{N}]+/gu) ?? []), [head, tail] = ends(line, now)
-    return (head + tail) * 2 > line.length || gone.has(has[to]) && [line, now].every(words => words.filter(word => word !== '0').length < 2)
+    const [line, now]: string[][] = [old[at], next[i]].map(text => unticked(text).replace(/\d+/g, '0').match(/[\p{L}\p{M}\p{N}]+/gu) ?? []), [head, tail] = ends(line, now), half = line.length / 2
+    return head + tail > half || gone.has(has[to]) && (line.filter(word => now.includes(word)).length >= half || [line, now].every(words => words.filter(word => word !== '0').length < 2))
   })
 }
 

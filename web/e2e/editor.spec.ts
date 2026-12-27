@@ -5,8 +5,7 @@ import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, read
 import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('2 + 12 * 3 =\n67 miles to km\n2026-09-03\nlast')
   await expect(page.locator('.hint')).toHaveText(['38', '107.83 km'])
   await expect(status(page)).toHaveText('Synced')
@@ -46,8 +45,7 @@ test('the number of words follows the writing and the open note', async ({ harbo
 })
 
 test('keys', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('- [ ] one\ntwo\n')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n- [ ] ')
   await page.keyboard.press('Enter')
@@ -145,8 +143,7 @@ test('keys', async ({ harbor }) => {
 })
 
 test('a list ends with an empty line, several tasks change together, and code stays as it is typed', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   for (const last of ['1. a', '- a\n  - [ ] b']) {
     await field(page).fill(last + '\n')
     await page.keyboard.press('ArrowLeft')
@@ -215,8 +212,7 @@ test('a list ends with an empty line, several tasks change together, and code st
 })
 
 test('a quick box', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('[] milk')
   await expect(field(page)).toHaveValue('- [ ] milk')
   await page.keyboard.press('Enter')
@@ -232,8 +228,7 @@ test('a quick box', async ({ harbor }) => {
 test('names of notes after [[', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Garden/Crew.md', 'Bees\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const note = page.getByLabel('Note', { exact: true })
   const names = page.getByRole('option')
   await newNote(page)
@@ -299,8 +294,7 @@ test('names of notes after [[', async ({ harbor }) => {
 })
 
 test('the menu', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const menu = page.getByRole('dialog', { name: 'Commands' })
   await page.keyboard.type('first note')
   await newNote(page)
@@ -353,8 +347,7 @@ test('the menu', async ({ harbor }) => {
 })
 
 test('the browser finds words in the note only, and the search has a key of its own', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('the harbor')
   const list = page.locator('aside')
   await page.evaluate(() => addEventListener('keydown', event => { document.title = String(event.defaultPrevented) }))
@@ -436,8 +429,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
 })
 
 test('the painted copy lies exactly behind the text', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const texts = SAMPLE.map(([, , text]) => text)
   texts.push('# ' + 'wide heading words '.repeat(30) + '\n\n**' + 'bold words that wrap '.repeat(20) + '**\n' + 'x'.repeat(400) + '\n\ttab\n\n\n')
   texts.push('日本語のテキスト **太字の日本語** and 🙂 **🙂 bold** _नमस्ते_\n'.repeat(20))
@@ -466,8 +458,7 @@ test('the painted copy lies exactly behind the text', async ({ harbor }) => {
 
 test('composing Japanese, and the words an Android keyboard composes', async ({ harbor }) => {
   test.skip(safari, 'only Chrome can compose for a test')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const devtools = await laptop.context.newCDPSession(page)
   const compose = (text: string) => devtools.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
   await field(page).focus()
@@ -643,8 +634,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   harbor.write('Long.md', '# Long\n\n' + Array.from({ length: 300 }, (_, i) => `## Year ${1700 + i}\n\nThe **harbor** in ${1700 + i} was [[Crew|busy]]. ${'It rained for days. '.repeat(i % 7)}\n`).join('\n'))
   copyFileSync('public/icons/icon-192.png', join(harbor.notes, 'map.png'))
   harbor.write('Map.md', '# Map\n\n' + 'Near.\n\n'.repeat(30) + '![[map.png]]\n\n| Pier |\n| --- |\n| Blue |\n\n' + 'Far away.\n\n'.repeat(80))
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.goto('/note/Long.md')
   const heading = page.locator('article').getByRole('heading', { name: 'Year 1850' })
   const line = page.locator('.paint').getByText('Year 1850')
@@ -774,8 +764,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
   harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
   const HEADINGS = ['Long', 'Lights', 'lights!', '1. The old pier', 'Ropes', 'Crew']
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Long.md')
+  const { laptop, page } = await harbor.signedIn('/note/Long.md')
   const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
   /** How far below the bar at the top it is. The last pixel is not the same in every browser. */
   const below = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top - document.querySelector('main > header')!.getBoundingClientRect().bottom)
@@ -933,8 +922,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   harbor.write('assets/pier at dawn.png', 'x')
   harbor.write('assets/old/pier plan.pdf', 'x')
   const { go } = hold(harbor, '/api/files')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   const names = page.getByRole('option')
   await newNote(page)
@@ -978,8 +966,7 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
 
 test('names after [[ that was typed before all notes were read', async ({ harbor }) => {
   harbor.write('Pier.md', 'x\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('At the pier')
   await expect(status(page)).toHaveText('Synced')
   await holdNotes(page)
@@ -1080,8 +1067,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   harbor.write('Projects/Harbor.md', 'Ask [[Crew]] about [[Tiles and colours#Blue]], [[Garden/Bees]] and [[a:b]].\n')
   harbor.write('Projects/Crew.md', 'They know.\n')
   harbor.write('Garden/Plan.md', 'Dig.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const link = (name: string) => page.locator('article').getByRole('link', { name })
   const make = page.locator('.toast').getByRole('button', { name: 'Make it' })
   await page.goto('/note/Projects/Harbor.md')
@@ -1139,8 +1125,7 @@ test('chosen words in a log become a note, and a link takes their place', async 
   const LOG = 'Logs/2026-12-01-080000.md'
   harbor.write(LOG, 'Fog until ten.\n\n## Fuel pump #2\n\nIt leaks. Order a seal.\n\nHome by six.\n')
   harbor.write('Old/Home by six.md', 'Years ago.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/log')
+  const { laptop, page } = await harbor.signedIn('/log')
   await expect(field(page)).toHaveValue(/^Fog/)
   await command(page, 'v')
   await expect(page.locator('.toast')).toHaveText('Choose the words first.')
@@ -1179,8 +1164,7 @@ test('chosen words in a log become a note, and a link takes their place', async 
 test('a copy of a note, to go on from', async ({ harbor }) => {
   harbor.write('Trips/Packing.md', '# Packing\n\n- [ ] Rope\n')
   harbor.write('Old/Packing-2.md', 'See [[Packing-2]]\n') // it keeps the links to it
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Trips/Packing.md')
+  const { laptop, page } = await harbor.signedIn('/note/Trips/Packing.md')
   await command(page, 'c')
   await page.getByRole('button', { name: 'Cancel' }).click() // and there is none
   await command(page, 'c')
@@ -1263,8 +1247,7 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
 test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
   harbor.write('Home.md', 'See [[Crew#Night watch: 100%]] or [[Crew#Day watch|the day]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Home.md')
+  const { laptop, page } = await harbor.signedIn('/note/Home.md')
   const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').first().click({ modifiers: ['Control'] })])
   await expect(other.getByRole('heading', { name: 'Night watch' })).toBeInViewport()
   expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
@@ -1274,8 +1257,7 @@ test('a link to a place in a note leads there in a window of its own too', async
 })
 
 test('the settings have a section for each thing, and Esc goes one step back', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const tab = (name: string) => page.getByRole('tab', { name })
   await page.keyboard.press('Control+,')
   await expect(tab('General')).toBeFocused()
@@ -1301,8 +1283,7 @@ test('the settings have a section for each thing, and Esc goes one step back', a
 })
 
 test('Esc waits for the key of a new agent, and closing the settings leaves none behind', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.press('Control+,')
   await page.getByRole('tab', { name: 'Agents' }).click()
   await page.getByRole('button', { name: 'Add an agent…' }).click()
@@ -1482,8 +1463,7 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
   harbor.write('Pier.md', '# Pier\n\n![[Boats]]\n\n![Boats](Trip(2)/Boats-1.png)\n\n[[Boats-2.png]]\n\n[Photo](Trip(2)/Boats-3.png "Boats") [Photo]( <Trip 2/Boats 4.png> )\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn\nBoats are near.\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
   harbor.write('Boats.md', 'Two boats\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const read = page.locator('article')
   await expect(field(page)).toBeFocused()
   await page.locator('.row', { hasText: 'an entry' }).click()
@@ -1566,8 +1546,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   for (const [i, name] of ['Wide.md', 'Boxes.md'].entries()) utimesSync(join(harbor.notes, name), i, i)
   harbor.write(path, text)
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })
   const task = dialog.getByRole('checkbox', { name: 'Call Sam' })
   const open = async () => { await command(page, 'x'); await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused() }

@@ -15,8 +15,7 @@ async function rename(page: Page, to: string) {
 test('a note gets a name and a folder, and stays the same note', async ({ harbor }) => {
   harbor.write(ENTRY, 'Fog until ten\nThe horn works again\n')
   harbor.write('Projects/Harbor.md', 'x\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('!')
   await page.keyboard.press('ArrowUp')
   const caret = () => field(page).evaluate(node => (node as HTMLTextAreaElement).selectionStart)
@@ -63,8 +62,7 @@ test('names that are refused', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'one\n')
   harbor.write('Projects/Crew.md', 'two\n')
   harbor.write('Letters/list.txt', 'not a note\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await page.getByRole('button', { name: /^.*Crew/ }).first().click()
   await page.keyboard.press('F2')
   for (const [to, why] of [
@@ -85,8 +83,7 @@ test('names that are refused', async ({ harbor }) => {
 
 test('without a connection', async ({ harbor }) => {
   harbor.write(ENTRY, 'known\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.wire = 'cut'
   await field(page).press('Control+End')
   await page.keyboard.type(' and more')
@@ -114,8 +111,7 @@ test('without a connection', async ({ harbor }) => {
 test('the file was moved, but the answer got lost', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   harbor.write('Projects/Plan.md', 'See [[2026-12-01-080000]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('one')
   harbor.wire = 'lose answers'
   await rename(page, 'Projects/One')
@@ -141,8 +137,7 @@ test('the file was moved, but the answer got lost', async ({ harbor }) => {
 
 test('the app is closed before it hears that a move worked, and there are unsent words', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   harbor.wire = 'lose answers'
   await rename(page, 'Projects/One')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -162,8 +157,7 @@ test('the app is closed before it hears that a move worked, and links lead to th
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   harbor.write('Projects/Plan.md', 'See [[2026-12-01-080000]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
   await rename(page, 'Projects/One')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -281,8 +275,7 @@ test('a move without an answer is settled before the next one', async ({ harbor 
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Plan.md', 'See [[Crew]]\n')
   harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Crew.md')
+  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -348,8 +341,7 @@ for (const after of ['a start', 'nothing, as another window is open']) test(`ano
   test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Home.md', '[[Crew]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Crew.md')
+  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
   let go = () => {}, asked = () => {}
   const held = new Promise<void>(resolve => { go = resolve }), begun = new Promise<void>(resolve => { asked = resolve })
   await page.route('**/api/notes', async route => { asked(); await held; await route.continue() })
@@ -375,8 +367,7 @@ test('another name for a note or a folder that has moved after all', async ({ ha
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Old/Plan.md', 'x\n')
   harbor.write('Home.md', '[[Crew]] and [[Old/Plan]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Crew.md')
+  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -419,8 +410,7 @@ test('two moves right after each other, and both have their links', async ({ har
 test('a move that never reached the server is forgotten', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const unchanged = () => page.waitForResponse(answer => answer.url().endsWith('/api/notes') && answer.status() === 304)
   await page.route('**/api/move', route => route.abort(), { times: 1 })
   await rename(page, 'Projects/One')
@@ -443,8 +433,7 @@ test('a move that never reached the server is forgotten', async ({ harbor }) => 
 test('trying again after a lost answer', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   // Nothing else gets to look at the list in between.
   await page.route('**/api/move', async route => { await route.fetch(); await route.abort() }, { times: 1 })
   await page.keyboard.press('F2')
@@ -534,8 +523,7 @@ test('another device has unsent words in the note under its old name', async ({ 
 
 test('a note with two versions is not renamed until one is chosen', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.wire = 'cut'
   await field(page).press('Control+End')
   await page.keyboard.type(' mine')
@@ -555,8 +543,7 @@ test('a note with two versions is not renamed until one is chosen', async ({ har
 
 test('renaming does not take another note that has the same text', async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await page.keyboard.press('F2')
   await name(page).fill('Archive/Monday')
@@ -587,8 +574,7 @@ test('links in other notes go along', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'See [[Crew]] and [[Projects/Crew#Names|the crew]].\n')
   harbor.write('Garden/Beans.md', 'Ask [them](../Projects/Crew.md)\r\n\r\n```\r\n[[Crew]]\r\n```\r\n')
   harbor.write('Garden/Peas.md', 'Nothing about `[[Crew]]`.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Projects/Crew.md')
+  const { page } = await harbor.signedIn('/note/Projects/Crew.md')
   await page.keyboard.press('F2')
   await expect(dialog(page).getByText('2 other notes link to this one. Update the links.')).toBeVisible()
   await expect(dialog(page).getByRole('checkbox')).toBeChecked()
@@ -628,8 +614,7 @@ test('a note that goes to another folder still shows the same pictures and files
     for (const name of ['map', 'map%20a', 'map a']) harbor.write(`${place}/${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>${name.slice(3)}map of ${place}</title></svg>`)
     harbor.write(`${place}/plan.zip`, 'plan of ' + place)
   }
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/A/a.md')
+  const { laptop, page } = await harbor.signedIn('/note/A/a.md')
   const before = ['map of A', 'map of A', 'plan of A', 'plan of A', 'map of A', 'map of A', '20amap of A']
   expect(await shows(page)).toEqual(before)
   // The box is about the links in other notes.
@@ -651,8 +636,7 @@ test('a note that goes to another folder still shows the same pictures and files
 test('a note shows its pictures from where it is now, also if its text stays the same', async ({ harbor }) => {
   harbor.write('A/a.md', '![](map.svg)\n')
   for (const [file, place] of [['A/map.svg', 'A'], ['map.svg', 'all']]) harbor.write(file, `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>map of ${place}</title></svg>`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/A/a.md')
+  const { page } = await harbor.signedIn('/note/A/a.md')
   expect(await shows(page)).toEqual(['map of A'])
   await page.locator('.row[title="A"]').press('F2')
   await page.getByRole('textbox', { name: /^Folder/ }).fill('B')
@@ -664,8 +648,7 @@ test('a note shows its pictures from where it is now, also if its text stays the
 test('without a connection, a new note only leaves its folder if that cannot change what it shows', async ({ harbor }) => {
   harbor.write(ENTRY, 'known\n')
   harbor.write('Projects/map.png', 'x')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await wake(page)
   await expect(page.locator('.sync')).toContainText('No connection')
@@ -695,8 +678,7 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   harbor.write('trash/Projects/Harbor.md', 'what was there before an agent came\n')
   harbor.write('trash/' + ENTRY, 'Fog until ten\nand then sun\n')
   harbor.write('Logs/trash/2026-11-01-080000.md', 'from JotDown\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   const trash = page.getByRole('tabpanel', { name: 'Trash' })
   await newNote(page)
   await page.keyboard.type('gone in a moment')

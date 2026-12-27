@@ -11,8 +11,7 @@ function listed(page: Page): number[] {
 }
 
 test('an entry becomes a file', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('Harbor launch moved to Friday\nAsk Sam')
   await expect(status(page)).toHaveText('Synced')
   const [file] = harbor.files()
@@ -25,8 +24,7 @@ test('an entry becomes a file', async ({ harbor }) => {
 })
 
 test('visiting makes no files', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await newNote(page)
   await page.keyboard.type('x')
   await page.keyboard.press('Backspace')
@@ -77,8 +75,7 @@ test('writing without a connection, and the app is killed', async ({ harbor }) =
 test('closing before a full device can say no warns about the last words', async ({ harbor }) => {
   test.skip(safari, 'WebKit does not show a beforeunload dialog here.')
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await field(page).click()
   const left = Promise.race([
     page.waitForEvent('dialog').then(async dialog => { await dialog.dismiss(); return dialog.type() }),
@@ -97,8 +94,7 @@ test('closing before a full device can say no warns about the last words', async
 })
 
 test('the last letters are there when the page goes away while they are typed', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   let all = ''
   // Before the first write, in the middle of one, and after it.
   for (const pause of [0, 1, 3, 8, 20, 60]) {
@@ -122,8 +118,7 @@ test('the last letters are there when the page goes away while they are typed', 
 })
 
 for (const hidden of [false, true]) test(`words typed before all notes were read are ${hidden ? 'sent when the window is hidden by then' : 'there when the page goes away'}`, async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('One')
   await expect(status(page)).toHaveText('Synced')
   await holdNotes(page)
@@ -149,8 +144,7 @@ for (const hidden of [false, true]) test(`words typed before all notes were read
 })
 
 test('what a window left does not come back over what was written later', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('One')
   await expect(status(page)).toHaveText('Synced')
   await page.evaluate(() => {
@@ -206,8 +200,7 @@ test('what a window left while the device was full becomes one note, and only on
 })
 
 test('what a window left and nobody can read does not keep Logbook from starting', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.evaluate(() => ['{', 'null', '[{"id":"a","text":"x"}]'].forEach((value, i) => localStorage.setItem('logbook.left.' + i, value)))
   await page.reload()
   await page.locator('main').waitFor()
@@ -227,8 +220,7 @@ test('a proxy that changes every tag does not keep a device asking', async ({ ha
 
 test('a change that was undone before this device asked for it does not end the waiting', async ({ harbor }) => {
   const key = harbor.agent('pilot')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   const names = page.locator('.row .name')
   await expect.poll(() => harbor.waits).toBe(1)
   const { asked, go } = hold(harbor, '/api/notes')
@@ -248,8 +240,7 @@ test('a change that was undone before this device asked for it does not end the 
 })
 
 test('the server saves, but its answers get lost', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.wire = 'lose answers'
   await page.keyboard.type('one')
   await expect.poll(() => harbor.files().length).toBe(1)
@@ -420,8 +411,7 @@ for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('th
 })
 
 test('signed out from the server while writing', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('one')
   await expect(status(page)).toHaveText('Synced')
   harbor.newKey()
@@ -441,8 +431,7 @@ test('signed out from the server while writing', async ({ harbor }) => {
 })
 
 test('the clock goes back while the server takes long', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const save = hold(harbor, '/api/save')
   await page.keyboard.type('One')
   await save.asked
@@ -461,8 +450,7 @@ test('the clock goes back while the server takes long', async ({ harbor }) => {
 test('a note that the server cannot write holds up no other', async ({ harbor }) => {
   harbor.write('Shut/Plan.md', 'one\n')
   harbor.write('Shut/Old.md', 'old\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Shut/Plan.md')
+  const { laptop, page } = await harbor.signedIn('/note/Shut/Plan.md')
   await page.keyboard.press('Control+e')
   const shut = join(harbor.notes, 'Shut')
   chmodSync(shut, 0o555) // somebody made it with sudo
@@ -498,8 +486,7 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
 test('a note that the server takes after all does not keep its folder from the trash', async ({ harbor }) => {
   harbor.write('Shut/Plan.md', 'one\n')
   harbor.write('Home.md', 'home\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Shut/Plan.md')
+  const { laptop, page } = await harbor.signedIn('/note/Shut/Plan.md')
   await page.keyboard.press('Control+e')
   const shut = join(harbor.notes, 'Shut')
   chmodSync(shut, 0o555)
@@ -522,8 +509,7 @@ test('a note that the server takes after all does not keep its folder from the t
 test('a new list that was taken over only in part is asked for again, also if the old one is back', async ({ harbor }) => {
   harbor.write('One.md', 'one\n')
   harbor.write('Two.md', 'two\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/One.md')
+  const { laptop, page } = await harbor.signedIn('/note/One.md')
   const aside = join(harbor.dir, 'aside')
   mkdirSync(aside)
   harbor.before = path => { if (path === '/api/read') harbor.cut() }
@@ -544,8 +530,7 @@ test('a new list that was taken over only in part is asked for again, also if th
 test('a folder that the server cannot read holds up nothing, and its notes stay here', async ({ harbor }) => {
   harbor.write('Dark/Deep/Plan.md', 'the plan\n')
   harbor.write('Home.md', 'home\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Dark/Deep/Plan.md')
+  const { laptop, page } = await harbor.signedIn('/note/Dark/Deep/Plan.md')
   const dark = join(harbor.notes, 'Dark')
   chmodSync(dark, 0)
   try {
@@ -568,8 +553,7 @@ test('a folder that the server cannot read holds up nothing, and its notes stay 
 test('a note went to the trash while the clock was a month ahead', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'one\n')
   harbor.write('Logs/2026-12-01-090000.md', 'two\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.evaluate(() => {
     const now = Date.now
     Object.assign(window, { now })
@@ -590,8 +574,7 @@ test('a note went to the trash while the clock was a month ahead', async ({ harb
 
 test('the trash, and taking it back', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'older\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await newNote(page)
   await page.keyboard.type('newer')
   await expect(status(page)).toHaveText('Synced')
@@ -672,8 +655,7 @@ for (const lost of [false, true]) test(`writing in one window while the other mo
 
 for (const how of ['the server puts it there', 'the server puts it there and the answer gets lost', 'the server never hears of it']) test(`Undo of the trash while ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const { asked, go } = hold(harbor, '/api/trash')
   await command(page, 'd')
   await expect(page.getByText('Moved to trash')).toBeVisible()
@@ -723,8 +705,7 @@ test('more is written while the last words are saved for the trash', async ({ ha
 test('a text that is too large is made short while the server looks at it', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const { promise: held, resolve: go } = Promise.withResolvers<void>()
   let asked = false
   await page.route('**/api/save', async route => {
@@ -743,8 +724,7 @@ test('a text that is too large is made short while the server looks at it', asyn
 
 test('two devices move a note to the trash, and one had written in it', async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await field(page).fill('new words')
   await expect(status(page)).toHaveText('Saved on device')
@@ -775,8 +755,7 @@ test('two devices move a note to the trash, and one had written in it', async ({
 
 test('unsent words do not go into another note that begins with the same text', async ({ harbor }) => {
   harbor.write(ENTRY, '# Daily template\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await field(page).fill('# Daily template\nNotes for Monday')
   await expect(status(page)).toHaveText('Saved on device')
@@ -821,8 +800,7 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
 
 for (const how of ['the answer arrives late', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('intermediate')
   await asked
@@ -848,8 +826,7 @@ for (const how of ['the answer arrives late', 'the answer gets lost', 'the answe
 
 for (const how of ['changed', 'removed']) test(`typing the old text again while the owner is asked about a note that was ${how} elsewhere`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await field(page).fill('mine')
   await expect(status(page)).toHaveText('Saved on device')
@@ -880,8 +857,7 @@ for (const how of ['changed', 'removed']) test(`typing the old text again while 
 
 for (const lost of [false, true]) test(`a note that is emptied during a save goes to the trash with its last words${lost ? ', also if the answer gets lost' : ''}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('original and new words')
   await asked
@@ -1025,8 +1001,7 @@ test('another program takes a note out of the trash before this device looks', a
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   harbor.write('Logs/2026-12-02-080000.md', 'two\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.route('**/api/trash', async route => {
     const answer = await route.fetch()
     renameSync(join(harbor.notes, 'trash', ENTRY), join(harbor.notes, ENTRY)) // so the list is the one from before
@@ -1048,8 +1023,7 @@ test('another program takes a note out of the trash before this device looks', a
 
 test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('one')
   for (const [file, why] of [['x'.repeat(2_100_000), 'over 2 MB'], [Buffer.from([0xe9, 0x74, 0xe9]), 'not in UTF-8']] as const) {
     writeFileSync(join(harbor.notes, ENTRY), file)
@@ -1071,8 +1045,7 @@ test('a draft in the trash that the server never takes can be saved under anothe
   harbor.write('Logs/2026-11-01-080000.md', 'older\n')
   utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1, 1)
   harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('original')
   harbor.cut()
   await field(page).fill('last words')
@@ -1096,8 +1069,7 @@ test('a draft in the trash that the server never takes can be saved under anothe
 
 test('a note is only said to have moved to a place that still has its old text', async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   harbor.cut()
   await field(page).fill('mine')
   await expect(status(page)).toHaveText('Saved on device')
@@ -1123,8 +1095,7 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
     CacheStorage.prototype.open = function (name) {
       return registration.active ? Promise.reject(new TypeError('Internal error')) : open.call(this, name)
     }\n${body}`
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   await page.goto('/log')
   await expect(field(page)).toBeFocused()
@@ -1135,8 +1106,7 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
 })
 
 test('a new version of the app arrives while a note is not synced', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next')
     : path === '/index.html' ? body.replace('<title>Logbook</title>', '<title>Logbook</title><meta name="next">') : body
@@ -1158,8 +1128,7 @@ test('a new version of the app arrives while a note is not synced', async ({ har
 })
 
 test('the address has another notebook', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('mine')
   await expect(status(page)).toHaveText('Synced')
   // The same sessions, but another vault.
@@ -1232,8 +1201,7 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
 
 test('a device that was closed only hears what changed since', async ({ harbor }) => {
   for (let i = 0; i <= 100; i++) harbor.write(i + '.md', `Note ${i}\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const heard = listed(page)
   await page.goto('about:blank')
   harbor.write('1.md', 'changed\n')
@@ -1263,8 +1231,7 @@ test('a device that was closed only hears what changed since', async ({ harbor }
 
 test('a file that another program changes shows up by itself', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await expect.poll(() => harbor.waits).toBe(1)
   harbor.write('Logs/2026-12-01-080000.md', 'from an editor\n')
   await expect(field(page)).toHaveValue('from an editor')
@@ -1300,8 +1267,7 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
 
 test('waiting starts again after a cut and after a restart', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await expect.poll(() => harbor.waits).toBe(1)
   let asked = 0
   page.on('request', () => { asked++ })
@@ -1578,8 +1544,7 @@ test('a note put back just after the device asked for it is still downloaded', a
     if (++reads === 1) renameSync(file, file + '.away')
     else if (reads === 2) renameSync(file + '.away', file)
   }
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/' + ENTRY)
+  const { laptop, page } = await harbor.signedIn('/note/' + ENTRY)
   expect(await kept(page)).toEqual([ENTRY, 'Other.md'])
   await laptop.readyOffline()
   harbor.cut()

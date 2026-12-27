@@ -43,8 +43,7 @@ async function paste(page: Page, kinds: ('text' | 'picture')[], text = 'pasted\n
 }
 
 test('a picture is pasted', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('Look: ')
   await paste(page, ['picture'])
   await expect(field(page)).toHaveValue(/^Look: \n\[\[\d{4}-\d\d-\d\d-\d{6}-[0-9a-z]{4}\.png\]\]\n$/)
@@ -81,8 +80,7 @@ test('Esc in the small window waits for a file that was just pasted', async ({ h
 })
 
 test('text is pasted as it is, and an address gives words a link', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('one two')
   for (const kinds of [['text'], ['text', 'picture']] as const) { // a table brings a picture of itself
     await page.keyboard.press('Control+Shift+ArrowLeft')
@@ -105,8 +103,7 @@ test('text is pasted as it is, and an address gives words a link', async ({ harb
 })
 
 test('a PDF is dropped, and then several files', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('Papers')
   await dropOn(page, '.row', { name: 'lost.zip', type: 'application/zip', text: 'zip' }) // a row is no place for it
   await drop(page, { name: 'Invoice [2026].pdf', type: 'application/pdf', text: '%PDF-1.7 made up' })
@@ -166,8 +163,7 @@ const loads = (page: Page, src: string) => page.evaluate(src => new Promise<bool
 }), src)
 
 test('a picture is shown before it is sent', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   harbor.wire = 'cut'
   await paste(page, ['picture'])
   await expect(field(page)).toHaveValue(/png/)
@@ -202,8 +198,7 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
 
 test('a file arrives, but the answer gets lost', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   let tries = 0
   await page.route(/api\/file/, async route => {
     if (tries++) return route.continue()
@@ -221,8 +216,7 @@ test('a file arrives, but the answer gets lost', async ({ harbor }) => {
 
 test('a slow or refused file holds nothing up', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const { promise: held, resolve: release } = Promise.withResolvers<void>()
   await page.route(/api\/file.*slow/, async route => { await held; await route.continue() })
   await page.route(/api\/file.*refused/, route => route.fulfill({ status: 413, body: 'a proxy says no' }))
@@ -257,8 +251,7 @@ test('a slow or refused file holds nothing up', async ({ harbor }) => {
 })
 
 test('there is no room for a file', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('before')
   await page.evaluate(() => { IDBObjectStore.prototype.add = () => { throw new DOMException('No room', 'QuotaExceededError') } })
   await drop(page, { name: 'big.zip', type: '', text: 'x' })
@@ -271,8 +264,7 @@ test('there is no room for a file', async ({ harbor }) => {
 for (const words of ['newer\n', '']) test('another note is opened before the file ' + (words ? 'is stored' : 'on a blank page is stored'), async ({ harbor }) => {
   const older = 'Logs/2026-12-01-080000.md'
   harbor.write(older, 'older\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await newNote(page)
   await page.keyboard.type(words.trim())
   const read = await holdFile(page)
@@ -287,8 +279,7 @@ for (const words of ['newer\n', '']) test('another note is opened before the fil
 })
 
 test('the largest file', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const sent: string[] = []
   page.on('request', request => { if (request.method() === 'POST') sent.push(new URL(request.url()).pathname) })
   await page.evaluate(() => {

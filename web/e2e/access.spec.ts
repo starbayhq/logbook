@@ -72,8 +72,7 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
   harbor.write(ENTRY, lines('the old') + '\n')
   harbor.write('Logs/2026-11-01-080000.md', 'another one\n')
   utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1e9, 1e9) // the list has it below
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await review(harbor, page)
   await page.getByRole('button', { name: 'Show what differs' }).press('Enter')
   const both = page.getByRole('region', { name: 'What differs' })
@@ -120,8 +119,7 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
 
 test('the arrows reach every command in the menu of a row', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'x\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await page.locator('.row', { hasText: 'Projects' }).click({ button: 'right' })
   const commands = page.getByRole('dialog', { name: 'Actions for Projects' }).getByRole('button')
   await expect(commands).toHaveCount(4)
@@ -241,8 +239,7 @@ test('the browser does not promise to keep the notes', async ({ harbor }) => {
 
 test('a note that was too much for the browser does not open by itself again', async ({ harbor }) => {
   harbor.write('Harbor.md', 'words\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Harbor.md')
+  const { page } = await harbor.signedIn('/note/Harbor.md')
   // The page stops before the note is laid out, and cannot say that it goes.
   await page.addInitScript(() => {
     Object.defineProperty(HTMLBodyElement.prototype, 'offsetHeight', { value: 0 })
@@ -284,8 +281,7 @@ test('Enter tries all notes before making a log', async ({ harbor }) => {
 
 test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('paint the boat')
   await expect(page.getByText('Press Enter to make it a new note.')).toBeVisible()
@@ -299,8 +295,7 @@ test('Back leads to the note with the link that was followed', async ({ harbor }
   harbor.write('Projects/Crew.md', 'They know [[Pier]].\n')
   harbor.write('Projects/Pier.md', 'The end.\n')
   harbor.write(ENTRY, 'See [[Harbor]]\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.keyboard.press('Control+e')
   await page.locator('article a', { hasText: 'Harbor' }).click()
   await expect(path(page)).toHaveText('Projects/Harbor.md')
@@ -335,8 +330,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   harbor.write('Projects/Plan.md', '# The plan\n\n' + 'Line\n\n'.repeat(80) + '- [ ] Ask **[[Crew|the rowers]]** about Friday\n\n' + 'Line\n\n'.repeat(80))
   harbor.write(ENTRY, 'Met [[Crew]] at the pier\n')
   harbor.write('Pier.md', 'Nobody leads here, and `[[Crew]]` is code.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const from = page.getByRole('region', { name: 'Linked from' }), links = from.getByRole('link')
   const line = page.locator('article a[data-note]', { hasText: 'the rowers' }) // the list says the same words
   await page.goto('/note/Pier.md')
@@ -412,8 +406,7 @@ test('a note with very many links to it shows the latest first', async ({ harbor
 test('the keys scroll the note that a link led to', async ({ harbor }) => {
   harbor.write('Harbor.md', 'Ask [[Crew]].\n\n' + 'Line\n\n'.repeat(80))
   harbor.write('Crew.md', 'Line\n\n'.repeat(80))
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const top = () => page.locator('article').evaluate(node => node.scrollTop)
   await page.goto('/note/Harbor.md')
   await page.locator('article a', { hasText: 'Crew' }).click()
@@ -447,8 +440,7 @@ test('Back before the next note is drawn shows the note that it leads to', async
   harbor.write('Harbor.md', '- [ ] Ask the [[Crew]]\n')
   harbor.write('Crew.md', '- [ ] Row\n- [ ] Sing\n')
   for (let i = 10; i < 40; i++) harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] for the ${i}th time\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const article = page.locator('article')
   // To the blank page too, before there is any log.
   await command(page, 'x')
@@ -515,8 +507,7 @@ test('Back on a phone, after links', async ({ harbor }) => {
 
 test('Undo brings back the version that was dropped', async ({ harbor }) => {
   harbor.write(ENTRY, lines('the old') + '\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
   const logs = () => harbor.files().filter(one => one.startsWith('Logs/'))
   await review(harbor, page, 2)
@@ -551,8 +542,7 @@ test('Undo brings back what was removed in two places', async ({ harbor }) => {
   harbor.write(ENTRY, 'the old plan\n')
   harbor.write('Logs/2026-11-01-080000.md', 'another one\n')
   utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1e9, 1e9)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('the old plan')
   harbor.wire = 'cut'
   await field(page).fill('my plan')
@@ -570,8 +560,7 @@ test('Undo brings back what was removed in two places', async ({ harbor }) => {
 
 test('Undo with the keys, and in time', async ({ harbor }) => {
   for (const name of ['Crew', 'Harbor', 'Pier']) harbor.write(name + '.md', name + '\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   const row = page.locator('.row', { hasText: 'Harbor' })
   const box = page.locator('[role="status"]').filter({ has: page.locator('.toast') })
   await row.focus()
@@ -629,8 +618,7 @@ test('the keys go on where something was asked in the settings', async ({ harbor
   harbor.agent('pilot')
   harbor.agent('claude')
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const button = (name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true })
   const press = (name: string) => button(name).press('Enter')
   await page.keyboard.press('Control+,')
@@ -679,8 +667,7 @@ test('the keys in the trash, where Esc goes back one step at a time', async ({ h
   harbor.write('trash/Projects/Long.md', 'a long one\n'.repeat(80))
   harbor.write('trash/Projects/Short.md', 'a short one\n')
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await command(page, 'r')
   const row = page.locator('dialog .row', { hasText: 'Long' })
   for (let i = 0; i < 6; i++) {
@@ -772,8 +759,7 @@ test('the end of a long path stays on the screen of a phone', async ({ harbor })
 
 test('a session that ended does not take the notes away', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.evaluate(() => localStorage.removeItem('logbook.session'))
   await page.reload()
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -813,8 +799,7 @@ test('a note on paper', async ({ harbor }) => {
 
 test('nobody has a tag yet', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await command(page, '#')
   await expect(page.getByText('No note has a #tag yet.')).toBeVisible()
   await expect(page.getByText('make it a new note')).toHaveCount(0)
@@ -824,8 +809,7 @@ test('nobody has a tag yet', async ({ harbor }) => {
 
 test('a key that is held goes through a long list', async ({ harbor }) => {
   for (let i = 100; i < 300; i++) harbor.write(`Logs/${i}.md`, `entry ${i}\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await expect(page.locator('.row')).not.toHaveCount(0)
   // As fast as a keyboard can, or Safari would not mind.
   await page.evaluate(() => { for (let i = 0; i < 150; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true })) })
@@ -838,8 +822,7 @@ test('a key that is held goes through a long list', async ({ harbor }) => {
 test('Undo takes back what went to the trash, and not an earlier version', async ({ harbor }) => {
   harbor.write(ENTRY, 'now\n')
   harbor.write('trash/' + ENTRY, 'long ago\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('now')
   await command(page, 'd')
@@ -857,8 +840,7 @@ test('Undo takes back what went to the trash, and not an earlier version', async
 
 test('the address is that of the open note, also after the browser did not take it or somebody else moved the note', async ({ harbor }) => {
   for (const name of ['One', 'Two', 'Three']) harbor.write(`${name}.md`, `${name}, see [[Two]]\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/One.md')
+  const { laptop, page } = await harbor.signedIn('/note/One.md')
   await expect(page).toHaveURL(/\/note\/One.md$/)
   // As Safari does after a hundred of them.
   await page.evaluate(() => {

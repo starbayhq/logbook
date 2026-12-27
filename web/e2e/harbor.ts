@@ -138,6 +138,13 @@ export class Harbor {
     return new Device(this, context, profile)
   }
 
+  /** A laptop on the first page of a test. */
+  async signedIn(path?: string) {
+    const laptop = await this.device()
+    const page = await laptop.signIn(path)
+    return { laptop, page }
+  }
+
   async stop() {
     await Promise.all(this.#open.map(context => context.close().catch(() => {})))
     this.#wire?.closeAllConnections()

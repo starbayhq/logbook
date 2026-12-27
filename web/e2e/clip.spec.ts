@@ -316,8 +316,7 @@ test('sites that let no form out', async ({ harbor }) => {
 })
 
 test('the bookmark does nothing inside Logbook', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const link = page.getByRole('link', { name: 'Save to Logbook' })
   await link.click()

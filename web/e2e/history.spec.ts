@@ -9,8 +9,7 @@ const differs = (page: Page) => history(page).getByRole('region', { name: 'What 
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
   harbor.write(LOG, 'A thought')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/' + FILE)
+  const { laptop, page } = await harbor.signedIn('/note/' + FILE)
   await command(page, 'y')
   await expect(rows(page)).toHaveText(/now/)
   await expect(history(page)).toContainText('There are no earlier versions yet.')

@@ -28,8 +28,7 @@ const write = (harbor: Harbor, notes: Record<string, string> = NOTES) => { for (
 
 test('a folder gets another name, and Undo takes it back', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Projects/Harbor.md')
+  const { laptop, page } = await harbor.signedIn('/note/Projects/Harbor.md')
   let moves = 0
   page.on('request', request => { if (/api\/(move|save)/.test(request.url())) moves++ })
   await actions(page, 'Projects', 'Rename or move')
@@ -63,8 +62,7 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
 
 test('Delete moves what is chosen in the list to the trash', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Garden/Beans.md')
+  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
   await row(page, 'Peas').focus()
   await page.getByRole('button', { name: 'Actions for Peas' }).press('Enter')
   await page.keyboard.press('Escape') // the keys are at the row again
@@ -86,8 +84,7 @@ test('Delete moves what is chosen in the list to the trash', async ({ harbor }) 
 
 test('Delete pressed again while a folder is on its way takes neither the Undo nor another note', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Garden/Beans.md')
+  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
   const trash = hold(harbor, '/api/folder/trash')
   await row(page, 'Projects').press('Delete')
   await expect.poll(trash.count).toBe(1)
@@ -106,8 +103,7 @@ test('Delete pressed again while a folder is on its way takes neither the Undo n
 test('dragging a note and a folder', async ({ harbor }) => {
   write(harbor)
   harbor.write('Top.md', 'top\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Garden/Beans.md')
+  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
   await row(page, 'Peas').dragTo(row(page, 'People'))
   await expect(toast(page)).toContainText('Moved to People.')
   await expect(rows(page)).toHaveText(['Garden', 'Beans', 'People', 'Crew', 'Peas', 'Projects', 'Top'])
@@ -144,8 +140,7 @@ test('dragging a note and a folder', async ({ harbor }) => {
 
 test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/People/Crew.md')
+  const { laptop, page } = await harbor.signedIn('/note/People/Crew.md')
   await row(page, 'Garden').click()
   await actions(page, 'Plan', 'Pin to the top')
   await expect(toast(page)).toContainText('Pinned to the top of the list.')
@@ -248,8 +243,7 @@ test('pinned notes are at the top of the list, and in their place too', async ({
 
 test('the list moves below the mouse before a drag begins', async ({ harbor }) => {
   write(harbor, { 'Garden/Beans.md': 'x\n', 'Oak.md': 'x\n', 'Pine.md': 'x\n' })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Oak.md')
+  const { laptop, page } = await harbor.signedIn('/note/Oak.md')
   await expect(rows(page)).toHaveText(['Garden', 'Oak', 'Pine'])
   await row(page, 'Pine').hover()
   await page.mouse.down()
@@ -325,8 +319,7 @@ test('a new folder is there at once, also on another device, until it is removed
 
 test('folders that are refused', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Logs/2026-12-01-080000.md': 'x\n', 'Pictures/a.png': 'png' })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await row(page, 'Projects').press('F2')
   for (const [to, why] of [
     ['garden', 'There is a folder called Garden already.'],
@@ -360,8 +353,7 @@ test('folders that are refused', async ({ harbor }) => {
 test('a folder has other capitals by the time a new note arrives, or one comes back from the trash', async ({ harbor }) => {
   harbor.write('harbor/Old.md', 'old\n')
   harbor.write('trash/harbor/Gone.md', 'gone\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/harbor/Old.md')
+  const { page } = await harbor.signedIn('/note/harbor/Old.md')
   harbor.cut()
   await newNote(page)
   await page.keyboard.type('from the boat')
@@ -384,8 +376,7 @@ test('a folder has other capitals by the time a new note arrives, or one comes b
 test('a new note in a folder that only the server knows says so, and does not try forever', async ({ harbor }) => {
   harbor.write('Pictures/a.png', 'png')
   harbor.write('Old.md', 'old\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Old.md')
+  const { page } = await harbor.signedIn('/note/Old.md')
   harbor.cut()
   // Nothing is sent before it has the other name, or only the server could give it one.
   await page.evaluate(() => new Promise<void>(held => { void navigator.locks.request('logbook.sync', () => {
@@ -416,8 +407,7 @@ test('a new note in a folder that only the server knows says so, and does not tr
 
 test('without a connection, a folder stays as it is and says why', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   harbor.wire = 'cut'
   await row(page, 'Projects').press('F2')
   await name(page).fill('Work')
@@ -530,8 +520,7 @@ for (const lost of [false, true]) test(`typing in a note while its folder moves$
 
 test('only with the keyboard', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await row(page, 'Garden').focus()
   await expect(more(page, 'Garden')).toBeVisible()
   await expect(more(page, 'People')).toBeHidden()
@@ -648,8 +637,7 @@ test('a folder goes to the trash with everything in it, and comes back at once o
 
 test('a folder and its trash without a connection, and with a lost answer', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   harbor.wire = 'cut'
   await actions(page, 'Projects', 'Move to trash')
   await expect(toast(page)).toHaveText('The server does not answer. This needs a connection, so try again later.')
@@ -728,8 +716,7 @@ test('typing in a note while its folder goes to the trash', async ({ harbor }) =
 
 test('a folder whose last note went to the trash a moment ago, and folders that stay', async ({ harbor }) => {
   write(harbor, { 'Trips/Tickets.md': 'x\n', 'Garden/Beans.md': 'y\n', 'assets/About.md': 'z\n', 'assets/a.png': 'png', 'Logs/2026-12-01-080000.md': 'e\n' })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Trips/Tickets.md')
+  const { page } = await harbor.signedIn('/note/Trips/Tickets.md')
   await actions(page, 'Tickets', 'Move to trash')
   await expect(row(page, 'Trips').getByText('Empty')).toBeVisible()
   await actions(page, 'Trips', 'Remove this folder')
@@ -749,8 +736,7 @@ test('a folder whose last note went to the trash a moment ago, and folders that 
 test('an agent moves a folder to the trash, and the owner sees it and takes it back', async ({ harbor }) => {
   write(harbor)
   const key = harbor.agent('pilot')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   expect(await harbor.use(key, 'trash', { path: 'Projects' })).toBe('Nothing was moved. Projects is a folder with 2 notes and 1 other file. To move all of it to the trash, give notes as 2.')
   await expect(row(page, 'Projects')).toBeVisible()
   expect(await harbor.use(key, 'trash', { path: 'Projects', notes: 2 })).toContain('Moved to trash/Projects (')
@@ -767,8 +753,7 @@ test('an agent moves a folder to the trash, and the owner sees it and takes it b
 
 test('the dots in Logs and Latest first, and an entry becomes a note', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Logs/2026-12-01-080000.md': 'Fog until ten\nand then sun\n', 'Logs/2026-12-02-080000.md': 'Rope is cheaper in town\n' })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/log')
+  const { laptop, page } = await harbor.signedIn('/log')
   const entry = page.locator('.row', { hasText: 'Fog until ten' })
   const width = async () => (await entry.locator('.title').boundingBox())!.width
   await page.mouse.move(900, 600)

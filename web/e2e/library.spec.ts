@@ -16,8 +16,7 @@ async function toSignOut(page: Page) {
 test('folders open and close, and stay that way', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Pier 3/Relay.md', 'x\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.getByRole('button', { name: /^Notes/ }).click()
   // The open entry is in a folder that nobody opened.
   await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
@@ -55,8 +54,7 @@ test('folders open and close, and stay that way', async ({ harbor }) => {
 
 test('another app at the same host name gets nothing to sign in with', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const got: (string | undefined)[] = []
   const other = createServer((ask, answer) => { got.push(ask.headers.cookie ?? ask.headers.authorization); answer.end('hello') })
   await new Promise<void>(resolve => other.listen(0, '127.0.0.1', resolve))
@@ -83,8 +81,7 @@ test('the export has every note', async ({ harbor }) => {
 
 test('an agent gets a key, changes a note, and is removed', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const panel = page.getByRole('dialog')
   const agents = async () => {
     await page.getByRole('button', { name: 'Settings' }).first().click()
@@ -203,8 +200,7 @@ test('the sections of the settings do one thing at a time, and nothing once they
   harbor.write('Projects/Harbor.md', 'x\n')
   harbor.agent('one')
   await harbor.use(harbor.agent('two'), 'trash', { path: 'Old', notes: 1 })
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const panel = page.getByRole('dialog')
   const toast = page.locator('.toast')
   const open = async (section: string) => {
@@ -263,8 +259,7 @@ test('the sections of the settings do one thing at a time, and nothing once they
 
 test('signing out without a connection still ends the session', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   harbor.cut() // Chrome's own offline mode lets some requests of a closing page through
   await toSignOut(page)
@@ -281,8 +276,7 @@ test('signing out without a connection still ends the session', async ({ harbor 
 })
 
 test('signing out always tells what would be lost', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   const start = page.getByRole('button', { name: 'Sign out…' }), sure = page.getByRole('button', { name: 'Sign out', exact: true })
   harbor.cut()
@@ -314,8 +308,7 @@ test('signing out always tells what would be lost', async ({ harbor }) => {
 /** Two windows of a device that has no connection any more. */
 async function apart(harbor: Harbor) {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   harbor.cut()
   const other = await laptop.window()
@@ -364,8 +357,7 @@ for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells o
 })
 
 test('signing out works when this device has no room to write that down, also without a connection', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   await page.evaluate(() => {
     let size = 5 << 20
@@ -459,8 +451,7 @@ test('a double click on a phone only asks', async ({ harbor }) => {
 
 test('Cancel and Escape still stop signing out while it waits for another window', async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('before')
   for (const how of ['Cancel', 'Escape']) {
@@ -482,8 +473,7 @@ test('Cancel and Escape still stop signing out while it waits for another window
 })
 
 test('signing out says so if this device cannot tell what would be lost', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.evaluate(() => { localStorage.setItem('logbook.left.x', 'no JSON') })
   await toSignOut(page)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
@@ -497,8 +487,7 @@ test('signing out says so if this device cannot tell what would be lost', async 
 
 test('signing out in one window empties the other, also if the server does not answer', async ({ harbor }) => {
   harbor.write(ENTRY, 'private')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('private')
   await laptop.context.route(/api\/session/, () => {}) // nothing ever comes back
@@ -527,8 +516,7 @@ test('signing out in one window empties the other, also if the server does not a
 test('signing in again before the server has ended the last session', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'private')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   let ends = 0
   let late = () => {}
   await laptop.context.route(/api\/session/, async route => {
@@ -594,8 +582,7 @@ test('a sign-out leaves nothing, also if the browser is closed in the middle of 
 
 test('what a closed window left does not take the place of what is typed at that moment', async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('start')
   // The other window is closed right after the last letter, before that is written.
@@ -640,8 +627,7 @@ test('what a closed window left does not take the place of what is typed at that
 
 test('a damaged session only asks for the key again', async ({ harbor }) => {
   harbor.write(ENTRY, '![[pier.png]]')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   for (const damaged of ['{"secret":', 'null']) {
     await page.evaluate(text => localStorage.setItem('logbook.session', text), damaged)
     await page.reload()
@@ -658,8 +644,7 @@ test('a damaged session only asks for the key again', async ({ harbor }) => {
 
 test('there is always a note to show', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Projects/Crew.md') // a link, before this device had any note
+  const { laptop, page } = await harbor.signedIn('/note/Projects/Crew.md') // a link, before this device had any note
   const open = page.locator('main > header .path')
   await expect(open).toHaveText('Projects/Crew.md')
   await row(page, 'Projects').click() // closes the folder
@@ -749,8 +734,7 @@ test('a note that is shown in another one changes there too', async ({ harbor })
 
 test('a new note goes into the folder', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await page.goto('/note/Projects/Crew.md')
   const path = page.locator('main > header .path')
   const made = (folder: string) => harbor.files().filter(file => new RegExp(`^${folder}\\d{4}-\\d\\d-\\d\\d-\\d{6}(-\\d)?\\.md$`).test(file) && /^New/.test(harbor.read(file)!))
@@ -786,8 +770,7 @@ test('a new note goes into the folder', async ({ harbor }) => {
 
 test('the latest notes first', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   const latest = page.getByRole('button', { name: 'Latest first' })
   await latest.click()
   await expect(latest).toHaveAttribute('aria-pressed', 'true')
@@ -809,8 +792,7 @@ test('the latest notes first', async ({ harbor }) => {
 
 test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
   for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await page.getByRole('button', { name: 'Latest first' }).click()
   const list = page.locator('nav[aria-label="Notes"]')
   await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBeGreaterThan(400)
@@ -828,8 +810,7 @@ test('a search after a long way down the list begins with few notes', async ({ h
 
 test('a closed folder shows that a note in it needs review', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.goto('/note/Projects/Crew.md')
   await expect(page.locator('.row[aria-current]')).toHaveText('Crew')
   await page.keyboard.press('Enter')
@@ -848,8 +829,7 @@ test('a closed folder shows that a note in it needs review', async ({ harbor }) 
 
 test('a folder with thousands of notes', async ({ harbor }) => {
   for (let i = 1; i <= 3000; i++) harbor.write(`Archive/Note ${i}.md`, `text ${i}\n`)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await page.goto('/note/Archive/Note%202500.md')
   await expect(page.locator('.row[aria-current]')).toHaveText('Note 2500')
   await expect(page.locator('.row[aria-current]')).toBeInViewport()
@@ -905,8 +885,7 @@ test('Enter in the search opens the first note, whichever was open', async ({ ha
   harbor.write('Kitchen.md', 'It all depends on the budget.\n')
   harbor.write('Money.md', 'The budget again.\n')
   harbor.write('Budget.md', 'What it costs.\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const search = page.getByRole('searchbox', { name: 'Search' })
   const open = page.locator('.row[aria-current]')
   for (const keys of [['Enter'], ['ArrowDown', 'Enter']]) {
@@ -936,8 +915,7 @@ test('tags, from the search and from a note', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Orbit.md', '# Orbit\n\nFuel first. #ship/fuel #pilot\n')
   harbor.write('Logs/2026-12-23-101000.md', 'Said the tower\n\nFrom [Chat](https://pilot.example/chats/3) #pilot\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   const search = page.getByRole('searchbox', { name: 'Search' })
   const tag = (name: string) => page.getByRole('group', { name: 'Tags' }).getByRole('button', { name })
   await page.keyboard.press('Control+k')

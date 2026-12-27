@@ -15,8 +15,7 @@ const openSetup = async (page: Page) => {
 }
 
 test('Logs tell about Quick Log once, until it is answered', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await expect(hint(page)).toBeVisible()
   // It does not get in the way of writing.
   await expect(field(page)).toBeFocused()
@@ -72,8 +71,7 @@ test('the hint is there for somebody who has used Logbook for long, and in one w
 })
 
 test('windows that are open together have one hint, and one answer', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/') // the notes, where it does not show
+  const { laptop, page } = await harbor.signedIn('/') // the notes, where it does not show
   const other = await laptop.window('/')
   const logs = (page: Page) => page.getByRole('group', { name: 'Which notes' }).getByRole('button', { name: /^Logs/ }).click()
   await logs(page)
@@ -157,8 +155,7 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
 
 test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   harbor.write('Harbor.md', '# Harbor\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   await page.keyboard.type('half a thou')
   await expect(status(page)).toHaveText('Synced')
@@ -208,8 +205,7 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
 test('Quick Log can be tried without a connection', async ({ harbor }) => {
   const asked: string[] = []
   harbor.before = path => { if (path.startsWith('/desktop/')) asked.push(path) }
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   expect(asked).toEqual([]) // so a proxy that keeps back the script does not keep Logbook from starting
   harbor.cut()

@@ -81,8 +81,7 @@ async function readHarbor(page: Page) {
 
 test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor }) => {
   const files = vault(harbor)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   const read = await readHarbor(page)
 
   const picture = read.getByAltText('pier.png')
@@ -138,8 +137,7 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
 test('the same note without a connection, and pictures after signing out', async ({ harbor }) => {
   vault(harbor)
   const asked: string[] = []
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { laptop, page } = await harbor.signedIn('/')
   await laptop.readyOffline()
   page.on('response', answer => { if (answer.url().includes('pier.png')) asked.push(`${answer.status()} ${answer.fromServiceWorker()}`) })
   const src = await page.evaluate(() => JSON.parse(localStorage.getItem('logbook.session')!).files + '?name=pier.png&from=Plans%2FHarbor.md')

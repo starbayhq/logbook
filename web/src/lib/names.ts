@@ -81,7 +81,10 @@ export function names(notes: Note[], typed: string, from: string, logs: string, 
   return shown ? [...of, ...some] : [...some, ...of.slice(0, ROWS - some.length)]
 }
 
-/** What a link says of a heading. Only letters and numbers count there. Of [[Crew|the crew]] the page shows the label. */
+/** Headings are the same if their letters and numbers are. */
+export const letters = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim()
+
+/** What a link says of a heading. Of [[Crew|the crew]] the page shows the label. */
 export const inLink = (heading: string) => heading.replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim()
 
 /** The headings of a note that fit what was typed after the # of a link to it.

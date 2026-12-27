@@ -639,9 +639,11 @@ test('the words stay where they are while an agent writes above them', async ({ 
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
-  harbor.write('Long.md', `# Long\n\n${part('Lights')}\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
+  harbor.write('Long.md', `# Long\n\n${part('Lights')}#### lights!\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
   harbor.write('Other.md', '# Other\n\nSee [[Long]]\n')
-  const HEADINGS = ['Long', 'Lights', '1. The old pier', 'Ropes', 'Crew']
+  harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
+  harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
+  const HEADINGS = ['Long', 'Lights', 'lights!', '1. The old pier', 'Ropes', 'Crew']
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Long.md')
   const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
@@ -661,6 +663,11 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.press('Control+c')
   await expect(page).toHaveTitle('[[Long#1. The old pier]]')
   await expect(page.locator('.toast')).toContainText('Copied [[Long#1. The old pier]]')
+  await command(page, 'h')
+  await page.keyboard.type('lights')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Control+c')
+  await expect(page.locator('.toast')).toContainText('Another heading before this one has the same name')
 
   await page.keyboard.press('Control+e')
   await command(page, 'h')
@@ -675,6 +682,11 @@ test('going to a heading, while reading, while writing and with a finger', async
   await newNote(page)
   await command(page, 'h')
   await expect(page.locator('.toast')).toHaveText('This note has no headings.')
+  await page.goto('/log') // a log opens for writing, but not at a heading
+  await page.locator('.row', { hasText: 'See' }).click()
+  await page.keyboard.press('Control+e')
+  await page.locator('article a').click()
+  await expect(page.locator('article h2').first()).toBeFocused()
 
   const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
   await small.getByRole('button', { name: 'Commands' }).tap()

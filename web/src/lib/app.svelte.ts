@@ -662,8 +662,9 @@ export class App {
     if (this.store.note(note.id) && (note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
     this.result = undefined
     this.#visit(note)
-    if (typeof goal === 'number') this.reading = true
-    this.goal = this.reading ? goal : ''
+    if (this.open !== note.id) return // it is still to come
+    if (goal !== '') this.reading = true // also in a log, as only the preview finds the place
+    this.goal = goal
     this.top = 0 // a link leads to the start, or to its own place
   }
 

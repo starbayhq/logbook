@@ -6,7 +6,7 @@
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, textOf, titleOf, type Note } from './lib/model.ts'
-  import { inLink } from './lib/names.ts'
+  import { inLink, letters } from './lib/names.ts'
   import { PINNED, shortest } from './lib/rename.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
@@ -250,10 +250,12 @@
   }
 
   /** For another note, or for an agent, which then reads only this part. It has the whole path, as a pin does. */
-  async function copyLink({ name }: Heading) {
+  async function copyLink(heading: Heading) {
     const to = shortest(app.page!.path, PINNED, app.store.all())
     if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
-    const link = `[[${to}#${inLink(name)}]]`
+    const said = ({ name }: Heading) => letters(inLink(name))
+    if (headings.all.find(one => said(one) === said(heading)) !== heading) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
+    const link = `[[${to}#${inLink(heading.name)}]]`
     try {
       await navigator.clipboard.writeText(link)
       app.say(`Copied ${link}`)

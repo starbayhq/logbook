@@ -3,6 +3,7 @@
 import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
+import { letters } from './names.ts'
 import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
@@ -80,8 +81,6 @@ const TONES: [string, RegExp][] = [
   ['danger', /^(?:danger|error|bug|failure|fail|missing)$/],
 ]
 
-/** Headings are the same if their letters and numbers are. */
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim()
 const isHeading = (text: string, target: string) => letters(text) === letters(target.slice(target.lastIndexOf('#') + 1))
 
 export const heading = (page: Element, target: string) =>

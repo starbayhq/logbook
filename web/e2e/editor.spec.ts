@@ -765,6 +765,10 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.press('?') // nobody reads what is behind the list
   await page.locator('.row', { hasText: 'Long' }).click()
   await page.keyboard.press('Control+e')
+  await page.keyboard.press('Control+\\')
+  await thereAndBack('Splice')
+  await expect(page.locator('.row[aria-current]')).toBeFocused() // the task had the keys, and it is gone
+  await page.keyboard.press('Enter')
   await page.keyboard.press('Control+End')
   await page.keyboard.type('\n- [ ] Ashore')
   for (const task of ['Splice', 'Ashore']) await thereAndBack(task)

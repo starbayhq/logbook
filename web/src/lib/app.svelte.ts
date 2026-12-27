@@ -80,7 +80,7 @@ const narrow = () => matchMedia('(width < 40em)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'folders', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
   'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -116,7 +116,12 @@ export class App {
   /** The row where the owner is. The arrow keys go on from there. */
   row = $derived(rowId(this.open, this.#atPin && this.pins.some(note => note.id === this.open)))
   /** The folder that was pressed last, for the next new note. Opening a note ends that. */
-  into = $state<string | null>(null)
+  get into(): string | null {
+    void this.counts
+    return this.#into && !this.folders().includes(this.#into) ? null : this.#into // a new note does not bring back one that is gone
+  }
+  set into(path) { this.#into = path }
+  #into = $state<string | null>(null)
   counts = $state.raw({ log: 0, all: 0, waiting: 0, files: 0 })
   /** Files that the server did not take. */
   refused = $state.raw<Waiting[]>([])
@@ -1080,7 +1085,7 @@ export class App {
       return why(error)
     }
     this.#setFolders([...this.#folders].map(path => moved(path, from, to)).concat(above(to)))
-    if (this.into) this.into = moved(this.into, from, to)
+    if (this.#into) this.#into = moved(this.#into, from, to)
     if (this.page && this.open && within(this.page.path, to)) this.#show(this.open, this.#atPin) // the address has the path in it
     this.#refresh()
     const count = moving.changed.length

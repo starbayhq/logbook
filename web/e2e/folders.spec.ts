@@ -52,6 +52,12 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   await expect.poll(() => harbor.read('Garden/Beans.md')).toBe(NOTES['Garden/Beans.md'])
   expect(harbor.files()).toEqual(Object.keys(NOTES).sort())
   await expect(page.locator('.sync')).toHaveText('Synced')
+
+  await newNote(page)
+  await actions(page, 'Projects', 'Rename or move')
+  await page.keyboard.type('Work')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('main > header .path')).toHaveText('New note in Work') // the blank page goes along
   expect(laptop.problems).toEqual([])
 })
 
@@ -252,6 +258,8 @@ test('a new folder is there at once, also on another device, until it is removed
   await expect(rows(a)).toHaveText(['Projects', 'Harbor', 'Trips', 'North'])
   await toast(a).getByRole('button', { name: 'Undo' }).click()
   await expect(row(a, 'North')).toBeHidden()
+  await newNote(a)
+  await expect(a.locator('main > header .path')).toHaveText('New note in Projects') // the folder does not come back
   await expect(row(a, 'Trips').getByText('Empty')).toBeVisible()
 
   // A note in it, and out of it again. The folder stays.

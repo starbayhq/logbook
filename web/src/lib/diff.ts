@@ -270,14 +270,13 @@ export function merged(old: string, mine: string, theirs: string): string | null
   const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n')), out: string[][] = []
   // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const known = places(lines), [here, there] = [one, two].map(side => {
-    const all = places(side)
-    for (const { from, to, lines: come } of changes(lines, side)) {
-      const [was, is] = [lines.slice(from, to), come].map(some => some.map(unticked)), stays = (i: number) => i < Math.min(was.length, is.length) && keeps(was[i], is[i])
-      // Call Jo can be Call John or Call Jo tomorrow. But unless lines came, one that stays where it is can be no other.
-      const other = (line: string, some: string[], i: number, first = Math.max(0, i - 25)) =>
-        some.slice(first, i + 26).some((one, n) => first + n !== i && keeps(line, one) && !(is.length <= was.length && stays(first + n)))
-      for (const [i, line] of was.entries()) if (!(all.has(line) && letters(line)) && !known.has(is[i]) && stays(i) && !other(line, is, i) && !other(is[i], was, i)) all.set(line, all.get(is[i])!)
-    }
+    const all = places(side), rows = changes(lines, side).flatMap(({ from, to, lines: come }) => Array.from({ length: Math.max(to - from, come.length) }, (_, i) => {
+      const was = unticked(from + i < to ? lines[from + i] : ''), is = unticked(come[i] ?? ''), stays = keeps(was, is)
+      return { was, is, stays, sure: stays && come.length <= to - from }
+    }))
+    // Call Jo can be Call John or, further down, Call Jo tomorrow. But unless lines came, one that stays where it is can be no other.
+    for (const [i, { was, is, stays }] of rows.entries()) if (stays && !known.has(is) && !(all.has(was) && letters(was)) &&
+      !rows.slice(Math.max(0, i - 25), i + 26).some((one, n) => Math.max(0, i - 25) + n !== i && !one.sure && (keeps(was, one.is) || keeps(one.was, is)))) all.set(was, all.get(is)!)
     return all
   })
   let others: ReturnType<typeof reworded>[] | undefined

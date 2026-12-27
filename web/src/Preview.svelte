@@ -90,10 +90,10 @@
     return now === old || now && now.path === old.path && now.trashed === old.trashed && textOf(now) === textOf(old)
   }
 
-  /** Where the task that was at this place is now. With one more or less that looks the same, nobody knows which it was. */
+  /** Where the task that was at this place is now, and not another one in its place. With one more or less that looks the same, nobody knows. */
   function taskIn(next: string, old: string, at: number): number | undefined {
     const [now, was, task] = [next, old, old.slice(at).split('\n', 1)[0]].map(text => (text + '\n').replace(/\[[xX]\]/g, '[ ]')), place = placeIn(now, was, at)
-    if (now.startsWith(task, place) && now.split(task).length === was.split(task).length) return place
+    if (now.startsWith(task, place) && placeIn(now, was, at + task.length - 1) === place + task.length - 1 && now.split(task).length === was.split(task).length) return place
   }
 
   $effect(() => {

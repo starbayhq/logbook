@@ -719,6 +719,11 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await expect(ropes.first()).toBeFocused() // still the one of that day
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20\n- [ ] Rope 20 m\n' }] })
   await expect(page.locator('article')).toBeFocused() // nobody knows which of the two that looked the same has other words now
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20 m\n', replace: '  red\n- [ ] Rope 20\n  blue\n' }] })
+  await expect(ropes).toHaveCount(3)
+  await ropes.first().focus()
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '  red\n- [ ] Rope 20\n  blue\n', replace: '  blue\n- [ ] Rope 20\n  red\n' }] })
+  await expect(page.locator('article')).toBeFocused() // and the other one has taken its place
   // The line at the top of the screen goes somewhere else, but the page does not go with it.
   await page.locator('article').getByRole('heading', { name: 'Day 10' }).evaluate(node => node.scrollIntoView())
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Day 10\n', replace: '' }], append: '\n## Day 10\n' })

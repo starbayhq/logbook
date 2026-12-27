@@ -52,7 +52,7 @@
   section { padding: 0.875rem var(--side); overflow: hidden auto; border-block: 1px solid var(--line); background: var(--surface); }
   /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
   section ~ :global(:is(.scroll, article)) { min-height: 6rem; }
-  strong { color: var(--heading); font-weight: 600; }
+  strong { color: var(--heading); font-weight: 600; overflow-wrap: anywhere; }
   .actions .button { padding-inline: min(0.875rem, 2.5cqi); } /* in one row, also in Quick Log */
   .date { margin-top: 0.75rem; color: var(--secondary); }
   section :global(.raw) { max-height: 35vh; background: var(--background); }

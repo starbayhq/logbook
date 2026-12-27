@@ -44,8 +44,12 @@ test('two changes of one text', () => {
     ['a', 'a\n- mine', 'a\n- theirs', 'a\n- mine\n- theirs'], // both have something new at the end
     ['- a', '- a\n\nMine', '- a\n- theirs', '- a\n- theirs\n\nMine'], ['- a', '- a\n- mine', '- a\n\nTheirs', '- a\n- mine\n\nTheirs'],
     ['- a\n- b', '- a\n- mine\n- b', '- a\n  theirs\n- b', '- a\n  theirs\n- mine\n- b'], // a detail stays below its task
+    ['- [ ] a\n- b', '- [x] a\n- b', '- [ ] a\n  theirs\n- b', '- [x] a\n  theirs\n- b'],
+    ['- a\n- b\n- c', '- a\n- c', '- a\n- b\n  theirs\n- c', null], ['- a\n- b', '- a\n  mine', '- a\n- theirs\n- b', null], // it would come below another one
+    ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
+    ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null],
     ['a', 'a\nnew', 'a\nnew\nmore', null],
-    ['a\nb\nc', 'b\nc\na', 'b\nc', null], ['a\nb\nc', 'b\nc\na', 'b\na\nc', null], // one of them moved what the other took away or moved too
+    ['a\nb\nc', 'b\nc\na', 'b\nc', null], ['- [ ] a\nb\nc', 'b\nc\n- [x] a', 'b\n- [x] a\nc', null], // one of them moved what the other took away or moved too
     ['a\nb', 'a and mine\nb', 'a or theirs\nb', null], ['a\nb', 'b', 'A\nb', null], ['a b', 'a\nb', 'a b c', null], ['a\nb\nc', 'a\nc', 'a\n\nc', null],
     ['- [ ] a\n- [ ] b', '- [ ] b', '- [ ] a\n- [x] b', '- [x] b'],
     // Two tasks begin with the same words, and one of them comes or goes. A tick must not get to the other one.

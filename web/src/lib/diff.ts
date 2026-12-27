@@ -86,11 +86,18 @@ function changes(old: string[], next: string): Part[] {
   return all
 }
 
-/** Whether a line with words is in both. */
-const share = (some: string[], others: string[]) => { const said = new Set(others); return some.some(line => !isBlank(line) && said.has(line)) }
+const unticked = (line: string) => line.replace(/\[[xX]\]/, '[ ]')
+/** Whether a line with words is in both, ticked or not. */
+const share = (some: string[], others: string[]) => { const said = new Set(others.map(unticked)); return some.some(line => !isBlank(line) && said.has(unticked(line))) }
 
-/** If both have something new at one place, what goes on with the line above comes first, and a new paragraph last. */
-const turn = ([first]: string[]) => isBlank(first) ? 2 : /^\s/.test(first) ? 0 : 1
+const isHeading = (line = '') => /^#{1,6}\s/.test(line)
+/** If both have something new at one place, what goes on with the line above comes first, and a new paragraph or section last. */
+const turn = ([first = '', ...more]: string[]) => /^\s+\S/.test(first) ? 0 : isBlank(first) || [first, ...more].some(isHeading) ? 2 : 1
+
+/** Whether something new would come below other words than it was written for: a detail, as its task above went or got
+ *  company, or what goes on with a section, as that went or another one begins there. */
+const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && other.lines.length !== other.to - other.from &&
+  (turn(one.lines) === 0 || one.lines.length > one.to - one.from && !isHeading(one.lines.find(line => !isBlank(line))) && [...lines.slice(other.from, other.to), ...other.lines].some(isHeading))
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
@@ -100,7 +107,7 @@ export function merged(old: string, mine: string, theirs: string): string | null
   const own = [...a].filter(([key]) => !b.has(key)), more = [...b].filter(([key]) => !a.has(key))
   const gone = [...a].flatMap(([key, one]) => b.has(key) ? lines.slice(one.from, one.to) : [])
   if (share([...own, ...more].flatMap(([, one]) => one.lines), gone)) return null
-  if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high))) return null
+  if (own.some(([, one]) => more.some(([, other]) => one.low < other.high && other.low < one.high || adrift(one, other, lines) || adrift(other, one, lines)))) return null
   let at = 0, last: Part | undefined
   for (const one of [...new Map([...a, ...b]).values()].sort((one, other) => one.from - other.from || one.to - other.to)) {
     if (one.from === last?.from && one.to === last.to) {

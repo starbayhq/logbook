@@ -283,7 +283,7 @@ func (d *desk) open(p string) (*vault.Content, error) {
 
 func (d *desk) place(p string) error {
 	if !d.may(p) {
-		return advice("You can use only these folders: " + strings.Join(d.agent.Only, ", ") + ".")
+		return advice(fmt.Sprintf("You can use only these folders: %q.", d.agent.Only))
 	}
 	return nil
 }

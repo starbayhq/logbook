@@ -453,9 +453,9 @@ func TestAgentLimits(t *testing.T) {
 	c.refused("There is no note at Private/Diary.md.", "read", m{"paths": []string{"Private/Diary.md"}})
 	c.refused("There is no note at trash/Private/old.md.", "restore", m{"path": "trash/Private/old.md"})
 	c.refused("There is no note", "trash", m{"path": "Private/Diary.md"})
-	c.refused("only these folders: Projects", "write", m{"path": "Private/x.md", "text": "x"})
-	c.refused("only these folders: Projects", "write", m{"text": "an entry"})
-	c.refused("only these folders: Projects", "move", m{"from": "Projects/a.md", "to": "Private/a.md"})
+	c.refused(`only these folders: ["Projects"]`, "write", m{"path": "Private/x.md", "text": "x"})
+	c.refused(`only these folders: ["Projects"]`, "write", m{"text": "an entry"})
+	c.refused(`only these folders: ["Projects"]`, "move", m{"from": "Projects/a.md", "to": "Private/a.md"})
 	os.Symlink("../Private", filepath.Join(f.dir, "Projects/link"))
 	c.refused("There is no note", "read", m{"paths": []string{"Projects/link/Diary.md"}})
 	c.refused("There is no note", "edit", m{"path": "Projects/link/Diary.md", "append": "x"})
@@ -528,11 +528,11 @@ func TestAnAgentKeepsItsFolder(t *testing.T) {
 		one.do("read", m{"paths": []string{"Old/Work/In/a.md"}})
 	}
 	inner.do("read", m{"paths": []string{"Workshop/b.md"}})
-	c.refused("only these folders: Old/Work", "write", m{"path": "Work/x.md", "text": "x"})
+	c.refused(`only these folders: ["Old/Work"]`, "write", m{"path": "Work/x.md", "text": "x"})
 	// Nor does a move inside its own folder give it more.
 	c.do("move", m{"from": "Old/Work/In", "to": "Old/Work/Out"})
 	inner.do("read", m{"paths": []string{"Old/Work/Out/a.md"}})
-	c.refused("only these folders: Old/Work", "move", m{"from": "Old/Work", "to": "Work"})
+	c.refused(`only these folders: ["Old/Work"]`, "move", m{"from": "Old/Work", "to": "Work"})
 }
 
 // What an agent may not do with folders, tried as somebody who wants to get out.
@@ -552,8 +552,8 @@ func TestAgentStaysInItsFolders(t *testing.T) {
 		c.refused("There is no note at "+from+".", "trash", m{"path": from})
 	}
 	for _, to := range []string{"Private/In", "In", "Projects2/In", "Shared/In", "projects/x", "trash/Private/In", "../In", "", "."} {
-		c.refused("only these folders: Projects, Shared/Sub", "move", m{"from": "Projects/In", "to": to})
-		c.refused("only these folders: Projects, Shared/Sub", "folder", m{"path": to})
+		c.refused(`only these folders: ["Projects" "Shared/Sub"]`, "move", m{"from": "Projects/In", "to": to})
+		c.refused(`only these folders: ["Projects" "Shared/Sub"]`, "folder", m{"path": to})
 	}
 	for _, to := range []string{"Projects/../Private/In", "Projects/link/In", "trash/Projects/In", "Projects/.git", "Projects//In"} {
 		if text, failed := c.try("move", m{"from": "Projects/In", "to": to}); !failed {
@@ -649,14 +649,14 @@ func TestTheLimitGoesToTheTrashAndBack(t *testing.T) {
 			one.refused("There is no note at", "trash", m{"path": p, "notes": 2})
 			one.refused("There is no note", "move", m{"from": p, "to": where + "/x"})
 			one.refused("There is no note at", "restore", m{"path": p})
-			one.refused("only these folders: "+where, "write", m{"path": p + "/x.md", "text": "x"})
+			one.refused(`only these folders: ["`+where, "write", m{"path": p + "/x.md", "text": "x"})
 		}
 		if found := one.do("search", m{}); found != "No notes found." {
 			t.Fatal(found)
 		}
 		one.do("read", m{"paths": []string{where + "/In/a.md"}})
 		// Not into the folder that has the name now.
-		one.refused("only these folders: "+where, "restore", m{"path": where + "/In/a.md"})
+		one.refused(`only these folders: ["`+where, "restore", m{"path": where + "/In/a.md"})
 		for tool, args := range map[string]m{
 			"write": {"path": where + "/In/x.md", "text": "x"}, "edit": {"path": where + "/In/a.md", "append": "x"}, "folder": {"path": where + "/In/x"},
 			"move": {"from": where + "/In", "to": where + "/In/x"}, "trash": {"path": where + "/In/a.md"},
@@ -732,7 +732,7 @@ func TestANameThatIsUsedAgain(t *testing.T) {
 		for _, p := range []string{"Empty/d.md", "Empty/In/c.md", "trash/Empty/a.md"} {
 			one.refused("There is no note at", "read", m{"paths": []string{p}})
 		}
-		one.refused("only these folders: trash/Empty", "write", m{"path": "Empty/In/x.md", "text": "x"})
+		one.refused(`only these folders: ["trash/Empty`, "write", m{"path": "Empty/In/x.md", "text": "x"})
 		if found := one.do("search", m{}); found != "No notes found." {
 			t.Error(found)
 		}

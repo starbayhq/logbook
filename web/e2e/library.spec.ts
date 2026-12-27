@@ -124,7 +124,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
 
   expect(await harbor.use(key, 'write', { path: 'Projects/Draft.md', text: '# Plan\n\nFrom the pilot.\n' })).toContain('Saved')
   expect(await harbor.use(key, 'move', { from: 'Projects/Draft.md', to: 'Projects/Plan.md' })).toContain('Moved')
-  expect(await harbor.use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: Projects.')
+  expect(await harbor.use(key, 'write', { path: 'Garden/Plan.md', text: 'x' })).toContain('You can use only these folders: ["Projects"].')
   expect(await harbor.use(key, 'write', { path: 'Projects/Old.md', text: 'x' })).toContain('Saved')
   expect(await harbor.use(key, 'trash', { path: 'Projects/Old.md' })).toContain('Moved to trash')
   const [, secret, to] = /Bearer (\w+)' '(\S+)'$/.exec(await harbor.use(key, 'add', { name: 'Pier.pdf', size: 6 }) as string)!

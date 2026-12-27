@@ -414,7 +414,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(read.locator('td')).toHaveText(['1', '2'])
   await expect(read.locator('a')).toHaveText(['Crew', 'no one', '[map]'])
   // A mail gets the words without the look of this page, and no address of this server.
-  await read.press('ControlOrMeta+a')
+  await read.getByRole('checkbox').first().press('ControlOrMeta+a')
   expect(await read.evaluate(node => {
     const clipboardData = new DataTransfer()
     node.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }))

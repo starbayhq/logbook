@@ -454,7 +454,7 @@
     const command = key !== 'tab' && commands.find(one => one.keys === key) // the editor has its own Tab
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
-    else if (key === 'mod+a' && reader && (wide.current || app.show === 'page') && !at.closest('input, textarea')) run(event, reader.selectAll)
+    else if (key === 'mod+a' && reader && (wide.current || app.show === 'page') && !at.closest('textarea, input:not([type=checkbox])')) run(event, reader.selectAll)
     else if (key === 'mod+s') run(event, () => app.shared ? app.type(app.shared) : app.retry()) // all else is saved already, so it only hurries
     else if (/^alt\+arrow(up|down)$/.test(key)) run(event, move)
     else if (count && (key === 'f3' || key === 'mod+g')) run(event, () => step(1))

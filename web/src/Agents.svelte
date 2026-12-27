@@ -183,7 +183,7 @@
       <p>What each of them should know, such as who you are, where things are and where new ones go. Every agent is told to read it first, also one that gets only some folders. No agent can change it.</p>
       <div class="actions"><button class="button" onclick={tell}>{app.store.paths().includes(FOR_AGENTS) ? 'Open this note' : 'Write this note'}</button></div>
       <h2>What agents changed</h2>
-      {#if all.changes.some(one => one.did === 'edited')}<p>Open an edited note to see what differs from your version, and to bring yours back.</p>{/if}
+      {#if all.changes.some(one => one.did === 'edited')}<p>Open an edited note to see what differs, and to bring an earlier version back.</p>{/if}
       {#each all.changes as one}
         <button class="row" title={one.path} onclick={() => visit(one)}>
           <span class="title">{title(one.path)}</span>

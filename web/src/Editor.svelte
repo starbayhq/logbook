@@ -185,7 +185,7 @@
 
   /** A step for Undo. What is typed without a rest is one, and so are words that go to another place. */
   function changed(from: [number, number], how = '', offer = false) {
-    const [is, ...to] = at(), last = done.at(-1), now = Date.now()
+    const [is, ...to] = at(), last = done.at(-1), now = performance.now()
     if (is === value) return
     undone = []
     const more = !how ? pending : how === kind ? /^(insertText|deleteContent)/.test(how) && now - since < 1000 && last?.to[1] === from[1] : kind === 'deleteByDrag' && how === 'insertFromDrop'
@@ -485,7 +485,7 @@
   function composing({ type, data }: CompositionEvent) {
     const on = type === 'compositionupdate'
     native = on && /[^\u0000-\u024f]/.test(data)
-    if (!on) since = Date.now()
+    if (!on) since = performance.now()
     oncompose(!on ? 0 : native ? 30_000 : 3000)
   }
 

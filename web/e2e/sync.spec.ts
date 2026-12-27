@@ -446,6 +446,8 @@ test('the clock goes back while the server takes long', async ({ harbor }) => {
   save.go()
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
+  await page.keyboard.press('Control+z') // takes back what came after the rest, and no more
+  await expect(field(page)).toHaveValue('One')
   expect(laptop.problems).toEqual([])
 })
 

@@ -1023,7 +1023,7 @@ func TestTagsInCode(t *testing.T) {
 		"```\n#sea": false, "````\n```\n#sea\n````": false, "```\n~~~\n#sea\n```": false, "x\n\t```\n #sea": false, "`a`#sea": false,
 		"```\nx\n```\n#sea": true, "````\n```\n````\n#sea": true, "`x` #sea": true, "` #sea": true, "`\n #sea `": true, "`` #sea ``": false, "`` #sea": true, "~~ #sea ~~": true,
 		"[[x|at #sea]]": false, "[[x]] #sea": true, "[[[x|at #sea]] b": false, "[[x #sea": true, "[[a]b #sea]]": true, "[ #sea ]": true,
-		"a ``` #sea": true, "``` \n``` #sea": true, "---\ntags: sea\n---\n`x`": true, "```\n#sea\n```\n#sea": true,
+		"a ``` #sea": true, "``` \n``` #sea": true, "---\ntags: sea\n---\n`x`": true, "---\n---\n#sea\n---\n": true, "```\n#sea\n```\n#sea": true,
 	} {
 		if tagged([]byte(text), []string{"#sea"}) != want {
 			t.Errorf("%q: %v", text, !want)

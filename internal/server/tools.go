@@ -304,7 +304,7 @@ var quoted = regexp.MustCompile(`"([^"]+)"[,;:.!?]*|\S+`)
 var (
 	aColor  = regexp.MustCompile(`^#[a-f]*[0-9][0-9a-f]*$`)
 	aTag    = regexp.MustCompile(`^#[\p{L}\p{M}\p{N}_/-]*[\p{L}\p{M}_/-][\p{L}\p{M}\p{N}_/-]*$`)
-	atTop   = regexp.MustCompile(`(?s)^---[ \t\r]*\n(.*?\n)?(?:---|\.\.\.)[ \t\r]*(?:\n|$)`)
+	atTop   = regexp.MustCompile(`(?s)^---[ \t\r]*\n(.*?\n)??(?:---|\.\.\.)[ \t\r]*(?:\n|$)`)
 	tagList = regexp.MustCompile(`(?m)^tags?:(.*(?:\n[ \t]*-[ \t].*)*)`)
 	inList  = regexp.MustCompile(`[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_/-]*`)
 )

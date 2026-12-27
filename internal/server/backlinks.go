@@ -3,13 +3,16 @@ package server
 import (
 	"cmp"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"iter"
 	"net/url"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -58,11 +61,16 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		if !strings.Contains(note.Text, "%") && !strings.Contains(small(note.Text), name) {
 			continue
 		}
-		line, text := firstLink(note.Text, func(to, _ string, _, _ int) bool { return linked(to, note.Path) == target })
-		if line == 0 {
+		row := ""
+		for one := range links(note.Text) {
+			if linked(one.name, note.Path) == target {
+				row = fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, day(note.Note), 1+strings.Count(note.Text[:one.start], "\n"), clip(one.line, one.at))
+				break
+			}
+		}
+		if row == "" {
 			continue
 		}
-		row := fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, day(note.Note), line, text)
 		if shown == limit || out.Len()+len(row)+64 > maxAnswer {
 			return more(i)
 		}
@@ -73,6 +81,107 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		return "No notes found.", nil
 	}
 	return out.String(), nil
+}
+
+// maxLinking is how long a move looks for links. Thousands of notes take less than a second.
+const maxLinking = 10 * time.Second
+
+// relink is for a move by an agent. Every link leads where it did, as after one by the owner in the app, and
+// the answer says which notes took a change. It is only about what the agent may see, as it was before the
+// move, and changes only what the agent may change.
+func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (said string) {
+	old := slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) })
+	count := len(old)
+	for _, file := range files {
+		if d.may(file.Path) {
+			old = append(old, vault.Note{Path: file.Path})
+		}
+	}
+	moved := func(p string) string {
+		if within(p, from) {
+			return to + p[len(from):]
+		}
+		return p
+	}
+	now := slices.Clone(old)
+	for i := range now {
+		now[i].Path = moved(now[i].Path)
+	}
+	before, after := noteLinks(old, ""), noteLinks(now, "")
+	correct := func(i int, text string) string {
+		return relinked(text, old[i].Path, now[i].Path, before, after, moved, len(d.agent.Only) > 0)
+	}
+	start := time.Now()
+	wrong := make([]bool, count)
+	err := d.vault.Scan(now[:count], func(i int, text []byte) {
+		wrong[i] = time.Since(start) < maxLinking && correct(i, string(text)) != string(text)
+	})
+	if err != nil || time.Since(start) >= maxLinking {
+		said = " Not every note could be looked at, so search for links to the old place."
+	}
+	var done, left []string
+	for i, one := range now[:count] {
+		for try := 1; wrong[i]; try++ {
+			note, bad := d.open(one.Path)
+			if bad == nil {
+				_, bad = d.save(one.Path, note.Hash, correct(i, note.Text))
+			}
+			_, again := errors.AsType[*vault.Conflict](bad) // someone saved in between
+			wrong[i] = again && try < 5
+			if bad == nil {
+				done = append(done, one.Path)
+			} else if !wrong[i] {
+				left, err = append(left, one.Path), bad
+			}
+		}
+	}
+	if len(done) > 0 {
+		said += " Links were updated in " + clip(strings.Join(done, ", "), 0) + "."
+	}
+	if len(left) > 0 {
+		said += " Links in " + clip(strings.Join(left, ", "), 0) + " still lead to the old place. " + d.explain(err)
+	}
+	return said
+}
+
+// relinked is a text with links that lead where they did before a move, see relinker in
+// web/src/lib/rename.ts. Its note was at was and is at here. With whole, a new [[link]] has the whole path,
+// because the agent cannot know which other notes have the name.
+func relinked(text, was, here string, before, after func(name, from string) string, moved func(string) string, whole bool) string {
+	var out strings.Builder
+	done := 0
+	for one := range links(text) {
+		goal := before(one.name, was)
+		if goal == "" || one.from < done { // [a]: [[b]].md
+			continue
+		}
+		// The way to a file beside it, which every app can follow, stays one.
+		beside := (one.plain || whole) && path.Join(path.Dir(was), one.name) == goal
+		goal = moved(goal)
+		if after(one.name, here) == goal && (!beside || path.Join(path.Dir(here), one.name) == goal) {
+			continue
+		}
+		way, _ := filepath.Rel(path.Dir(here), goal)
+		bare := noteEnd.ReplaceAllString(goal, "")
+		names := []string{path.Base(bare), path.Base(goal), bare, goal, way}
+		if one.plain {
+			names = names[4:]
+		} else if whole || strings.EqualFold(here, "Pinned.md") {
+			names = names[2:]
+		}
+		for _, name := range names {
+			if after(name, here) != goal || !one.plain && strings.ContainsAny(name, "|[]#") {
+				continue
+			}
+			if one.plain {
+				name = inAddress.ReplaceAllStringFunc(name, func(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") })
+			}
+			out.WriteString(text[done:one.from] + name)
+			done = one.to
+			break
+		}
+	}
+	return out.String() + text[done:]
 }
 
 // small is for comparing. Greek has two small letters for one capital, and the app knows which one is meant.
@@ -88,7 +197,8 @@ func bareName(p string) string {
 
 // noteLinks follows linked in web/src/lib/text.ts. Remember the shortest path
 // for each name, so every [[Index]] need not look at all the notes again.
-// For backlinks only notes with the target's name can matter.
+// For backlinks only notes with the target's name can matter. If there are other
+// files among the notes, a link leads to them as Find in internal/vault does.
 func noteLinks(notes []vault.Note, target string) func(string, string) string {
 	// The app compares both lengths and letters as UTF-16.
 	earlier := func(a, b string) bool {
@@ -111,10 +221,22 @@ func noteLinks(notes []vault.Note, target string) func(string, string) string {
 			}
 		}
 	}
+	file := func(name, from string) string {
+		way := path.Clean("/" + name)[1:]
+		for _, p := range []string{path.Join(path.Dir(from), name), way, path.Join("assets", way)} {
+			if exact[small(p)] == p {
+				return p
+			}
+		}
+		return short[small(way)]
+	}
 	return func(name, from string) string {
 		name = strings.TrimFunc(name, linkSpace)
 		if fileLink.MatchString(name) {
-			return ""
+			return file(name, from)
+		}
+		if strings.Contains(name, "#") && noteEnd.MatchString(name) {
+			return "" // the app takes what comes after # for a place in the note
 		}
 		want := bareName(name)
 		for strings.HasPrefix(want, "/") || strings.HasPrefix(want, "./") || strings.HasPrefix(want, "../") {
@@ -145,7 +267,7 @@ func noteLinks(notes []vault.Note, target string) func(string, string) string {
 		if p := exact[near+end]; p != "" && path.Dir(p) == dir && strings.HasSuffix("/"+near, "/"+want) {
 			return p
 		}
-		return short[want+end]
+		return cmp.Or(short[want+end], file(name, from))
 	}
 }
 
@@ -155,8 +277,10 @@ var (
 	listLine   = linkPattern(`^ {0,3}(?:[-*+]|\d{1,9}[.)])[\s]`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
 	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:(?:\[?[^\[\]])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
-	noteLink   = regexp.MustCompile(`(?i)^[^:]+\.(?:md|markdown)(?:#.*)?$`)
+	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?#]+\.\w+)(?:#.*)?$`)
 	fileLink   = regexp.MustCompile(`(?i)\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$`) // the app always takes these for files
+	noteEnd    = regexp.MustCompile(`(?i)\.(?:md|markdown)$`)
+	inAddress  = linkPattern(`[\s%#:?()<>]`) // what an address says with a %
 )
 
 func linkSpace(r rune) bool {
@@ -168,22 +292,17 @@ func linkPattern(pattern string) *regexp.Regexp {
 	return regexp.MustCompile(strings.ReplaceAll(pattern, `\s`, `\s\v\pZ\x{feff}`))
 }
 
-// prose gives the lines that are not in the front matter or a block of code, with their numbers.
+// prose gives the lines that are not in the front matter or a block of code, with the place where each begins.
 func prose(text string) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
-		text := strings.TrimPrefix(text, "\ufeff")
-		if strings.Contains(text, "\r") {
-			text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
-		}
-		number := 0
-		if top := atTop.FindStringIndex(text); top != nil {
-			number = strings.Count(text[:top[1]], "\n")
-			text = text[top[1]:]
-		}
+		next := len(text) - len(strings.TrimPrefix(text, "\ufeff"))
+		next += len(atTop.FindString(text[next:]))
 		open := ""
 		blank, code, list := true, false, false
-		for line := range strings.SplitSeq(text, "\n") {
-			number++
+		for start := next; start <= len(text); start = next {
+			line, _, _ := strings.Cut(text[start:], "\n")
+			next += len(line) + 1
+			line = strings.TrimSuffix(line, "\r")
 			trim := strings.TrimFunc(line, linkSpace)
 			before := open
 			if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
@@ -200,66 +319,80 @@ func prose(text string) iter.Seq2[int, string] {
 				list = listLine.MatchString(line) || list && !blank
 			}
 			blank = trim == ""
-			if before == "" && open == "" && !code && !yield(number, line) {
+			if before == "" && open == "" && !code && !yield(start, line) {
 				return
 			}
 		}
 	}
 }
 
-// firstLink visits each link with its line, line number and place in the line.
-// Stop at the first one wanted and return the words around it.
-func firstLink(text string, leads func(name, line string, number, at int) bool) (int, string) {
-	if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
-		return 0, ""
-	}
-	plain := func(s, line string, number, at int) bool {
-		if strings.HasPrefix(s, "<") {
-			s = s[1 : len(s)-1]
+// link is one link in a text. Its name is as the app understands it, without the place in the note.
+type link struct {
+	name, line string
+	plain      bool // [a](b.md) or [a]: b.md, and not [[b]]
+	start, at  int  // where the line begins in the text, and the link in the line
+	from, to   int  // where the text has the name
+}
+
+// links gives each link to a note or another file.
+func links(text string) iter.Seq[link] {
+	return func(yield func(link) bool) {
+		if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
+			return
 		}
-		if !noteLink.MatchString(s) {
-			return false
-		}
-		name, _, _ := strings.Cut(s, "#")
-		if decoded, err := url.PathUnescape(name); err == nil && utf8.ValidString(decoded) {
-			name = decoded
-		}
-		return !strings.Contains(name, "#") && leads(name, line, number, at)
-	}
-	for number, line := range prose(text) {
-		if !strings.Contains(line, "]") {
-			continue
-		}
-		if pos := definition.FindStringSubmatchIndex(line); pos != nil {
-			key := line[pos[2]:pos[3]]
-			if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && plain(line[pos[4]:pos[5]], line, number, pos[4]) {
-				return number, clip(line, pos[4])
+		for start, line := range prose(text) {
+			if !strings.Contains(line, "]") {
+				continue
 			}
-		}
-		for at := 0; at < len(line); {
-			pos := inlineLink.FindStringSubmatchIndex(line[at:])
-			if pos == nil {
-				break
-			}
-			start := at + pos[0]
-			switch {
-			case pos[2] >= 0:
-				name, _, _ := strings.Cut(strings.TrimSuffix(line[at+pos[2]:at+pos[3]], "\\"), "#")
-				if leads(name, line, number, start) {
-					return number, clip(line, start)
+			plain := func(from, to, at int) bool {
+				if line[from] == '<' {
+					from, to = from+1, to-1
 				}
-			case pos[4] >= 0:
-				if plain(line[at+pos[4]:at+pos[5]], line, number, start) {
-					return number, clip(line, start)
+				if !pathLink.MatchString(line[from:to]) {
+					return true
 				}
-			default:
-				// Inline code closes with as many backticks as it opened with.
-				pos[1] += codeSpan(line[at+pos[1]:], pos[1]-pos[0])
+				said, _, _ := strings.Cut(line[from:to], "#")
+				name, err := url.PathUnescape(said)
+				if err != nil || !utf8.ValidString(name) {
+					name = said
+				}
+				return yield(link{name, line, true, start, at, start + from, start + from + len(said)})
 			}
-			at += pos[1]
+			if pos := definition.FindStringSubmatchIndex(line); pos != nil {
+				key := line[pos[2]:pos[3]]
+				if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && !plain(pos[4], pos[5], pos[4]) {
+					return
+				}
+			}
+			for at := 0; at < len(line); {
+				skip := strings.IndexAny(line[at:], "`[]") // the pattern is slow
+				if skip < 0 {
+					break
+				}
+				at += skip
+				pos := inlineLink.FindStringSubmatchIndex(line[at:])
+				if pos == nil {
+					break
+				}
+				switch {
+				case pos[2] >= 0:
+					name, _, _ := strings.Cut(strings.TrimSuffix(line[at+pos[2]:at+pos[3]], "\\"), "#")
+					from := start + at + pos[2]
+					if !yield(link{name, line, false, start, at + pos[0], from, from + len(name)}) {
+						return
+					}
+				case pos[4] >= 0:
+					if !plain(at+pos[4], at+pos[5], at+pos[0]) {
+						return
+					}
+				default:
+					// Inline code closes with as many backticks as it opened with.
+					pos[1] += codeSpan(line[at+pos[1]:], pos[1]-pos[0])
+				}
+				at += pos[1]
+			}
 		}
 	}
-	return 0, ""
 }
 
 func codeSpan(rest string, ticks int) int {

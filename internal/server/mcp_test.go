@@ -823,64 +823,6 @@ func TestFolderNamesInInstructionsAreInQuotes(t *testing.T) {
 	}
 }
 
-func TestAMovedNoteNamesTheLinksThatLeadElsewhere(t *testing.T) {
-	text := "![](map.png) ![[map.png|300]] ![[map.png]]\n| ![[tide.png\\|30]] |\n[plan](<the plan.pdf> \"x\") [plan](the%20plan.pdf#page=2) [crew](Crew.md)\n" +
-		"[[far.png]] [[only.png]] [[none.png]] [[Crew]] [self](a.md#x) [web](https://x.example/map.png) [up](../top.png)\n"
-	files := map[string]string{
-		"A/a.md": text, "A/map.png": "A", "B/map.png": "B", "A/tide.png": "A", "tide.png": "top", "A/the plan.pdf": "A", "A/Crew.md": "x",
-		"B/the plan.pdf": "B", "B/Crew.md": "B", "assets/far.png": "x", "B/far.png": "B", "A/only.png": "x", "top.png": "x",
-	}
-	c := start(t, files).agent(Agent{})
-	got := c.do("move", m{"from": "A/a.md", "to": "B/a.md"})
-	want := "Moved to B/a.md. These links in it may lead somewhere else now. Correct them with edit, so that they lead to these files again:\n" +
-		"\"map.png\" to A/map.png\n\"tide.png\" to A/tide.png\n\"the plan.pdf\" to A/the plan.pdf\n\"the%20plan.pdf\" to A/the plan.pdf\n\"Crew.md\" to A/Crew.md\n\"far.png\" to assets/far.png"
-	if got != want {
-		t.Fatalf("%s\n---\n%s", got, want)
-	}
-	c.file("B/a.md", text) // the agent corrects it
-	for _, one := range []m{{"from": "B/a.md", "to": "B/b.md"}, {"from": "A", "to": "C"}, {"from": "C/Crew.md", "to": "A/Crew.md"}} {
-		if got := c.do("move", one); got != fmt.Sprintf("Moved to %s.", one["to"]) {
-			t.Fatal(got)
-		}
-	}
-}
-
-// Each of them was a look through the whole vault.
-func TestAMovedNoteWithManyLinks(t *testing.T) {
-	text := "![](gate.png) "
-	files := map[string]string{"A/gate.png": "A", "B/gate.png": "B"}
-	for i := range 1200 {
-		text += fmt.Sprintf("![](%d.png) ", i)
-		files[fmt.Sprintf("A/%d.png", i)] = "A"
-		files[fmt.Sprintf("Many/%d.md", i)] = "x"
-	}
-	files["A/a.md"] = text
-	c := start(t, files).agent(Agent{})
-	var got string
-	if took := cost(func() { got = c.do("move", m{"from": "A/a.md", "to": "B/a.md"}) }); took > 2*time.Second {
-		t.Errorf("this took %v", took)
-	}
-	if !strings.HasPrefix(got, "Moved to B/a.md. Only its first 1000 links to files were looked at. These links") || !strings.HasSuffix(got, ":\n\"gate.png\" to A/gate.png") {
-		t.Fatal(got)
-	}
-}
-
-func TestAMovedNoteNamesReferencesAndLiteralNames(t *testing.T) {
-	text := "![map][site] ![x][two] ![x][three]\n\n[site]: map.png \"The map\"\n> [two]: <the plan.png>\n[three]:\r\n   a%20b.png\n[^1]: note.png\n[web]: https://x.example/web.png\n" +
-		"![[a%20b.png]] ![[c%20d.png]]\n"
-	files := map[string]string{"Work/A/a.md": text, "Work/A/web.png": "A", "Work/B/web.png": "B"}
-	for _, name := range []string{"map.png", "the plan.png", "a b.png", "a%20b.png", "c%20d.png", "c d.png", "note.png"} {
-		files["Work/A/"+name], files["Work/B/"+name] = "A", "B"
-	}
-	files["map.png"] = "not for the agent"
-	got := start(t, files).agent(Agent{Only: []string{"Work"}}).do("move", m{"from": "Work/A/a.md", "to": "Work/B/a.md"})
-	want := ":\n\"map.png\" to Work/A/map.png\n\"the plan.png\" to Work/A/the plan.png\n\"a%20b.png\" to Work/A/a b.png\n" +
-		"\"a%20b.png\" to Work/A/a%20b.png\n\"c%20d.png\" to Work/A/c%20d.png"
-	if !strings.HasSuffix(got, want) {
-		t.Fatal(got)
-	}
-}
-
 func TestAgentHearsThatANameIsTooLong(t *testing.T) {
 	name := strings.Repeat("n", 232) + " (2026-12-23 14.05.10)/a.md" // the trash writes the time in more letters
 	c := start(t, map[string]string{name: "words"}).agent(Agent{})
@@ -890,25 +832,6 @@ func TestAgentHearsThatANameIsTooLong(t *testing.T) {
 	c.file(name, "words")
 	c.do("move", m{"from": name, "to": "n.md"})
 	c.do("trash", m{"path": "n.md"})
-}
-
-// What a limited agent hears must be the same whether or not there are files that it may not see.
-func TestAMovedNoteTellsNothingOfOtherFolders(t *testing.T) {
-	files := map[string]string{
-		"Work/A/a.md": "![[map.png]] ![[near.png]] [[hidden.png]] ![](../../Private/x.png) ![](../x.png)\n", "Work/A/map.png": "x", "Work/B/near.png": "x", "Work/x.png": "x",
-	}
-	hidden := map[string]string{"map.png": "x", "assets/map.png": "x", "near.png": "x", "Private/x.png": "x", "Private/hidden.png": "x", "hidden.png": "x"}
-	var answers []string
-	for _, more := range []map[string]string{nil, hidden} {
-		all := maps.Clone(files)
-		maps.Copy(all, more)
-		c := start(t, all).agent(Agent{Only: []string{"Work"}})
-		answers = append(answers, c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/a.md"}))
-	}
-	// The owner sees another map.png now, if there is one at the top. The agent is told to make sure.
-	if answers[0] != answers[1] || !strings.HasSuffix(answers[0], ":\n\"map.png\" to Work/A/map.png") {
-		t.Fatalf("%s\n---\n%s", answers[0], answers[1])
-	}
 }
 
 func TestAgentLooksAtPictures(t *testing.T) {

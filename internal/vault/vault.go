@@ -650,43 +650,28 @@ func (v *Vault) there(p string) (*Content, error) {
 // the time this takes tells of it. It takes no lock, so a large vault never
 // holds up a save.
 func (v *Vault) Find(name, from string, may func(string) bool) (string, error) {
-	return v.Finder(may)(name, from)
-}
-
-// Finder is Find for many names. It goes through the vault once at most.
-func (v *Vault) Finder(may func(string) bool) func(name, from string) (string, error) {
-	all := sync.OnceValues(func() (all []string, err error) {
-		err = v.each(func(p string, d fs.DirEntry, why string) error {
-			if !d.IsDir() && why == "" && may(p) {
-				all = append(all, p)
-			}
-			return nil
-		})
-		return all, err
-	})
-	return func(name, from string) (string, error) {
-		near := path.Join(path.Dir(from), name)
-		name = path.Clean("/" + name)[1:]
-		for _, p := range []string{near, name, path.Join(assetsDir, name)} {
-			if !may(p) {
-				continue
-			}
-			if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
-				return p, err
-			}
+	near := path.Join(path.Dir(from), name)
+	name = path.Clean("/" + name)[1:]
+	for _, p := range []string{near, name, path.Join(assetsDir, name)} {
+		if !may(p) {
+			continue
 		}
-		there, err := all()
-		found := ""
-		for _, p := range there {
-			if at := len(p) - len(name); at >= 0 && strings.EqualFold(("/" + p)[at:], "/"+name) && (found == "" || len(p) < len(found)) {
-				found = p
-			}
+		if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
+			return p, err
 		}
-		if err == nil && found == "" {
-			err = fs.ErrNotExist
-		}
-		return found, err
 	}
+	found := ""
+	err := v.each(func(p string, d fs.DirEntry, why string) error {
+		at := len(p) - len(name)
+		if !d.IsDir() && why == "" && may(p) && at >= 0 && strings.EqualFold(("/" + p)[at:], "/"+name) && (found == "" || len(p) < len(found)) {
+			found = p
+		}
+		return nil
+	})
+	if err == nil && found == "" {
+		err = fs.ErrNotExist
+	}
+	return found, err
 }
 
 // file looks at a file that may be shown. Any other is one that is not there.

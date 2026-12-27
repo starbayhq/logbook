@@ -3,10 +3,12 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The app has to find the same links, so its tests read these examples too: a note, another one, the note with
@@ -74,4 +76,70 @@ func TestLinkedFromInParts(t *testing.T) {
 	if len(seen) != 250 {
 		t.Fatal(len(seen))
 	}
+}
+
+// The app does the same for the owner, see web/test/rename.test.ts.
+func TestLinksAfterAMoveByAnAgent(t *testing.T) {
+	c := start(t, map[string]string{
+		"Pinned.md": "- [[Boat/Crew]]\n- [[Plan]]\n", "Plan.md": "", "Far/Rig.md": "", "Boat/a.md": "[[Rig]]", forAgents: "Ask [[Crew]] first.",
+		"Home.md":      "\ufeff[[Crew]], [[Boat/Crew#Names\\|us]] and [them](Boat/Crew.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
+		"Boat/Crew.md": "![](map.png) ![[map.png|300]] [plan](<the plan.pdf> \"x\") [me](Crew.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: map.png \"Map\"\n[^1]: map.png\n",
+		"Boat/map.png": "", "map.png": "", "Boat/the plan.pdf": "", "Ship/the plan.pdf": "", "Boat/a%20b.png": "", "Boat/a b.png": "",
+	}).agent(Agent{})
+	for _, one := range []struct {
+		from, to, said string
+		want           map[string]string
+	}{
+		{"Boat/Crew.md", "Ship/9\u202fAM: team (2).md", " Links were updated in Ship/9\u202fAM: team (2).md, Home.md, Pinned.md. Links in For my agents.md still lead to the old place. " + string(onlyOwner), map[string]string{
+			"Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Plan]]\n", forAgents: "Ask [[Crew]] first.",
+			"Home.md":                     "\ufeff[[9\u202fAM: team (2)]], [[9\u202fAM: team (2)#Names\\|us]] and [them](Ship/9%E2%80%AFAM%3A%20team%20%282%29.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
+			"Ship/9\u202fAM: team (2).md": "![](../Boat/map.png) ![[Boat/map.png|300]] [plan](<../Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Boat/map.png \"Map\"\n[^1]: map.png\n",
+		}},
+		{"Boat", "Old/Boat", " Links were updated in Ship/9\u202fAM: team (2).md.", map[string]string{
+			"Ship/9\u202fAM: team (2).md": "![](../Old/Boat/map.png) ![[Boat/map.png|300]] [plan](<../Old/Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Old/Boat/map.png \"Map\"\n[^1]: map.png\n",
+		}},
+		{"Plan.md", "Rig.md", " Links were updated in Old/Boat/a.md, Pinned.md, Ship/9\u202fAM: team (2).md.", map[string]string{
+			"Old/Boat/a.md": "[[Far/Rig]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
+		}},
+	} {
+		if got := c.do("move", m{"from": one.from, "to": one.to}); got != "Moved to "+one.to+"."+one.said {
+			t.Error(got)
+		}
+		for p, text := range one.want {
+			c.file(p, text)
+		}
+	}
+}
+
+// Others are to an agent with some folders as if they were not there. It neither hears of them nor changes them, and
+// what it writes means the same to the owner.
+func TestLinksAfterAMoveOnlyHere(t *testing.T) {
+	files := map[string]string{
+		"Work/A/a.md": "![[map.png]] ![[near.png]] [[hidden]] ![](../../Private/x.png) ![](../x.png)\n", "Work/A/map.png": "x", "Work/B/near.png": "x", "Work/x.png": "x", "Work/b.md": "[[a]]",
+	}
+	hidden := map[string]string{"map.png": "x", "assets/map.png": "x", "near.png": "x", "Private/x.png": "x", "hidden.md": "[[Work/A/a]]", "Do this.md": ""}
+	for _, more := range []map[string]string{nil, hidden} {
+		all := maps.Clone(files)
+		maps.Copy(all, more)
+		c := start(t, all).agent(Agent{Only: []string{"Work"}})
+		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != "Moved to Work/B/Do this.md. Links were updated in Work/B/Do this.md, Work/b.md." {
+			t.Error(got)
+		}
+		c.file("Work/B/Do this.md", "![[Work/A/map.png]] ![[near.png]] [[hidden]] ![](../../Private/x.png) ![](../x.png)\n")
+		c.file("Work/b.md", "[[Work/B/Do this]]")
+		if more != nil {
+			c.file("hidden.md", more["hidden.md"])
+		}
+	}
+}
+
+// An agent could keep the server busy with a note like this, or stop it.
+func TestManyLinksAfterAMove(t *testing.T) {
+	text := strings.Repeat("[[Crew]] ", 50_000)
+	c := start(t, map[string]string{"A/Crew.md": "", "A/[[Crew]].md": "", "a.md": text, "b.md": "[x]: [[Crew]].md"}).agent(Agent{})
+	if took := cost(func() { c.do("move", m{"from": "A/Crew.md", "to": "Team.md"}) }); took > 3*time.Second {
+		t.Errorf("this took %v", took)
+	}
+	c.file("a.md", strings.ReplaceAll(text, "Crew", "Team"))
+	c.do("move", m{"from": "A", "to": "B"})
 }

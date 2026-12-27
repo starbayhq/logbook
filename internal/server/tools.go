@@ -93,7 +93,7 @@ func (d *desk) first() string {
 	return ` Before you search, read "` + forAgents + `" and follow it. The owner wrote it for all agents, and no agent can change it.`
 }
 
-// A pin starts a line, perhaps in a list. firstLink sees [[ or ]( at this point.
+// A pin starts a line, perhaps in a list. links sees [[ or ]( at this point.
 var pinStart = linkPattern(`^[\s]*(?:(?:[-*+]|\d{1,9}[.)])[\s]+)?(?:\[\[|\[[^\[\]]*\]\()`)
 
 // pinned gives notes their places at the top, as web/src/lib/pins.ts does.
@@ -108,18 +108,17 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 	}
 	linked := noteLinks(notes, "")
 	top := map[string]int{}
-	last := 0
-	firstLink(found[0].Text, func(name, line string, number, at int) bool {
-		if number != last && len(pinStart.FindString(line)) == at+2 {
+	last := -1
+	for one := range links(found[0].Text) {
+		if one.start != last && len(pinStart.FindString(one.line)) == one.at+2 {
 			// To an agent with some folders, only a link with the whole path counts, as the app writes it. What
 			// another one leads to depends on notes that are not for this agent to know.
-			if p := linked(name, found[0].Path); p != "" && top[p] == 0 && (len(d.agent.Only) == 0 || bareName(path.Clean(name)) == bareName(p)) {
-				top[p] = number
+			if p := linked(one.name, found[0].Path); p != "" && top[p] == 0 && (len(d.agent.Only) == 0 || bareName(path.Clean(one.name)) == bareName(p)) {
+				top[p] = 1 + one.start
 			}
 		}
-		last = number
-		return false
-	})
+		last = one.start
+	}
 	return top
 }
 
@@ -149,7 +148,7 @@ var tools = []tool{
 		`"name":{"type":"string","description":"For example Pier.png"},"size":{"type":"integer","description":"In bytes"}`,
 		[]string{"name", "size"}, (*desk).add),
 	define("move", false,
-		`Move or rename a note or folder. Creates folders as needed. Links stay unchanged. First check linksTo for every note you move, including those in a folder. A moved note warns of file links at risk.`,
+		`Move or rename a note or folder. Creates folders as needed. Links are updated.`,
 		`"from":{"type":"string"},"to":{"type":"string"}`,
 		[]string{"from", "to"}, (*desk).move),
 	define("folder", false,
@@ -410,11 +409,11 @@ func taskLines(text []byte) (tasks []byte) {
 	if !bytes.Contains(text, []byte("[ ]")) {
 		return nil
 	}
-	last := 1
-	for number, line := range prose(string(text)) {
+	last := 0
+	for start, line := range prose(string(text)) {
 		if openTask.MatchString(line) {
-			tasks = append(tasks, strings.Repeat("\n", number-last)+line...)
-			last = number
+			tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
+			last = start
 		}
 	}
 	return tasks
@@ -775,9 +774,6 @@ const maxAnswer = 48 << 10
 // maxLooked is how much text one answer goes through, because a part of 50 long notes can take minutes.
 const maxLooked = 8 << 20
 
-// maxLinks is how many links to files a move looks at. Each may need a look at every path.
-const maxLinks = 1000
-
 func (d *desk) read(in struct {
 	Paths       []string
 	Heading     string
@@ -1024,7 +1020,12 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if _, err := d.charge(in.To, 0); err != nil {
 		return "", err
 	}
-	err := d.relocate(in.From, in.To)
+	notes, _, _, err := d.vault.List()
+	files, bad := d.vault.Files()
+	if err := cmp.Or(err, bad); err != nil {
+		return "", err
+	}
+	err = d.relocate(in.From, in.To)
 	if conflict, ok := errors.AsType[*vault.Conflict](err); ok && conflict.Current == nil {
 		return "", missing
 	}
@@ -1032,72 +1033,7 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 		return "", err
 	}
 	d.record(change{Did: "moved", From: in.From, Path: in.To})
-	return "Moved to " + in.To + "." + d.astray(in.From, in.To), nil
-}
-
-// aLink finds [[a.png]], [a](<a b.png>) and [a](a.png), and what [a][b] means by b, which is
-// in a line [b]: a.png. [^b]: is a footnote.
-var aLink = regexp.MustCompile(`(?m)\[\[([^\[\]|#\n]+)|(?:\]\(|^[ \t>]*\[[^\[\]^\n][^\[\]\n]*\]:[ \t]*\r?\n?[ \t]*)(?:<([^<>#\n]+)|((?:[^\s()<>#]|\([^\s()<>#]*\))+))`)
-
-// astray names the links to files in a note that was moved, if they may lead elsewhere from its
-// new folder. It looks only at files that the agent may see, so it tells nothing of others.
-func (d *desk) astray(from, to string) string {
-	note, err := d.open(to)
-	if err != nil || path.Dir(from) == path.Dir(to) { // or it is a folder
-		return ""
-	}
-	there := func(p string) bool {
-		if !d.may(p) {
-			return false
-		}
-		file, _, err := d.vault.Open(p)
-		if err == nil {
-			file.Close()
-		}
-		return err == nil
-	}
-	var out strings.Builder
-	more := ""
-	find := d.vault.Finder(d.may)
-	done := map[[2]string]bool{}
-	for _, link := range aLink.FindAllStringSubmatch(note.Text, -1) {
-		said := strings.TrimSpace(strings.TrimSuffix(cmp.Or(link[1:]...), `\`)) // \| in a table
-		if path.Ext(said) == "" || strings.Contains(said, ":") {
-			continue
-		}
-		name := said // as it is in [[a%20b.png]], which is not the file of [a](a%20b.png)
-		if plain, err := url.PathUnescape(said); err == nil && link[1] == "" {
-			name = plain
-		}
-		if done[[2]string{said, name}] {
-			continue
-		}
-		if len(done) == maxLinks {
-			more = fmt.Sprintf(" Only its first %d links to files were looked at.", maxLinks)
-			break
-		}
-		done[[2]string{said, name}] = true
-		// The folder of the note only matters for a file that is beside it.
-		old, next := path.Join(path.Dir(from), name), path.Join(path.Dir(to), name)
-		if old == next || !there(old) && !there(next) {
-			continue
-		}
-		was, _ := find(name, from)
-		now, _ := find(name, to)
-		// A limited agent cannot know what else has this name, so it is told to make sure.
-		if was == "" || was == next || was == now && (was != old || len(d.agent.Only) == 0) {
-			continue
-		}
-		if out.Len() >= maxAnswer {
-			out.WriteString("\nThere was no room for more.")
-			break
-		}
-		fmt.Fprintf(&out, "\n%q to %s", said, was)
-	}
-	if out.Len() == 0 {
-		return more
-	}
-	return more + " These links in it may lead somewhere else now. Correct them with edit, so that they lead to these files again:" + out.String()
+	return "Moved to " + in.To + "." + d.relink(in.From, in.To, notes, files), nil
 }
 
 func (d *desk) folder(in struct{ Path string }) (string, error) {

@@ -213,7 +213,7 @@ export class Device {
 
 /** The editor. It has the text of the note also while the preview is there. */
 export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true, includeHidden: true })
-export const status = (page: Page) => page.locator('main > header .status:not([hidden])')
+export const status = (page: Page) => page.locator('main > header .status')
 export const newNote = async (page: Page) => {
   await expect(page.getByRole('dialog')).toHaveCount(0) // a note has its new name a moment before the dialog goes, and that takes the keys
   await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n')

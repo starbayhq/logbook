@@ -151,7 +151,7 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await expect(toast(page)).toContainText('Pinned to the top of the list.')
   await command(page, 'u') // the open note
   await expect(rows(page)).toHaveText(['Plan', 'Crew', 'Garden', 'Beans', 'Peas', 'Plan', 'Logs', 'People', 'Crew', 'Projects', 'Pinned'])
-  await expect(page.locator('.near:not([hidden])')).toHaveText(['Garden', 'People'])
+  await expect(page.locator('.near')).toHaveText(['Garden', 'People'])
   await expect.poll(() => harbor.read('Pinned.md')).toBe('# Pinned\n\nThese notes are at the top of the list, in this order.\n\n- [[Garden/Plan]]\n- [[People/Crew]]\n')
   await expect(page.locator('.from .title')).toHaveText(['Harbor']) // not Pinned
 
@@ -192,10 +192,10 @@ test('pinned notes are at the top of the list, and in their place too', async ({
 
   // Among the logs there are only logs.
   await page.getByRole('button', { name: /^Logs \d/ }).click()
-  await expect(page.locator('nav h2:not([hidden])')).toHaveText(['Today'])
+  await expect(page.locator('nav h2')).toHaveText(['Today'])
   await page.locator('.row').click({ button: 'right' })
   await page.keyboard.press('u')
-  await expect(page.locator('nav h2:not([hidden])')).toHaveText(['Pinned', 'Today'])
+  await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Today'])
   await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
 
   // Undo takes back this one, whatever its line says by now, and not what somebody else has pinned meanwhile.

@@ -37,7 +37,8 @@
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
-      const found = searching ? snippet(bytesOf(note), inRow, title) || snippet(bytesOf(note), terms, title) : ''
+      const raw = terms ? bytesOf(note) : ''
+      const found = raw && (snippet(raw, inRow, title) || snippet(raw, terms, title))
       return {
         note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
@@ -58,7 +59,7 @@
   })
 </script>
 
-{#snippet marked(line: string)}{#each searching ? parts(line, markedWords) : [{ text: line, hit: false }] as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet marked(line: string)}{#each parts(line, markedWords) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <nav aria-label="Notes" bind:this={box}>
   {#if app.tags.length}
@@ -72,11 +73,11 @@
   <ul>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
-        <h2 hidden={!group}>{group}</h2>
+        {#if group}<h2>{group}</h2>{/if}
         <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
-          <span class="title">{@render marked(title)}</span><span class="near" hidden={!beside && !row.pin}>{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>
+          <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>{/if}
           {#if note.conflict}<span class="flag">Needs review</span>
           {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           {#if !row.pin && (place || preview)}

@@ -79,52 +79,65 @@ function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, l
   return way(old, next, { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])
 }
 
-/** Where a place in the old text is in the next one: at the same words, or where they were. */
-export function placeIn(next: string, old: string, at: number): number {
+/** Where a place in the old text is in the next one: in its line, also if that says something else now, or where that was.
+ *  Along: somebody can have moved the line, if there is only one that could be it. */
+export function placeIn(next: string, old: string, at: number, along = false): number {
   if (next === old) return at
-  let start = 0, to = 0, gone = '', come = '' // where the lines begin that changed in a row, and what they said and say
-  const [was, now] = [old, next].map(text => text.split('\n').map(unticked))
-  for (const [kind, line] of ways(was, now, { pairs: MOST })) {
-    if (kind === '-') gone += line + '\n'
-    else if (kind === '+') come += line + '\n'
-    else {
-      if (at < start + gone.length) break
-      start += gone.length
-      to += come.length
-      gone = come = ''
-      if (at <= start + line.length) return to + at - start
-      start += line.length + 1
-      to += line.length + 1
-    }
+  const [was, now] = [old, next].map(text => text.split('\n').map(unticked)), known = places(was)
+  const row = old.slice(0, at).split('\n').length - 1, own = was[row], off = at - (at && old.lastIndexOf('\n', at - 1) + 1)
+  const begin = (i: number) => now.slice(0, i).reduce((sum, line) => sum + line.length + 1, 0)
+  /** The same place in this line. */
+  const inside = (i: number) => {
+    const [head, tail] = ends(own, now[i], off)
+    return begin(i) + (head === off || off < own.length - tail ? head : off + now[i].length - own.length)
   }
-  at -= start
-  const moved = share(gone.split('\n'), come.split('\n')) // the same words, but not the same line
-  let head = 0, tail = 0
-  while (!moved && head < at && gone[head] === come[head]) head++
-  while (!moved && tail < Math.min(gone.length, come.length) - head && gone.at(-1 - tail) === come.at(-1 - tail)) tail++
-  return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
+  const only = (is: (line: string, i: number) => boolean) => { const i = now.findIndex(is); return now.findLastIndex(is) === i ? i : -1 }
+  along &&= !isBlank(own)
+  const once = known.get(own)! >= 0
+  let to = along && once ? only(line => line === own) : -1
+  if (to >= 0) return inside(to)
+  // The lines around it that changed in a row begin at from, and at first now.
+  const steps = ways(was, now, { pairs: MOST }), after = steps.filter(([kind]) => kind !== '-')
+  let i = 0, j = 0, from = 0, first = 0, under: string | undefined
+  for (const [kind, , below] of steps) {
+    if (kind === ' ' && i === row) return inside(j)
+    if (kind === ' ' && i > row) break
+    if (kind === '-' && i === row) under = below
+    if (kind !== '+') i++
+    if (kind !== '-') j++
+    if (kind === ' ') [from, first] = [i, j]
+  }
+  const fresh = now.slice(first, j).flatMap((line, n) => known.has(line) || isBlank(line) ? [] : first + n)
+  if (along && !once) to = only((line, i) => line === own && after[i][0] === '+' && after[i][2] === under) // moved with what it is below
+  else if (along && !fresh.length && letters(own)) to = only(line => !known.has(line) && keeps(own, line))
+  if (to >= 0) return inside(to)
+  // A long line can be several now, or a list. The letters before or after the place lead there, if they are in both texts only once.
+  const all = now.slice(first, j).join(' '), alone = (text: string, part: string) => { const at = text.indexOf(part); return text.lastIndexOf(part) === at ? at : -1 }
+  for (const n of [60, 15]) for (const from of [off - n, off]) {
+    const part = own.slice(Math.max(0, from), from + n), at = part.length === n && alone(own, part) >= 0 ? alone(all, part) : -1
+    if (at >= 0) return begin(first) + at + off - from
+  }
+  // The new line with the most of it. If it is two lines now, the one with this place.
+  let best = Math.min(first + row - from, j - 1), most = 0
+  for (const n of fresh) {
+    const [head, tail] = ends(own, now[n]), much = letters(own.slice(0, head) + own.slice(own.length - tail))
+    const score = much && much + (much === letters(now[n]) && (off <= head || tail && off >= own.length - tail) ? own.length : 0)
+    if (score > most) [best, most] = [n, score]
+  }
+  return Math.min(next.length, best < first ? begin(first) : inside(best))
 }
+/** The same for the caret, which goes along with its line. */
+export const caretIn = (next: string, old: string, at: number) => placeIn(next, old, at, true)
 
-/** The same for the caret: it goes along with its line, wherever somebody moved that, if there is only one that could be it. */
-export function caretIn(next: string, old: string, at: number): number {
-  const lines = next.split('\n').map(unticked), known = places(old.split('\n')), begin = at && old.lastIndexOf('\n', at - 1) + 1, own = unticked(old.slice(begin).split('\n', 1)[0])
-  const rows = (is: (line: string) => boolean) => lines.flatMap((line, i) => is(line) ? i : [])
-  const equal = rows(line => line === own), [row, more] = equal.length ? equal : rows(line => !known.has(line) && keeps(own, line))
-  if (isBlank(own) || known.get(own)! < 0 || row === undefined || more !== undefined) return placeIn(next, old, at)
-  return lines.slice(0, row).join('\n').length + (row && 1) + placeIn(lines[row], own, at - begin)
-}
-
-/** What was chosen in the old text, in the next one. Words stay chosen while they are the same, or the next letter would replace
- *  what somebody else has put there. With more or fewer of them than before, nobody knows which ones were chosen. */
+/** What was chosen in the old text, in the next one. It stays chosen while its lines say the same, ticked or not, or the next letter
+ *  would replace what somebody else has put there. With more or fewer such lines than before, nobody knows which ones were chosen. */
 export function chosenIn(next: string, old: string, start: number, end: number): [number, number] {
-  const [now, was] = [next, old].map(text => text + '\n'), words = was.slice(start, end)
-  if (words) {
-    const from = caretIn(next, old, start + 1) - 1, to = caretIn(next, old, end - 1) + 1
-    /** Of several lines, all of the first and of the last one. */
-    const whole = (text: string, from: number, to: number) => words.includes('\n') ? text.slice(from && text.lastIndexOf('\n', from - 1) + 1, text.indexOf('\n', to - 1)) : ''
-    if (now.slice(from, to) === words && whole(now, from, to) === whole(was, start, end) && now.split(words).length === was.split(words).length) return [from, to]
-  }
-  const at = caretIn(next, old, words.endsWith('\n') ? end - 1 : end)
+  if (next === old) return [start, end]
+  const [now, was] = [next, old].map(text => `\n${text}\n`.replace(/\[[xX]\]/g, '[ ]')), from = caretIn(next, old, start), to = from + end - start
+  const lines = (text: string, from: number, to: number) => text.slice(text.lastIndexOf('\n', from), text.indexOf('\n', to) + 1)
+  const own = lines(was, start, end), times = (text: string) => { let n = 0; for (let at = -1; (at = text.indexOf(own, at + 1)) >= 0;) n++; return n }
+  if (lines(now, from, to) === own && times(now) === times(was)) return [from, to]
+  const at = caretIn(next, old, start < end && old[end - 1] === '\n' ? end - 1 : end)
   return [at, at]
 }
 
@@ -182,12 +195,23 @@ function depths(lines: string[]): number[] {
     return isBlank(line) ? Infinity : own
   })
 }
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
+/** How much two lines have in common from the start, up to a place, and from the end. */
+function ends(a: string, b: string, at = a.length): [head: number, tail: number] {
+  let head = 0, tail = 0
+  while (head < at && a[head] === b[head]) head++
+  while (tail < Math.min(a.length, b.length) - head && a.at(-1 - tail) === b.at(-1 - tail)) tail++
+  return [head, tail]
+}
 /** Whether a line only says more now, or only less, and begins as far to the right. With other words, it could be another one. */
 function keeps(line: string, now: string) {
-  const [short, long] = [line, now].sort((a, b) => a.length - b.length), [few, many] = [short, long].map(text => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+  const [short, long] = [line, now].sort((a, b) => a.length - b.length)
+  if (short.search(/[^\s>]/) !== long.search(/[^\s>]/)) return false
+  if (long.startsWith(short) || short.length * 4 < long.length) return long.startsWith(short) // or a very long line takes seconds
+  const [few, many] = [short, long].map(text => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
   let found = 0
   for (const word of many) if (word === few[found]) found++ // from London to Paris is not the way back
-  return short.search(/[^\s>]/) === long.search(/[^\s>]/) && (long.startsWith(short) || found > 0 && found === few.length)
+  return found > 0 && found === few.length
 }
 const shape = (deep: number[]) => deep.filter(one => one < Infinity).map(one => one < 7 ? 0 : one).join()
 /** Whether lines came or went, or one is deeper or less deep now. */

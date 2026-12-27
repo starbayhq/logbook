@@ -1204,19 +1204,20 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   await expect(a.locator('.toast')).toContainText('These lines have changed since, so Undo stops here.')
   await a.keyboard.type(',')
   await expect(field(a)).toHaveValue('start one two three, and the phone')
-  // Only the words that were chosen are replaced, also after another note, and not what came right before them.
-  for (const [chosen, come] of [[' and the phone', ' four'], [' all', ' five']]) {
+  // Words that were chosen stay so while their line is the same, also after another note.
+  for (const [chosen, come] of [[' and the phone', 'four\n'], [' all', 'five ']]) {
     await expect(field(b)).toHaveValue(await field(a).inputValue())
-    for (const page of [a, b]) await field(page).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length, node.value.length), chosen)
-    await b.keyboard.press('ArrowLeft') // before the words that are chosen on the laptop
-    if (come === ' five') await a.keyboard.press('Alt+ArrowDown')
+    await field(a).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length, node.value.length), chosen)
+    if (come === 'five ') await a.keyboard.press('Alt+ArrowDown')
+    await field(b).press('Control+Home')
     await b.keyboard.type(come)
-    await expect(a.locator('.row', { hasText: come })).toBeVisible()
-    if (come === ' five') await a.keyboard.press('Alt+ArrowUp')
-    await expect(field(a)).toHaveValue(new RegExp(come + chosen + '$'))
+    await expect(a.locator('.row', { hasText: come.trim() })).toBeVisible()
+    if (come === 'five ') await a.keyboard.press('Alt+ArrowUp')
+    await expect(field(a)).toHaveValue(new RegExp('^' + come))
     await a.keyboard.type(' all')
   }
-  // The same words that are left, that came, or that are somewhere else, may not be the ones that were chosen.
+  await expect(field(b)).toHaveValue('five four\nstart one two three, all')
+  // In a line that changed, the same words may not be the ones that were chosen.
   for (const [was, start, end, now, typed] of [['all for all', 0, 3, 'all', 'all!'], ['red apples', 0, 3, 'red berries, red apples', 'red! berries, red apples'],
     ['red and red apples', 8, 11, 'red, and red apples!', 'red!, and red apples!']] as const) {
     await expect(status(a)).toHaveText('Synced')

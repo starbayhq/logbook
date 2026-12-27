@@ -30,6 +30,7 @@ test('words still differ beside a line that was added or removed', () => {
 })
 
 test('a place stays at its words', () => {
+  const boats = (end: string) => `Ada has ${'a boat and '.repeat(5)}oars.${end}Ben has ${'a boat and '.repeat(3)}|${'a boat and '.repeat(3)}oars.${end}Cy has oars.`
   for (const [old, next, caret = next] of [
     ['a\nb\n|c\nd', 'x\na\nb\n|c\ny'], ['a\n|b', 'a\nx\n|b'], ['a|', 'a|\nx'], ['a|', 'x\na|'], ['|a', 'x\n|a'], ['|', '|a'],
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
@@ -38,15 +39,21 @@ test('a place stays at its words', () => {
     // Only the caret goes along with a line that somebody moved, also if it says more now. But not with one of several, or an empty one.
     ['- [x] a|\n- b\n- c', '|- b\n- c\n- [ ] a', '- b\n- c\n- [ ] a|'], ['- a|\n- b\n- c', '|- b\n- c\n- big a', '- b\n- c\n- big a|'],
     ['a\nb\na|', 'a\nb|'], ['- a|\n- b\n- c', '|- b\n- a\n- c\n- a'], ['- a|\n- b\n- c a', '|- b\n- c a'], ['a\n|\nb', 'a\n|b\n\nc'],
-    ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
+    ['# A\na|\n# B\nb\nc\n# C\na', '# C\na|\n# B\nb\nc\n# A\na', '# C\na\n# B\nb\nc\n# A\na|'], // the same words below another heading are others
     ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
+    // Of several new lines, the one that has the most of it, and no other one elsewhere. Of a line that is two now, the one with the place.
+    ['Ada|\n- a', 'Ben|\n- a\n- Tell Ada'], ['- Call Ada|', '- Call Ben|\n- Mail Ada'], ['- Call Ada now|\nb\nc\n- Call Ada', '- Phone Ada now|\n- Call Ada\nb\nc'], ['- Send reciept|\n- a', '- Send receipt|\n- Send eggs\n- a'], ['a b|', 'c d|\ne'],
+    ['- Mail rope|', '- Mail\n- rope|'], ['- Ma|il the rope', '- Ma|il\n- the rope'], ['- a\n- [ ] |\n- b', '- a\n|- b\n- [ ] x'],
+    // Or the letters around it show the place, if they are there only once.
+    ['One boat and one rope. Th|en rain and more. Sun.', '- One boat and one rope.\n- Th|en rain and more.\n- Sun.'], [`${'One boat and one rope. '.repeat(3)}S|un.`, `${'One boat and one rope. '.repeat(3)}\nS|un.`],
+    [boats(' '), boats('\n')], ['Call Ada on Friday. |Then go home. Call Ada on Friday. Stop.', '|Then go home. Call Ada on Friday. Stop.'],
   ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)
 })
 
 test('what is chosen', () => {
   const place = (text: string) => { const from = text.search(/[<|]/); return [from, from < 0 ? -1 : Math.max(from, text.indexOf('>') - 1)] }
   for (const [old, next] of [
-    ['a <be> c', 'x\na <be> c d'], ['a <be>', 'a x <be>'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['a <b>', 'a b| b'], ['a <be> c', 'a |or c\nto be'],
+    ['a <be> c', 'x\na <be> c\nbe'], ['a <be>', 'a x be|'], ['<Ada>\n- a', 'Ben|\n- a\n- Tell Ada'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['a\n|b', 'a\n|c\nd'], ['- [ ] <a>\n- b', '- [x] <a>\n- b'], ['<a>\nb', 'a|\na\nb'], ['<a\nb>', 'a\na\nb|'], ['a <b>', 'a b| b'], ['a <be> c', 'a or| c\nto be'],
     ['- <a\n- b>', '- x\n- <a\n- b>'], ['- <a\n- b>', '- a\n- x\n- b|'], ['- Call <Ada\n- b>', '- Phone Ada\n- Email Ada\n- b|'], ['- <a\n- b> c', '- a\n- b| d'], // not the same lines
     ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], // a whole line, also as the last one, and never the one below it
   ]) assert.deepEqual(chosenIn(...[next, old].map(text => text.replace(/[<>|]/g, '')) as [string, string], ...place(old) as [number, number]).map(at => Math.min(at, next.replace(/[<>|]/g, '').length)), place(next), old)

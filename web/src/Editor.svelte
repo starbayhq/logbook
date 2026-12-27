@@ -576,7 +576,7 @@
   .paint :global(.md-answer) { color: var(--sea); }
   .paint :global(.hint) { position: absolute; z-index: 1; margin-inline-start: 2ch; padding: 0 0.5ch; pointer-events: auto; white-space: nowrap;
     font: inherit; color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
-  @media (hover: hover) { .paint :global(.hint:hover) { background: color-mix(in srgb, var(--sea) 22%, transparent); } }
+  @media (hover: hover) { .paint :global(.hint:hover) { color: var(--heading); } }
   .paint :global(.hint.tight) { visibility: hidden; }
 
   .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); border: 1px solid transparent;

@@ -95,14 +95,14 @@ func TestHistory(t *testing.T) {
 
 	// Every change by an agent counts, and the first one after it.
 	save("pilot", "one, two, three, four, five\n")
-	save("pilot", "one, two, three, four, five, six\n")
-	save("claude", "seven\n")
+	save("claude", "one, two, three, four, five, six\n")
+	save("pilot", "seven\n")
 	save("owner", "seven!\n")
 	save("owner", "seven!!\n")
-	agents := []string{"claude: seven\n", "pilot: one, two, three, four, five, six\n", "pilot: one, two, three, four, five\n", "owner: one, two, three, four\n"}
+	agents := []string{"pilot: seven\n", "claude: one, two, three, four, five, six\n", "pilot: one, two, three, four, five\n", "owner: one, two, three, four\n"}
 	rest := []string{"owner: one, two, three\n", "owner: " + long, first}
 	want(slices.Concat([]string{"owner: now"}, agents, rest)...)
-	most = 2 // and however many an agent makes, what the owner wrote stays within reach
+	most = 2 // and however many the agents make, what the owner wrote stays within reach
 	want(slices.Concat([]string{"owner: now"}, agents[:2], agents[3:], rest)...)
 	most = 500
 

@@ -35,8 +35,8 @@ const (
 	day = 24 * time.Hour
 )
 
-// After this many versions, of those that one agent wrote in a row only the newest is listed.
-// Otherwise it could bury what the owner wrote.
+// After this many versions, of those that agents wrote in a row only the newest of each agent is listed.
+// Otherwise they could bury what the owner wrote.
 var most = 500
 
 // Writer is who wrote a text: the owner or an agent. If it is neither, nobody knows.
@@ -246,11 +246,15 @@ func (v *Vault) History(p string) ([]Version, error) {
 		return nil, err
 	}
 	all := []Version{{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash}}
+	agents := map[string]bool{all[0].Agent: true} // those with a row since anybody else wrote
 	for _, id := range slices.Backward(ids) {
 		one, err := v.version(p, id, nil)
-		next := all[len(all)-1]
-		if err == nil && one.Hash != "" && one.Hash != next.Hash && // it came back by hand, or a crash was faster
-			(len(all) < most || one.Agent == "" || one.Agent != next.Agent) {
+		if err == nil && one.Hash != "" && one.Hash != all[len(all)-1].Hash && // it came back by hand, or a crash was faster
+			(len(all) < most || one.Agent == "" || !agents[one.Agent]) {
+			if one.Agent == "" {
+				clear(agents)
+			}
+			agents[one.Agent] = true
 			all = append(all, one)
 		}
 	}

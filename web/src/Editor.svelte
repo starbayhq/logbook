@@ -263,7 +263,7 @@
     const all = lines.flatMap(line => {
       const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
       next += line.length + 1
-      return lines.length > 1 && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
+      return s < e && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
     })
     if (all.length < 2) return apply(all[0] ?? null, true)
     const adds = (one: Change) => one.insert.length > one.to - one.from, some = all.some(adds), start = all[0].from

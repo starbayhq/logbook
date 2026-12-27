@@ -83,9 +83,8 @@ test('keys', async ({ harbor }) => {
     await page.keyboard.press('Control+b')
     await expect(field(page)).toHaveValue(text)
   }
-  await page.keyboard.press('Control+End')
-  for (const key of ['ArrowUp', 'ArrowUp', 'Shift+ArrowRight', 'Control+b']) await page.keyboard.press(key)
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n****\nword\n- [ ]') // and of an empty one, not those of the next
+  for (const key of ['Control+End', 'Shift+Home', 'Control+b', 'Control+End', 'ArrowUp', 'ArrowUp', 'Shift+ArrowRight', 'Control+b']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\nword\n- [ ]') // an empty task or line has none, and those of the next are not chosen
 
   await newNote(page)
   await page.keyboard.type('second')

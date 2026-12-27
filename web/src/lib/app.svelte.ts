@@ -775,13 +775,11 @@ export class App {
    *  Every link that was followed is one more step on the way back there. */
   #go(show: 'list' | 'page') {
     const home = this.scope === 'log' ? 'page' : 'list'
+    this.show = show // Back takes a moment, and the next letter may belong in the search
     if (show === home && history.state?.steps) {
       this.#stays = true
       history.go(-history.state.steps)
-    } else {
-      this.show = show
-      record(show === home ? 'replaceState' : 'pushState', { show, id: this.open, steps: show === home ? 0 : 1 })
-    }
+    } else record(show === home ? 'replaceState' : 'pushState', { show, id: this.open, steps: show === home ? 0 : 1 })
   }
 
   openList() { this.#go('list') }

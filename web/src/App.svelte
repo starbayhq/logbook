@@ -57,8 +57,13 @@
     if (seek) setTimeout(app.focusSearch)
     else if (!untrack(() => app.shared) && (!touch || fresh)) app.focusEditor()
   })
-  // What had the keys in the list is gone with it. In a narrow window the list was in front of the note.
-  $effect(() => { if ((wide.current ? !app.rail : app.show === 'page') && !touch && !untrack(() => app.shared)) app.focusEditor() })
+  // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
+  $effect(() => {
+    const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
+    if (touch || untrack(() => app.shared)) return
+    if (!list && !at?.closest('article, textarea')) app.focusEditor()
+    else if (list && !wide.current && at !== document.body && !at?.closest('aside')) toRow()
+  })
   // A site can open this window under a click or a key that was meant for the site, or close the one in
   // front of it. So a shared page is not ready to type in, and nothing happens in the first second. What
   // comes too early begins another one, so that a key that is held, or many clicks, never get through.
@@ -134,8 +139,8 @@
     { key: 'h', name: 'Go to a heading', run: contents },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
-    { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => app.setScope(app.scope === 'log' ? 'all' : 'log'), quick: true },
-    { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => app.toggleTree(), quick: true },
+    { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => { app.setScope(app.scope === 'log' ? 'all' : 'log'); keepKeys() }, quick: true },
+    { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => { app.toggleTree(); keepKeys() }, quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
     ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
     { key: 't', name: 'Make or tick tasks', run: () => editor?.task(), keys: 'mod+enter', quick: true },
@@ -324,11 +329,14 @@
     forRow.find(one => one.keys === key)?.run()
   }
 
-  /** The row that had the keys may be gone, and the one of its note far down where no row is yet. This is not for
-   *  a folder, which can take a while, or one more Delete would hit the open note. */
+  /** The row of the open note may be far down, where no row is yet. */
+  const toRow = () => (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()
+
+  /** The row that had the keys may be gone. This is not for a folder, which can take a while, or one more
+   *  Delete would hit the open note. */
   function keepKeys() {
     flushSync()
-    if (document.activeElement === document.body) (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()
+    if (document.activeElement === document.body) toRow()
   }
 
   function pin(note: Note | undefined) {
@@ -346,6 +354,7 @@
     // When the browser itself has closed a dialog, Chrome gives the note the focus without a caret, and typing does nothing.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     app.focusEditor()
+    keepKeys() // in a narrow window the note can be behind the list
   }
 
   function run(event: KeyboardEvent, act: () => unknown) {

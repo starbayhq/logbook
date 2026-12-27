@@ -11,11 +11,11 @@
 
   let { app, onmenu, onkey }: { app: App; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
-  const PAGE = 80
-  /** How many rows there are. Another search begins with few, before any of them changes. */
-  let limit = $derived.by(() => { void app.query; void app.scope; return PAGE })
-  let box: HTMLElement
   const searching = $derived(!isBlank(app.query))
+  /** How many rows come at a time. In a search they are few, as each letter changes them all. */
+  const page = $derived(searching ? 32 : 80)
+  let limit = $derived.by(() => { void app.query; void app.scope; return page })
+  let box: HTMLElement
   const terms = $derived(pattern(app.query))
   const inRow = $derived(pattern(app.query, 'row'))
   const markedWords = $derived(pattern(app.query, 'list'))
@@ -88,7 +88,7 @@
       </li>
     {/each}
   </ul>
-  {#if limit < app.pins.length + app.list.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
+  {#if limit < app.pins.length + app.list.length}{#key limit}<div {@attach atEnd(() => { limit += page })}></div>{/key}{/if}
   {#if !app.list.length}
     <p class="empty">
       {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.

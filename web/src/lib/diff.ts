@@ -82,9 +82,9 @@ function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, l
 /** Where a place in the old text is in the next one: at the same words, or where they were. */
 export function placeIn(next: string, old: string, at: number): number {
   if (next === old) return at
-  let start = 0, to = 0, gone = '', come = '', moved = false // where the lines begin that changed in a row, what they said and say, and whether some moved
-  for (const [kind, line, below] of ways(old.split('\n'), next.split('\n'), { pairs: MOST })) {
-    moved = below !== undefined
+  let start = 0, to = 0, gone = '', come = '' // where the lines begin that changed in a row, and what they said and say
+  const [was, now] = [old, next].map(text => text.split('\n').map(unticked))
+  for (const [kind, line] of ways(was, now, { pairs: MOST })) {
     if (kind === '-') gone += line + '\n'
     else if (kind === '+') come += line + '\n'
     else {
@@ -98,17 +98,20 @@ export function placeIn(next: string, old: string, at: number): number {
     }
   }
   at -= start
+  const moved = share(gone.split('\n'), come.split('\n')) // the same words, but not the same line
   let head = 0, tail = 0
   while (!moved && head < at && gone[head] === come[head]) head++
   while (!moved && tail < Math.min(gone.length, come.length) - head && gone.at(-1 - tail) === come.at(-1 - tail)) tail++
   return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
 }
 
-/** The same for the caret: a line that is there once in both is the same one, and it goes along wherever somebody moved that. */
+/** The same for the caret: it goes along with its line, wherever somebody moved that, if there is only one that could be it. */
 export function caretIn(next: string, old: string, at: number): number {
-  const lines = next.split('\n'), begin = at && old.lastIndexOf('\n', at - 1) + 1, own = unticked(old.slice(begin).split('\n', 1)[0])
-  const row = isBlank(own) || places(old.split('\n')).get(own)! < 0 ? -1 : places(lines).get(own) ?? -1
-  return row < 0 ? placeIn(next, old, at) : lines.slice(0, row).join('\n').length + (row && 1) + at - begin
+  const lines = next.split('\n').map(unticked), known = places(old.split('\n')), begin = at && old.lastIndexOf('\n', at - 1) + 1, own = unticked(old.slice(begin).split('\n', 1)[0])
+  const rows = (is: (line: string) => boolean) => lines.flatMap((line, i) => is(line) ? i : [])
+  const equal = rows(line => line === own), [row, more] = equal.length ? equal : rows(line => !known.has(line) && keeps(own, line))
+  if (isBlank(own) || known.get(own)! < 0 || row === undefined || more !== undefined) return placeIn(next, old, at)
+  return lines.slice(0, row).join('\n').length + (row && 1) + placeIn(lines[row], own, at - begin)
 }
 
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal

@@ -34,8 +34,10 @@ test('a place stays at its words', () => {
     ['a\nb\n|c\nd', 'x\na\nb\n|c\ny'], ['a\n|b', 'a\nx\n|b'], ['a|', 'a|\nx'], ['a|', 'x\na|'], ['|a', 'x\n|a'], ['|', '|a'],
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
     ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
-    // Only the caret goes along with a line that somebody moved, and with no equal or empty one.
-    ['- a\n- [x] b|', '- [ ] b\n- a|', '- [ ] b|\n- a'], ['a\nb\na|', 'a\nb|'], ['a\n|\nb', 'a\n|b\n\nc'],
+    ['- [ ] a\n- b c|', '- [x] a\n- b and c|'], ['- a\n- b\n\nc\n- b c|', '- b\n- a\n\nc\n- b and c|'], // whatever else was ticked or moved
+    // Only the caret goes along with a line that somebody moved, also if it says more now. But not with one of several, or an empty one.
+    ['- [x] a|\n- b\n- c', '|- b\n- c\n- [ ] a', '- b\n- c\n- [ ] a|'], ['- a|\n- b\n- c', '|- b\n- c\n- big a', '- b\n- c\n- big a|'],
+    ['a\nb\na|', 'a\nb|'], ['- a|\n- b\n- c', '|- b\n- a\n- c\n- a'], ['- a|\n- b\n- c a', '|- b\n- c a'], ['a\n|\nb', 'a\n|b\n\nc'],
     ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
     ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
   ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)

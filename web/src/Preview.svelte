@@ -101,8 +101,9 @@
     // What it embeds may be here only at the end of the first sync.
     const now = wanted = { id: note.id, path: note.path, text, complete: app.complete, round }
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && app.lead(asked)) return
-    void import('./lib/preview.ts').then(async ({ render }) => {
+    void import('./lib/preview.ts').then(async lib => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
+      heading = lib.heading
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       const had = other ? page : document.activeElement as HTMLElement // the keys
       shown = now
@@ -112,7 +113,7 @@
       asked = []
       lost = false
       find = app.finder()
-      html = render(now.text, now.path, around).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
+      html = lib.render(now.text, now.path, around).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
       all = every === now.id
       from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there
       await tick()
@@ -135,7 +136,7 @@
         const at = placeIn(now.text, old, held.at), found = wordAt(now.text.slice(0, at + held.word.length), at)
         if (found?.word === held.word) show({ ...found, y: held.y })
       }
-      if (app.goal !== '') void jump()
+      if (app.goal !== '') jump()
       ready = now
     })
   })
@@ -180,10 +181,10 @@
     }
   }
 
-  async function jump() {
+  let heading: typeof import('./lib/preview.ts').heading
+  function jump() {
     const { goal } = app
     app.goal = ''
-    const { heading } = await import('./lib/preview.ts')
     if (typeof goal === 'string') {
       const there = heading(page, goal)
       if (there) go(there)
@@ -203,7 +204,7 @@
   }
 
   /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
-  export function arrive() { if (app.goal !== '' && note.id === shown.id) void jump() }
+  export function arrive() { if (app.goal !== '' && note.id === shown.id) jump() }
 
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {

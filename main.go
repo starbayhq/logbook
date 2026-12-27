@@ -94,7 +94,7 @@ func run(args []string) error {
 		}
 		return nil
 	case "agent":
-		return agent(args[1:])
+		return agent(args[1:], flags, stateDir)
 	case "version", "--version":
 		fmt.Println("logbook", version())
 		return nil
@@ -111,7 +111,7 @@ func version() string {
 	return info.Main.Version
 }
 
-func agent(args []string) error {
+func agent(args []string, flags *flag.FlagSet, stateDir *string) error {
 	if len(args) == 0 {
 		return errors.New("say what to do: agent add, agent remove or agent list")
 	}
@@ -119,9 +119,6 @@ func agent(args []string) error {
 	if do != "list" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		name, rest = rest[0], rest[1:]
 	}
-	flags := flag.NewFlagSet("logbook agent", flag.ContinueOnError)
-	flags.Usage = func() { fmt.Fprint(os.Stderr, usage) }
-	stateDir := flags.String("state", "", "")
 	var only []string
 	flags.Func("only", "", func(list string) error {
 		for folder := range strings.SplitSeq(list, ",") {

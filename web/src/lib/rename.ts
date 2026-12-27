@@ -87,7 +87,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     const next = NOTE_LINK.test(target) || FILE_LINK.test(target) ? change(target, true, now) : target
     if (next === target) return all
     const [name, part] = cut(next)
-    return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s()<>]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0')) + part)
+    return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
   }
   let inside: Inside = frontMatter(text) ? 'top' : null
   let blank = true, code = false, list = false
@@ -219,7 +219,7 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
     const lead = limited()
     return changeLinks(text, (target, plain, line) => {
       const [said, part] = cut(target)
-      const write = (to: string) => (plain ? to.replace(/[%#]/g, encodeURIComponent) : to) + part
+      const write = (to: string) => (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part
       const name = named(said, plain)
       const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path

@@ -55,6 +55,8 @@ test('links still lead to a note with a new name', () => {
   assert.equal(a('See [[Harbor]] and [[projects/harbor#Lights|the lights]].'), 'See [[New pier (2)]] and [[New pier (2)#Lights|the lights]].')
   assert.equal(a('[plan](../Projects/Harbor.md#Lights%20out "Plan") ![x](Harbor.md)'), '[plan](../Garden/New%20pier%20%282%29.md#Lights%20out "Plan") ![x](New%20pier%20%282%29.md)')
   assert.equal(a('[plan]( <../Projects/Harbor.md> )'), '[plan]( <../Garden/New pier (2).md> )')
+  const odd = relinker(notes, 'Projects/Harbor.md', 'Garden/9\u202fAM: tea?.md') // a Mac has this space in the names of screenshots
+  assert.equal(odd('[a](../Projects/Harbor.md) [b](<Harbor.md>) [[Harbor]]', 'Logs/a.md'), '[a](../Garden/9%E2%80%AFAM%3A%20tea%3F.md) [b](<9\u202fAM%3A tea%3F.md>) [[9\u202fAM: tea?]]')
   const same = 'Harbor, [[Crew]], [[Harbors]], [[Nobody]], [Harbor](https://x.example/Harbor.md), [[#Harbor]] and [Harbor](Harbor.txt)'
   assert.equal(a(same), same)
 })

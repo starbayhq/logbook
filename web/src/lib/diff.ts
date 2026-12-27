@@ -114,6 +114,20 @@ export function caretIn(next: string, old: string, at: number): number {
   return lines.slice(0, row).join('\n').length + (row && 1) + placeIn(lines[row], own, at - begin)
 }
 
+/** What was chosen in the old text, in the next one. Words stay chosen while they are the same, or the next letter would replace
+ *  what somebody else has put there. With more or fewer of them than before, nobody knows which ones were chosen. */
+export function chosenIn(next: string, old: string, start: number, end: number): [number, number] {
+  const [now, was] = [next, old].map(text => text + '\n'), words = was.slice(start, end)
+  if (words) {
+    const from = caretIn(next, old, start + 1) - 1, to = caretIn(next, old, end - 1) + 1
+    /** Of several lines, all of the first and of the last one. */
+    const whole = (text: string, from: number, to: number) => words.includes('\n') ? text.slice(from && text.lastIndexOf('\n', from - 1) + 1, text.indexOf('\n', to - 1)) : ''
+    if (now.slice(from, to) === words && whole(now, from, to) === whole(was, start, end) && now.split(words).length === was.split(words).length) return [from, to]
+  }
+  const at = caretIn(next, old, words.endsWith('\n') ? end - 1 : end)
+  return [at, at]
+}
+
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
  *  ones beside them could be meant as well. Low and high are how far that goes. */
 interface Part {

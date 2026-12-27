@@ -196,17 +196,12 @@ test('a list ends with an empty line, several tasks change together, and code st
   await expect(field(page)).toHaveValue('- [x] Call Ada\n- [ ] Email Ada\n- [x] Buy ice')
   for (const key of ['Control+z', '!']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue('- [ ] Call Ada\n- [ ] Email Ada\n- [ ] Buy ice!')
-  // When somebody sorts them, the caret goes along with its line, and a whole line stays chosen, wherever the next one goes.
+  // When somebody sorts them, the caret goes along with its line.
   await expect(status(page)).toHaveText('Synced')
   await by('- [ ] Call Ada\n- [ ] Email Ada\n- [ ] Buy ice!', '- [ ] Buy ice!\n- [ ] Call Ada\n- [ ] Email Ada')
   await expect(field(page)).toHaveValue(/Email Ada$/)
-  for (const key of ['!', 'ArrowDown', 'Home', 'Shift+ArrowDown']) await page.keyboard.press(key)
+  await page.keyboard.press('!')
   await expect(field(page)).toHaveValue('- [ ] Buy ice!!\n- [ ] Call Ada\n- [ ] Email Ada')
-  await expect(status(page)).toHaveText('Synced')
-  await by('- [ ] Buy ice!!\n- [ ] Call Ada\n- [ ] Email Ada', '- [ ] Email Ada\n- [ ] Call Ada\n- [ ] Buy ice!!')
-  await expect(field(page)).toHaveValue(/^- \[ \] Email/)
-  await page.keyboard.press('Backspace')
-  await expect(field(page)).toHaveValue('- [ ] Email Ada\n- [ ] Buy ice!!')
 
   const code = '~~~sh\n[] words\n> status\n- one\n2 + 2 ='
   await field(page).fill('')
@@ -756,15 +751,15 @@ test('the words stay where they are while an agent writes above them', async ({ 
     await page.keyboard.type('!?')
     await page.keyboard.press('Control+z')
     await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}\n`)) // both
-    await page.keyboard.type('!')
-    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}!\n`))
+    await page.keyboard.type(' ahoy')
+    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day} ahoy\n`))
     await expect(status(page)).toHaveText('Synced') // or the next change of the agent would be asked about
   }
   // If an agent moves the line that they write in, the page goes along with it.
-  const line = page.locator('.paint').getByText('Day 0!')
+  const line = page.locator('.paint').getByText('Day 0 ahoy')
   was = await top(line)
-  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '## Day 0!\n', replace: '' }, { find: '## Day 30\n', replace: '## Day 0!\n\n## Day 30\n' }] })
-  await expect(field(page)).toHaveValue(/Day 29[^]*Day 0!/)
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '## Day 0 ahoy\n', replace: '' }, { find: '## Day 30\n', replace: '## Day 0 ahoy\n\n## Day 30\n' }] })
+  await expect(field(page)).toHaveValue(/Day 29[^]*Day 0 ahoy/)
   await expect.poll(async () => Math.abs(await top(line) - was)).toBeLessThan(2)
   // Undo takes back what was typed here, and leaves what the agent wrote before and after it.
   for (const day of ['Day 0', 'Day 20']) {

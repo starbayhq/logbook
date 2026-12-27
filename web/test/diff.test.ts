@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { caretIn, compare, merged, placeIn } from '../src/lib/diff.ts'
+import { caretIn, chosenIn, compare, merged, placeIn } from '../src/lib/diff.ts'
 
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
@@ -41,6 +41,15 @@ test('a place stays at its words', () => {
     ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
     ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
   ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)
+})
+
+test('what is chosen', () => {
+  const place = (text: string) => { const from = text.search(/[<|]/); return [from, from < 0 ? -1 : Math.max(from, text.indexOf('>') - 1)] }
+  for (const [old, next] of [
+    ['a <be> c', 'x\na <be> c d'], ['a <be>', 'a x <be>'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['a <b>', 'a b| b'], ['a <be> c', 'a |or c\nto be'],
+    ['- <a\n- b>', '- x\n- <a\n- b>'], ['- <a\n- b>', '- a\n- x\n- b|'], ['- Call <Ada\n- b>', '- Phone Ada\n- Email Ada\n- b|'], ['- <a\n- b> c', '- a\n- b| d'], // not the same lines
+    ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], // a whole line, also as the last one, and never the one below it
+  ]) assert.deepEqual(chosenIn(...[next, old].map(text => text.replace(/[<>|]/g, '')) as [string, string], ...place(old) as [number, number]).map(at => Math.min(at, next.replace(/[<>|]/g, '').length)), place(next), old)
 })
 
 test('two changes of one text', () => {

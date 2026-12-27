@@ -1,11 +1,11 @@
 <!-- The note as it reads. Tasks can be ticked and links followed here too. -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { deviceAddress, fileAddress } from './lib/api.ts'
   import { address as pathOf, type App } from './lib/app.svelte.ts'
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
   import { placeIn } from './lib/diff.ts'
+  import { addresses } from './lib/files.ts'
   import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { placeOf, textOf, type Note } from './lib/model.ts'
@@ -57,32 +57,11 @@
     page.querySelectorAll<HTMLAnchorElement>('.from a')[FEW]?.focus()
   }
 
-  /** The addresses of files on this page that wait on this device, by name. */
-  let waiting = new Map<string, string>()
+  let waiting: ReturnType<typeof addresses> | undefined
+  $effect(() => () => waiting?.forget())
 
-  /** A file that was not sent yet is shown from this device. */
-  function address(name: string, from: string): string {
-    const own = name.slice(name.lastIndexOf('/') + 1)
-    const data = app.store.waitingFile(own)
-    if (data && !waiting.has(own)) waiting.set(own, deviceAddress(data))
-    return waiting.get(own) ?? fileAddress(name, from)
-  }
-
-  function forget(old: Map<string, string>) { for (const one of old.values()) URL.revokeObjectURL(one) }
-  $effect(() => () => forget(waiting))
-
-  let find: ReturnType<App['finder']>
-  const around = {
-    find: (target: string, from: string) => {
-      const found = find(target, from)
-      asked.push([target, from, found?.path])
-      return found
-    },
-    address,
-    text: (note: Note) => { embedded.push(note); return textOf(note) },
-    // A phone may open a PDF and still show nothing in a frame.
-    frames: navigator.pdfViewerEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches,
-  }
+  // A phone may open a PDF and still show nothing in a frame.
+  const frames = navigator.pdfViewerEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches
 
   /** Whether an embedded note is still what the page shows. */
   function same(old: Note) {
@@ -108,16 +87,25 @@
       const had = other ? page : document.activeElement as HTMLElement // the keys
       shown = now
       const before = waiting
-      waiting = new Map()
+      waiting = addresses(app.store)
       embedded = []
       asked = []
       lost = false
-      find = app.finder()
-      html = lib.render(now.text, now.path, around).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
+      const find = app.finder()
+      html = lib.render(now.text, now.path, {
+        find(target, from) {
+          const found = find(target, from)
+          asked.push([target, from, found?.path])
+          return found
+        },
+        address: waiting.address,
+        text(note) { embedded.push(note); return textOf(note) },
+        frames,
+      }).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
       all = every === now.id
       from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there
       await tick()
-      forget(before)
+      before?.forget()
       if (!page) return
       // The link that was followed is gone, or the task that had the keys is a new box now, or was removed.
       if (document.activeElement === document.body && had !== document.body) {

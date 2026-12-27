@@ -1,8 +1,8 @@
 <script lang="ts">
   import { flushSync, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import { deviceAddress, fileAddress } from './lib/api.ts'
   import { App, serviceWorker, type Scope } from './lib/app.svelte.ts'
+  import { addresses } from './lib/files.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
@@ -192,19 +192,12 @@
   async function follow(text: string, after: string) {
     const from = app.page?.path ?? ''
     const { render } = await import('./lib/preview.ts')
-    const made: string[] = []
+    const { address, forget } = addresses(app.store)
     const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
-      find: app.finder(), text: () => '', frames: false,
-      address: (name, from) => {
-        const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
-        if (!data) return fileAddress(name, from)
-        const url = deviceAddress(data)
-        made.push(url)
-        return url
-      },
+      find: app.finder(), text: () => '', frames: false, address,
     }) }).content.querySelectorAll('a')
     const [link, ...more] = links(text)
-    setTimeout(() => made.forEach(URL.revokeObjectURL), 60_000) // a new tab has opened it by then
+    setTimeout(forget, 60_000) // a new tab has opened it by then
     if (!link || links('x ' + after).length > more.length) return // it leads nowhere, and the first one is the next in the line
     if (link.dataset.note) app.follow(link.dataset.note, from)
     else document.adoptNode(link).click() // in a template it leads nowhere

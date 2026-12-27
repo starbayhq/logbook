@@ -1,6 +1,7 @@
 // The files on the server that are not notes, and which notes use them.
-import type { Asset } from './api.ts'
+import { deviceAddress, fileAddress, type Asset } from './api.ts'
 import { textOf, type Note } from './model.ts'
+import type { Store } from './store.ts'
 import { beside, decoded, same } from './text.ts'
 
 // What may name a file. This finds everything that preview.ts takes for one,
@@ -20,6 +21,20 @@ export function named(text: string): string[] {
 }
 
 const last = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** A file that was not sent yet is shown from this device. Keep one address per name until the page lets it go. */
+export function addresses(store: Store) {
+  const made = new Map<string, string>()
+  function address(name: string, from: string): string {
+    const own = last(name)
+    const data = store.files.get(own)?.data
+    if (data && !made.has(own)) made.set(own, deviceAddress(data))
+    return made.get(own) ?? fileAddress(name, from)
+  }
+  function forget() { for (const url of made.values()) URL.revokeObjectURL(url) }
+  return { address, forget }
+}
+
 const encoder = new TextEncoder()
 
 // The server takes the shortest path, in bytes. A move can change the order of

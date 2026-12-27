@@ -72,11 +72,11 @@
   <ul>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
-        {#if group}<h2>{group}</h2>{/if}
+        <h2 hidden={!group}>{group}</h2>
         <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
-          <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>{/if}
+          <span class="title">{@render marked(title)}</span><span class="near" hidden={!beside && !row.pin}>{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>
           {#if note.conflict}<span class="flag">Needs review</span>
           {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           {#if !row.pin && (place || preview)}

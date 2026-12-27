@@ -957,6 +957,10 @@ func TestSearchForADecision(t *testing.T) {
 			t.Errorf("%s: %s", query, got[:min(400, len(got))])
 		}
 	}
+	// The line with the most of the words is often only what the answer is about.
+	if got := c.do("search", m{"query": "What did Mei choose for Kestrel staging DNS?"}); !strings.Contains(got, "\n1: # Kestrel staging DNS\n2: Mei chose Borealis.\n") {
+		t.Error(got)
+	}
 }
 
 func TestPinnedNotesComeFirst(t *testing.T) {

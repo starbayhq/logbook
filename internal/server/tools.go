@@ -569,7 +569,7 @@ func (d *desk) search(in struct {
 	}
 	hits = slices.DeleteFunc(hits, func(h hit) bool { return h.Path == "" || h.words < best })
 	if best < len(words) {
-		in.Limit, in.Lines = min(in.Limit, 3), 1
+		in.Limit, in.Lines = min(in.Limit, 3), min(in.Lines, 2)
 	}
 	if len(words) > 0 {
 		slices.SortStableFunc(hits, func(a, b hit) int {

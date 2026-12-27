@@ -173,16 +173,16 @@
     return found && { ...found, y: height(found.at) }
   }
 
-  /** The text before the last change, and where the caret was in it. */
-  let undone: readonly [string, number, number] = ['', 0, 0]
+  /** The text after the last change and before it, and where the caret was then. */
+  let undone: readonly [now: string, old: string, start: number, end: number] = ['', '', 0, 0]
 
   /** Changes the text as if it was typed, so that Undo takes it back. The caret is in sight then, or with follow what is chosen. */
   function apply(change: Change | null, follow = change?.select[0] === change?.select[1]) {
     if (!change) return
     field.focus({ preventScroll: true })
-    undone = at()
     const old = field.value
     const expected = old.slice(0, change.from) + change.insert + old.slice(change.to)
+    undone = [expected, ...at()]
     if (expected !== old) {
       field.setSelectionRange(change.from, change.to)
       const done = change.insert ? document.execCommand('insertText', false, change.insert) : document.execCommand('delete')
@@ -381,7 +381,7 @@
     }
     stale = undo && field.value === floor && !passed ? 'historyUndo' : ''
     // Undo would select what the change replaced, and the next letter would take its place.
-    if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
+    if (undo && value === undone[0] && field.value === undone[1]) field.setSelectionRange(undone[2], undone[3])
     // And Chrome leaves the caret behind the end of the text while something else has the keys, such as the list.
     else if (field.selectionEnd > field.value.length) field.setSelectionRange(field.value.length, field.value.length)
     typed(!history) // it does not open the list again

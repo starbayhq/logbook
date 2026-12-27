@@ -57,8 +57,8 @@
     if (seek) setTimeout(app.focusSearch)
     else if (!untrack(() => app.shared) && (!touch || fresh)) app.focusEditor()
   })
-  // In a narrow window the list was in front of the note, and what had the keys there is gone.
-  $effect(() => { if (app.show === 'page' && !wide.current && !touch && !untrack(() => app.shared)) app.focusEditor() })
+  // What had the keys in the list is gone with it. In a narrow window the list was in front of the note.
+  $effect(() => { if ((wide.current ? !app.rail : app.show === 'page') && !touch && !untrack(() => app.shared)) app.focusEditor() })
   // A site can open this window under a click or a key that was meant for the site, or close the one in
   // front of it. So a shared page is not ready to type in, and nothing happens in the first second. What
   // comes too early begins another one, so that a key that is held, or many clicks, never get through.
@@ -585,8 +585,8 @@
   /* With larger text, icons that share a line would push each other out of the window. */
   .app { --tool: min(var(--control), 48px); }
   .scopes, main > header, .tools { --control: var(--tool); }
-  .app.norail { grid-template-columns: minmax(0, 1fr); }
-  .norail aside { display: none; }
+  .norail aside { grid-area: 1 / 1; visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
+  .norail main { grid-area: 1 / 1 / auto / -1; }
   aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
   main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); padding-top: env(safe-area-inset-top); }
 
@@ -664,8 +664,8 @@
   @media (width < 40em) {
     .wide, .words.words { display: none; }
     .narrow { display: inline-grid; }
-    .app, .app.norail { grid-template-columns: minmax(0, 1fr); }
-    .norail aside { display: flex; }
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .norail aside { visibility: visible; }
     aside, main { grid-area: 1 / 1; }
     aside { border: 0; background: var(--background); }
     [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }

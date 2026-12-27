@@ -52,7 +52,7 @@
 </dialog>
 
 <style>
-  dialog { width: min(30rem, calc(100vw - 1rem)); margin: 4rem auto auto; }
+  dialog { width: min(30rem, calc(100vw - 1rem)); margin: min(4rem, 10dvh) auto auto; }
   input { display: block; width: 100%; height: calc(var(--control) + 0.5rem); padding: 0 1rem; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: none; }
   .options { max-height: max(var(--control) + 0.75rem, min(26rem, 100dvh - 11.5rem)); }
   .options button { padding-inline-start: calc(0.5rem + var(--level) * 1rem); }
@@ -60,6 +60,6 @@
   .copy span { flex: 1; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
   @media (hover: hover) { .copy:hover { color: var(--accent); } }
   p { padding: 0.375rem 0.625rem; color: var(--secondary); overflow-wrap: anywhere; }
-  @media (width < 40em), (height < 25em) { dialog { width: 100vw; max-width: none; margin-top: 0; padding-top: env(safe-area-inset-top); border-width: 0 0 1px; } }
+  @media (width < 40em) { dialog { width: 100vw; max-width: none; margin-top: 0; padding-top: env(safe-area-inset-top); border-width: 0 0 1px; } }
   @media (pointer: coarse) { input { font-size: max(1rem, 16px); } small { display: none; } }
 </style>

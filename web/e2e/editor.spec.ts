@@ -314,6 +314,13 @@ test('the menu', async ({ harbor }) => {
   await page.keyboard.type('?')
   await expect(field(page)).toHaveValue('- [ ] a space!?')
 
+  await page.keyboard.press('Control+k')
+  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown')
+  await page.setViewportSize({ width: 320, height: 380 })
+  await expect(menu.locator('button:focus')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1000, height: 700 })
+
   // The arrows walk through the menu, and through the list.
   await page.keyboard.press('Control+k')
   await page.keyboard.press('ArrowDown')
@@ -795,6 +802,10 @@ test('going to a heading, while reading, while writing and with a finger', async
   await command(page, 'h')
   await expect(option).toHaveText(HEADINGS)
   await expect(chosen).toHaveText('Long')
+  await page.keyboard.press('ArrowUp')
+  await page.setViewportSize({ width: 960, height: 320 })
+  await expect(chosen).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 1000, height: 700 })
   await page.keyboard.type('pier old')
   await expect(option).toHaveText(['1. The old pier'])
   await page.keyboard.press('Enter')

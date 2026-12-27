@@ -310,11 +310,15 @@
   let tall = innerHeight
   /** Another window takes some of the room, or the keyboard of a phone comes up. Every line can break somewhere else then. */
   function resized() {
-    const before = tall
+    const before = tall, at = document.activeElement
     tall = innerHeight
     clearTimeout(rest)
     if (!stay) keepSight(before - tall)
     stay?.()
+    if (!at?.closest('aside, dialog')) return
+    // What has the keys, or is chosen with them.
+    const one = document.getElementById(at === search ? app.row : at.getAttribute('aria-activedescendant') ?? '') ?? at, { top, bottom } = one.getBoundingClientRect()
+    if (top > 0 && bottom <= before) one.scrollIntoView({ block: 'nearest' })
   }
 
   /** The heading comes to the top. While writing, the caret goes to the end of it. */

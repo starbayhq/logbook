@@ -802,6 +802,9 @@ test('a search after a long way down the list begins with few notes', async ({ h
   await expect(page.locator('.row mark').first()).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { seen: Set<Element> }).seen.size)).toBeLessThanOrEqual(160)
   expect(await list.evaluate(node => node.scrollTop)).toBe(0)
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown')
+  await page.setViewportSize({ width: 960, height: 380 })
+  await expect(list.locator('.row[aria-current]')).toBeInViewport({ ratio: 1 })
 })
 
 test('a closed folder shows that a note in it needs review', async ({ harbor }) => {

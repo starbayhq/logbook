@@ -1,7 +1,7 @@
 import { utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, phone, test, wake } from './harbor.ts'
+import { command, expect, field, phone, test, wake } from './harbor.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const files = (page: Page) => page.getByRole('tabpanel', { name: 'Files' })
@@ -53,8 +53,7 @@ test('files: which note uses them, and to the trash and back', async ({ harbor }
   // Its name was taken meanwhile. Neither replaces the other.
   harbor.write('assets/old map.png', 'another')
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('r')
+  await command(page, 'r')
   await expect(page.locator('dialog .row .title')).toHaveText(['old map.png', 'gone.png'])
   await page.locator('dialog .row', { hasText: 'old map' }).click()
   await page.getByRole('button', { name: 'Take it back' }).click()

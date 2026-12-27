@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { ENTRY, expect, field, hold, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
@@ -49,8 +49,7 @@ test('a note gets a name and a folder, and stays the same note', async ({ harbor
   await name(page).fill('Other')
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toBeHidden()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('m')
+  await command(page, 'm')
   await expect(name(page)).toHaveValue('New Projects/Fog')
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeHidden()
@@ -503,8 +502,7 @@ test('another device has unsent words in the note under its old name', async ({ 
   await handheld.context.setOffline(true)
   await field(b).press('Control+End')
   await b.keyboard.type(', last words')
-  await b.keyboard.press('Control+k')
-  await b.keyboard.press('d')
+  await command(b, 'd')
   await wake(a)
   await expect(field(a)).toHaveValue('one from the phone')
   await rename(a, 'Projects/Two')
@@ -682,11 +680,9 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   const trash = page.getByRole('tabpanel', { name: 'Trash' })
   await newNote(page)
   await page.keyboard.type('gone in a moment')
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('d')
+  await command(page, 'd')
   await expect(page.getByText('Moved to trash')).toBeVisible()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('r')
+  await command(page, 'r')
   await expect(trash.locator('.row')).toHaveCount(4)
   await expect(trash.locator('.row', { hasText: 'gone in a moment' })).toBeVisible() // also what was put there just now
 
@@ -719,8 +715,7 @@ test('the trash without a connection, and with a lost answer', async ({ harbor }
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
   harbor.wire = 'cut'
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('r')
+  await command(page, 'r')
   await expect(page.getByRole('alert')).toContainText('needs a connection')
   harbor.wire = 'fine'
   await page.getByRole('button', { name: 'Try again' }).click()

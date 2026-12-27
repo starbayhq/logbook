@@ -559,8 +559,7 @@ test('a note went to the trash while the clock was a month ahead', async ({ harb
     Object.assign(window, { now })
     Date.now = () => now() + 30 * 86_400_000
   })
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('d')
+  await command(page, 'd')
   await expect(page.locator('.row')).toHaveCount(1)
   await page.evaluate(() => { Date.now = (window as unknown as { now: () => number }).now })
   await page.evaluate(() => dispatchEvent(new Event('focus')))

@@ -365,8 +365,7 @@ test('a folder has other capitals by the time a new note arrives, or one comes b
   await expect(page.locator('main > header .path')).toHaveText(/^Harbor\/[\d-]+\.md$/)
   expect(harbor.files().map(path => path.replace(/[\d-]+/, 'new'))).toEqual(['Harbor/new.md', 'Harbor/Old.md', 'trash/harbor/Gone.md'])
 
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('r')
+  await command(page, 'r')
   await page.getByRole('button', { name: /^Gone/ }).click()
   await page.getByRole('button', { name: 'Take it back' }).click()
   await expect(toast(page)).toHaveText('Taken back from the trash.')
@@ -534,8 +533,7 @@ test('only with the keyboard', async ({ harbor }) => {
   await expect(name(page)).toHaveValue('Garden')
   await page.keyboard.press('Escape')
   await expect(row(page, 'Garden')).toBeFocused()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('g')
+  await command(page, 'g')
   await page.keyboard.type('Letters')
   await page.keyboard.press('Enter')
   await expect(row(page, 'Letters')).toBeVisible()
@@ -578,8 +576,7 @@ test('on a phone', async ({ harbor }) => {
 const panel = (page: Page) => page.getByRole('tabpanel')
 const place = (page: Page) => page.locator('main > header .path')
 async function openTrash(page: Page) {
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('r')
+  await command(page, 'r')
   await expect(panel(page).locator('.row').first()).toBeVisible()
 }
 /** Without the time, which is another one in every run. */

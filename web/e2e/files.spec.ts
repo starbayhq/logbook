@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, field, holdFile, newNote, NO_ROUTE, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, field, holdFile, newNote, NO_ROUTE, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const bytes = (harbor: Harbor, path: string) => readFileSync(join(harbor.notes, path))
 const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith('assets/'))
@@ -21,8 +21,7 @@ async function dropOn(page: Page, where: string, ...files: { name: string; type:
 
 async function pick(page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]) {
   const chooser = page.waitForEvent('filechooser')
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('a')
+  await command(page, 'a')
   await (await chooser).setFiles(files)
 }
 

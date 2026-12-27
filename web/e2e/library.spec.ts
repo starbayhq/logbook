@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
@@ -649,8 +649,7 @@ test('there is always a note to show', async ({ harbor }) => {
   await expect(open).toHaveText('Projects/Crew.md')
   await row(page, 'Projects').click() // closes the folder
   await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('d')
+  await command(page, 'd')
   await expect(page.getByText('Moved to trash')).toBeVisible()
   await expect(open).toHaveText(/^Logs\//) // the latest one
   await expect(field(page)).not.toHaveValue('')
@@ -661,8 +660,7 @@ test('the keys in the folders', async ({ harbor }) => {
   writeSample(harbor.notes)
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('o')
+  await command(page, 'o')
   await row(page, 'Projects').focus()
   // It is closed at first, and open before the second Right.
   for (const [key, count] of [['ArrowLeft', 5], ['ArrowRight', 7], ['ArrowRight', 7], ['ArrowLeft', 5], ['Enter', 7]] as const) {
@@ -679,8 +677,7 @@ test('the keys in the folders', async ({ harbor }) => {
   }
   await page.keyboard.press('Alt+ArrowUp')
   await expect(field(page)).toHaveValue(/# Harbor/)
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('d')
+  await command(page, 'd')
   await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
   expect(laptop.problems).toEqual([])
 })
@@ -784,8 +781,7 @@ test('the latest notes first', async ({ harbor }) => {
   await expect(page.getByRole('dialog').getByRole('button', { name: /folders/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^Notes/ }).click()
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('l')
+  await command(page, 'l')
   await expect(latest).toHaveAttribute('aria-pressed', 'false')
   await expect(row(page, 'Projects')).toBeVisible()
 })

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, field, phone, safari, status, test, type Harbor } from './harbor.ts'
+import { command, expect, field, phone, safari, status, test, type Harbor } from './harbor.ts'
 
 const hint = (page: Page) => page.getByRole('region', { name: 'Quick Log' }).filter({ hasText: 'Capture a thought from anywhere' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' })
@@ -80,8 +80,7 @@ test('windows that are open together have one hint, and one answer', async ({ ha
   await expect(hint(other)).toHaveCount(0)
   await expect(hint(page)).toBeVisible()
   // Set up in the other one, so this one need not tell any more. Nor after a reload.
-  await other.keyboard.press('Control+k')
-  await other.keyboard.press('q')
+  await command(other, 'q')
   await expect(section(other)).toBeFocused()
   await expect(hint(page)).toHaveCount(0)
   await page.reload()
@@ -136,8 +135,7 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
   await page.getByRole('button', { name: 'Set up Quick Log' }).click()
   await there()
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('q')
+  await command(page, 'q')
   await there()
   // The keys go on from there, and the sections still take them.
   await page.keyboard.press('Tab')

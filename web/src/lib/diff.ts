@@ -134,7 +134,7 @@ interface Part {
   from: number; to: number; low: number; high: number; lines: string[]
   /** How deep these are, and those that were here. */ deep: number[]; was: number[]
   /** Those that came or went, each with what it is below. */ said: Set<string>
-  /** Of new details, the item that they are below. */ up: number
+  /** Of new details, the item that they are below. Not of a text right below a list, which is often about something else. */ up: number
 }
 
 function changes(old: string[], next: string[]): Part[] {
@@ -153,7 +153,7 @@ function changes(old: string[], next: string[]): Part[] {
   }
   all.forEach((one, n) => {
     one.was = before.slice(one.from, one.to)
-    if (fresh(one) && begins(one.deep) > 7) for (one.up = one.from - 1; before[one.up] >= begins(one.deep);) one.up--
+    if (fresh(one) && begins(one.deep) >= 8) for (one.up = one.from - 1; before[one.up] >= begins(one.deep);) one.up--
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
     const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i

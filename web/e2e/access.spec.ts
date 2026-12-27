@@ -799,11 +799,13 @@ test('a browser that denies storage gets a reason', async ({ harbor }) => {
 
 test('a note on paper', async ({ harbor }) => {
   test.skip(safari, 'only Chrome makes PDFs here')
-  harbor.write('Harbor.md', 'A line for the harbor.\n\n'.repeat(200))
+  const wide = 'word'.repeat(100)
+  harbor.write('Harbor.md', 'A line for the harbor.\n\n'.repeat(200) + `~~~\n${wide}\n~~~\n\n| a | b |\n| - | - |\n| ${wide} | end |\n`)
   const laptop = await harbor.device('laptop', { colorScheme: 'dark' })
   const page = await laptop.signIn('/note/Harbor.md')
   await expect(page.locator('article p').first()).toBeVisible()
   await page.emulateMedia({ media: 'print', colorScheme: 'dark' })
+  expect(await page.locator('article, article table, article code').evaluateAll(parts => parts.every(one => one.scrollWidth <= one.clientWidth))).toBe(true)
   for (const show of ['article', '.paint']) {
     await expect(page.locator(show)).toBeVisible()
     for (const part of ['aside', 'main > header']) await expect(page.locator(part)).toBeHidden()
@@ -812,6 +814,8 @@ test('a note on paper', async ({ harbor }) => {
     expect(await page.locator(show).evaluate(node => getComputedStyle(node).color)).toBe('rgb(30, 40, 43)')
     await page.keyboard.press('Control+e')
   }
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('dialog[open]')).toHaveCSS('display', 'none')
 })
 
 test('nobody has a tag yet', async ({ harbor }) => {

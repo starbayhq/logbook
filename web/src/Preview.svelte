@@ -468,5 +468,15 @@
     @media (pointer: coarse) { a { padding-block: 0.6875rem; } .title { font-size: 1rem; } button { padding: 0.75rem; margin: 0 -0.75rem; } }
   }
   @media (width < 40em) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
-  @media print { article { overflow: visible; padding: 0; } .from { display: none; } }
+  @media print {
+    article { overflow: visible; padding: 0; overflow-wrap: anywhere; }
+    .from, article :global(pre button) { display: none; }
+    article :global {
+      input { appearance: auto; }
+      :is(pre, pre code) { overflow: visible; white-space: pre-wrap; }
+      table { display: table; }
+      :is(th, td) { padding-inline: 0.375rem; }
+      :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+    }
+  }
 </style>

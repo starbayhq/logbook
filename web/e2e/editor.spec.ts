@@ -657,8 +657,8 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await page.keyboard.press('Control+\\')
   await expect(page.locator('aside')).toBeHidden()
   await expect(task).toBeFocused()
-  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20\n' }] })
-  await expect(page.locator('article')).toBeFocused() // and not the task that is in its place now, even if it reads the same
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20 m\n- [ ] Rope 20\n' }] })
+  await expect(page.locator('article')).toBeFocused() // nobody knows which of the two that looked the same has other words now
 
   await page.keyboard.press('Control+e')
   // In the middle, and at the start, where nobody scrolled yet.

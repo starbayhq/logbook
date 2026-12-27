@@ -92,7 +92,7 @@
 
   /** Where the task that was at this place is now. With one more or less that looks the same, nobody knows which it was. */
   function taskIn(next: string, old: string, at: number): number | undefined {
-    const open = (text: string) => text.replace(/\[[xX]\]/g, '[ ]'), task = open(old.slice(at).split('\n', 1)[0]), parts = open(next).split(task)
+    const open = (text: string) => (text + '\n').replace(/\[[xX]\]/g, '[ ]'), task = open(old.slice(at).split('\n', 1)[0]), parts = open(next).split(task)
     if (parts.length === open(old).split(task).length) return parts.slice(0, open(old.slice(0, at)).split(task).length).join(task).length
   }
 

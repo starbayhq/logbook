@@ -192,8 +192,14 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Today'])
   await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
 
-  // Until Pinned is in the trash, there cannot be another one.
+  // Undo takes back this one, and not what somebody else has pinned meanwhile.
+  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Peas]]\n')
   await page.getByRole('button', { name: /^Notes \d/ }).click()
+  await expect(pin).toHaveText(['Beds', 'Crew', 'Fog until ten', 'Peas'])
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(pin).toHaveText(['Beds', 'Crew', 'Peas'])
+
+  // Until Pinned is in the trash, there cannot be another one.
   await row(page, 'Pinned').press('Delete')
   await expect(pin).toHaveCount(0)
   await command(page, 'u')

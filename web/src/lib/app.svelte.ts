@@ -964,6 +964,7 @@ export class App {
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
       const now = this.store.note(id)
       if (now && textOf(now) === next.text) this.#put(id, before)
+      else if (this.pinned.some(one => one.id === page.id) === next.pinned) this.pin(page) // somebody else has changed it meanwhile
     })
   }
 

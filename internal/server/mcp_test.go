@@ -919,14 +919,16 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 // What is about the words comes before newer notes that only have them.
 func TestSearchForADecision(t *testing.T) {
 	const target = "Work/Kestrel/Release.md"
-	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}
-	for i := range 30 {
-		files[fmt.Sprintf("Work/Log %d.md", i)] = "# Weekly log\nKestrel rollout\nMei tested staging.\nReview DNS.\n"
+	const log, last = "# Weekly log\nKestrel rollout\nMei tested staging.\nReview DNS.\n", "Work/Log.md"
+	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", last: log, "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}
+	for i := range 29 {
+		files[fmt.Sprintf("Work/Kestrel %d.md", i)] = log
 	}
 	c := start(t, files).agent(Agent{Only: []string{"Work"}})
-	old := time.Unix(100, 0)
-	if err := os.Chtimes(c.dir+"/"+target, old, old); err != nil {
-		t.Fatal(err)
+	for p, at := range map[string]time.Time{target: time.Unix(100, 0), last: time.Now().Add(time.Hour)} {
+		if err := os.Chtimes(c.dir+"/"+p, at, at); err != nil {
+			t.Fatal(err)
+		}
 	}
 	c.refused("2026-12-25", "search", m{"since": "yesterday"})
 	for query, since := range map[string]string{"": "1970-01-02", "Kestrel": "1970-01-01T01:01:41+01:00"} {
@@ -936,12 +938,13 @@ func TestSearchForADecision(t *testing.T) {
 	}
 	for query, want := range map[string]string{
 		"Kestrel, staging: DNS?":                       "31 notes. These are the first 20.\n\n" + target,
-		"What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. These have 4 of them.\n\n" + target,
+		"What did Mei choose for Kestrel staging DNS?": "No note has all 8 words. With 4 of them: 31 notes. These are the first 3.\n\n" + target,
 		`"Kestrel staging", DNS`:                       "1 note.\n\n" + target,
 		`"missing" Kestrel staging`:                    "No notes found.",
 	} {
-		if got := c.do("search", m{"query": query}); !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") {
-			t.Errorf("%s: %s", query, got[:min(200, len(got))])
+		got := c.do("search", m{"query": query})
+		if !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") || strings.Contains(got, last) != strings.Contains(want, "first 3") { // what was said last is one of the three
+			t.Errorf("%s: %s", query, got[:min(400, len(got))])
 		}
 	}
 }

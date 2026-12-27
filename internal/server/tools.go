@@ -569,6 +569,9 @@ func (d *desk) search(in struct {
 		slices.SortStableFunc(hits, func(a, b hit) int {
 			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank))
 		})
+		if best < len(words) && len(hits) > 2 { // what was said last is often the answer, and only in a log
+			slices.SortStableFunc(hits[2:], func(a, b hit) int { return cmp.Compare(b.Modified, a.Modified) })
+		}
 		total = len(hits)
 		hits = hits[min(total, in.Offset):]
 		hits = hits[:min(len(hits), in.Limit)]
@@ -578,23 +581,22 @@ func (d *desk) search(in struct {
 	if len(words) == 0 && len(empty) > 0 && in.Offset == 0 && in.Since == "" {
 		fmt.Fprintf(&out, "Empty folders: %s\n", inQuotes(strings.Join(empty, ", ")))
 	}
+	if best < len(words) && len(hits) > 0 {
+		fmt.Fprintf(&out, "No note has all %d words. With %d of them: ", len(words), best)
+	}
 	switch {
 	case total == 0 && len(words) > 1:
 		return "No notes found. Try fewer words, or only a part of one.", nil
 	case len(hits) == 0:
 		return out.String() + "No notes found.", nil
-	case best < len(words):
-		fmt.Fprintf(&out, "No note has all %d words. These have %d of them.\n", len(words), best)
 	case total > 1 && len(hits) == 1:
 		fmt.Fprintf(&out, "%d notes. This is number %d.\n", total, in.Offset+1)
 	case in.Offset > 0:
 		fmt.Fprintf(&out, "%d notes. These are %d to %d.\n", total, in.Offset+1, in.Offset+len(hits))
 	case total > len(hits):
 		fmt.Fprintf(&out, "%d notes. These are the first %d.\n", total, len(hits))
-	case total == 1:
-		out.WriteString("1 note.\n")
 	default:
-		fmt.Fprintf(&out, "%d notes.\n", total)
+		out.WriteString(count(total, "note") + ".\n")
 	}
 	for i, one := range hits {
 		if out.Len() >= maxAnswer {
@@ -1139,7 +1141,7 @@ func count(n int, what string) string {
 	if n == 1 {
 		return "1 " + what
 	}
-	return fmt.Sprintf("%d %ss", n, what)
+	return strconv.Itoa(n) + " " + what + "s"
 }
 
 func (d *desk) restore(in struct{ Path string }) (string, error) {

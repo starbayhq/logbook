@@ -1489,10 +1489,10 @@ function save(name: string, data: string | Blob) {
 /** Installs the app on this device and notices new versions of it. */
 export async function serviceWorker(app: App) {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-  const had = Boolean(navigator.serviceWorker.controller)
+  let had = Boolean(navigator.serviceWorker.controller)
   let asked = false
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
-    if (!had && !asked) return // the first version took over
+    if (!had && !asked) { had = true; return } // the first version took over
     if (!asked) { app.stale = true; app.update = null; return }
     await app.store.flush()
     location.reload()

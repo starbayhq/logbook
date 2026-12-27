@@ -1113,8 +1113,9 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
 })
 
 test('a new version of the app arrives while a note is not synced', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
+  const page = await laptop.window()
   harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next')
     : path === '/index.html' ? body.replace('<title>Logbook</title>', '<title>Logbook</title><meta name="next">') : body
   await page.keyboard.type('unsynced')
@@ -1127,6 +1128,7 @@ test('a new version of the app arrives while a note is not synced', async ({ har
   await page.keyboard.type(' more')
   await update.click()
   await page.waitForSelector('meta[name=next]', { state: 'attached' })
+  await expect(first.getByRole('button', { name: 'Reload' })).toBeVisible()
   await expect(field(page)).toHaveValue('unsynced text more')
   harbor.wire = 'fine'
   await wake(page)

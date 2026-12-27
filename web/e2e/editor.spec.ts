@@ -395,7 +395,7 @@ test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ 
 
 test('the preview, also without a connection', async ({ harbor }) => {
   harbor.write('Projects/Crew.md', '# Crew\n')
-  harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] lenses\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n')
+  harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] **lenses**\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n\n> [!note]+ Hotel\n> Room 4\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
   await page.getByRole('button', { name: 'Latest first' }).click()
@@ -408,7 +408,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
   const read = page.locator('article')
   await expect(read.getByRole('heading', { name: 'Harbor' })).toBeVisible()
   await expect(field(page)).toBeHidden()
-  await expect(read.locator('strong')).toHaveText('New')
+  await expect(read.locator('strong')).toHaveText(['New', 'lenses'])
   await expect(read.locator('img, script')).toHaveCount(0)
   await expect(read.locator('br')).toHaveCount(1)
   await expect(read.locator('td')).toHaveText(['1', '2'])
@@ -420,13 +420,12 @@ test('the preview, also without a connection', async ({ harbor }) => {
     return clipboardData.getData(type)
   }, type)
   await read.evaluate(node => { // as the mouse does, from the first letter on
-    const [first, last] = [...node.querySelectorAll('input')].map(one => one.nextSibling!)
-    getSelection()!.setBaseAndExtent(first, 1, last, 6)
+    getSelection()!.setBaseAndExtent(node.querySelector('li strong')!.firstChild!, 0, node.querySelector('li li')!.lastChild!, 6)
   })
   expect(await copied('text/plain')).toBe('- [ ] lenses\n- [x] relay')
   await read.getByRole('checkbox').first().press('ControlOrMeta+a')
-  expect(await copied('text/plain')).toMatch(/^tags: \[x\]\n+Harbor\n[^]*\n- \[ \] lenses\n- \[x\] relay\n/)
-  expect(await copied('text/html')).toMatch(/<h1>Harbor<\/h1>[^]*<li>☐ lenses<ul>\s*<li>☑ relay<\/li>[^]*<pre><code>[^]*<table border="1">[^]*<p>See Crew, no one, /)
+  expect(await copied('text/plain')).toMatch(/^tags: \[x\]\n+Harbor\n[^]*\n- \[ \] lenses\n- \[x\] relay\n[^]*Hotel\n+Room 4/)
+  expect(await copied('text/html')).toMatch(/<h1>Harbor<\/h1>[^]*<li>☐ <strong>lenses<\/strong><ul>\s*<li>☑ relay<\/li>[^]*<pre><code>[^]*<table border="1">[^]*<p>See Crew, no one, /)
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
   await read.locator('pre', { has: page.locator('code') }).hover()
   await read.getByRole('button', { name: 'Copy' }).click()
@@ -436,7 +435,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(read.getByRole('checkbox').first()).toBeChecked()
   await page.keyboard.press('Enter')
   await expect(field(page)).toBeFocused()
-  await expect(field(page)).toHaveValue(/- \[x\] lenses\n  - \[x\] relay\n\n```\n- \[ \] not/)
+  await expect(field(page)).toHaveValue(/- \[x\] \*\*lenses\*\*\n  - \[x\] relay\n\n```\n- \[ \] not/)
 
   await page.keyboard.press('Control+e')
   await read.getByRole('link', { name: 'no one' }).click()

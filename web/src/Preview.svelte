@@ -293,9 +293,13 @@
   function copied(event: ClipboardEvent) {
     const chosen = getSelection()!, box = document.createElement('div')
     if (chosen.isCollapsed) return
-    const range = chosen.getRangeAt(0).cloneRange(), { startContainer: start, commonAncestorContainer: around } = range, tick = start.previousSibling
-    // Who chooses some tasks begins at the words of the first one.
-    if (tick instanceof HTMLInputElement && range.cloneContents().querySelector('li') && isBlank(start.textContent!.slice(0, range.startOffset))) range.setStartBefore(tick)
+    const range = chosen.getRangeAt(0).cloneRange(), { startContainer: start, commonAncestorContainer: around } = range, before = document.createRange()
+    const tick = (start instanceof Element ? start : start.parentElement!).closest('li')?.querySelector(':scope > input, :scope > p > input')
+    if (tick && range.cloneContents().querySelector('li')) { // who chooses some tasks begins at the words of the first one
+      before.setStart(tick, 0)
+      before.setEnd(start, range.startOffset)
+      if (isBlank(String(before))) range.setStartBefore(tick)
+    }
     box.append(range.cloneContents())
     // Some items or cells alone are no list or table.
     for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code'); up = up.parentElement!) {
@@ -309,7 +313,7 @@
       else if (one instanceof HTMLInputElement) one.replaceWith(one.checked ? '☑' : '☐')
       else if (one instanceof HTMLImageElement) one.replaceWith(one.dataset.name?.endsWith(one.alt) ? '' : one.alt)
       else if (one instanceof HTMLAnchorElement && one.origin === location.origin) one.replaceWith(...one.childNodes)
-      else for (const name of one.getAttributeNames()) if (!['href', 'align', 'start'].includes(name)) one.removeAttribute(name)
+      else for (const name of one.getAttributeNames()) if (!['href', 'align', 'start', 'open'].includes(name)) one.removeAttribute(name)
       if (one instanceof HTMLTableElement) one.border = '1'
     }
     event.clipboardData!.setData('text/html', box.innerHTML)

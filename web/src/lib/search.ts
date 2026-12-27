@@ -106,7 +106,10 @@ export function snippet(raw: string, mark: RegExp | undefined, title = ''): stri
     const start = Math.max(raw.lastIndexOf('\n', at) + 1, at - 500), end = raw.indexOf('\n', at)
     const line = plain(raw.slice(start, Math.min(end < 0 ? raw.length : end, at + 500)).trim())
     const here = line.search(mark) // -1: it was only in the address of a link
-    if (here >= 0 && line !== title) return (here > 8 ? '…' : '') + line.slice(Math.max(0, here - 8), here + 120).trim()
+    if (here >= 0 && line !== title) {
+      const from = Math.max(line.lastIndexOf(' ', here - 8) + 1, here - 16) // not in the middle of a word, unless it is long
+      return (from > 0 ? '…' : '') + line.slice(from, here + 120).trim()
+    }
     if (end < 0) break
     mark.lastIndex = end + 1
   }

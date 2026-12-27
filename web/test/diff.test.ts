@@ -100,6 +100,7 @@ test('two changes of one text', () => {
     // More words, or fewer, go along with a line that moved, but not if it could be another line.
     ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null], ['- London to Paris', '- London to Paris\n  mine', '- Paris to London', null],
     ['- Ad\n- b\n- c', '- Ad\n  mine\n- b\n- c', '- Adam\n- b\n- c\n- Ad', null],
+    ['- ☀️', '- ☀️\n  shade', '- ❄️', null], // both have an invisible sign for color
     ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null],
     ['- Call Jo\n- Pay', '- Call Jo\n  mine\n- Pay', '- Call John\n- Call Jo soon\n- Pay now', null], ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
     ['- a b\n- c\n- d', '- a\n- c\n- d', '- d\n- c\n- a b', '- d\n- c\n- a'], ['- a b c', '- a c', '- a b c\n  theirs', '- a c\n  theirs'],

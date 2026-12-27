@@ -214,7 +214,7 @@ function depths(lines: string[]): number[] {
 }
 const unquoted = (line: string) => line.replace(/^(?:[ \t]*>)+ ?/, '')
 /** The words, without numbers and marks. */
-const bare = (text: string) => text.toLowerCase().match(/\p{L}+/gu)?.join(' ')
+const bare = (text: string) => text.toLowerCase().match(/\p{L}[\p{L}\p{M}]*/gu)?.join(' ')
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
 /** How much two texts or lists have in common from the start, up to a place, and from the end. */
 export function ends(a: string | string[], b: string | string[], at = a.length): [head: number, tail: number] {
@@ -228,7 +228,7 @@ function keeps(line: string, now: string) {
   const [short, long] = [line, now].sort((a, b) => a.length - b.length)
   if (short.search(/[^\s>]/) !== long.search(/[^\s>]/)) return false
   if (long.startsWith(short) || short.length * 4 < long.length) return long.startsWith(short) // or a very long line takes seconds
-  const [few, many] = [short, long].map(text => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+  const [few, many] = [short, long].map(text => text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [])
   let found = 0
   for (const word of many) if (word === few[found]) found++ // from London to Paris is not the way back
   return found > 0 && found === few.length

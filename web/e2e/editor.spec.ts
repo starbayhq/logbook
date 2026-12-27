@@ -96,7 +96,7 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('second')
   await page.keyboard.type(' thought')
   await page.setViewportSize({ width: 560, height: 800 })
-  for (const key of ['Control+\\', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list gets shorter, and its caret goes along
+  for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command. It gets shorter, and its caret goes along
   await expect(page.locator('article')).toHaveText('second')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+Shift+f')

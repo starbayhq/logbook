@@ -170,7 +170,7 @@
     { key: 'd', name: 'Move to trash', run: () => app.trash(about) },
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
-  ].filter(one => (!app.reading || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
+  ].filter(one => (!app.reading && (wide.current || app.show === 'page') || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
   function preview() {
     const place = app.reading ? reader?.sight() : null

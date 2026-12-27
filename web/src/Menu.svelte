@@ -17,6 +17,11 @@
   // Not through the close event, which comes too late for a fast next key.
   function close(command?: Command) {
     dialog.close()
+    const at = document.activeElement
+    if (at instanceof HTMLTextAreaElement) { // after a click, Chrome gives it the keys, but no caret and no chosen words
+      at.blur()
+      at.focus({ preventScroll: true })
+    }
     onclose()
     command?.run()
   }

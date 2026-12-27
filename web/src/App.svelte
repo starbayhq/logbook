@@ -565,7 +565,7 @@
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

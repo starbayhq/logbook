@@ -37,9 +37,12 @@ export function suggested(path: string, raw: string, others: string[], fresh = f
   return next.slice(0, next.length - noteEnd(next).length)
 }
 
-/** The path for what was written in the field. It keeps the ending the file has. A folder has none, and old is ''. */
-export const pathFor = (written: string, old: string) =>
-  written.trim().replace(/\.(?:md|markdown)$/i, '').replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + noteEnd(old)
+/** The path for what was written in the field. It keeps the ending the file has. A folder has none, and old is ''.
+ *  Pinned.md.md is in the field as Pinned.md, and must not become the note with the pins by that. */
+export function pathFor(written: string, old: string): string {
+  const end = noteEnd(old), name = written.trim(), twice = noteEnd(old.slice(0, old.length - end.length))
+  return name.slice(0, name.length - (twice ? 0 : noteEnd(name).length)).replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + end
+}
 
 /** Why a note or a folder cannot have this path, in words. Null: it can. Every is
  *  all folders, and old is '' for a new one. The server has the same rules in vault.go. */

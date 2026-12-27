@@ -22,6 +22,7 @@ test('the path for what was written', () => {
   assert.equal(pathFor('b', 'a.markdown'), 'b.markdown')
   assert.equal(pathFor('b.markdown', 'a.markdown'), 'b.markdown')
   assert.equal(pathFor('v1.2', 'a.md'), 'v1.2.md')
+  assert.equal(pathFor('For my agents.md', 'For my agents.md.md'), 'For my agents.md.md') // an agent can make that one
 })
 
 test('names that cannot be had', () => {

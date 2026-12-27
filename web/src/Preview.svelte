@@ -316,7 +316,7 @@
 
   async function copy(code: Element) {
     try {
-      await navigator.clipboard.writeText(code.textContent.trimEnd())
+      await navigator.clipboard.writeText(code.textContent.replace(/\n+$/, ''))
       app.say('Copied.')
     } catch { // as at an address without https
       getSelection()!.selectAllChildren(code)

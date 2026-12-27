@@ -93,7 +93,7 @@ test('closing before a full device can say no warns about the last words', async
   }).catch(() => {})
   expect(await left).toBe('beforeunload')
   await expect(field(page)).toHaveValue('one last thought')
-  await expect(status(page)).toHaveText('Not saved')
+  for (const one of [status(page), footer(page)]) await expect(one).toHaveText('Not saved')
 })
 
 test('the last letters are there when the page goes away while they are typed', async ({ harbor }) => {

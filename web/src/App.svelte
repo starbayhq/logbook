@@ -520,7 +520,7 @@
       {#if app.hint && wide.current && app.scope === 'log' && app.rail}<Hint {app} onsetup={quickLog} />{/if}
       <footer>
         {#if !app.quick}<button class="icon" aria-label="Settings" title="Settings" onclick={() => settings()}><Icon name="gear" /></button>{/if}
-        <span class="sync">{app.progress ? `Getting notes, ${app.progress.done} of ${app.progress.all}`
+        <span class="sync">{app.failed ? 'Not saved' : app.progress ? `Getting notes, ${app.progress.done} of ${app.progress.all}`
           : app.sync === 'offline' ? `No connection${app.counts.waiting ? `, ${app.counts.waiting} waiting` : app.complete ? '' : ', some notes are missing'}`
           : app.sync === 'signed-out' ? 'Signed out'
           : !app.complete ? 'Getting notes'

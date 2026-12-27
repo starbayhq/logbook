@@ -887,7 +887,7 @@ func (d *desk) read(in struct {
 		if other, err := d.apart(p, said); err != nil {
 			return "", err
 		} else if other != "" {
-			fmt.Fprintf(&out, "%s In this note, %s.\n", mark, other)
+			fmt.Fprintf(&out, "%s Links in this note: %s.\n", mark, other)
 		}
 		if end < to {
 			fmt.Fprintf(&out, "%s To read on, use line %d.\n", mark, end+1)

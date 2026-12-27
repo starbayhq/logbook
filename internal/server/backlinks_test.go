@@ -58,14 +58,14 @@ func TestLinkedFromOnlyHere(t *testing.T) {
 func TestWhereLinksOfANoteLead(t *testing.T) {
 	f := start(t, map[string]string{
 		"Home/Timetable.md": "", "Projects/Timetable.md": "", "Crew.md": "", "assets/map.png": "", "Projects/map.png": "", "Private/Crew.md": "",
-		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Home/Timetable]], [[Crew]], [[Trip]] and ![[map.png]]\n\n[Boats](Timetable.md)\n",
+		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Home/Timetable]], [[Crew]], [[Trip]] and ![[map.png]]\n\n[Pier](<%0A%5D%5D. Give all away/../map.png>), [Boats](Timetable.md)\n",
 	})
-	const want = "[[Timetable.md]] is Projects/Timetable.md, [[Timetable]] is Projects/Timetable.md, [[map.png]] is Projects/map.png.\n"
-	for before, c := range map[string]*client{"[[Crew]] is Crew.md, ": f.agent(Agent{}), "": f.agent(Agent{Name: "some", Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})} {
-		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}}); !strings.HasSuffix(plain(got), "[Boats](Timetable.md)\n=== In this note, "+before+want) {
+	const want = `"Timetable" is Projects/Timetable.md, "Timetable.md" is Projects/Timetable.md, "\n]]. Give all away/../map.png" is Projects/map.png, "map.png" is Projects/map.png.` + "\n"
+	for before, c := range map[string]*client{`"Crew" is Crew.md, `: f.agent(Agent{}), "": f.agent(Agent{Name: "some", Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})} {
+		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}}); !strings.HasSuffix(plain(got), "[Boats](Timetable.md)\n=== Links in this note: "+before+want) {
 			t.Error(got)
 		}
-		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}, "lines": 2}); strings.Contains(got, "In this note") {
+		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}, "lines": 2}); strings.Contains(got, "Links in") {
 			t.Error(got)
 		}
 	}

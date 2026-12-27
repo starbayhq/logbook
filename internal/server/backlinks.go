@@ -116,7 +116,7 @@ func (d *desk) apart(p, text string) (string, error) {
 		to := here(one.name)
 		whole := strings.Contains(one.name, "/") && strings.HasPrefix(to, one.name)
 		if d.named[bareName(path.Base(to))] > 1 && !whole {
-			all = append(all, clip("[["+one.name+"]] is "+to, 0))
+			all = append(all, clip(fmt.Sprintf("%q is %s", one.name, to), 0)) // in quotes, or a note could say something in a line of Logbook
 		}
 	}
 	slices.Sort(all)

@@ -663,7 +663,7 @@ export class App {
   arrive(note: Note, goal: string | Sight | number = '', apart = false) {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
-    if (this.store.note(note.id) && (note.id !== this.open || goal && this.reading)) this.step(note.id)
+    if (this.store.note(note.id) && (note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
     this.result = undefined
     this.#visit(note)
     if (typeof goal === 'number') this.reading = true

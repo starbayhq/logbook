@@ -120,7 +120,7 @@
         const at = placeIn(now.text, old, held.at), found = wordAt(now.text.slice(0, at + held.word.length), at)
         if (found?.word === held.word) show({ ...found, y: held.y })
       }
-      if (app.goal) void jump()
+      if (app.goal !== '') void jump()
       ready = now
     })
   })
@@ -166,15 +166,19 @@
   }
 
   async function jump() {
-    const { heading } = await import('./lib/preview.ts'), { goal } = app
-    if (typeof goal === 'string') heading(page, goal)?.scrollIntoView()
-    else if (typeof goal === 'number') page.querySelector<HTMLElement>(`[data-at="${goal}"]`)?.focus()
-    else show(goal)
+    const { goal } = app
     app.goal = ''
+    const { heading } = await import('./lib/preview.ts')
+    if (typeof goal === 'string') {
+      const there = heading(page, goal)
+      if (there) there.scrollIntoView()
+      else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
+    } else if (typeof goal === 'number') page.querySelector<HTMLElement>(`[data-at="${goal}"]`)?.focus()
+    else show(goal)
   }
 
   /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
-  export function arrive() { if (app.goal && note.id === shown.id) void jump() }
+  export function arrive() { if (app.goal !== '' && note.id === shown.id) void jump() }
 
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {

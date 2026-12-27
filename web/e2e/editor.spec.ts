@@ -1043,13 +1043,15 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
 })
 
 test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
-  harbor.write('Home.md', 'See [[Crew#Night watch: 100%]]\n')
+  harbor.write('Home.md', 'See [[Crew#Night watch: 100%]] or [[Crew#Day watch|the day]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Home.md')
-  const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').click({ modifiers: ['Control'] })])
+  const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').first().click({ modifiers: ['Control'] })])
   await expect(other.getByRole('heading', { name: 'Night watch' })).toBeInViewport()
   expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
+  await page.getByRole('link', { name: 'the day' }).click()
+  await expect(page.locator('.toast')).toHaveText('There is no heading called Day watch in this note.')
   expect(laptop.problems).toEqual([])
 })
 
@@ -1304,14 +1306,14 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
 })
 
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {
-  const path = 'Home.md', text = '# Home\r\n' + 'Paint the porch.\r\n'.repeat(80) + '\r\n- [ ] Order the lamps\r\n'
+  const path = 'Home.md', text = '- [ ] Call Sam\r\n' + 'Paint the porch.\r\n'.repeat(80) + '\r\n- [ ] Order the lamps\r\n'
   harbor.write(path, text)
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await command(page, 'x')
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })
-  const task = dialog.getByRole('checkbox', { name: 'Order the lamps' })
+  const task = dialog.getByRole('checkbox', { name: 'Call Sam' })
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(task).toBeFocused()
@@ -1321,11 +1323,14 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   await page.keyboard.press('Control+z')
   await expect.poll(() => harbor.read(path)).toBe(text)
   await expect(task).not.toBeChecked()
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Enter')
-  await expect(dialog).toBeHidden()
-  const box = page.locator('article').getByRole('checkbox', { name: 'Order the lamps' })
-  await expect(box).toBeInViewport()
-  await expect(box).toBeFocused()
+  for (const [tabs, name] of [[3, 'Order the lamps'], [2, 'Call Sam']] as const) { // far down, and up to the first line again
+    for (let i = 0; i < tabs; i++) await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    const box = page.locator('article').getByRole('checkbox', { name })
+    await expect(box).toBeInViewport()
+    await expect(box).toBeFocused()
+    await command(page, 'x')
+  }
   expect(laptop.problems).toEqual([])
 })

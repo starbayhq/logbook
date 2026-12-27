@@ -55,7 +55,8 @@ makes a new one, signs out every device and removes every passkey. For some note
 play with, run `mise exec -- node web/e2e/sample.ts tmp/notes` there.
 
 `bin/logbook` is the whole program. It has the app inside it and needs nothing
-else on the server.
+else on the server. To connect Claude Code, Codex or another [agent](#ai-agents), open
+**Settings > Agents** and copy what it needs.
 
 ## Keys
 
@@ -85,9 +86,9 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Ctrl</kbd>+<kbd>O</kbd> | In [Quick Log](docs/entry-window.md), go on in a full window |
 | <kbd>?</kbd> | The menu too, while you read a note |
 
-There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
-**Saved on device** above a note means that the server does not have the last
-change yet.
+There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry, and
+saves a [page that you shared](#save-a-page). **Saved on device** above a note means
+that the server does not have the last change yet.
 
 ## Quick Log
 
@@ -171,15 +172,18 @@ Logbook does not know who wrote it, and what another program changed can count a
 One press brings a version back. This needs a connection. A password that you took out
 of a note is still in there until you press **Delete earlier versions**. Your backups
 keep it. Agents cannot read or change any of it. Logs change all the time, so what you
-write in them leaves no versions. Only what an agent replaces there is kept.
+write in them leaves no versions. Logbook keeps one only before an agent changes a log, or
+before you bring an earlier version back.
 
-Put `#tag` anywhere to tag a note, after a space and not in code or a link. A number is
-no tag, and neither is a color such as `#a7c489`. Click a tag in the preview, or type `#`
-in the search, to see the notes that have it. More words after it narrow them down.
+Put `#tag` at the start of a line or after a space to tag a note. A number is no tag, and
+neither is a color such as `#a7c489`, or what is in code or a link. Type `#` in the search
+to choose one of your tags, or click a tag in the preview, to see the notes that have it.
+`#sea` also finds `#sea/fish`, and more words after it narrow them down.
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
 file** in the menu. On a touch screen, that is the paperclip above the keyboard.
-It is kept on the device first, so this works offline too.
+It is kept on the device first, so this works offline too. Of a Markdown file, copy the
+text instead.
 
 The preview reads notes from Obsidian too: pictures and other notes with
 `![[name]]`, callouts, highlights, comments and footnotes. It changes nothing in a
@@ -239,9 +243,9 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 
 - **Notes** are the `.md` and `.markdown` files in the folder you give to `--vault`. Logbook
   adds nothing to them. Other programs can change them at any time.
-- **New notes** are named by date and time. From **Logs** and Quick Log they go to `Logs/`
-  in that folder, and from **Notes** to the folder of the note that is open. Change the
-  first one with `--entries`, or use `--entries .` for the folder itself.
+- **New notes** are named by date and time. From **Notes** they go beside the note that is
+  open, or to the folder that you clicked last. From **Logs** and Quick Log they go to
+  `Logs/`. Give `--entries` another folder for those, or `.` for the top of the notebook.
 - **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
@@ -270,8 +274,9 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.
-  **Settings > General** says when a device is ready offline. If there is no room
-  for the last words, the browser asks before you close the window.
+  **Settings > General** says when a device is ready offline. If it has no room for
+  the last words, **Not saved** is above the note. Keep the window open then, and save
+  a copy with **Download**.
 
 Pictures, PDFs and other files stay on the server, so a device shows them only
 while it is connected. Signing out also clears the pictures that the browser kept.
@@ -327,14 +332,15 @@ wants to replace or delete it and has an older version, Logbook says no.
 
 One note can tell all agents what they should know: who you are, where things are and where
 new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on
-every agent is told to read it before it searches. Claude Code and Codex have its words from
-the start of each conversation, if they are not over 3 KB. This also goes for an agent that
-is limited to some folders, so leave out what it should not know. None of them can change,
-move or delete it, or one could give orders to all others. The notes it links to are not
-protected like that. A link there needs the whole path, as Logbook writes it after `[[`, or
-an agent could make a nearer note with the same name. Agents follow what is in there, so
-paste nothing that you have not read. It is an ordinary note called `For my agents`, outside
-all folders. With another name or in a folder, it is not the one that agents are told of.
+every agent is told to read it before it searches. If it is no longer than 3,000 bytes,
+Claude Code and Codex are also given its words when a conversation begins. All of this also
+goes for an agent that is limited to some folders, so leave out what it should not know.
+None of them can change, move or delete it, or one could give orders to all others. The
+notes it links to are not protected like that. A link there needs the whole path, as Logbook
+writes it after `[[`, or an agent could make a nearer note with the same name. Agents follow
+what is in there, so paste nothing that you have not read. It is an ordinary note called
+`For my agents`, outside all folders. With another name or in a folder, it is not the one
+that agents are told of.
 
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you
@@ -391,7 +397,8 @@ A search shows an agent the notes first that have the words in their path or fir
 line. Of equal ones, [pinned notes](#folders) come first and logs last. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
-can also ask only for what changed since a day or a time, and `- [ ]` finds all open tasks.
+can also look for a phrase in quotes, in the trash, or only in what changed since a day or a
+time, and `- [ ]` finds all open tasks.
 Days and hours are those of the device you used last, so an agent says the same ones that
 you see.
 
@@ -399,14 +406,13 @@ With a note, an agent hears when it changed last, and by whom if Logbook knows: 
 by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
 read. It can read a few lines or one section of a note, and of one over 48 KB it first gets
 the beginning and the headings. If you give it a link to a heading, it gets only that
-section, and it can give you such a link too. One that may change `Pinned` can pin a note
-for you.
+section, or the whole note if the heading is gone. It can give you such a link too. One
+that may change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
-answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12
-pages itself. For Codex, and for a picture or PDF over 5 MB, the agent can ask for a
-`curl` command that saves it on its own computer. Some other programs do not pass a PDF on
-to their agent.
+answer. For a larger one, an agent can ask for a `curl` command that saves it on its own
+computer. That also helps where a program does not pass a PDF on to its agent, such as
+Codex.
 
 An agent that may write can also add a picture, a PDF or another file, up to 50 MB. It
 gets a `curl` command to run on the computer that has the file, and then the link for the
@@ -455,9 +461,9 @@ seconds apart when there are very many notes.
 A save says which version it was made from. If the file has changed since, the server
 writes nothing. The app then puts both changes together if they are in different lines.
 If they are in the same lines, or if it cannot be sure, it shows which lines and words
-differ and asks which version to keep. **Keep both** makes yours a note of its own. A
-note deleted on one device and changed on another is kept. If it may only have moved,
-the app asks before your changes go to the new place.
+differ and asks which version to keep. **Keep both** makes yours a note of its own. If a
+note that you changed was deleted or moved in the meantime, and the app cannot tell where it
+is now, it asks what to do with your changes.
 
 ## Run it on a server
 

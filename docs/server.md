@@ -165,11 +165,12 @@ The state has what your notes said before they changed, so keep it as private as
 notes. With it your devices also stay signed in. Without it they see another notebook, and
 what they had not sent yet must be downloaded from each of them by hand.
 
-To restore on this server or a new one, first install the program and the unit
-as above, but do not start it. After a restore, every device takes over the restored
-notes, even where its own copy is newer. Only what it had not sent yet still comes to the
-server then. So keep a copy of the newer notes, and if only a few are damaged, copy back
-only those. Then put both folders aside, or what is newer than the backup gets mixed into
+If only a few notes are damaged, unpack the backup somewhere else and copy back just those.
+
+To restore everything, keep a copy of the newer notes first. Every device takes over the
+restored ones, even where its own copy is newer. Only what it had not sent yet still comes
+to the server then. On a new server, install the program and the unit as above, but do not
+start it. Then put both folders aside, or what is newer than the backup gets mixed into
 the history of your notes:
 
 ```sh
@@ -250,7 +251,7 @@ The same file can still have both names.
 
 **What may run beside it on the same folder.** Other editors may. Logbook
 notices what they change. If you changed the note too, it puts both together, or
-asks you if they are in the same lines. Close a note there before you write in it
+asks you if it cannot tell what goes where. Close a note there before you write in it
 here, because the other editor may not look before it saves. A folder sync such as
 Syncthing may too. Its conflict copies show up as notes.
 

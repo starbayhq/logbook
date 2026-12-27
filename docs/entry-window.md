@@ -8,6 +8,7 @@ key hides it again.
   it to where you are, as you left it.
 - If it is in front, the key hides it. The next time it is there at once.
 - Esc saves and closes it. The key then opens a new one, which takes a moment longer.
+  What you wrote without a connection is sent the next time Logbook is open with one.
 - Ctrl+O, or **Open in a full window** in the menu, goes on with the same page in a
   full window, and closes this one.
 - Whatever you start in it is an entry in Logs, also while you look at a folder.

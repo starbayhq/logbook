@@ -354,6 +354,8 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   await expect(links.filter({ hasText: 'The plan' })).toHaveText(/The plan\s*Projects\/Plan\s*Ask the rowers about Friday/) // the file has another name
   await expect(links.filter({ hasText: 'Met' })).toHaveText(/^Met Crew at the pier\s*\S+( \S+)?\s*$/) // it is all in the title
   // It is no part of the note.
+  await page.locator('article').press('ControlOrMeta+a')
+  expect(await page.evaluate(() => String(getSelection()).replace(/\s+/g, ' ').trim())).toBe('The crew' + ' They row.'.repeat(60))
   await from.getByRole('heading').dblclick()
   await expect(page.locator('article')).toBeVisible()
 

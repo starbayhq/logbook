@@ -18,6 +18,11 @@
   let ready = $state.raw<typeof shown>()
   export function sheet() { return ready?.id === note.id ? page : undefined }
   export function match(hit?: Hit) { reveal(page, hit?.range) }
+  /** The note alone, without the list or what other notes say about it. */
+  export function selectAll() {
+    const all = [...page.childNodes], from = page.querySelector('.from')
+    getSelection()!.setBaseAndExtent(page, 0, page, from ? all.indexOf(from) : all.length)
+  }
   untrack(() => app).depth = top => {
     if (page && top !== undefined) {
       page.scrollTop = top

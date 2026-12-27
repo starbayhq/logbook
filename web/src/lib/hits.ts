@@ -15,7 +15,7 @@ export function texts(root: Node): Text[] {
 
 /** A picture or a PDF that has the rest of the line for itself. */
 export const ALONE = String.raw`\[\[[^\]|#\n]+\.(?:png|jpe?g|gif|webp|avif|svg|pdf)(?:[#|][^\]\n]*)?\]\][ \t]*$`
-const SHOWN = new RegExp(String.raw`!\[\[[^[\]\n]*|!\[[^[\]\n]*\](?!\(https?:)(?:\((?:[^()\n]+|\([^()\n]*\))*)?|(?<=\])\((?:[^()\s]|\([^()\s]*\))*\)|^[ \t>]*` + ALONE, 'gim')
+const SHOWN = new RegExp(String.raw`!\[\[[^[\]\n]*|!\[[^[\]\n]*\](?!\(https?:)(?:\((?:[^()\n]+|\([^()\n]*\))*)?|(?<=\])\((?:<[^<>\n]*>|(?:[^()<\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)|^[ \t>]*` + ALONE, 'gim')
 
 /** The text of a note without what names its pictures and the like, as those are on the page themselves, and without where
  *  its links go. All else keeps its place. */

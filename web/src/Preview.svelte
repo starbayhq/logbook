@@ -90,6 +90,12 @@
     return now === old || now && now.path === old.path && now.trashed === old.trashed && textOf(now) === textOf(old)
   }
 
+  /** Where the task that was at this place is now. With one more or less that looks the same, nobody knows which it was. */
+  function taskIn(next: string, old: string, at: number): number | undefined {
+    const open = (text: string) => text.replace(/\[[xX]\]/g, '[ ]'), task = open(old.slice(at).split('\n', 1)[0]), parts = open(next).split(task)
+    if (parts.length === open(old).split(task).length) return parts.slice(0, open(old.slice(0, at)).split(task).length).join(task).length
+  }
+
   $effect(() => {
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
@@ -114,10 +120,8 @@
       if (!page) return
       // The link that was followed is gone, or the task that had the keys is a new box now, or was removed.
       if (document.activeElement === document.body && had !== document.body) {
-        const was = Number(had.dataset.at ?? NaN), at = placeIn(now.text, old, was)
-        const task = (text: string, at: number) => text.slice(at).split('\n', 1)[0].replace(/\[[ xX]\]/, '') // two can look the same and link to different notes
-        const box = page.querySelector<HTMLElement>(`[data-at="${at}"]`)
-        ;(box && task(now.text, at) === task(old, was) ? box : page).focus({ preventScroll: true })
+        const { at } = had.dataset
+        ;(at && page.querySelector<HTMLElement>(`[data-at="${taskIn(now.text, old, Number(at))}"]`) || page).focus({ preventScroll: true })
       }
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
       if (other) {

@@ -482,6 +482,7 @@
       table { display: table; }
       :is(th, td) { padding-inline: 0.375rem; }
       :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+      details::details-content { content-visibility: visible; }
     }
   }
 </style>

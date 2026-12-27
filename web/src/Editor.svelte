@@ -403,10 +403,10 @@
       field.setSelectionRange(field.selectionStart, field.selectionEnd) // the browser begins another step then, so Undo comes by here again
     }
     stale = undo && field.value === floor && !passed ? 'historyUndo' : ''
-    // Undo would select what the change replaced, and the next letter would take its place.
+    // Undo would select what the change replaced, and the next letter would take its place. While something else has the
+    // keys, such as the list, Chrome also leaves the caret behind the end of the text.
     if (undo && value === undone[0] && field.value === undone[1]) field.setSelectionRange(undone[2], undone[3])
-    // And Chrome leaves the caret behind the end of the text while something else has the keys, such as the list.
-    else if (field.selectionEnd > field.value.length) field.setSelectionRange(field.value.length, field.value.length)
+    else if (history) field.selectionStart = Math.min(field.selectionEnd, field.value.length)
     typed(!history) // it does not open the list again
     if (!pending) return
     const change = pending

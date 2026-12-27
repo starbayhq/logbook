@@ -243,7 +243,7 @@ export class App {
     else try { shared = sessionStorage.getItem('logbook.shared') } catch { /* then nothing was kept there */ }
     if (problem) this.say(problem)
     this.#read(sent || shared ? '/log' : location.pathname)
-    history.replaceState({ show: this.show }, '', location.pathname + location.search)
+    history.replaceState({ show: this.show, id: null }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
     this.store.onstale = () => { this.stale = true }

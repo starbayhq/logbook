@@ -447,6 +447,14 @@ test('Back before the next note is drawn shows the note that it leads to', async
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   const article = page.locator('article')
+  // To the blank page too, before there is any log.
+  await command(page, 'x')
+  await page.getByRole('dialog').getByRole('button', { name: 'Sing' }).click()
+  await expect(path(page)).toHaveText('Crew.md')
+  await page.goBack()
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('Fog')
+  await expect(field(page)).toHaveValue('Fog')
   await page.goto('/note/Crew.md') // so nothing has to load any more
   await expect(article).toContainText('Sing')
   await page.goto('/note/Harbor.md')

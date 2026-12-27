@@ -1378,6 +1378,13 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.locator('.row', { hasText: 'an entry' }).click()
   await page.keyboard.type(' of rain? Do we need coats?') // no command, and the first letter is there too
   await expect(field(page)).toHaveValue('an entry of rain? Do we need coats?')
+  const coats = await middle(page, 'coats'), search = page.getByRole('searchbox'), { x: left, y: top } = (await search.boundingBox())!
+  await page.mouse.dblclick(coats.x, coats.y)
+  await page.mouse.down()
+  await page.mouse.move(left + 40, top + 10, { steps: 4 })
+  await page.mouse.up()
+  await expect(search).toHaveValue('coats')
+  await expect(field(page)).toHaveValue('an entry of rain? Do we need coats?') // the browser alone would take them out
   expect(laptop.problems).toEqual([])
 })
 

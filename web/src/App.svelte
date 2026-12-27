@@ -441,7 +441,17 @@
     if (!event.dataTransfer?.types.includes('Files')) return
     event.preventDefault() // or the browser would leave Logbook to open it
     const files = [...event.dataTransfer.files]
-    if (event.type === 'drop' && !ours && files.length && app.phase === 'ready' && !panel) void add(files)
+    if (!(event.target as Element).closest('main')) event.dataTransfer.dropEffect = 'none' // a row or a dialog takes none
+    else if (event.type === 'drop' && !ours && files.length && app.phase === 'ready') void add(files)
+  }
+
+  /** Words that are dragged into the search are looked for. The browser would also take them out of the note. */
+  function dropWords(event: DragEvent) {
+    const words = event.dataTransfer?.getData('text/plain')
+    if (!words) return
+    event.preventDefault()
+    app.find(words.trim().replace(/\s+/g, ' '))
+    search!.focus()
   }
 
   function searchKeys(event: KeyboardEvent) {
@@ -478,7 +488,7 @@
       <div class="find">
         <div class="field dawn">
           <input bind:this={search} type="search" placeholder={app.scope === 'log' ? 'Search the logs' : 'Search all notes'} aria-label="Search"
-            enterkeyhint="search" autocomplete="off" spellcheck="false" value={app.query} oninput={event => app.find(event.currentTarget.value)} onkeydown={searchKeys}>
+            enterkeyhint="search" autocomplete="off" spellcheck="false" value={app.query} oninput={event => app.find(event.currentTarget.value)} onkeydown={searchKeys} ondrop={dropWords}>
         </div>
         <button class="icon wide" aria-label="New note" title="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </div>

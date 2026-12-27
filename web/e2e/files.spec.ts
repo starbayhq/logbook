@@ -9,13 +9,14 @@ const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith
 const waiting = (page: Page) => page.locator('.sync')
 
 /** Drops files on the page, as if from a folder on the desktop. */
-async function drop(page: Page, ...files: { name: string; type: string; text: string }[]) {
+const drop = (page: Page, ...files: { name: string; type: string; text: string }[]) => dropOn(page, 'main', ...files)
+async function dropOn(page: Page, where: string, ...files: { name: string; type: string; text: string }[]) {
   const dataTransfer = await page.evaluateHandle(files => {
     const data = new DataTransfer()
     for (const { name, type, text } of files) data.items.add(new File([text], name, { type }))
     return data
   }, files)
-  await page.locator('main').dispatchEvent('drop', { dataTransfer })
+  await page.locator(where).dispatchEvent('drop', { dataTransfer })
 }
 
 async function pick(page: Page, ...files: { name: string; mimeType: string; buffer: Buffer }[]) {
@@ -107,6 +108,7 @@ test('a PDF is dropped, and then several files', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await page.keyboard.type('Papers')
+  await dropOn(page, '.row', { name: 'lost.zip', type: 'application/zip', text: 'zip' }) // a row is no place for it
   await drop(page, { name: 'Invoice [2026].pdf', type: 'application/pdf', text: '%PDF-1.7 made up' })
   await expect(field(page)).toHaveValue(/^Papers\n\[\[Invoice 2026-[0-9a-z]{4}\.pdf\]\]\n$/)
   await expect(waiting(page)).toHaveText('Synced')

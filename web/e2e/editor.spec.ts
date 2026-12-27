@@ -35,11 +35,14 @@ test('the calculator beside the text', async ({ harbor }) => {
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {
   harbor.write('Harbor.md', 'one two\n')
-  const page = await (await harbor.device()).signIn('/note/Harbor.md')
+  const page = await (await harbor.device()).signIn('/')
   const words = page.locator('header .words:not(.idle)')
   await expect(words).toHaveText('2 words')
   await page.keyboard.press('ControlOrMeta+Shift+O')
   await expect(words).toHaveCount(0)
+  await page.setViewportSize({ width: 560, height: 600 })
+  await expect(field(page)).toBeFocused()
+  await page.setViewportSize({ width: 960, height: 600 })
   await page.keyboard.type('one')
   await expect(words).toHaveText('1 word')
 })
@@ -1538,6 +1541,8 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await expect(search).toHaveValue('coats')
   await expect(field(page)).toHaveValue('an entry? Do we all need coats?') // the browser alone would take them out
   await page.setViewportSize({ width: 560, height: 800 })
+  await expect(search).toBeFocused() // the next letter still belongs in the search
+  await page.keyboard.press('Control+\\')
   await expect(field(page)).toBeFocused()
   await page.keyboard.press('Control+\\')
   await page.keyboard.type('Boots? Do') // the list was in front of it

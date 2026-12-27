@@ -61,10 +61,17 @@
       if (document.activeElement !== search) app.focusEditor()
     }
   })
+  /** What had the keys last, apart from a dialog. */
+  let last: Element | undefined
+  let broad = wide.current
   // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
+  // When the window gets another width, whoever writes in the search or in the note goes on there.
   $effect(() => {
     const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
+    const behind = broad !== wide.current && (list ? !wide.current && last?.closest('main') : last === search)
+    broad = wide.current
     if (touch || untrack(() => app.shared)) return
+    if (behind) return app.toggleRail()
     if (!list && !at?.closest('article, textarea')) app.focusEditor()
     else if (list && !wide.current && !at?.closest('aside')) toRow()
   })
@@ -482,7 +489,7 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 

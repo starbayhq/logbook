@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"compress/gzip"
 	"crypto/rand"
 	"encoding/json"
@@ -14,8 +15,10 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -62,6 +65,7 @@ type Server struct {
 	moves   sync.Mutex // held while a folder moves, until the limits of agents have followed
 	links   sync.Mutex // held while an agent moves something, until the links have followed
 	waiting waiting
+	zone    atomic.Pointer[time.Location] // where the owner is, as their device last said
 }
 
 // ticket is for one export by a session, until it ends.
@@ -286,8 +290,14 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 		fail(w, http.StatusConflict, "vault")
 		return
 	}
+	if minutes, err := strconv.Atoi(r.Header.Get("X-Logbook-Zone")); err == nil {
+		s.zone.Store(time.FixedZone("", minutes*60))
+	}
 	next(w, r, id)
 }
+
+// local is the time that the owner sees, so that an agent says the same hour.
+func (s *Server) local(at time.Time) time.Time { return at.In(cmp.Or(s.zone.Load(), time.Local)) }
 
 // session returns the vault of a good session, or says no.
 func (s *Server) session(w http.ResponseWriter, pass string) string {

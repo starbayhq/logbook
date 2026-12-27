@@ -133,7 +133,7 @@ export class Harbor {
   /** A browser with its own storage. The same name is the same device. */
   async device(name = 'laptop', options: BrowserContextOptions = {}): Promise<Device> {
     const profile = join(this.dir, 'device-' + name)
-    const context = await browser.launchPersistentContext(profile, { channel, baseURL: this.url, viewport: { width: 1000, height: 700 }, ...options })
+    const context = await browser.launchPersistentContext(profile, { channel, baseURL: this.url, viewport: { width: 1000, height: 700 }, timezoneId: 'America/St_Johns', ...options })
     this.#open.push(context)
     return new Device(this, context, profile)
   }

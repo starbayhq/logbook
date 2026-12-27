@@ -392,6 +392,8 @@ line. Of equal ones, [pinned notes](#folders) come first and logs last. If no no
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
 can also ask only for what changed since a day or a time, and `- [ ]` finds all open tasks.
+Days and hours are those of the device you used last, so an agent says the same ones that
+you see.
 
 With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
 by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may

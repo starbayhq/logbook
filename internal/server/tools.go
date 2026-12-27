@@ -301,7 +301,9 @@ func (d *desk) place(p string) error {
 
 func version(n vault.Note) string { return n.Hash[:10] }
 
-func day(n vault.Note) string { return time.UnixMilli(n.Modified).Format("2006-01-02 15:04") }
+func (s *Server) day(n vault.Note) string {
+	return s.local(time.UnixMilli(n.Modified)).Format("2006-01-02 15:04 -07:00")
+}
 
 // maxQuery is far more than 20 words need. To take one of some megabytes apart needs a hundred times that.
 const maxQuery = 10_000
@@ -448,7 +450,7 @@ func (d *desk) search(in struct {
 	in.Offset = max(0, in.Offset)
 	since := int64(math.MinInt64)
 	if in.Since != "" {
-		at, err := time.ParseInLocation(time.DateOnly, in.Since, time.Local)
+		at, err := time.ParseInLocation(time.DateOnly, in.Since, d.local(d.now()).Location())
 		if err != nil {
 			at, err = time.Parse(time.RFC3339, in.Since)
 		}
@@ -614,7 +616,7 @@ func (d *desk) search(in struct {
 		if top[one.Path] > 0 {
 			pin = ", pinned"
 		}
-		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), day(one.Note), pin)
+		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.day(one.Note), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
 				text = taskLines(text)
@@ -895,7 +897,7 @@ func (d *desk) read(in struct {
 		if whole && end == len(lines) { // who stopped before the end must not replace what comes there
 			fmt.Fprintf(&out, "version %s, ", version(note.Note))
 		}
-		fmt.Fprintf(&out, "%s%s, ", day(note.Note), d.by(note.Note))
+		fmt.Fprintf(&out, "%s%s, ", d.day(note.Note), d.by(note.Note))
 		if from > 0 || end < len(lines) {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
@@ -933,9 +935,9 @@ func is(note *vault.Content, version string) bool {
 }
 
 func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
-	entry := in.Path == ""
+	entry, name := in.Path == "", path.Join(d.vault.Logs(), d.local(d.now()).Format("2006-01-02-150405"))
 	if entry {
-		in.Path = path.Join(d.vault.Logs(), d.now().Format("2006-01-02-150405")+".md")
+		in.Path = name + ".md"
 	}
 	if err := d.place(in.Path); err != nil {
 		return "", err
@@ -955,7 +957,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 		saved, err := d.save(in.Path, base, in.Text)
 		if _, ok := errors.AsType[*vault.Conflict](err); ok && base == "" {
 			if entry && i < 100 { // two entries in one second
-				in.Path = path.Join(d.vault.Logs(), fmt.Sprintf("%s-%d.md", d.now().Format("2006-01-02-150405"), i))
+				in.Path = fmt.Sprintf("%s-%d.md", name, i)
 				continue
 			}
 			return "", advice("There is a note at " + in.Path + " already. Use edit to change it, or read all of it and give its version to replace it.")
@@ -1126,7 +1128,7 @@ func (d *desk) trash(in struct {
 	}
 	if !is(note, in.Version) { // somebody can have changed it while the owner was asked
 		lines := count(1+strings.Count(strings.TrimSuffix(note.Text, "\n"), "\n"), "line")
-		return "", advice(fmt.Sprintf("Nothing was moved. %s has %s and is from %s%s. To move it to the trash, give version as %s.", in.Path, lines, day(note.Note), d.by(note.Note), version(note.Note)))
+		return "", advice(fmt.Sprintf("Nothing was moved. %s has %s and is from %s%s. To move it to the trash, give version as %s.", in.Path, lines, d.day(note.Note), d.by(note.Note), version(note.Note)))
 	}
 	where, err := d.vault.Trash(in.Path, note.Hash)
 	if err == nil && where == "" { // another agent was faster

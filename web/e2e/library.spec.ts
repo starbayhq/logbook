@@ -178,7 +178,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await agents()
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Cancel' }).click()
-  expect(await harbor.use(key, 'read', { paths: ['Projects/Plan.md'] })).toContain('From the pilot.')
+  expect(await harbor.use(key, 'read', { paths: ['Projects/Plan.md'] })).toMatch(/ -0[23]:30, .*From the pilot\./s) // the hour that this device shows
   await panel.getByRole('button', { name: 'Remove pilot' }).click()
   await panel.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(panel).toContainText('No agent can use your notes yet.')

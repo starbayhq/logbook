@@ -144,7 +144,12 @@ func TestAgentDoesEverything(t *testing.T) {
 	c.refused("in the note 2 times", "edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Next steps", "replace": "Later"}}})
 	c.refused(`Headings from the note: ["Harbor" "Next steps" "Notes"]`, "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
 
+	c.signIn()
+	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "840")
 	entry := regexp.MustCompile(`Logs/\S+\.md`).FindString(c.do("write", m{"text": "A thought\n"}))
+	if at, err := time.ParseInLocation("Logs/2006-01-02-150405.md", entry, time.FixedZone("", 14*60*60)); err != nil || time.Since(at) > time.Minute {
+		t.Fatal(entry, err)
+	}
 	if other := c.do("write", m{"text": "Another\n"}); entry == "" || strings.Contains(other, entry+",") {
 		t.Fatal(entry, other)
 	}
@@ -161,7 +166,7 @@ func TestAgentDoesEverything(t *testing.T) {
 	version = c.version("Ideas/Thought.md")
 	c.do("edit", m{"path": "Ideas/Thought.md", "append": "and one more\n"})
 	for _, old := range []string{"", version} { // the owner can have been asked in between
-		c.refused("Nothing was moved. Ideas/Thought.md has 3 lines and is from "+time.Now().Format("2006-01-02"), "trash", m{"path": "Ideas/Thought.md", "version": old})
+		c.refused("Nothing was moved. Ideas/Thought.md has 3 lines and is from "+c.inner.local(time.Now()).Format("2006-01-02"), "trash", m{"path": "Ideas/Thought.md", "version": old})
 	}
 	c.trash("Ideas/Thought.md")
 	c.refused("no note at", "read", m{"paths": []string{"Ideas/Thought.md"}})
@@ -957,6 +962,14 @@ func TestSearchForADecision(t *testing.T) {
 			t.Errorf("%s: %s", query, got[:min(400, len(got))])
 		}
 	}
+	// Days and hours are those that the owner sees.
+	c.signIn()
+	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "-60")
+	for since, want := range map[string]string{"1969-12-31": "1 note.\n\n" + target + "  (1969-12-31 23:01 -01:00)\n", "1970-01-01": "No notes found."} {
+		if got := c.do("search", m{"query": "Borealis", "since": since}); !strings.HasPrefix(got, want) {
+			t.Error(got)
+		}
+	}
 	// The line with the most of the words is often only what the answer is about.
 	if got := c.do("search", m{"query": "What did Mei choose for Kestrel staging DNS?"}); !strings.Contains(got, "\n1: # Kestrel staging DNS\n2: Mei chose Borealis.\n") {
 		t.Error(got)
@@ -978,7 +991,7 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 		"Logs/C.md":          "tide\r\u2028Old.md  (now)\n",
 	})
 	listed := func(a Agent, in m) string {
-		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
+		heads := regexp.MustCompile(`(?m)^(\S.*)\.md  \(\S+ \S+ \S+?(, pinned)?\)$`).FindAllStringSubmatch(f.agent(a).do("search", in), -1)
 		out := ""
 		for _, one := range heads {
 			out += one[1] + one[2] + "\n"

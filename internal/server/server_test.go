@@ -259,7 +259,7 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	if status, out, _ := f.do("POST", "/api/history/forget", m{"path": "P/a.md", "id": id}); status != 200 || len(history(m{})["versions"].([]any)) != 1 {
 		t.Fatal(status, out)
 	}
-	reads(claude, day(vault.Note{Modified: int64(back["modified"].(float64))}))
+	reads(claude, f.inner.day(vault.Note{Modified: int64(back["modified"].(float64))}))
 }
 
 func (f *fixture) checkPost(path string, body m, want int, reason any) {

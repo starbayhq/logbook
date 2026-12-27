@@ -96,9 +96,14 @@ test('keys and clicks that go on from another site do not save a shared page', a
   const laptop = await harbor.device()
   const first = await laptop.signIn()
   await laptop.readyOffline()
-  const page = await clip(laptop, await bookmark(first))
+  const page = await clip(laptop, (await bookmark(first)).replace('/share', '/share?search')) // a site can add what gives the keys to the search
   await notice(page).waitFor()
   const box = (await field(page).boundingBox())!
+  await page.locator('main').dispatchEvent('drop', { dataTransfer: await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['oh'], 'oh.txt'))
+    return data
+  }) })
   await page.keyboard.press('ArrowDown') // to the note below, which would offer to save this one
   await page.mouse.click(box.x + 300, box.y + 200) // the second half of a double click
   await page.keyboard.type('oh')

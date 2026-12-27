@@ -54,9 +54,9 @@
   // Ready to type as soon as there is a page. On a phone that would only open
   // the keyboard over the note, unless the owner asked for a new one.
   $effect(() => {
-    if (!editor) return
+    if (!editor || untrack(() => app.shared)) return
     if (seek) setTimeout(app.focusSearch)
-    else if (!untrack(() => app.shared) && (!touch || fresh)) app.focusEditor()
+    else if (!touch || fresh) app.focusEditor()
   })
   // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
   $effect(() => {
@@ -488,7 +488,7 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 

@@ -500,10 +500,10 @@ func TestAgentUsesFolders(t *testing.T) {
 	if made := c.do("folder", m{"path": "Trips/2027"}); made != "Made Trips/2027." {
 		t.Fatal(made)
 	}
-	if found := c.do("search", m{}); !strings.HasPrefix(found, "Empty folders: Trips/2027\n3 notes.") {
+	if found := c.do("search", m{}); !strings.HasPrefix(found, `Empty folders: "Trips/2027"`+"\n3 notes.") {
 		t.Fatal(found)
 	}
-	if found := c.do("search", m{"folder": "Trips"}); found != "Empty folders: Trips/2027\nNo notes found." {
+	if found := c.do("search", m{"folder": "Trips"}); found != `Empty folders: "Trips/2027"`+"\nNo notes found." {
 		t.Fatal(found)
 	}
 	c.do("move", m{"from": "Projects", "to": "Work/Projects"})

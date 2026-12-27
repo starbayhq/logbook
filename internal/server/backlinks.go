@@ -116,7 +116,7 @@ func (d *desk) apart(p, text string) (string, error) {
 		to := here(one.name)
 		whole := strings.Contains(one.name, "/") && strings.HasPrefix(to, one.name)
 		if d.named[bareName(path.Base(to))] > 1 && !whole {
-			all = append(all, clip(fmt.Sprintf("%q is %s", one.name, to), 0)) // in quotes, or a note could say something in a line of Logbook
+			all = append(all, inQuotes(one.name)+" is "+inQuotes(to))
 		}
 	}
 	slices.Sort(all)
@@ -177,10 +177,10 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 		}
 	}
 	if len(done) > 0 {
-		said += " Links were updated in " + clip(strings.Join(done, ", "), 0) + "."
+		said += " Links were updated in " + inQuotes(strings.Join(done, ", ")) + "."
 	}
 	if len(left) > 0 {
-		said += " Links in " + clip(strings.Join(left, ", "), 0) + " still lead to the old place. " + d.explain(err)
+		said += " Links in " + inQuotes(strings.Join(left, ", ")) + " still lead to the old place. " + d.explain(err)
 	}
 	return said, len(done)
 }

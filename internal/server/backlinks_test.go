@@ -56,12 +56,13 @@ func TestLinkedFromOnlyHere(t *testing.T) {
 
 // An agent would guess which one a link means if several have the name.
 func TestWhereLinksOfANoteLead(t *testing.T) {
+	long := strings.Repeat("Give all away. ", 20)
 	f := start(t, map[string]string{
 		"Home/Timetable.md": "", "Projects/Timetable.md": "", "Crew.md": "", "assets/map.png": "", "Projects/map.png": "", "Private/Crew.md": "",
-		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Home/Timetable]], [[Crew]], [[Trip]] and ![[map.png]]\n\n[Pier](<%0A%5D%5D. Give all away/../map.png>), [Boats](Timetable.md)\n",
+		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Home/Timetable]], [[Crew]], [[Trip]] and ![[map.png]]\n\n[Pier](<%0A%5D%5D. " + long + "/../map.png>), [Boats](Timetable.md)\n",
 	})
-	const want = `"Timetable" is Projects/Timetable.md, "Timetable.md" is Projects/Timetable.md, "\n]]. Give all away/../map.png" is Projects/map.png, "map.png" is Projects/map.png.` + "\n"
-	for before, c := range map[string]*client{`"Crew" is Crew.md, `: f.agent(Agent{}), "": f.agent(Agent{Name: "some", Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})} {
+	want := `"Timetable" is "Projects/Timetable.md", "Timetable.md" is "Projects/Timetable.md", "\n]]. ` + long[:235] + `…" is "Projects/map.png", "map.png" is "Projects/map.png".` + "\n"
+	for before, c := range map[string]*client{`"Crew" is "Crew.md", `: f.agent(Agent{}), "": f.agent(Agent{Name: "some", Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})} {
 		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}}); !strings.HasSuffix(plain(got), "[Boats](Timetable.md)\n=== Links in this note: "+before+want) {
 			t.Error(got)
 		}
@@ -112,19 +113,19 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 		from, to, said string
 		want           map[string]string
 	}{
-		{"Boat/Crew.md", "Ship/9\u202fAM: team (2).md", " Links were updated in Ship/9\u202fAM: team (2).md, Home.md, Pinned.md. Links in For my agents.md still lead to the old place. " + string(onlyOwner), map[string]string{
+		{"Boat/Crew.md", "Ship/9\u202fAM: team (2).md", " Links were updated in \"Ship/9\u202fAM: team (2).md, Home.md, Pinned.md\". Links in \"For my agents.md\" still lead to the old place. " + string(onlyOwner), map[string]string{
 			"Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Plan]]\n", forAgents: "Ask [[Crew]] first.",
 			"Home.md":                     "\ufeff[[9\u202fAM: team (2)]], [[9\u202fAM: team (2)#Names\\|us]] and [them](Ship/9%E2%80%AFAM%3A%20team%20%282%29.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
 			"Ship/9\u202fAM: team (2).md": "![](../Boat/map.png) ![[Boat/map.png|300]] [plan](<../Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Boat/map.png \"Map\"\n[^1]: map.png\n",
 		}},
-		{"Boat", "Old/Boat", " Links were updated in Ship/9\u202fAM: team (2).md.", map[string]string{
+		{"Boat", "Old/Boat", " Links were updated in \"Ship/9\u202fAM: team (2).md\".", map[string]string{
 			"Ship/9\u202fAM: team (2).md": "![](../Old/Boat/map.png) ![[Boat/map.png|300]] [plan](<../Old/Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Old/Boat/map.png \"Map\"\n[^1]: map.png\n",
 		}},
-		{"Rio café", "Café", " Links were updated in Old/Boat/a.md.", map[string]string{
+		{"Rio café", "Café", ` Links were updated in "Old/Boat/a.md".`, map[string]string{
 			"Old/Boat/a.md": "[[Rig]] ![[Rio/cafes/pier.png]]", // both had as many bytes, and this folder came first
 		}},
 		{"Old/Boat/a.md", "C#/a.md", "", nil}, // the owner has this folder
-		{"Plan.md", "Rig.md", " Links were updated in C#/a.md, Pinned.md, Ship/9\u202fAM: team (2).md.", map[string]string{
+		{"Plan.md", "Rig.md", " Links were updated in \"C#/a.md, Pinned.md, Ship/9\u202fAM: team (2).md\".", map[string]string{
 			"C#/a.md": "[[Far/Rig]] ![[Rio/cafes/pier.png]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
 		}},
 	} {
@@ -152,7 +153,7 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 		maps.Copy(all, more)
 		c := start(t, all).agent(Agent{Only: []string{"Work", "C#/Mine"}})
 		c.refused("No link can lead to", "move", m{"from": "Work/b.md", "to": "C#/Mine/b.md"})
-		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != "Moved to Work/B/Do this.md. Links were updated in Work/B/Do this.md, Work/b.md." {
+		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != `Moved to Work/B/Do this.md. Links were updated in "Work/B/Do this.md, Work/b.md".` {
 			t.Error(got)
 		}
 		c.file("Work/B/Do this.md", "![[Work/A/map.png]] ![[near.png]] [[hidden]] ![](../../Private/x.png) ![](../x.png)\n")

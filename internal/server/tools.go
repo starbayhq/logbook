@@ -14,6 +14,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -574,7 +575,7 @@ func (d *desk) search(in struct {
 
 	var out strings.Builder
 	if len(words) == 0 && len(empty) > 0 && in.Offset == 0 && in.Since == "" {
-		fmt.Fprintf(&out, "Empty folders: %s\n", clip(strings.Join(empty, ", "), 0))
+		fmt.Fprintf(&out, "Empty folders: %s\n", inQuotes(strings.Join(empty, ", ")))
 	}
 	switch {
 	case total == 0 && len(words) > 1:
@@ -720,6 +721,9 @@ func clip(line string, at int) string {
 	}
 	return oneLine.Replace(cut)
 }
+
+// inQuotes is a name that somebody else chose, for a line of Logbook. Without the quotes it could say something there itself.
+func inQuotes(name string) string { return strconv.QuoteToGraphic(clip(name, 0)) }
 
 // maxPictures is for one answer, with PDFs. Models take no larger ones.
 const maxPictures = 5 << 20

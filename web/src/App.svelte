@@ -238,7 +238,9 @@
   }
   /** The mouse on a button beside the text leaves the keys in the text. On a phone, that would bring the keyboard back. */
   function leaveKeys(event: MouseEvent) {
-    if (!touch && (event.target as Element).closest('main > header, .scopes')) event.preventDefault()
+    if (touch || !(event.target as Element).closest('main > header, .scopes')) return
+    event.preventDefault()
+    if (wide.current && !app.reading && !app.shared && document.activeElement?.closest('nav')) app.focusEditor() // the log that was chosen is being written
   }
 
   function settings(at: Section = 'General', to?: string) {

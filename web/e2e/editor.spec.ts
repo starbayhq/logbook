@@ -1407,7 +1407,10 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.locator('.row', { hasText: 'an entry' }).click()
   await page.keyboard.type('? Do we') // no command, and the first letter is there too
   await expect(field(page)).toHaveValue('an entry? Do we')
+  await page.locator('.row', { hasText: 'an entry' }).click()
   await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.keyboard.type(' all') // the row does not take the space
+  await expect(field(page)).toHaveValue('an entry? Do we all')
   await page.locator('.row', { hasText: 'Pier' }).click()
   await expect(read.locator('h1')).toHaveText('Pier')
   await expect(field(page)).toBeHidden()
@@ -1451,14 +1454,14 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Undo' }).click()
   await page.locator('.row', { hasText: 'an entry' }).click()
   await page.keyboard.type(' need coats?')
-  await expect(field(page)).toHaveValue('an entry? Do we need coats?')
+  await expect(field(page)).toHaveValue('an entry? Do we all need coats?')
   const coats = await middle(page, 'coats'), search = page.getByRole('searchbox'), { x: left, y: top } = (await search.boundingBox())!
   await page.mouse.dblclick(coats.x, coats.y)
   await page.mouse.down()
   await page.mouse.move(left + 40, top + 10, { steps: 4 })
   await page.mouse.up()
   await expect(search).toHaveValue('coats')
-  await expect(field(page)).toHaveValue('an entry? Do we need coats?') // the browser alone would take them out
+  await expect(field(page)).toHaveValue('an entry? Do we all need coats?') // the browser alone would take them out
   await page.setViewportSize({ width: 560, height: 800 })
   await expect(field(page)).toBeFocused()
   await page.keyboard.press('Control+\\')

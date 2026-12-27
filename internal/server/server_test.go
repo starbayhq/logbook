@@ -238,10 +238,10 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	if status, out, _ := f.do("POST", "/api/save", m{"path": "P/a.md", "base": digest("old\n"), "text": "my secret\n"}); status != 200 {
 		t.Fatal(status, out)
 	}
-	reads(" by the owner")
+	reads(", last changed by the owner")
 	pilot.do("edit", m{"path": "P/a.md", "edits": []m{{"find": "my secret", "replace": "a plan"}}})
-	reads(" by agent pilot")
-	if text := pilot.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, " by you, 1 lines)") {
+	reads(", last changed by agent pilot")
+	if text := pilot.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, ", last changed by you, 1 lines)") {
 		t.Fatal(text)
 	}
 	_, read, _ := f.do("POST", "/api/read", m{"paths": []string{"P/a.md"}})

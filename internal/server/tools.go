@@ -895,13 +895,13 @@ func (d *desk) read(in struct {
 func (d *desk) by(n vault.Note) string {
 	switch one := d.vault.WrittenBy(n.Path, n.Hash); {
 	case one.Owner:
-		return " by the owner"
+		return ", last changed by the owner" // and not written by the owner, as what others wrote can be in it too
 	case one.Agent == "":
 		return ""
 	case one.Agent == d.agent.Name:
-		return " by you"
+		return ", last changed by you"
 	default:
-		return " by agent " + one.Agent
+		return ", last changed by agent " + one.Agent
 	}
 }
 

@@ -49,8 +49,9 @@ function above(deep: number[], number: (i: number, below: number) => number | fa
   })
 }
 
-/** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
- *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it.
+/** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else: if
+ *  "# Tu, - Shop" goes above "# Mo" and that gets a "- Shop" too, this one is new, though lines alone say it is the other one.
+ *  Only those above count that both texts have, ticked or not, or a new name for a heading would change all below it.
  *  Of some that say the same, all that is below each tells which one it is. */
 function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, line: string, below?: string][] {
   const { pairs } = left, plain = way(a, b, left), only = (kind: Kind) => plain.flatMap(([one, line]) => one === kind ? [line] : [])

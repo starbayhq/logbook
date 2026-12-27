@@ -152,7 +152,7 @@ export function chosenIn(next: string, old: string, start: number, end: number):
   if (start === end) return [from, from]
   const [now, was] = [next, old].map(text => `\n${text}\n`.replace(/\[[xX]\]/g, '[ ]')), to = from + end - start
   const lines = (text: string, from: number, to: number) => text.slice(text.lastIndexOf('\n', from), text.indexOf('\n', to) + 1)
-  const own = lines(was, start, end), times = (text: string) => { let n = 0; for (let at = -1; (at = text.indexOf(own, at + 1)) >= 0;) n++; return n }
+  const own = lines(was, start, end), times = (text: string) => { let n = 0; for (let at = -1; (at = text.indexOf(own, at + 1)) >= 0;) if (++n > 99) return NaN; return n }
   if (lines(now, from, to) === own && times(now) === times(was)) return [from, to]
   const at = caretIn(next, old, old[end - 1] === '\n' ? end - 1 : end)
   return [at, at]

@@ -152,6 +152,9 @@ test('nothing gets lost, and it is quick', () => {
     compare(a.join('\n'), b.join('\n'))
     assert.ok(process.cpuUsage(start).user < 500_000)
   }
+  const same = 'a\n'.repeat(40_000), start = process.cpuUsage()
+  chosenIn(same + same, same, 0, same.length)
+  assert.ok(process.cpuUsage(start).user < 1_000_000)
 })
 
 test('of very many changed lines, only the first', () => {

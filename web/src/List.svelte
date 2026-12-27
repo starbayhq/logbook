@@ -17,7 +17,8 @@
   let box: HTMLElement
   const searching = $derived(!isBlank(app.query))
   const terms = $derived(pattern(app.query))
-  const markedWords = $derived(pattern(app.query, true))
+  const inRow = $derived(pattern(app.query, 'row'))
+  const markedWords = $derived(pattern(app.query, 'list'))
 
   const names = new WeakMap<Note, { title: string; preview: string }>()
   function name(note: Note) {
@@ -36,7 +37,7 @@
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
-      const found = searching ? snippet(bytesOf(note), terms, title) : ''
+      const found = searching ? snippet(bytesOf(note), inRow, title) || snippet(bytesOf(note), terms, title) : ''
       return {
         note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,

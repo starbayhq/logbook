@@ -113,7 +113,9 @@ test('search', () => {
     newNote('1', 'Logs/2026-12-23-101530.md', 'Buy rope\nfor the Harbor', 3),
     newNote('2', 'Projects/Harbor.md', 'Lights and rope', 2),
     newNote('3', 'Projects/Other.md', 'nothing', 1),
+    newNote('4', 'Logs/2026-12-24-101530.md', 'rope to buy', 4),
   ]
+  assert.deepEqual(search(notes, 'buy rope').map(n => n.id), ['1', '4']) // the words in a row come first
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])
@@ -122,15 +124,15 @@ test('search', () => {
   assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', harbor, 'The Harbor'), 'ask the harbor office')
   assert.equal(snippet('# Harbor\n\nnothing', harbor, 'Harbor'), '') // the title is there already
   assert.equal(snippet('x '.repeat(40) + 'harbor ' + 'y '.repeat(200), harbor), '…' + 'x '.repeat(4) + 'harbor ' + ('y '.repeat(57)).trim())
-  assert.deepEqual(parts('a.b a+b', pattern('A+B', true)).map(p => p.hit), [false, true])
-  assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), true)).length, 1) // a link in a note can ask for it
+  assert.deepEqual(parts('a.b a+b', pattern('A+B', 'list')).map(p => p.hit), [false, true])
+  assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), 'list')).length, 1) // a link in a note can ask for it
 })
 
 test('words are marked on the page as in the list, and a tag alone marks nothing', () => {
   const query = 'port PORTER #bay [ *', line = 'Porter [* at the port'
   const matches = [...line.matchAll(pattern(query)!)].map(one => one[0])
   assert.deepEqual(matches, ['Porter', '[', '*', 'port'])
-  assert.deepEqual(parts(line, pattern(query, true)).filter(part => part.hit).map(part => part.text), matches)
+  assert.deepEqual(parts(line, pattern(query, 'list')).filter(part => part.hit).map(part => part.text), matches)
   assert.equal(pattern('#bay'), undefined)
   const mark = pattern('port')
   for (const _ of 'ab') assert.equal(snippet('Chart\nThe port at night', mark), 'The port at night')

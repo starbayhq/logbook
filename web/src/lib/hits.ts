@@ -1,7 +1,6 @@
 // A search in the open note. Nothing is added to the page, so places in the
 // text still mean the same thing when the reader goes on writing.
 import { textOf, titleOf, type Note } from './model.ts'
-import { pattern } from './search.ts'
 import { frontMatter, plain } from './text.ts'
 
 export const LIMIT = 999
@@ -36,8 +35,8 @@ function titleLine(note: Note, root: HTMLElement, writing: boolean) {
 }
 
 /** Each hit has a place in the painted copy and, for the caret, in the text. */
-export function hits(root: HTMLElement, note: Note, query: string, writing: boolean): Hit[] {
-  const mark = pattern(query), all: Hit[] = []
+export function hits(root: HTMLElement, note: Note, mark: RegExp | undefined, writing: boolean): Hit[] {
+  const all: Hit[] = []
   if (!mark) return all
   const [from, to] = titleLine(note, root, writing)
   let at = 0

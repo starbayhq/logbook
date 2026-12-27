@@ -8,6 +8,7 @@
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { inLink, letters } from './lib/names.ts'
   import { PINNED, shortest } from './lib/rename.ts'
+  import { pattern } from './lib/search.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
@@ -117,7 +118,8 @@
     let here = true
     void tick().then(() => { // the editor has painted its new text
       if (!here) return
-      matches = hits(sheet, result.note, result.query, !app.reading)
+      const find = (how?: 'row') => hits(sheet, result.note, pattern(result.query, how), !app.reading), row = find('row')
+      matches = row.length ? row : find() // where all the words are in a row, only those places count, as in the list
       if (CSS.highlights && matches.length) CSS.highlights.set('matches', new Highlight(...matches.slice(0, LIMIT).map(one => one.range)))
       step(0)
     })
@@ -234,6 +236,10 @@
     const at = event.target as Element
     if (!at.closest('dialog')) opener = at.closest('button')
   }
+  /** The mouse on a button beside the text leaves the keys in the text. On a phone, that would bring the keyboard back. */
+  function leaveKeys(event: MouseEvent) {
+    if (!touch && (event.target as Element).closest('main > header, .scopes')) event.preventDefault()
+  }
 
   function settings(at: Section = 'General', to?: string) {
     section = at
@@ -243,10 +249,6 @@
   function quickLog() {
     app.hinted()
     settings('General', 'quick-log')
-  }
-  /** The mouse on a button beside the text leaves the keys in the text. On a phone, that would bring the keyboard back. */
-  function leaveKeys(event: MouseEvent) {
-    if (!touch && (event.target as Element).closest('main > header, .scopes')) event.preventDefault()
   }
 
   /** What is being renamed or made, also if it changes meanwhile. */

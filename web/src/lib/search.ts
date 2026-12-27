@@ -50,7 +50,7 @@ export function tags(notes: Note[], query: string): { tag: string; count: number
 export const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 
 /** The notes with every word in them, in the order they came, but the ones that are called just
- *  that first, then those with the words in their title, and then in their folder. #sea also finds #sea/fish, and
+ *  that first, then those with the words in their title, in their folder, and in a row. #sea also finds #sea/fish, and
  *  while no note has it, whatever begins like it. */
 export function search(notes: Note[], query: string): Note[] {
   const all: string[] = []
@@ -63,22 +63,22 @@ export function search(notes: Note[], query: string): Note[] {
     }
   }
   const want = all.join(' ')
-  const found: Note[][] = [[], [], [], [], []]
+  const found: Note[][] = [[], [], [], [], [], []]
   for (const note of notes) {
     const { title, name, text } = fold(note)
     const within = (where: string) => all.every(word => where.includes(word))
     if (within(name)) found[title === want ? 0 : !within(title) ? 3 : title.startsWith(want) ? 1 : 2].push(note)
-    else if (all.every(word => text.includes(word) || name.includes(word))) found[4].push(note)
+    else if (all.every(word => text.includes(word) || name.includes(word))) found[text.includes(want) ? 4 : 5].push(note)
   }
   return found.flat()
 }
 
-/** What to mark, longest first when words overlap. Only the list marks tags. */
-export function pattern(query: string, list = false): RegExp | undefined {
+/** What to mark, longest first when words overlap, or several words only where they are in a row. Only the list marks tags. */
+export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined {
   if (query.length > 1000) return // a tag can be as long as a note, and no pattern can
-  const all = words(query).filter(word => list || asked(word) === undefined)
-    .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
-  if (all.length) return new RegExp(`(${all.join('|')})`, 'gi')
+  const all = words(query).filter(word => how === 'list' || asked(word) === undefined).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  if (how === 'row') return all.length > 1 ? new RegExp(all.join('\\s+'), 'gi') : undefined
+  if (all.length) return new RegExp(`(${all.sort((a, b) => b.length - a.length).join('|')})`, 'gi')
 }
 
 /** The first line with one of the words in it, cut around the word and without its Markdown.

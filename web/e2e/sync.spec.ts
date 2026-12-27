@@ -1171,13 +1171,14 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   // Words that were chosen stay so while their line is the same, also after another note.
   for (const [chosen, come] of [[' and the phone', 'four\n'], [' all', 'five ']]) {
     await expect(field(b)).toHaveValue(await field(a).inputValue())
-    await field(a).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length, node.value.length), chosen)
+    await field(a).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length + 1, node.value.length, 'backward'), chosen)
     if (come === 'five ') await a.keyboard.press('Alt+ArrowDown')
     await field(b).press('Control+Home')
     await b.keyboard.type(come)
     await expect(a.locator('.row', { hasText: come.trim() })).toBeVisible()
     if (come === 'five ') await a.keyboard.press('Alt+ArrowUp')
     await expect(field(a)).toHaveValue(new RegExp('^' + come))
+    await a.keyboard.press('Shift+ArrowLeft') // which goes on where the choosing ended
     await a.keyboard.type(' all')
   }
   await expect(field(b)).toHaveValue('five four\nstart one two three, all')

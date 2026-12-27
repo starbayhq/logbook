@@ -53,7 +53,8 @@
   let kind = '', since = 0 // how the last of them was typed, and when
   let stood: [number, number] = [0, 0] // what was chosen before the next one
   let quiet = false // what comes now is not typed
-  const places = new Map<string, { text: string; start: number; end: number; top: number }>()
+  const here = (text: string) => ({ text, start: field.selectionStart, end: field.selectionEnd, way: field.selectionDirection, top: down })
+  const places = new Map<string, ReturnType<typeof here>>()
 
   let names = $state.raw<Name[]>([])
   let picked = $state(0)
@@ -84,16 +85,16 @@
     const other = nextId !== shown
     if (other && hidden) away = true
     if (field.value === next && !other) { value = next; return }
-    if (other && shown) places.set(shown, { text: value, start: field.selectionStart, end: field.selectionEnd, top: down })
+    if (other && shown) places.set(shown, here(value))
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
-    const place = other ? places.get(nextId!) : { text: old, start: field.selectionStart, end: field.selectionEnd, top: down }
+    const place = other ? places.get(nextId!) : here(old)
     set(next)
     value = next
     if (other) [done, undone] = [[], []]
     shown = nextId
     names = []
-    field.setSelectionRange(...place ? chosenIn(next, place.text, place.start, place.end) : [end ? next.length : 0, end ? next.length : 0] as const)
+    field.setSelectionRange(...place ? chosenIn(next, place.text, place.start, place.end) : [end ? next.length : 0, end ? next.length : 0] as const, place?.way)
     down = place?.top ?? (end ? Infinity : 0)
     settle = () => {
       settle = null

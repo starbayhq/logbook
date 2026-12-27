@@ -430,7 +430,8 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }} />
+<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragover={drop} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+  onpopstate={() => { if (panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
 <!-- Without room for all of it, the folders go before the name. -->

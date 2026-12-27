@@ -464,8 +464,10 @@ test('Back on a phone, after links', async ({ harbor }) => {
   await link('Crew').tap()
   await link('Pier').tap()
   await expect(path(page)).toHaveText('Pier.md')
+  await page.getByRole('button', { name: 'Commands' }).tap()
   await page.goBack()
   await expect(path(page)).toHaveText('Crew.md')
+  await expect(page.locator('dialog')).toHaveCount(0) // or “Move to trash” would mean this note now
   await expect(list).toBeHidden()
   // The button leads to the list at once, and Back does not lead back in.
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()

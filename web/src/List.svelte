@@ -70,7 +70,7 @@
       {/each}
     </div>
   {/if}
-  <ul>
+  <ul class={{ excerpts: searching && app.list.length <= 3 }}>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}
@@ -119,14 +119,15 @@
   .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
   .row[aria-current] .title { color: var(--accent); }
   .preview { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
+  .excerpts .preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; overflow-wrap: anywhere; }
   .place { color: var(--sea); }
   /* The words that were found get a line of their own, or a long folder would push them out of sight. */
-  .place.found { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .place.found { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   mark { background: none; color: var(--accent); font-weight: 650; }
   .empty { padding: 1.5rem 1rem 0; color: var(--secondary); overflow-wrap: anywhere; }
   .empty + .empty { padding-top: 0.5rem; }
-  /* The dots take their room only while they are there. */
-  @media (hover: hover) { li:is(:has(> button:hover), :focus-within) .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
+  /* Leave room for the dots when text wraps, so moving the mouse cannot move the next row. */
+  @media (hover: hover) { .excerpts .row, li:is(:has(> button:hover), :focus-within) .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
   @media (hover: none) { .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
   @media (pointer: coarse) { .tags button { padding: 0.5rem 0.75rem; } .row { padding-block: 0.6875rem; } .title { font-size: 1rem; } }
 </style>

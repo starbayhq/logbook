@@ -18,6 +18,17 @@ async function nearTop(page: Page, word: string) {
   })).toBeCloseTo(0.25, 1)
 }
 
+test('a short list has room for the answer after the words', async ({ harbor }) => {
+  harbor.write('Clubs.md', 'Robotics on Thursday, pick up at 5 by the side door.\n')
+  const { page } = await harbor.signedIn('/')
+  await page.getByRole('searchbox').fill('robotics')
+  const line = page.locator('.row .preview')
+  await expect(line).toContainText('side door')
+  const height = await line.evaluate(el => el.clientHeight)
+  await line.hover()
+  expect(await line.evaluate(el => [el.clientHeight, el.scrollHeight, el.scrollWidth > el.clientWidth])).toEqual([height, height, false])
+})
+
 test('the result opens at the words it shows, also with the arrow keys', async ({ harbor }) => {
   harbor.write('Home.md', 'Start here.\n')
   harbor.write('Plan.md', '---\nowner: Sam\n---\n# Rope\n\n' + gap + 'Bring **ROPE** to the boat. #bay\n\n' + gap + 'A little _rope_ too.\n\n' + gap)

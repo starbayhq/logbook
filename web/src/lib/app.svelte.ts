@@ -980,14 +980,14 @@ export class App {
     if (!list && this.store.paths().some(path => hasPins({ path }))) return this.say('The note Pinned cannot be changed right now. Try again in a moment.')
     const before = list && textOf(list) || START, next = toggled(before, note, all)
     if (typeof next === 'string') return this.say(next)
-    const id = list?.id ?? this.store.create(PINNED, START), { path } = note
+    const id = list?.id ?? this.store.create(PINNED, START)
     this.#put(id, next.text)
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
-      const all = this.#all(), now = this.store.note(id)
-      if (pinned(all).some(one => one.id === page.id) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
-      const both = now && hasPins(now) && this.store.note(page.id)?.path === path && merged(next.text, before, textOf(now)) // either can have another name by now
-      if (both) this.#put(id, both)
-      else this.pin(page)
+      const all = this.#all(), now = all.find(note => note.id === id && hasPins(note)), both = now && merged(next.text, before, textOf(now))
+      const has = (notes: Note[]) => pinned(notes).some(one => one.id === page.id)
+      if (has(all) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
+      if (both && has(all.map(note => note === now ? { ...note, draft: both } : note)) !== next.pinned) this.#put(id, both)
+      else this.pin(page) // one of the two has another name by now, or the line leads to another note
     })
   }
 

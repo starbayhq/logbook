@@ -223,6 +223,13 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await row(page, 'Beds').first().click({ button: 'right' })
   await page.keyboard.press('u')
   await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
+  harbor.write('Beds.md', 'of a hotel\n') // the line that was there would lead to this one now
+  await expect(row(page, 'Beds')).toHaveCount(2)
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => harbor.read('Pinned.md')).toContain('- [[Garden/Beds]]\n')
+  await row(page, 'Beds').first().click({ button: 'right' })
+  await page.keyboard.press('u')
+  await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
   await harbor.use(harbor.agent('pilot'), 'move', { from: 'Garden/Beds.md', to: 'Garden/Rows.md' })
   await expect(row(page, 'Rows')).toBeVisible()
   await toast(page).getByRole('button', { name: 'Undo' }).click()

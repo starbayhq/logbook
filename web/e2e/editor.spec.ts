@@ -105,6 +105,7 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.press('Enter')
   await expect(field(page)).toBeFocused()
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
+
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('brand new')
   await page.keyboard.press('Enter')
@@ -640,14 +641,14 @@ test('the same words stay in sight between writing and reading', async ({ harbor
 })
 
 test('the words stay where they are while an agent writes above them', async ({ harbor }) => {
-  harbor.write('Long.md', '# Long\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
+  harbor.write('Long.md', '# Long\n\n## Lost\n\n- [ ] Rope 20\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
   const page = await laptop.signIn('/note/Long.md')
   const above = (word: string) => harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '# Long\n', replace: '# Long\n' + `\n${word}\n`.repeat(3) }], append: `${word}\n` })
   const top = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top)
   const heading = page.locator('article').getByRole('heading', { name: 'Day 20' })
   await heading.evaluate(node => node.scrollIntoView({ block: 'center' }))
-  const task = page.getByRole('checkbox', { name: 'Rope 20' }).first()
+  const ropes = page.getByRole('checkbox', { name: 'Rope 20' }), task = ropes.nth(1)
   await task.focus()
   let was = await top(heading)
   await above('Fog')
@@ -657,7 +658,9 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await page.keyboard.press('Control+\\')
   await expect(page.locator('aside')).toBeHidden()
   await expect(task).toBeFocused()
-  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20 m\n- [ ] Rope 20\n' }] })
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Lost\n\n- [ ] Rope 20\n', replace: '' }], append: '\n## Lost\n\n- [ ] Rope 20\n' })
+  await expect(ropes.first()).toBeFocused() // still the one of that day
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20\n- [ ] Rope 20 m\n' }] })
   await expect(page.locator('article')).toBeFocused() // nobody knows which of the two that looked the same has other words now
 
   await page.keyboard.press('Control+e')

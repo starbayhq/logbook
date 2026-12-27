@@ -39,10 +39,30 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   return out.concat(a.slice(a.length - end).map(text => [' ', text]))
 }
 
+/** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
+ *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it. */
+function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, line: string, below?: string][] {
+  const { pairs } = left, plain = way(a, b, left), only = (kind: Kind) => plain.flatMap(([one, line]) => one === kind ? [line] : [])
+  if (left.pairs === pairs || !share(only('-'), only('+'))) return plain
+  const numbers = new Map<string, number>()
+  const placed = (lines: string[], others: string[]) => {
+    const both = new Set(others.map(unticked)), above: [depth: number, number: number][] = []
+    return lines.map(line => {
+      const level = isBlank(line) ? Infinity : depth(line), name = unticked(line)
+      while (above.length && above.at(-1)![0] >= level) above.pop()
+      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name}`
+      if (both.has(name)) above.push([level, numbers.get(key) ?? numbers.set(key, numbers.size + 1).size])
+      return `${line}\n${below}`
+    })
+  }
+  return way(placed(a, b), placed(b, a), { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])
+}
+
 /** Where a place in the old text is in the next one: at the same words, or where they were. */
 export function placeIn(next: string, old: string, at: number): number {
-  let start = 0, to = 0, gone = '', come = '' // where the lines begin that changed in a row, and what they said and say
-  for (const [kind, line] of way(old.split('\n'), next.split('\n'), { pairs: MOST })) {
+  let start = 0, to = 0, gone = '', come = '', moved = false // where the lines begin that changed in a row, what they said and say, and whether some moved
+  for (const [kind, line, below] of ways(old.split('\n'), next.split('\n'), { pairs: MOST })) {
+    moved = below !== undefined
     if (kind === '-') gone += line + '\n'
     else if (kind === '+') come += line + '\n'
     else {
@@ -57,31 +77,32 @@ export function placeIn(next: string, old: string, at: number): number {
   }
   at -= start
   let head = 0, tail = 0
-  while (head < at && gone[head] === come[head]) head++
-  while (tail < Math.min(gone.length, come.length) - head && gone.at(-1 - tail) === come.at(-1 - tail)) tail++
+  while (!moved && head < at && gone[head] === come[head]) head++
+  while (!moved && tail < Math.min(gone.length, come.length) - head && gone.at(-1 - tail) === come.at(-1 - tail)) tail++
   return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
 }
 
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
  *  ones beside them could be meant as well. Low and high are how far that goes. */
-interface Part { from: number; to: number; low: number; high: number; lines: string[] }
+interface Part { from: number; to: number; low: number; high: number; lines: string[]; /** Those that came or went, each with what it is below. */ said: Set<string> }
 
 function changes(old: string[], next: string): Part[] {
-  const all: Part[] = []
+  const all: Part[] = [], was: string[] = []
   let at = 0, last: Kind = ' '
-  for (const [kind, line] of way(old, next.split('\n'), { pairs: MOST })) {
-    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [] })
+  for (const [kind, line, below] of ways(old, next.split('\n'), { pairs: MOST })) {
+    const said = `${line}\n${below}`
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], said: new Set() })
+    if (kind !== ' ') all.at(-1)!.said.add(said)
     if (kind === '+') all.at(-1)!.lines.push(line)
-    else at++
+    else was[at++] = said
     if (kind === '-') all.at(-1)!.to = all.at(-1)!.high = at
     last = kind
   }
   all.forEach((one, n) => {
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
-    const said = new Set([...old.slice(one.from, one.to), ...one.lines])
-    const same = (line: string) => isBlank(line) || said.has(line)
-    for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(old[i]); i--) if (!isBlank(old[i])) one.low = i
-    for (let i = one.to; i < (all[n + 1]?.from ?? old.length) && same(old[i]); i++) if (!isBlank(old[i])) one.high = i + 1
+    const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
+    for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
+    for (let i = one.to; i < (all[n + 1]?.from ?? old.length) && same(i); i++) if (!isBlank(old[i])) one.high = i + 1
   })
   return all
 }
@@ -153,7 +174,7 @@ function beside(a: string, b: string, left: { pairs: number }): [Line, Line] | n
 /** The lines to show of two versions. */
 export function compare(mine: string, other: string): Line[] {
   const left = { pairs: MOST }
-  const steps = way(mine.split('\n'), other.split('\n'), left)
+  const steps = ways(mine.split('\n'), other.split('\n'), left)
   const out: Line[] = []
   let extra = SHOWN // bound the work even if none of the lines go together
   for (let i = 0; i < steps.length;) {

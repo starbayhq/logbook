@@ -34,6 +34,7 @@ test('a place stays at its words', () => {
     ['a\nb\n|c\nd', 'x\na\nb\n|c\ny'], ['a\n|b', 'a\nx\n|b'], ['a|', 'a|\nx'], ['a|', 'x\na|'], ['|a', 'x\n|a'], ['|', '|a'],
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
     ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
+    ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
   ]) assert.equal(placeIn(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), next.indexOf('|'), old)
 })
 
@@ -62,6 +63,12 @@ test('two changes of one text', () => {
     ['- [ ] Book\n  ferry', '- [ ] Book\n  hotel\n- [ ] Book\n  ferry', '- [x] Book\n  ferry', null],
     ['- [ ] Book\n  ferry', '- [ ] Book\n  ferry\n- [ ] Book\n  hotel', '- [x] Book\n  ferry', '- [x] Book\n  ferry\n- [ ] Book\n  hotel'],
     ['- [ ] Book\n- [ ] Book', '- [x] Book\n- [ ] Book', '- [ ] Book\n- [x] Book', '- [x] Book\n- [x] Book'],
+    // The same words are below two headings or names, and these change places or get another name. No change may get to the other one.
+    ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
+    ['- A\n  - c\n    - a\n- C\n  - a\n- B\n  - c\n    - a', '- A\n  - c\n    - a 2\n- C\n  - a\n- B\n  - c\n    - a', '- B\n  - c\n    - a\n- C\n  - a\n- A\n  - c\n    - a', null],
+    ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], // an empty line belongs to the words above it
+    ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
+    ['# A\na\ne\n- [ ] b\n  c\n# D\nd', '# A\na 2\ne\n- [ ] b\n  c 2\n# D\nd', '# D\nd\n# A 2\na\ne\n- [x] b\n  c', '# D\nd\n# A 2\na 2\ne\n- [x] b\n  c 2'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
   const long = Array.from({ length: 150_000 }, (_, i) => i % 9).join('\n')
   assert.ok(merged(long, 'mine\n' + long, long + '\ntheirs') === 'mine\n' + long + '\ntheirs')

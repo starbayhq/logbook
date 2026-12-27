@@ -8,7 +8,7 @@ import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, reso
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { folders, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
+import { folders, FOR_AGENTS, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
@@ -77,9 +77,6 @@ function mayHint() {
 const idle = (run: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 }); else setTimeout(run, 50) }
 
 const narrow = () => matchMedia('(width < 40em)').matches
-
-/** The note that every agent is told to read first. The server knows it by this name. */
-export const FOR_AGENTS = 'For my agents.md'
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */

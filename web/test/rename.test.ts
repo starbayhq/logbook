@@ -8,6 +8,8 @@ test('the name that is offered', () => {
   assert.equal(suggested('Logs/2026-12-23-101530.md', 'Fog until ten: no/yes\n', []), 'Logs/Fog until ten no yes')
   assert.equal(suggested('2026-12-23-101530.md', '# Fog\n', ['fog.md', 'Trips/Fog-2.md']), 'Fog-2')
   assert.equal(suggested('2026-12-23-101530.md', '# Fog\n', ['fog.md', 'Trips/Fog-2.md'], true), 'Fog-3') // it is a new note, and gets no links
+  assert.equal(suggested('2026-12-23-101530.md', '# for my agents.\n', []), 'for my agents-2') // an agent can write that too
+  assert.equal(suggested('2026-12-23-101530.md', '# Pinned\n', [], true), 'Pinned-2')
   assert.equal(suggested('2026-12-23-101530.md', '## Seal #2 for [[Fuel pump]]\n', []), 'Seal 2 for Fuel pump')
   assert.equal(suggested('2026-12-23-101530.md', '## 1. #.Ferry [ ] #\n', []), '1. .Ferry')
   for (const nothing of ['', '[#]\n']) assert.equal(suggested('Logs/2026-12-23-101530.md', nothing, []), 'Logs/2026-12-23-101530')

@@ -25,13 +25,15 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
 
 /** What to offer as the new name: the old one, or the title if the note is only named after
  *  the moment it was made, without what no link can say. Without .md. A new note gets a name
- *  that none has in any folder, as it could get the links to that one. */
+ *  that none has in any folder, as it could get the links to that one. An agent may have written
+ *  the title, and must not get its words into the notes that every agent or the list follows. */
 export function suggested(path: string, raw: string, others: string[], fresh = false): string {
+  const taken = [...others, FOR_AGENTS, PINNED]
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
   const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || fileName(path)) + '.md'
   const wish = timed ? path.slice(0, -name.length) + title : path
-  const next = fresh ? freeName(wish, others) : timed ? freePath(wish, others) : wish
+  const next = fresh ? freeName(wish, taken) : timed ? freePath(wish, taken) : wish
   return next.slice(0, next.length - noteEnd(next).length)
 }
 
@@ -149,6 +151,8 @@ function between(from: string, to: string): string {
   return '../'.repeat(here.length - same) + there.slice(same).join('/')
 }
 
+/** The note that every agent is told to read first. The server knows it by this name. */
+export const FOR_AGENTS = 'For my agents.md'
 /** The note with a link to each note at the top of the list. */
 export const PINNED = 'Pinned.md'
 export const hasPins = ({ path }: Named) => path.length === PINNED.length && same(path) === same(PINNED)

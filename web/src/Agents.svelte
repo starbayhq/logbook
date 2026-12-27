@@ -3,10 +3,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fileAddress, type Agent, type Agents, type Change } from './lib/api.ts'
-  import { FOR_AGENTS, type App } from './lib/app.svelte.ts'
+  import type { App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
+  import { FOR_AGENTS } from './lib/rename.ts'
   import { fileName, folder, isTimed, summary } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'

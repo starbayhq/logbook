@@ -314,7 +314,7 @@
   let since = $state<number>()
   app.past = at => {
     since = at
-    if (app.page) show('history')
+    if (app.page && !app.coming) show('history')
   }
 
   /** The menu of one row in the list. */

@@ -1469,6 +1469,8 @@ test('typing keeps a note that is on its way from taking the place', async ({ ha
   await page.locator('.row[title="Projects"]').click()
   await page.locator('.row[title="Projects/Old.md"]').click()
   await expect(page.getByText('Getting this note.')).toBeVisible()
+  await page.locator('.row[title="Projects/Old.md"]').click({ button: 'right' })
+  await page.keyboard.press('y') // it has no history yet, and that of the open note is not the one
   await field(page).press('Control+End')
   await page.keyboard.type('mine')
   await expect(page.getByText('Getting this note.')).toBeHidden()

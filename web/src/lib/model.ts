@@ -87,7 +87,7 @@ export function freeName(path: string, taken: Iterable<string>): string {
 }
 
 export function newNote(id: string, path: string, text: string, now: number): Note {
-  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now, typed: now }
+  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now }
 }
 
 function clean(note: Note): Note {
@@ -156,7 +156,7 @@ export const after = (note: Note, { text, from }: Omit<Edit, 'at'>): Note => tex
  *  written at that moment. The note tells which of them got there. Null: all of it did. */
 export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Edit, 'from'>): Edit | null {
   if (!stored) return edit
-  const done = [before, edit].find(one => one?.at === stored.typed)
+  const done = [before, edit].find(one => one?.at === (stored.typed ?? stored.modified))
   if (textOf(stored) === edit.text || done?.text === edit.text) return null
   return done ? { ...edit, from: after(stored, { ...done, from: edit.from }) } : edit
 }

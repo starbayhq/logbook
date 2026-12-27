@@ -226,8 +226,8 @@
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
   /** Around what is chosen, but not around the marks that make the line a task, a heading or a quote. */
   export const mark = (marker: string) => {
-    const [v, s, e] = at(), [from] = whole()
-    const start = Math.max(s, from + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(v.slice(from))![0].length)
+    const [v, s, e] = at(), [from, to] = whole()
+    const start = Math.max(s, from + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(v.slice(from, to))![0].length)
     apply(toggleMarker(v, start, Math.max(start, e), marker), true)
   }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }

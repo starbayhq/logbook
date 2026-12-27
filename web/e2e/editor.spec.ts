@@ -79,6 +79,10 @@ test('keys', async ({ harbor }) => {
     await page.keyboard.press('Control+b')
     await expect(field(page)).toHaveValue(`- [ ] ${text}\n- [ ] two\n\nword`)
   }
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Control+b')
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n****\nword') // and of an empty one, not those of the next
 
   await newNote(page)
   await page.keyboard.type('second')

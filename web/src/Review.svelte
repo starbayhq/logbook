@@ -21,7 +21,7 @@
 
 <section aria-label="Needs review">
   {#if other}
-    <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Below is what you wrote here. This note is not synced until you choose.</p>
+    <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your version is below, and it is not synced until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>
       {#if !app.quick}<button class="button" aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
@@ -29,7 +29,7 @@
       <button class="button" onclick={() => choose('theirs')}>Keep only the other</button>
     </div>
     {#if open}
-      <p class="date">Changed {fullDate(other.modified)}. A minus marks what only yours has, a plus what only the other has.</p>
+      <p class="date">Changed {fullDate(other.modified)}.<br>− Your version · + The other one</p>
       <Differences from={textOf(note)} to={toEditor(other.text)} />
     {/if}
   {:else}

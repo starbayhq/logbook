@@ -82,7 +82,7 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await page.keyboard.press('Enter')
   await nearTop(page, 'Rope')
   await page.goBack()
-  await expect(search).toBeVisible()
+  await expect(page.locator('article')).not.toBeFocused() // the browser takes the keys from what is hidden, a moment later
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('.row').first()).toBeFocused()
   await page.keyboard.press('Enter')

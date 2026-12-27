@@ -24,14 +24,14 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
 }
 
 /** What to offer as the new name: the old one, or the title if the note is only named after
- *  the moment it was made, without what no link can say. Without .md. A new note gets a name
+ *  the moment it was made, without what no link can say, and no half of an emoji. Without .md. A new note gets a name
  *  that none has in any folder, as it could get the links to that one. An agent may have written
  *  the title, and must not get its words into the notes that every agent or the list follows. */
 export function suggested(path: string, raw: string, others: string[], fresh = false): string {
   const taken = [...others, FOR_AGENTS, PINNED]
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
-  const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|(?:[. ]|\.(?:md|markdown))+$/gi, '') || fileName(path)) + '.md'
+  const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s\p{Cs}]+/gu, ' ').replace(/^[. ]+|(?:[. ]|\.(?:md|markdown))+$/gi, '') || fileName(path)) + '.md'
   const wish = timed ? path.slice(0, -name.length) + title : path
   const next = fresh ? freeName(wish, taken) : timed ? freePath(wish, taken) : wish
   return next.slice(0, next.length - noteEnd(next).length)

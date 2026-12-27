@@ -12,6 +12,7 @@ test('the name that is offered', () => {
   assert.equal(suggested('2026-12-23-101530.md', '# Pinned\n', [], true), 'Pinned-2')
   assert.equal(suggested('2026-12-23-101530.md', '## Seal #2 for [[Fuel pump]]\n', []), 'Seal 2 for Fuel pump')
   assert.equal(suggested('2026-12-23-101530.md', '## 1. #.Ferry [ ] #\n', []), '1. .Ferry')
+  assert.equal(suggested('2026-12-23-101530.md', 'x'.repeat(59) + '🐟 soup\n', []), 'x'.repeat(59)) // and not half of it
   for (const nothing of ['', '[#]\n']) assert.equal(suggested('Logs/2026-12-23-101530.md', nothing, []), 'Logs/2026-12-23-101530')
   assert.equal(suggested('2026-12-23 1015 Meeting.md', 'x\n', []), '2026-12-23 1015 Meeting')
 })

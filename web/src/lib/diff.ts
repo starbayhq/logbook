@@ -117,6 +117,7 @@ interface Part {
   from: number; to: number; low: number; high: number; lines: string[]
   /** How deep these are, and those that were here. */ deep: number[]; was: number[]
   /** Those that came or went, each with what it is below. */ said: Set<string>
+  /** Of new details, the item that they are below. */ up: number
 }
 
 function changes(old: string[], next: string[]): Part[] {
@@ -124,7 +125,7 @@ function changes(old: string[], next: string[]): Part[] {
   let at = 0, to = 0, last: Kind = ' '
   for (const [kind, line, below] of ways(old, next, { pairs: MOST })) {
     const said = `${line}\n${below}`
-    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], deep: [], was: [], said: new Set() })
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], deep: [], was: [], said: new Set(), up: -1 })
     const one = all.at(-1)!
     if (kind !== ' ') one.said.add(said)
     if (kind === '+') { one.lines.push(line); one.deep.push(now[to]) }
@@ -135,6 +136,7 @@ function changes(old: string[], next: string[]): Part[] {
   }
   all.forEach((one, n) => {
     one.was = before.slice(one.from, one.to)
+    if (fresh(one) && begins(one.deep) > 7) for (one.up = one.from - 1; before[one.up] >= begins(one.deep);) one.up--
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
     const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
@@ -179,7 +181,7 @@ const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
 /** Whether something new would come below other words than it was written for, as the line above went, changed or got company. */
-const adrift = (one: Part, other: Part) => fresh(one) && one.from === other.to && other.low < one.to &&
+const adrift = (one: Part, other: Part) => other.from <= one.up && one.up < other.to || fresh(one) && one.from === other.to && other.low < one.to &&
   begins(one.deep) > 0 && !fits(one.deep, [...other.was, ...other.deep])
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */

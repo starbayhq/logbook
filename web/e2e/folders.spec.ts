@@ -545,6 +545,10 @@ test('only with the keyboard', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Projects', exact: true }).press('Enter')
   await row(page, 'Harbor').press('F2')
   await expect(name(page)).toHaveValue('Projects/Harbor')
+  await page.setViewportSize({ width: 560, height: 700 }) // the page is in front of the list now
+  await name(page).fill('Projects/Pier')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article')).toBeFocused()
 })
 
 test('on a phone', async ({ harbor }) => {

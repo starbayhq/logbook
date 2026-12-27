@@ -409,7 +409,8 @@
     flushSync()
     if (touch) return opener?.focus() // in the note, the keyboard would open
     const at = path && (naming?.note ? document.getElementById(rowId(naming.note.id, spot.row.pin)) : document.querySelector<HTMLElement>(`.row[title="${CSS.escape(path)}"]`))
-    if (at) return at.focus()
+    if (at) at.focus()
+    if (at && document.activeElement === at) return // the list can be behind the page by now
     // When the browser itself has closed a dialog, Chrome gives the note the focus without a caret, and typing does nothing.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     app.focusEditor()

@@ -266,7 +266,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   if (used.size) html += '<ol class="footnotes">'
   for (const [text, n] of used) { // a footnote can bring in another one
     const id = `foot-${number}-${n}`
-    html += `<li>${parse(text).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">\u21a9\ufe0e</a>${end}`)}</li>`
+    html += `<li>${parse(text).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">↑</a>${end}`)}</li>`
   }
   return html + (used.size ? '</ol>' : '')
 }

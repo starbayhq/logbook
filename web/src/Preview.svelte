@@ -455,7 +455,7 @@
     .footnotes { padding-top: 0.75rem; border-top: 1px solid var(--line); color: var(--secondary); font-size: 0.875em; }
     .footnotes ::marker { font-family: var(--sans); }
     .footnotes p { margin-bottom: 0.25em; }
-    .footnotes a[id] { text-decoration: none; }
+    .footnotes a[id] { padding: 0.125rem 0.5rem; font: 500 1rem/1 var(--sans); text-decoration: none; }
     hr { border: 0; border-top: 1px solid var(--border); }
   }
   .from { margin-top: 2.5rem; padding-top: 0.75rem; border-top: 1px solid var(--line); font: 0.875rem/1.5 var(--sans);

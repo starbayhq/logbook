@@ -64,7 +64,7 @@ test('a .markdown file is a note, and no other file', () => {
 test('embedded notes', () => {
   const whole = show('before\n![[Crew]]\nafter')
   assert.match(whole, /^<p>before<\/p>\s*<section class="embed" data-from="Plans\/Crew.md"><a href="\/" data-note="Crew">Crew<\/a><h1>/)
-  assert.equal(words(whole), 'before Crew Crew Harbor Sam 1 Names Ines More Bo Boats Three Keeps the books ↩︎ after')
+  assert.equal(words(whole), 'before Crew Crew Harbor Sam 1 Names Ines More Bo Boats Three Keeps the books ↑ after')
   assert.equal(whole.match(/<section/g)!.length, 1) // the note in it is only a link
   assert.match(whole, /<input type="checkbox" disabled/)
   assert.equal(words(show('![[Crew#names]]')), 'Crew &gt; names Names Ines More Bo')
@@ -108,11 +108,11 @@ test('tags', () => {
 
 test('footnotes', () => {
   const html = show('a[^1] b^[in *it*] c[^1] d[^x]\n[^1]: one\n[^2]: never used\n\nend')
-  assert.equal(words(html), 'a 1 b 2 c 1 d[^x] end one ↩︎ in it ↩︎')
+  assert.equal(words(html), 'a 1 b 2 c 1 d[^x] end one ↑ in it ↑')
   assert.match(html, /<a href="#foot-0-1" id="foot-0-1-from">1<\/a>/)
   assert.match(html, /<a href="#foot-0-1-from" id="foot-0-1"/)
   assert.equal(html.match(/id="foot-0-1-from"/g)!.length, 1)
-  assert.equal(words(show('a[^1]\n\n[^1]: one\n    two\n\n    three[^1]\n\nend')), 'a 1 end one two three 1 ↩︎')
+  assert.equal(words(show('a[^1]\n\n[^1]: one\n    two\n\n    three[^1]\n\nend')), 'a 1 end one two three 1 ↑')
 })
 
 test('nothing of this inside code', () => {

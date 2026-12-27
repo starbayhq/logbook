@@ -94,9 +94,9 @@ export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined
   if (all.length) return new RegExp(`(${all.sort((a, b) => b.length - a.length).join('|')})`, 'gi')
 }
 
-/** The first line with one of the words in it, cut around the word and without its Markdown.
- *  The line with the title says nothing new, so the next one is better. */
-export function snippet(raw: string, mark: RegExp | undefined, title = ''): string {
+/** The first line with one of the words in it, cut around the word and without its Markdown. If there is room for
+ *  more, a line that ends soon begins earlier. The line with the title says nothing new, so the next one is better. */
+export function snippet(raw: string, mark: RegExp | undefined, title = '', room = 0): string {
   if (!mark) return ''
   mark.lastIndex = 0
   for (let times = 0; times < 9; times++) {
@@ -107,8 +107,8 @@ export function snippet(raw: string, mark: RegExp | undefined, title = ''): stri
     const line = plain(raw.slice(start, Math.min(end < 0 ? raw.length : end, at + 500)).trim())
     const here = line.search(mark) // -1: it was only in the address of a link
     if (here >= 0 && line !== title) {
-      const from = Math.max(line.lastIndexOf(' ', here - 8) + 1, here - 16) // not in the middle of a word, unless it is long
-      return (from > 0 ? '…' : '') + line.slice(from, here + 120).trim()
+      const at = Math.min(here - 8, line.length - room), from = Math.max(0, line.lastIndexOf(' ', at) + 1, at - 8) // not in the middle of a word, unless it is long
+      return (from > 0 ? '…' : '') + line.slice(from, here + (room ? 500 : 120)).trim() // the list shows as much as fits
     }
     if (end < 0) break
     mark.lastIndex = end + 1

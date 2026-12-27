@@ -12,6 +12,7 @@
   let { app, onmenu, onkey }: { app: App; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
   const searching = $derived(!isBlank(app.query))
+  const few = $derived(searching && app.list.length <= 3)
   /** How many rows come at a time. In a search they are few, as each letter changes them all. */
   const page = $derived(searching ? 32 : 80)
   let limit = $derived.by(() => { void app.query; void app.scope; return page })
@@ -28,7 +29,7 @@
   }
 
   const rows = $derived.by(() => {
-    const now = new Date()
+    const now = new Date(), room = few ? 60 : 0 // letters, in three lines
     const { pins, close } = app
     let last = ''
     return pins.concat(app.list, close).slice(0, limit).map((note, i) => {
@@ -38,7 +39,7 @@
       last = group
       const { title, preview } = name(note)
       const raw = terms ? bytesOf(note) : ''
-      const found = raw && (snippet(raw, inRow, title) || snippet(raw, terms, title))
+      const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
       return {
         note, title, group: close.length && !i ? 'Close matches' : first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
@@ -80,7 +81,7 @@
     {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found(true)}>make it a new note</button>.</p>{/if}
     {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
   {/if}
-  <ul class={{ excerpts: searching && app.list.length <= 3 }}>
+  <ul class={{ excerpts: few }}>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}

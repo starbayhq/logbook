@@ -74,7 +74,7 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await page.setViewportSize({ width: 500, height: 700 })
   await command(page, 'f')
   await page.keyboard.type('#bay rope')
-  for (const title of ['Rope', 'Trip']) {
+  for (const title of ['Rope Plan', 'Trip']) {
     await page.keyboard.press('ArrowDown')
     await expect(page.locator('.scopes').getByRole('status')).toHaveText(`2 found, ${title}`) // a screen reader says it
   }

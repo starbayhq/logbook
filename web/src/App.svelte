@@ -5,7 +5,7 @@
   import { App, serviceWorker } from './lib/app.svelte.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
-  import { bytesOf, isWaiting, textOf, titleOf, type Note } from './lib/model.ts'
+  import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { inLink, letters } from './lib/names.ts'
   import { PINNED, shortest } from './lib/rename.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
@@ -476,7 +476,7 @@
       <div class="scopes" role="group" aria-label="Which notes">
         <button aria-pressed={app.scope === 'log'} onclick={() => app.setScope('log')}>Logs <span>{app.counts.log}</span></button>
         <button aria-pressed={app.scope === 'all'} onclick={() => app.setScope('all')}>Notes <span>{app.counts.all}</span></button>
-        {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)}</span>{/if}</span>
+        {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)} {placeOf(app.result.note)}</span>{/if}</span>
         {:else if app.scope === 'all'}
           {#if app.tree && !app.quick}<button class="icon" aria-label="New folder" title="New folder" onclick={() => name({ path: '', make: true })}><Icon name="folder" /></button>{/if}
           <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={() => app.toggleTree()}><Icon name="clock" /></button>{/if}

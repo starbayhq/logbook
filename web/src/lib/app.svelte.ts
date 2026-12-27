@@ -317,7 +317,7 @@ export class App {
       } else if (ids.includes(id)) {
         const { page = now } = this
         // Its words came in between those that are being written, and may be out of sight.
-        if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast && !this.#sheet.told) {
+        if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast?.act && !this.#sheet.told) {
           this.#sheet.told = true
           const { modified } = this.store.notes.get(id)! // what is being typed is later
           this.say(`${now.agent} wrote in this note too.`, 'See what changed', () => {

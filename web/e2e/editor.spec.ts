@@ -409,6 +409,8 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   expect(harbor.read(path)).toBe('日本 harbor\n')
 
   // An agent writes in the middle of a word. That is not shown before the end of it, or the first half would stay behind.
+  await command(page, 'v')
+  await expect(page.locator('.toast')).toHaveText('Choose the words first.') // no button, so what the agent did takes its place
   await compose('にほ')
   await harbor.use(pilot, 'edit', { path, edits: [{ find: '日本', replace: 'Above\n\n日本' }] })
   await expect.poll(() => harbor.read(path)).toBe('Above\n\n日本 harborにほ\n')

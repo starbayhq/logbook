@@ -90,16 +90,18 @@ const unticked = (line: string) => line.replace(/\[[xX]\]/, '[ ]')
 /** Whether a line with words is in both, ticked or not. */
 const share = (some: string[], others: string[]) => { const said = new Set(others.map(unticked)); return some.some(line => !isBlank(line) && said.has(unticked(line))) }
 
+/** How far to the right a line begins. */
+const indent = (line: string) => line.replaceAll('\t', '    ').search(/\S|$/)
 /** How deep a heading is. All other lines are deeper, the more the further they begin to the right. */
-const depth = (line = '') => /^(#{1,6})\s/.exec(line)?.[1].length ?? 7 + line.replaceAll('\t', '    ').search(/\S|$/)
+const depth = (line = '') => /^(#{1,6})\s/.exec(line)?.[1].length ?? 7 + indent(line)
 const begins = (lines: string[]) => lines.find(line => !isBlank(line))
-const solid = (lines: string[]) => lines.filter(line => !isBlank(line)).length
+const shape = (lines: string[]) => lines.filter(line => !isBlank(line)).map(indent).join()
 const isDetail = (line = '') => /^\s+\S/.test(line)
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
 const fits = (lines: string[], above: string[], own = depth(begins(lines))) => !above.some(line => !isBlank(line) && depth(line) < own)
 
-/** Whether something new would come below other words than it was written for, as the line above went or got company. */
-const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && solid(other.lines) !== solid(lines.slice(other.from, other.to)) &&
+/** Whether something new would come below other words than it was written for, as the line above went, moved in or got company. */
+const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && shape(other.lines) !== shape(lines.slice(other.from, other.to)) &&
   (isDetail(begins(one.lines)) || one.lines.length > one.to - one.from && !fits(one.lines, [...lines.slice(other.from, other.to), ...other.lines]))
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */

@@ -266,7 +266,8 @@ export function merged(old: string, mine: string, theirs: string): string | null
   const known = places(lines), [here, there] = [one, two].map(side => {
     const all = places(side)
     for (const { from, to, lines: come } of changes(lines, side)) come.slice(0, to - from).forEach((line, i) => {
-      const was = unticked(lines[from + i]), is = unticked(line), more = come.slice(to - from).slice(0, 50) // Call Jo can be Call John or Call Jo tomorrow
+      const was = unticked(lines[from + i]), is = unticked(line)
+      const more = come.length > to - from ? come.slice(Math.max(0, i - 25), i + 26).filter(one => one !== line) : [] // Call Jo can be Call John or Call Jo tomorrow
       if (!(all.has(was) && letters(was)) && !known.has(is) && keeps(was, is) && !more.some(one => keeps(was, unticked(one)))) all.set(was, all.get(is)!)
     })
     return all

@@ -100,7 +100,7 @@ test('two changes of one text', () => {
     ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null], ['- London to Paris', '- London to Paris\n  mine', '- Paris to London', null],
     ['- Ad\n- b\n- c', '- Ad\n  mine\n- b\n- c', '- Adam\n- b\n- c\n- Ad', null],
     ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null],
-    ['- Call Jo', '- Call Jo\n  mine', '- Call John\n- Call Jo soon', null], ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
+    ['- Call Jo\n- Pay', '- Call Jo\n  mine\n- Pay', '- Call John\n- Call Jo soon\n- Pay now', null], ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
     ['- a b\n- c\n- d', '- a\n- c\n- d', '- d\n- c\n- a b', '- d\n- c\n- a'], ['- a b c', '- a c', '- a b c\n  theirs', '- a c\n  theirs'],
     // Two amounts went up, and one says now what the other one said, or what the one above it says.
     ['## A\n- [ ] Pay 9\n- [ ] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [x] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [ ] Pay 9\n## B\n- [ ] Pay 8', null],

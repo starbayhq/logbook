@@ -122,10 +122,10 @@ yet offers to make it.
 In the search, <kbd>Enter</kbd> opens the first result, and the arrow keys choose
 another. A note that is called what you searched for comes first, and one with your
 words side by side comes before those where they are apart. If no log has the words,
-<kbd>Enter</kbd> looks in all notes. If none of them has the words either, they become a
-new note. A result opens at the words it shows. <kbd>F3</kbd> or
-<kbd>Ctrl</kbd>+<kbd>G</kbd> goes to the next match, with <kbd>Shift</kbd> to the one
-before.
+<kbd>Enter</kbd> looks in all notes. If none of them has all the words either, you see up to
+three that come close, and <kbd>Enter</kbd> makes a new note of the words. A result opens
+at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to the next match,
+with <kbd>Shift</kbd> to the one before.
 
 In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes

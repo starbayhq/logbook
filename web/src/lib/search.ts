@@ -74,6 +74,18 @@ export function search(notes: Note[], query: string): Note[] {
   return found.flat()
 }
 
+/** At most three notes with the most of the words, for when none has all of them. Those that are called like it come first. */
+export function closest(notes: Note[], query: string): Note[] {
+  const all = words(query)
+  if (all.length < 2 || all.length > 8 || all.some(word => asked(word) !== undefined)) return [] // each word costs a look through all notes
+  const close = notes.map(note => {
+    const { name, text } = fold(note), count = (is: (word: string) => boolean) => all.filter(is).length
+    return { note, has: count(word => name.includes(word) || text.includes(word)), named: count(word => name.includes(word)) }
+  })
+  const most = close.reduce((most, { has }) => Math.max(most, has), Math.max(Math.min(2, all.length - 1), Math.ceil(all.length / 3))) // one word of many says nothing
+  return close.filter(({ has }) => has === most).sort((a, b) => b.named - a.named).slice(0, 3).map(({ note }) => note)
+}
+
 /** What to mark, longest first when words overlap, or several words only where they are in a row. Only the list marks tags. */
 export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined {
   if (query.length > 1000) return // a tag can be as long as a note, and no pattern can

@@ -29,9 +29,9 @@
 
   const rows = $derived.by(() => {
     const now = new Date()
-    const { pins } = app
+    const { pins, close } = app
     let last = ''
-    return pins.concat(app.list).slice(0, limit).map((note, i) => {
+    return pins.concat(app.list, close).slice(0, limit).map((note, i) => {
       const pin = i < pins.length
       const { group, mark } = pin ? { group: 'Pinned' } : when(note.modified, now)
       const first = group !== last && !searching
@@ -40,7 +40,7 @@
       const raw = terms ? bytesOf(note) : ''
       const found = raw && (snippet(raw, inRow, title) || snippet(raw, terms, title))
       return {
-        note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
+        note, title, group: close.length && !i ? 'Close matches' : first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
         found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
         beside: near(note, pin && app.scope === 'all' ? pins : undefined),
@@ -70,6 +70,16 @@
       {/each}
     </div>
   {/if}
+  {#if !app.list.length}
+    <p class="empty">
+      {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
+      {:else if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.
+      {:else if !app.complete}Getting your notes.
+      {:else}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.{/if}
+    </p>
+    {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found(true)}>make it a new note</button>.</p>{/if}
+    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
+  {/if}
   <ul class={{ excerpts: searching && app.list.length <= 3 }}>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
@@ -89,16 +99,6 @@
     {/each}
   </ul>
   {#if limit < app.pins.length + app.list.length}{#key limit}<div {@attach atEnd(() => { limit += page })}></div>{/key}{/if}
-  {#if !app.list.length}
-    <p class="empty">
-      {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
-      {:else if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.
-      {:else if !app.complete}Getting your notes.
-      {:else}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.{/if}
-    </p>
-    {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">Press Enter to <button class="link" onclick={() => app.found()}>make it a new note</button>.</p>{/if}
-    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => app.setScope('all')}>Search all notes</button>{#if app.elsewhere} or press Enter to open the first match.{/if}</p>{/if}
-  {/if}
 </nav>
 
 <style>

@@ -281,7 +281,7 @@ test('Enter tries all notes before making a log', async ({ harbor }) => {
 
 test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  harbor.write('Harbor.md', 'paint\n')
+  harbor.write('Harbor.md', 'paint the pier\n')
   const { page } = await harbor.signedIn()
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('paint')
@@ -289,6 +289,10 @@ test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   await expect(page.locator('.row')).toHaveCount(1)
   await page.keyboard.type(' the boat') // the keys are still in the search
   await expect(page.getByText('Press Enter to make it a new note.')).toBeVisible()
+  await expect(page.locator('nav li')).toContainText('Close matches') // the one that has most of the words
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL('/note/Harbor.md')
   await page.getByRole('button', { name: 'make it a new note' }).click()
   await expect(field(page)).toHaveValue('paint the boat')
   await expect(field(page)).toBeFocused()

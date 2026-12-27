@@ -12,7 +12,7 @@ import { pinned, START, toggled } from './pins.ts'
 import { folders, FOR_AGENTS, hasPins, last, lastOf, limited, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
-import { search, tags } from './search.ts'
+import { closest, search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type Row } from './tree.ts'
@@ -106,6 +106,8 @@ export class App {
   rail = $state(recalled('rail') !== 'hidden')
   /** The notes in the order they are seen. */
   list = $state.raw<Note[]>([])
+  /** The notes that come close, if the search finds none. */
+  close = $state.raw<Note[]>([])
   /** All notes in their folders. If not, the latest come first. */
   tree = $state(recalled('order') !== 'latest')
   /** The folders and notes to show. Null while the list is a flat one. */
@@ -369,6 +371,7 @@ export class App {
       this.#atPin = false
       this.#unseen = this.scope === 'all'
     }
+    this.close = []
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
@@ -381,6 +384,7 @@ export class App {
     this.rows = null
     const list = (this.scope === 'log' ? entries : all).sort((a, b) => b.modified - a.modified)
     this.list = isBlank(this.query) ? list : search(list, this.query)
+    if (!this.list.length && !this.elsewhere) this.close = closest(list, this.query)
   }
 
   #setFolders(open: string[]) {
@@ -851,11 +855,12 @@ export class App {
   elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) && search(this.#all(), this.query).length > 0)
 
   /** Enter in the search: on to the note that was chosen with the arrow keys, or to the first
-   *  one that was found. If there is none, the words become a new note. */
-  found() {
+   *  one that was found. If there is none, or whoever asks wants it anew, the words become a new note. */
+  found(anew = false) {
     if (this.elsewhere) this.setScope('all')
-    if (!this.list.length && !this.complete) return
-    if (!this.list.length && !isBlank(this.query) && this.query.trim() !== '#') {
+    const none = !this.list.length && (anew || !this.#picked || !this.close.some(note => note.id === this.open))
+    if (none && !this.complete) return
+    if (none && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()
       this.create()
       this.type(text)
@@ -869,7 +874,7 @@ export class App {
   /** To the next note down the list, or up. A list that covers the note stays until Enter. */
   move(by: 1 | -1) {
     if (this.#listTimer) this.#refresh()
-    const { pins } = this, all = pins.concat(this.list)
+    const { pins } = this, all = pins.concat(this.list, this.close)
     const at = all.findIndex((note, i) => rowId(note.id, i < pins.length) === this.row)
     // The first arrow after new words goes to the first note they found.
     const to = at < 0 || this.query && !this.#picked ? 0 : at + by

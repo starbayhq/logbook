@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, continueList, insertLinks, linkAt, paint, shiftLines, tasks, toggleBullet, toggleMarker, toggleTask, typedBox, type Change } from '../src/lib/markdown.ts'
-import { parts, pattern, search, snippet, tags } from '../src/lib/search.ts'
+import { closest, parts, pattern, search, snippet, tags } from '../src/lib/search.ts'
 import { toEditor } from '../src/lib/text.ts'
 import { newNote } from '../src/lib/model.ts'
 
@@ -120,6 +120,8 @@ test('search', () => {
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])
+  // The most of the words, and in the title rather than in the text. One of many says nothing.
+  for (const [query, ids] of [['harbor paint', ['2', '1']], ['harbour rope', ['1', '4', '2']], ['rope by pier paint', []], ['paint', []], ['#sea rope', []]] as const) assert.deepEqual(closest(notes, query).map(n => n.id), ids, query)
   const harbor = pattern('harbor')
   assert.equal(snippet('Buy rope\nfor the Harbor\nx', harbor), 'for the Harbor')
   assert.equal(snippet('# The **Harbor**\n\n- [ ] ask the [harbor](https://harbor.example) office', harbor, 'The Harbor'), 'ask the harbor office')

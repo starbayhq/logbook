@@ -27,6 +27,8 @@
     onlink: (text: string, after: string) => void
     /** A keyboard composes a word. Nothing may change the text before it is done, or for this many milliseconds. */
     oncompose: (wait: number) => void
+    /** The browser cannot undo what was typed before a change from elsewhere, and says nothing. */
+    onstuck: () => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
     /** When this changes, there may be more names. */
@@ -34,7 +36,7 @@
     /** What the line with the caret works out to. */
     answer?: string | null
   }
-  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, suggest, known, answer = $bindable(null) }: Props = $props()
+  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, onstuck, suggest, known, answer = $bindable(null) }: Props = $props()
 
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
@@ -43,6 +45,7 @@
   let native = $state(false)
   let painted: Block[] = []
   let shown: string | null | undefined // the note the field has now
+  let foreign = false // it was changed from elsewhere since then
   const places = new Map<string, { start: number; end: number; top: number }>()
 
   let names = $state.raw<Name[]>([])
@@ -80,6 +83,7 @@
     let { selectionStart: from, selectionEnd: to } = field
     let top = down
     field.value = value = next
+    foreign = !other
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
       from = Math.min(place?.start ?? (end ? next.length : 0), next.length)
@@ -327,6 +331,7 @@
 
   function input(event: Event) {
     const history = (event as InputEvent).inputType?.startsWith('history')
+    if (history && field.value === value) return foreign && onstuck()
     // Undo would select what the change replaced, and the next letter would take its place.
     if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
     typed(!history) // it does not open the list again

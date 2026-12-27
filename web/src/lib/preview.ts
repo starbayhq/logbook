@@ -79,7 +79,7 @@ const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]
 const isHeading = (text: string, target: string) => letters(text) === letters(target.slice(target.lastIndexOf('#') + 1))
 
 export const heading = (page: Element, target: string) =>
-  [...page.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && isHeading(one.textContent, target))
+  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && isHeading(one.textContent, target))
 
 /** Something that marked does not know: how it looks, and what it becomes. */
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({

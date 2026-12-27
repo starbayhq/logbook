@@ -255,7 +255,9 @@
     if (app.reading) {
       app.step()
       reader?.match({ range, at: 0 })
-    } else editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
+      return reader?.go(part)
+    }
+    editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
     part.scrollIntoView()
   }
 

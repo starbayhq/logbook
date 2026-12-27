@@ -94,6 +94,7 @@
     void import('./lib/preview.ts').then(async ({ render }) => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
+      const had = other ? page : document.activeElement as HTMLElement // the keys
       shown = now
       const before = waiting
       waiting = new Map()
@@ -106,8 +107,8 @@
       await tick()
       forget(before)
       if (!page) return
-      // The link that was followed is gone, and the keys went with it.
-      if (other && document.activeElement === document.body) page.focus({ preventScroll: true })
+      // The link that was followed is gone, or the task that had the keys is a new box now.
+      if (document.activeElement === document.body && had !== document.body) (page.querySelector<HTMLElement>(`[data-at="${placeIn(now.text, old, Number(had.dataset.at))}"]`) ?? page).focus({ preventScroll: true })
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
       if (other) {
         page.scrollTop = app.top
@@ -171,10 +172,17 @@
     const { heading } = await import('./lib/preview.ts')
     if (typeof goal === 'string') {
       const there = heading(page, goal)
-      if (there) there.scrollIntoView()
+      if (there) go(there)
       else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
     } else if (typeof goal === 'number') page.querySelector<HTMLElement>(`[data-at="${goal}"]`)?.focus()
     else show(goal)
+  }
+
+  /** The heading comes to the top, and Tab goes on from there. */
+  export function go(heading: HTMLElement) {
+    heading.tabIndex = -1
+    heading.focus()
+    heading.scrollIntoView()
   }
 
   /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
@@ -334,7 +342,7 @@
   .long { text-wrap: wrap; }
   article :global {
     :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
-    :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 16px; margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; }
+    :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 16px; margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; outline: 0; }
     h1 { font-size: 1.75em; line-height: 1.18; color: var(--accent); }
     h2 { font-size: 1.5em; }
     h3 { font-size: 1.25em; font-weight: 500; font-style: italic; }

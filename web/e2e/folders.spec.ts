@@ -214,19 +214,20 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await row(page, 'Beds').first().click({ button: 'right' })
   await page.keyboard.press('u')
   await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
-  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Beds]]\n') // by somebody else, so there is nothing to take back
+  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Beds]]\n- [[Garden/Beds]]\n') // by somebody else, so there is nothing to take back
   await expect(pin).toHaveText(['Crew', 'Peas', 'Harbor', 'Beds'])
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await row(page, 'Pinned').click()
-  await expect(page.locator('article li')).toHaveCount(4)
+  await expect(page.locator('article li')).toHaveCount(5)
   await row(page, 'Crew').first().click()
   await row(page, 'Beds').first().click({ button: 'right' })
   await page.keyboard.press('u')
   await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
-  harbor.write('Beds.md', 'of a hotel\n') // the line that was there would lead to this one now
+  harbor.write('Beds.md', 'of a hotel\n') // one of the lines that were there would lead to this one now
   await expect(row(page, 'Beds')).toHaveCount(2)
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => harbor.read('Pinned.md')).toContain('- [[Garden/Beds]]\n')
+  expect(harbor.read('Pinned.md')).not.toContain('- [[Beds]]')
   await row(page, 'Beds').first().click({ button: 'right' })
   await page.keyboard.press('u')
   await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')

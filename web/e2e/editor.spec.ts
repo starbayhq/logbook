@@ -65,6 +65,13 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\n**word**')
   await page.keyboard.press('Control+b')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n\nword')
+  await page.keyboard.press('Control+Home')
+  for (const text of ['**one**', 'one']) { // of a whole line, only the words
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Control+b')
+    await expect(field(page)).toHaveValue(`- [ ] ${text}\n- [ ] two\n\nword`)
+  }
 
   await newNote(page)
   await page.keyboard.type('second')

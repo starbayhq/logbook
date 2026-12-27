@@ -106,7 +106,10 @@
 
 <style>
   dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
-  .body { padding: 0.75rem 1.25rem 1.25rem; }
+  /* In a low window, or with the keyboard of a phone, the folders scroll and Save stays in sight. */
+  dialog[open], .body { display: flex; flex-direction: column; }
+  .body { min-height: 0; padding: 0.75rem 1.25rem 1.25rem; }
+  .folders { min-height: calc(var(--control) - 0.25rem); }
   header { display: flex; align-items: center; justify-content: space-between; margin-inline-end: -0.5rem; }
   h1 { font-size: 1.125rem; }
   .field { margin-top: 0.5rem; }

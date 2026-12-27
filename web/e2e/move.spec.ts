@@ -735,10 +735,11 @@ test('renaming and the trash on a phone', async ({ harbor }) => {
   harbor.write(ENTRY, 'Fog until ten\n')
   harbor.write('Projects/Harbor.md', 'See [[2026-12-01-080000]]\n')
   harbor.write('trash/Projects/Old.md', 'old\n'.repeat(200))
+  for (let i = 0; i < 12; i++) harbor.write(`Trips ${i}/Plan.md`, 'April\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await path(page).tap()
-  await page.setViewportSize({ width: 393, height: 430 }) // the keyboard opens
+  await page.setViewportSize({ width: 393, height: 330 }) // the keyboard opens
   await expect(name(page)).toBeFocused()
   await dialog(page).getByRole('button', { name: 'Projects' }).tap()
   await expect(name(page)).toHaveValue('Projects/Fog until ten')

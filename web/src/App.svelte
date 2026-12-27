@@ -140,7 +140,7 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=biav'
+  const WRITING = 't=biav<>'
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
@@ -158,6 +158,7 @@
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
+    ...touch ? [{ key: '>', name: 'Indent', run: () => editor?.indent(false), quick: true }, { key: '<', name: 'Outdent', run: () => editor?.indent(true), quick: true }] : [], // there is no Tab
     { key: 'v', name: 'Move words to a new note', run: () => { if (!editor?.swap(text => app.takeOut(text))) app.say('Choose the words first.') } },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin(about) },
@@ -597,7 +598,7 @@
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvci<>'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

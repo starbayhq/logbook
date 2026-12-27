@@ -258,6 +258,7 @@
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
+  export const indent = (less: boolean) => apply(shiftLines(...at(), less))
   /** Around what is chosen in each line, but not around the marks that make the line a task, a heading or a quote. */
   export const mark = (marker: string) => {
     const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')

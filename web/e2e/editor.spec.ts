@@ -547,8 +547,9 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   const page = await device.signIn()
   await page.getByRole('button', { name: 'New note' }).last().tap()
   await expect(field(page)).toBeFocused()
-  for (const text of ['- ', '']) {
-    await page.getByRole('button', { name: 'List item' }).tap()
+  for (const [name, text] of [['List item', '- '], ['Indent', '  - '], ['Outdent', '- '], ['List item', '']]) {
+    if (name !== 'List item') await page.getByRole('button', { name: 'Commands' }).tap()
+    await page.getByRole('button', { name, exact: true }).tap()
     await expect(field(page)).toHaveValue(text)
   }
   await page.keyboard.type('67 miles to km')

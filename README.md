@@ -73,7 +73,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make the line, or all chosen lines, a task. Again ticks and unticks it |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
-| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out |
+| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out. On a touch screen, the menu has **Indent** and **Outdent** |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
 | <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |

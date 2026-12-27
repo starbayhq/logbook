@@ -68,9 +68,10 @@
   function forget(old: Map<string, string>) { for (const one of old.values()) URL.revokeObjectURL(one) }
   $effect(() => () => forget(waiting))
 
+  let find: ReturnType<App['finder']>
   const around = {
     find: (target: string, from: string) => {
-      const found = app.linked(target, from)
+      const found = find(target, from)
       asked.push([target, from, found?.path])
       return found
     },
@@ -101,6 +102,7 @@
       embedded = []
       asked = []
       lost = false
+      find = app.finder()
       html = render(now.text, now.path, around).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
       all = every === now.id
       from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there

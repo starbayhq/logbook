@@ -178,7 +178,7 @@
     const { render } = await import('./lib/preview.ts')
     const made: string[] = []
     const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
-      find: (target, from) => app.linked(target, from), text: () => '', frames: false,
+      find: app.finder(), text: () => '', frames: false,
       address: (name, from) => {
         const data = app.store.waitingFile(name.slice(name.lastIndexOf('/') + 1))
         if (!data) return fileAddress(name, from)

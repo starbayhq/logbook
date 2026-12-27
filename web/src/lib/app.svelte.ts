@@ -8,14 +8,14 @@ import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, reso
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { folders, FOR_AGENTS, hasPins, last, lastOf, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
+import { folders, FOR_AGENTS, hasPins, last, lastOf, limited, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type Row } from './tree.ts'
-import { amount, assetName, beside, exportName, fileName, folder, freePath, isBlank, isNote, entryName, linked, noteEnd, same, toEditor, within, type Sight } from './text.ts'
+import { amount, assetName, beside, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -80,7 +80,7 @@ const narrow = () => matchMedia('(width < 40em)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
   'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -557,11 +557,18 @@ export class App {
   }
 
   /** The note that a link in the note at from means. #Names is a place in that note itself. */
-  linked(target: string, from: string) {
-    return linked(target.startsWith('#') ? from : target, from, this.#all())
+  linked(target: string, from: string) { return this.finder()(target, from) }
+
+  /** The same for all links of a page. This looks at the notes once, and not for every link. */
+  finder() {
+    const called = Map.groupBy(this.#all(), lastOf), find = limited()
+    return (target: string, from: string) => {
+      const to = target.startsWith('#') ? from : target
+      return find(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])
+    }
   }
 
-  /** Whether each of these links leads to the note at that path, or to none. This looks at the notes once, and not for every link. */
+  /** Whether each of these links leads to the note at that path, or to none. */
   lead(links: [target: string, from: string, path?: string][]): boolean {
     return !links.length || links.every(this.#leads())
   }
@@ -575,11 +582,8 @@ export class App {
   }
 
   #leads() {
-    const called = Map.groupBy(this.#all(), lastOf)
-    return ([target, from, path]: [target: string, from: string, path?: string]) => {
-      const to = target.startsWith('#') ? from : target
-      return linked(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])?.path === path
-    }
+    const find = this.finder()
+    return ([target, from, path]: [target: string, from: string, path?: string]) => find(target, from)?.path === path
   }
 
   /** What linkedFrom found last. The notes do not change without the counts. */

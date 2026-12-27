@@ -1,7 +1,10 @@
 // Saving a page from another site: the bookmark, and the form it sends to /share.
 import type { Page } from '@playwright/test'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { command, expect, field, newNote, status, test, type Device } from './harbor.ts'
 
 let site: Server
@@ -102,15 +105,11 @@ test('a Hatchway draft waits for review and saves as a new log with the original
 
   const text = '  - [ ] Café ⛵ & "tea"\nRead https://example.com/a?b=1&c=2'
   const page = await laptop.context.newPage()
-  await page.goto(address + '/page')
-  await page.evaluate(([to, text]) => {
-    const form = Object.assign(document.createElement('form'), { method: 'post', action: to, acceptCharset: 'utf-8' })
-    for (const [name, value] of Object.entries({ mode: 'draft', text })) {
-      form.append(Object.assign(document.createElement('input'), { type: 'hidden', name, value }))
-    }
-    document.body.append(form)
-    form.submit()
-  }, [harbor.url + '/share', text])
+  // Hatchway's web test verifies this exact page. Only the destination changes.
+  const html = readFileSync(join(import.meta.dirname, 'hatchway.html'), 'utf8')
+  const file = join(harbor.dir, 'draft.html')
+  writeFileSync(file, html.replace('https://notes.example.test/share', harbor.url + '/share'), { mode: 0o600 })
+  await page.goto(pathToFileURL(file).href, { waitUntil: 'commit' })
   await expect(field(page)).toHaveValue(text)
   await expect(notice(page)).toBeVisible()
   expect(harbor.files()).toHaveLength(1)

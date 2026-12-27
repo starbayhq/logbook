@@ -104,8 +104,9 @@ Windows, where the key opens a new window each time. Those are not tested yet.
 ## From Hatchway
 
 Sign in to Logbook in your default browser. In [Hatchway](https://github.com/starbayhq/hatchway),
-press `Ctrl+,` and set **Logbook Address** to your server’s address without `/log`.
-Type in **All** and choose **Add to Logbook** to open a draft. Markdown, spaces and
+press `Ctrl+,` and set **Logbook Address** to your server’s address.
+Choose **Add to Logbook** in **All** or from the `Ctrl+K` menu of a text entry in
+**Clipboard History** to open a draft. Markdown, spaces and
 links stay where you put them. Press **Save** or start editing to keep it.
 The entry you had open in Quick Log stays as you left it.
 

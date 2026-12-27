@@ -506,7 +506,7 @@
   function searchKeys(event: KeyboardEvent) {
     if (event.isComposing) return
     if (event.key === 'Enter') run(event, () => app.found())
-    else if (event.key === 'Escape') run(event, () => { if (app.query) app.find(''); else app.focusEditor() })
+    else if (event.key === 'Escape') run(event, () => { if (app.query) app.find(''); else { front(); app.focusEditor() } })
     else if (event.key === 'ArrowDown') run(event, () => app.move(1))
     else if (event.key === 'ArrowUp') run(event, () => app.move(-1))
   }

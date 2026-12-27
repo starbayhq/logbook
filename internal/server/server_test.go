@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"mime"
 	"net/http"
 	"net/http/cookiejar"
@@ -220,15 +219,15 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	f := start(t, map[string]string{"P/a.md": "old\n"})
 	f.signIn()
 	pilot, claude := f.agent(Agent{Name: "pilot"}), f.agent(Agent{Name: "claude", ReadOnly: true})
-	reads := func(want string) {
+	reads := func(c *client, want string) {
 		t.Helper()
-		if text := claude.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, want+", 1 lines)") {
+		if text := c.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, want+", 1 lines)") {
 			t.Fatal(text)
 		}
 	}
 	history := func(more m) m {
 		t.Helper()
-		maps.Copy(more, m{"path": "P/a.md"})
+		more["path"] = "P/a.md"
 		status, out, _ := f.do("POST", "/api/history", more)
 		if status != 200 {
 			t.Fatal(status, out)
@@ -238,12 +237,10 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	if status, out, _ := f.do("POST", "/api/save", m{"path": "P/a.md", "base": digest("old\n"), "text": "my secret\n"}); status != 200 {
 		t.Fatal(status, out)
 	}
-	reads(", last changed by the owner")
+	reads(claude, ", last changed by the owner")
 	pilot.do("edit", m{"path": "P/a.md", "edits": []m{{"find": "my secret", "replace": "a plan"}}})
-	reads(", last changed by agent pilot")
-	if text := pilot.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, ", last changed by you, 1 lines)") {
-		t.Fatal(text)
-	}
+	reads(claude, ", last changed by agent pilot")
+	reads(pilot, ", last changed by you")
 	_, read, _ := f.do("POST", "/api/read", m{"paths": []string{"P/a.md"}})
 	_, stale, _ := f.do("POST", "/api/save", m{"path": "P/a.md", "base": digest("old\n"), "text": "mine\n"})
 	_, gone, _ := f.do("POST", "/api/trash", m{"path": "P/a.md", "base": digest("a plan\n")})
@@ -262,7 +259,7 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	if status, out, _ := f.do("POST", "/api/history/forget", m{"path": "P/a.md", "id": id}); status != 200 || len(history(m{})["versions"].([]any)) != 1 {
 		t.Fatal(status, out)
 	}
-	reads(day(vault.Note{Modified: time.Now().UnixMilli()}))
+	reads(claude, day(vault.Note{Modified: int64(back["modified"].(float64))}))
 }
 
 func TestMoveAndTrashed(t *testing.T) {

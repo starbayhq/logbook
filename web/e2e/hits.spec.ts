@@ -92,9 +92,11 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await page.keyboard.press('Enter')
   await expect(page.locator('article')).toBeFocused()
   await nearTop(page, 'ROPE')
+  await page.evaluate(() => { const go = history.go.bind(history); history.go = by => void setTimeout(go, 300, by) })
   await page.keyboard.press('Control+\\')
   await expect(page.locator('.row').first()).toBeFocused()
   await command(page, 'h')
+  await expect.poll(() => page.evaluate(() => history.state.show)).toBe('list') // a slow browser is there only now, and closes no dialog
   await page.keyboard.press('Enter')
   await expect(page.locator('article h1')).toBeFocused()
   await command(page, 'f')

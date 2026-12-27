@@ -80,7 +80,7 @@ const narrow = () => matchMedia('(width < 40em)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
   'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -242,7 +242,6 @@ export class App {
     if (problem) this.say(problem)
     this.#read(sent || shared ? '/log' : location.pathname)
     history.replaceState({ show: this.show }, '', location.pathname + location.search)
-    addEventListener('popstate', () => this.#back())
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#show(to) }
     this.store.onstale = () => { this.stale = true }
@@ -485,13 +484,13 @@ export class App {
   /** This went back by itself, from a page to the list or the other way, and what is open stays open. */
   #stays = false
 
-  /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. */
-  #back() {
-    const { show, id, top, reading, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log')
+  /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. False: that was no key of the owner. */
+  back(): boolean {
+    const { show, id, top, reading, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
     this.show = show ?? (log ? 'page' : 'list')
     // Behind the list of a narrow window too, if a jump led away from there.
-    const stays = this.#stays || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
-    if (!this.#stays) {
+    const stays = own || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
+    if (!own) {
       this.result = undefined
       this.goal = '' // the note that is left may not be drawn yet
       this.setScope(log && (!note || folder(note.path) === this.store.server.logs) ? 'log' : 'all')
@@ -507,6 +506,7 @@ export class App {
       this.into = into
     }
     this.#mark()
+    return !own
   }
 
   /** Whether this can only be read here, as everything but the logs in Quick Log. */

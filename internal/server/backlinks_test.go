@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/starbayhq/logbook/internal/vault"
 )
 
 // The app has to find the same links, so its tests read these examples too: a note, another one, the note with
@@ -139,8 +141,8 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 	}
 }
 
-// An agent could stop the server with a name like this.
-func TestALinkInTheNameOfALink(t *testing.T) {
+// An agent could stop the server with a name like this, or with many links to a note that gets a long one.
+func TestLinksThatAreTooMuch(t *testing.T) {
 	c := start(t, map[string]string{"A/Crew.md": "", "A/[[A/Crew]].md": "", "b.md": "[x]: A/[[A/Crew]].md"}).agent(Agent{})
 	c.do("move", m{"from": "A", "to": "B"})
 	c.file("b.md", "[x]: B/[[A/Crew]].md")

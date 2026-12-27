@@ -44,7 +44,7 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		return out.String(), nil
 	}
 	looked, shown := 0, 0
-	for i := max(offset, 0); i < len(notes); i++ {
+	for i := offset; i < len(notes); i++ {
 		// One at a time, so a full page needs no more reads and a save need not wait.
 		found, _, err := d.vault.Read([]string{notes[i].Path})
 		if err != nil {
@@ -61,21 +61,19 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		if !strings.Contains(note.Text, "%") && !strings.Contains(small(note.Text), name) {
 			continue
 		}
-		row := ""
+		goal := linked(note.Path)
 		for one := range links(note.Text) {
-			if linked(one.name, note.Path) == target {
-				row = fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, day(note.Note), 1+strings.Count(note.Text[:one.start], "\n"), clip(one.line, one.at))
-				break
+			if goal(one.name) != target {
+				continue
 			}
+			row := fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, day(note.Note), 1+strings.Count(note.Text[:one.start], "\n"), clip(one.line, one.at))
+			if shown == limit || out.Len()+len(row)+64 > maxAnswer {
+				return more(i)
+			}
+			out.WriteString(row)
+			shown++
+			break
 		}
-		if row == "" {
-			continue
-		}
-		if shown == limit || out.Len()+len(row)+64 > maxAnswer {
-			return more(i)
-		}
-		out.WriteString(row)
-		shown++
 	}
 	if shown == 0 {
 		return "No notes found.", nil
@@ -109,7 +107,7 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 	}
 	before, after := noteLinks(old, ""), noteLinks(now, "")
 	correct := func(i int, text string) string {
-		return relinked(text, old[i].Path, now[i].Path, before, after, moved, len(d.agent.Only) > 0)
+		return relinked(text, old[i].Path, now[i].Path, before(old[i].Path), after(now[i].Path), moved, len(d.agent.Only) > 0)
 	}
 	start := time.Now()
 	wrong := make([]bool, all)
@@ -147,22 +145,26 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 // relinked is a text with links that lead where they did before a move, see relinker in
 // web/src/lib/rename.ts. Its note was at was and is at here. With whole, a new [[link]] has the whole path,
 // because the agent cannot know which other notes have the name.
-func relinked(text, was, here string, before, after func(name, from string) string, moved func(string) string, whole bool) string {
+func relinked(text, was, here string, before, after func(string) string, moved func(string) string, whole bool) string {
 	var out strings.Builder
 	done := 0
+	left, dir := folderOf(was), folderOf(here)
 	for one := range links(text) {
-		goal := before(one.name, was)
+		goal := before(one.name)
 		if goal == "" || one.from < done { // [a]: [[b]].md
 			continue
 		}
 		// The way to a file beside it, which every app can follow, stays one.
-		beside := (one.plain || whole) && path.Join(path.Dir(was), one.name) == goal
+		beside := (one.plain || whole) && under(left, one.name) == goal
 		goal = moved(goal)
-		if after(one.name, here) == goal && (!beside || path.Join(path.Dir(here), one.name) == goal) {
+		if after(one.name) == goal && (!beside || under(dir, one.name) == goal) {
 			continue
 		}
+		if out.Len() > vault.MaxNote { // no note can have that much, and the agent hears it
+			break
+		}
 		way, _ := filepath.Rel(path.Dir(here), goal)
-		bare := noteEnd.ReplaceAllString(goal, "")
+		bare := strings.TrimSuffix(goal, noteEnd.FindString(path.Base(goal)))
 		names := []string{path.Base(bare), path.Base(goal), bare, goal, way}
 		if one.plain {
 			names = names[4:]
@@ -170,7 +172,7 @@ func relinked(text, was, here string, before, after func(name, from string) stri
 			names = names[2:]
 		}
 		for _, name := range names {
-			if after(name, here) != goal || !one.plain && strings.ContainsAny(name, "|[]#") {
+			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") {
 				continue
 			}
 			if one.plain {
@@ -195,11 +197,24 @@ func bareName(p string) string {
 	return p
 }
 
-// noteLinks follows linked in web/src/lib/text.ts. Remember the shortest path
-// for each name, so every [[Index]] need not look at all the notes again.
+// folderOf is path.Dir for under, with nothing for the top.
+func folderOf(p string) string { return p[:max(0, strings.LastIndexByte(p, '/'))] }
+
+// under is path.Join for a folder that is clean. A folder can be so deep that path.Join takes far too long
+// for each of the many links in a note.
+func under(dir, name string) string {
+	name = path.Clean(strings.TrimLeft(name, "/"))
+	for dir != "" && strings.HasPrefix(name, "../") {
+		dir, name = folderOf(dir), name[3:]
+	}
+	return strings.TrimPrefix(dir+"/"+name, "/")
+}
+
+// noteLinks follows linked in web/src/lib/text.ts, for the links of one note after the other. Remember the
+// shortest path for each name, so every [[Index]] need not look at all the notes again.
 // For backlinks only notes with the target's name can matter. If there are other
 // files among the notes, a link leads to them as Find in internal/vault does.
-func noteLinks(notes []vault.Note, target string) func(string, string) string {
+func noteLinks(notes []vault.Note, target string) func(from string) func(name string) string {
 	// The app compares both lengths and letters as UTF-16.
 	earlier := func(a, b string) bool {
 		left, right := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
@@ -221,53 +236,58 @@ func noteLinks(notes []vault.Note, target string) func(string, string) string {
 			}
 		}
 	}
-	file := func(name, from string) string {
-		way := path.Clean("/" + name)[1:]
-		for _, p := range []string{path.Join(path.Dir(from), name), way, path.Join("assets", way)} {
-			if exact[small(p)] == p {
+	return func(from string) func(string) string {
+		dir := folderOf(from)
+		low := small(dir)
+		file := func(name string) string {
+			if p := under(dir, name); exact[under(low, small(name))] == p {
 				return p
 			}
-		}
-		return short[small(way)]
-	}
-	return func(name, from string) string {
-		name = strings.TrimFunc(name, linkSpace)
-		if fileLink.MatchString(name) {
-			return file(name, from)
-		}
-		if strings.Contains(name, "#") && noteEnd.MatchString(name) {
-			return "" // the app takes what comes after # for a place in the note
-		}
-		want := bareName(name)
-		for strings.HasPrefix(want, "/") || strings.HasPrefix(want, "./") || strings.HasPrefix(want, "../") {
-			_, want, _ = strings.Cut(want, "/")
-		}
-		if want == "" {
-			return ""
-		}
-		end := strings.ToLower(path.Ext(name))
-		explicit := end == ".md" || end == ".markdown"
-		if !explicit {
-			end = ".md"
-			if short[want+end] == "" {
-				end = ".markdown"
+			way := path.Clean("/" + name)[1:]
+			for _, p := range []string{way, path.Join("assets", way)} {
+				if exact[small(p)] == p {
+					return p
+				}
 			}
+			return short[small(way)]
 		}
-		dir := path.Dir(from)
-		if explicit || strings.HasPrefix(name, ".") {
-			way := bareName(strings.TrimPrefix(path.Join("/", dir, name), "/"))
-			if p := exact[way+end]; p != "" && strings.HasSuffix("/"+way, "/"+want) {
+		return func(name string) string {
+			name = strings.TrimFunc(name, linkSpace)
+			if fileLink.MatchString(name) {
+				return file(name)
+			}
+			if strings.Contains(name, "#") && noteEnd.MatchString(name) {
+				return "" // the app takes what comes after # for a place in the note
+			}
+			want := bareName(name)
+			for strings.HasPrefix(want, "/") || strings.HasPrefix(want, "./") || strings.HasPrefix(want, "../") {
+				_, want, _ = strings.Cut(want, "/")
+			}
+			if want == "" {
+				return ""
+			}
+			end := strings.ToLower(path.Ext(name))
+			explicit := end == ".md" || end == ".markdown"
+			if !explicit {
+				end = ".md"
+				if short[want+end] == "" {
+					end = ".markdown"
+				}
+			}
+			full := func(p string) bool { return p != "" && strings.HasSuffix("/"+small(p), "/"+want+end) }
+			if explicit || strings.HasPrefix(name, ".") {
+				if p := exact[under(low, bareName(name)+end)]; full(p) {
+					return p
+				}
+			}
+			if p := exact[want+end]; p != "" {
 				return p
 			}
+			if p := exact[under(low, path.Base(want)+end)]; full(p) && folderOf(p) == dir {
+				return p
+			}
+			return cmp.Or(short[want+end], file(name))
 		}
-		if p := exact[want+end]; p != "" {
-			return p
-		}
-		near := small(path.Join(dir, path.Base(want)))
-		if p := exact[near+end]; p != "" && path.Dir(p) == dir && strings.HasSuffix("/"+near, "/"+want) {
-			return p
-		}
-		return cmp.Or(short[want+end], file(name, from))
 	}
 }
 

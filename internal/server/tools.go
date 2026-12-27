@@ -106,14 +106,14 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	linked := noteLinks(notes, "")
+	linked := noteLinks(notes, "")(found[0].Path)
 	top := map[string]int{}
 	last := -1
 	for one := range links(found[0].Text) {
 		if one.start != last && len(pinStart.FindString(one.line)) == one.at+2 {
 			// To an agent with some folders, only a link with the whole path counts, as the app writes it. What
 			// another one leads to depends on notes that are not for this agent to know.
-			if p := linked(one.name, found[0].Path); p != "" && top[p] == 0 && (len(d.agent.Only) == 0 || bareName(path.Clean(one.name)) == bareName(p)) {
+			if p := linked(one.name); p != "" && top[p] == 0 && (len(d.agent.Only) == 0 || bareName(path.Clean(one.name)) == bareName(p)) {
 				top[p] = 1 + one.start
 			}
 		}
@@ -785,7 +785,7 @@ func (d *desk) read(in struct {
 	var out strings.Builder
 	looked := 0
 	mark := rand.Text()[:6] + " ===" // or a note could have a line that looks like the start of another one
-	var linked func(string, string) string
+	var linked func(string) string
 	for i, p := range in.Paths {
 		var note *vault.Content
 		var err error
@@ -802,14 +802,14 @@ func (d *desk) read(in struct {
 					if bad != nil {
 						return "", bad
 					}
-					linked = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")
+					linked = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")("")
 				}
 				name := strings.TrimSpace(p)
 				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
 					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
 				}
 				name, part, _ = strings.Cut(name, "#")
-				if path := linked(name, ""); path != "" {
+				if path := linked(name); path != "" {
 					p = path
 					note, err = d.open(p)
 				}

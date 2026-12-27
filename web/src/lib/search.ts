@@ -77,7 +77,7 @@ export function search(notes: Note[], query: string): Note[] {
 export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined {
   if (query.length > 1000) return // a tag can be as long as a note, and no pattern can
   const all = words(query).filter(word => how === 'list' || asked(word) === undefined).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (how === 'row') return all.length > 1 ? new RegExp(all.join('\\s+'), 'gi') : undefined
+  if (how === 'row') return all.length > 1 ? new RegExp(all.join('[^\\S\\n]+'), 'gi') : undefined
   if (all.length) return new RegExp(`(${all.sort((a, b) => b.length - a.length).join('|')})`, 'gi')
 }
 

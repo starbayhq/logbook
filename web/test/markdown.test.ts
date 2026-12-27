@@ -116,6 +116,7 @@ test('search', () => {
     newNote('4', 'Logs/2026-12-24-101530.md', 'rope to buy', 4),
   ]
   assert.deepEqual(search(notes, 'buy rope').map(n => n.id), ['1', '4']) // the words in a row come first
+  assert.deepEqual('buy\nrope, buy rope'.match(pattern('buy rope', 'row')!), ['buy rope']) // and only in one line, as in the list
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])

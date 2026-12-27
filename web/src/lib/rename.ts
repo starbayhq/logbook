@@ -131,19 +131,20 @@ export function lastOf(note: Named): string {
   return name
 }
 
-/** The end of a path that has a folder. */
-const ending = (path: string) => bare(path).split('/').slice(-2).join('/')
-const endings = new WeakMap<Named[], Map<string, any[]>>()
+/** Notes by the end of their path, for each number of parts that a link says. */
+const endings = new WeakMap<Named[], Map<string, any[]>[]>()
 
 /** linked for all links in a text, up to a limit. An agent could write thousands of them with a name that
- *  thousands of notes have. If a link says the folder too, it can mean only a few of them. */
+ *  thousands of notes have. If a link says folders too, it can mean only the few that end like that. */
 export function limited(): typeof linked {
   let room = 500_000
   return (target, from, notes) => {
-    const name = target.replace(/#.*/, '').trim().replace(/^(?:\.{0,2}\/)+/, '')
-    if (name.includes('/')) {
-      if (!endings.has(notes)) endings.set(notes, Map.groupBy(notes, note => ending(note.path)))
-      notes = endings.get(notes)!.get(ending(name)) ?? []
+    const name = target.replace(/#.*/, '').trim().replace(/^(?:\.{0,2}\/)+/, ''), parts = name.split('/').length
+    if (parts > 1) {
+      if (!endings.has(notes)) endings.set(notes, [])
+      const known = endings.get(notes)!
+      if (!known[parts] && (room -= notes.length) >= 0) known[parts] = Map.groupBy(notes, note => bare(note.path).split('/').slice(-parts).join('/'))
+      notes = known[parts]?.get(bare(name)) ?? []
     }
     return (room -= notes.length) < 0 ? undefined : linked(target, from, notes)
   }

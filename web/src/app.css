@@ -162,8 +162,9 @@ button:disabled { cursor: default; opacity: 0.5; }
   form p { margin-top: 0.375rem; }
   .field [type="password"] { font-family: var(--mono); }
   .row > :nth-child(2) { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); }
+  @media (width < 22rem) { li, .row { grid-template-columns: minmax(0, 1fr); } } /* large text */
 }
-@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .empty, footer, .state) .link { padding: 0.75rem; margin: -0.75rem; outline-offset: -0.5rem; } .panel .field input { font-size: max(1rem, 16px); } }
+@media (pointer: coarse) { .panel .row { padding-block: 0.6875rem; } :is(.panel, .sheet :where(p), .empty, footer, .state) .link { padding: 0.75rem; margin: -0.75rem; outline-offset: -0.5rem; } .panel .field input { font-size: max(1rem, 16px); } }
 
 /* On paper there is only the note, and all of it, in the light colors. */
 @media print {

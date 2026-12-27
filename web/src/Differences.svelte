@@ -14,5 +14,5 @@
   .new { color: var(--green); background: color-mix(in srgb, var(--green) 8%, transparent); }
   .same { color: var(--secondary); }
   /* With more color behind them, the words would be hard to read. */
-  b { font-weight: 700; text-decoration: underline 1px; text-underline-offset: 0.2em; background: color-mix(in srgb, currentcolor 8%, transparent); }
+  b { font-weight: 700; text-decoration: underline 1px; text-underline-offset: 0.2em; background: color-mix(in srgb, currentcolor 5%, transparent); }
 </style>

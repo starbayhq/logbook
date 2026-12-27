@@ -104,4 +104,5 @@
   li > :is(.may, .actions) { margin-inline-start: 1.25rem; }
   .actions { margin-block: 0.5rem 0.75rem; }
   .row:has(+ .may) { grid-column: 1 / -1; width: auto; margin-inline-end: -1.25rem; }
+  @media (width < 22rem) { li > .link { margin-inline-start: 1.25rem; padding-inline-start: 0; } }
 </style>

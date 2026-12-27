@@ -22,7 +22,7 @@
   }
   function keys(event: KeyboardEvent) {
     const key = event.key.toLowerCase()
-    const row = spot ? 1 : 2
+    const row = spot || matchMedia('(width < 22rem)').matches ? 1 : 2
     const step = { arrowdown: row, arrowup: -row, arrowright: 1, arrowleft: -1 }[key]
     if (step) {
       event.preventDefault()
@@ -66,5 +66,6 @@
   }
   @media (width < 40em) { dialog { width: 100vw; max-width: none; margin-bottom: 0; padding-bottom: env(safe-area-inset-bottom); } }
   @media (width < 34em) { span, p { display: none; } }
+  @media (width < 22rem) { .all { grid-template-columns: 1fr; } } /* large text */
   @media (hover: none) and (pointer: coarse) { kbd, span, p { display: none; } }
 </style>

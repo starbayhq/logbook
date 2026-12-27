@@ -10,7 +10,7 @@
   import { held } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
-  import { wordAt, type Sight } from './lib/text.ts'
+  import { isBlank, wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
   interface Props {
@@ -231,11 +231,23 @@
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
-  /** Around what is chosen, but not around the marks that make the line a task, a heading or a quote. */
+  /** Around what is chosen in each line, but not around the marks that make the line a task, a heading or a quote. */
   export const mark = (marker: string) => {
-    const [v, s, e] = at(), [from, to] = whole()
-    const start = Math.max(s, from + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(v.slice(from, to))![0].length)
-    apply(toggleMarker(v, start, Math.max(start, Math.min(e, to)), marker), true)
+    const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+    let next = from
+    const all = lines.flatMap(line => {
+      const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
+      next += line.length + 1
+      return lines.length > 1 && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
+    })
+    if (all.length < 2) return apply(all[0] ?? null, true)
+    const adds = (one: Change) => one.insert.length > one.to - one.from, some = all.some(adds), start = all[0].from
+    let insert = '', end = start
+    for (const one of all) {
+      insert += v.slice(end, one.from) + (adds(one) === some ? one.insert : v.slice(one.from, one.to)) // it goes away once all have it
+      end = one.to
+    }
+    apply({ from: start, to: end, insert, select: [start, start + insert.length] }, true)
   }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */

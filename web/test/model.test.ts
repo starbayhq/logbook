@@ -10,13 +10,13 @@ const synced = (path: string, raw: string, more: Partial<Note> = {}): Note =>
 const version = (text: string, modified = 9) => ({ hash: `#${text}`, text, modified })
 
 test('typing, saving and typing more', () => {
-  let note = newNote(id(), 'q/a.md', 'one', 1)
+  let note: Note = { ...newNote(id(), 'q/a.md', 'one', 1), source: 'b' }
   assert.equal(bytesOf(note), 'one\n')
   note = edited(note, { text: 'one two', at: 2, from: note }, id, none)[0]
   assert.equal(note.rev, 1)
   // The server took the first text only after more was written.
   note = accepted({ ...note, sent: ['x'] }, '#one\n', 'one\n')
-  assert.deepEqual([note.base, note.draft, note.sent, note.rev], ['#one\n', 'one two', undefined, 1])
+  assert.deepEqual([note.base, note.draft, note.sent, note.source, note.rev], ['#one\n', 'one two', undefined, undefined, 1])
   note = accepted(note, '#one two\n', 'one two\n')
   assert.deepEqual([note.draft, note.modified, textOf(note)], [null, 2, 'one two'])
   // Writing something and taking it back needs no save.

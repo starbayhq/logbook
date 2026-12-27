@@ -34,7 +34,7 @@ export interface Note {
   conflict?: Version | 'gone'
   /** Where a removed note may be now: a new one has the text it had. */
   place?: string
-  /** The note that these words were taken out of, by ID. Its link has to go along if this one still gets another name. */
+  /** The note that these words were taken out of, by ID, until the server has them. Its link has to go along if this one still gets another name. */
   source?: string
   /** When it was put in the trash here. The server hears of it a little later. */
   trashed?: number
@@ -174,7 +174,7 @@ export const sending = (note: Note, hash: string): Note =>
 /** The server took this text. The owner may have written more since. The note
  *  keeps the time it was written, so the list does not change its order. */
 export function accepted(note: Note, hash: string, text: string): Note {
-  const { agent: _agent, sent: _sent, ...rest } = note
+  const { agent: _agent, sent: _sent, source: _source, ...rest } = note
   // Meanwhile the owner was asked about somebody else's words. They are in this text too, so now it is the other version.
   if (note.conflict && note.conflict !== 'gone') return { ...rest, conflict: { hash, text, modified: note.conflict.modified } }
   return withDraft({ ...rest, base: hash, raw: text }, textOf(note))

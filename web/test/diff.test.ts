@@ -55,7 +55,7 @@ test('what is chosen', () => {
   for (const [old, next] of [
     ['a <be> c', 'x\na <be> c\nbe'], ['a <be>', 'a x be|'], ['<Ada>\n- a', 'Ben|\n- a\n- Tell Ada'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['<all> for all', 'all|'], ['<red> apples', 'red| berries, red apples'], ['a\n|b', 'a\n|c\nd'], ['- [ ] <a>\n- b', '- [x] <a>\n- b'], ['<a>\nb', 'a|\na\nb'], ['<a\nb>', 'a\na\nb|'], ['a <b>', 'a b| b'], ['a <be> c', 'a or| c\nto be'],
     ['- <a\n- b>', '- x\n- <a\n- b>'], ['- <a\n- b>', '- a\n- x\n- b|'], ['- Call <Ada\n- b>', '- Phone Ada\n- Email Ada\n- b|'], ['- <a\n- b> c', '- a\n- b| d'], // not the same lines
-    ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], ['## A\n- Pay <30>\n## B\n- Pay 20', '## A\n- Pay 40|\n## B\n- Pay 30'], // a whole line, also as the last one, and never the one below it
+    ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], ['## A\n- Pay <30>\n- Send\n## B\n- Pay 20\n- Send', '## A\n- Pay 40|\n- Send\n## B\n- Pay 30\n- Send'], // a whole line, also as the last one, and never the one below it
   ]) assert.deepEqual(chosenIn(...[next, old].map(text => text.replace(/[<>|]/g, '')) as [string, string], ...place(old) as [number, number]).map(at => Math.min(at, next.replace(/[<>|]/g, '').length)), place(next), old)
 })
 
@@ -102,8 +102,9 @@ test('two changes of one text', () => {
     ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null],
     ['- Call Jo', '- Call Jo\n  mine', '- Call John\n- Call Jo soon', null], ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
     ['- a b\n- c\n- d', '- a\n- c\n- d', '- d\n- c\n- a b', '- d\n- c\n- a'], ['- a b c', '- a c', '- a b c\n  theirs', '- a c\n  theirs'],
-    // Two amounts went up, and one says now what the other one said.
-    ...[['## A', '## B'], ['A:', 'B:']].map(([a, b]) => ['[ ] Pay 30 20', '[x] Pay 30 20', '[ ] Pay 40 30'].map(way => way.replace(/^(...) Pay (\d+) (\d+)/, `${a}\n- $1 Pay $2\n${b}\n- [ ] Pay $3`)).concat(null!) as [string, string, string, null]),
+    // Two amounts went up, and one says now what the other one said, or what the one above it says.
+    ['## A\n- [ ] Pay 9\n- [ ] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [x] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [ ] Pay 9\n## B\n- [ ] Pay 8', null],
+    ...[['## A', '## B'], ['A:', 'B:']].map(([a, b]) => ['[ ] Pay 125 50', '[x] Pay 125 50', '[ ] Pay 200 125'].map(way => way.replace(/^(...) Pay (\d+) (\d+)/, `${a}\n- $1 Pay $2\n${b}\n- [ ] Pay $3`)).concat(null!) as [string, string, string, null]),
     // So nobody is asked in the middle of a word, or in a new task, when something comes below it.
     ['- Eg', '- Eggs\n- b', '- Eg\n  theirs', '- Eggs\n  theirs\n- b'], ['- a\n- [ ] ', '- a\n- [ ] b', '- a\n- [ ] \ntheirs', '- a\n- [ ] b\ntheirs'],
     ['- Eg\n- b', '- Eggs\n- b c\n- b', '- Eg\n- b\n  theirs', '- Eggs\n- b c\n- b\n  theirs'],

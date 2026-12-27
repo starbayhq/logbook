@@ -110,11 +110,7 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   along &&= !isBlank(own)
   const once = known.get(own)! >= 0
   let to = along && once ? only(line => line === own) : -1
-  if (to >= 0) {
-    const beside = (lines: string[], i: number) => [lines.slice(0, i).findLast(line => !isBlank(line)), lines.slice(i + 1).find(line => !isBlank(line))]
-    const [before, after] = beside(was, row), here = (i: number) => { const [a, b] = beside(now, i); return a === before || b === after }
-    return inside(here(to) ? to : reworded(was, now)(row, to).find(here) ?? to)
-  }
+  if (to >= 0) return inside(reworded(was, now)(row, to).sort((a, b) => Math.abs(a - row) - Math.abs(b - row))[0] ?? to)
   // The lines around it that changed in a row begin at from, and at first now.
   const steps = ways(was, now, { pairs: MOST }), after = steps.filter(([kind]) => kind !== '-')
   let i = 0, j = 0, from = 0, first = 0, under: string | undefined
@@ -250,10 +246,11 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
     const there = places(both[1 - n]), deep = depths(lines).map((deep, i) => Math.floor(deep) + (isListLine(unquoted(lines[i]), 0) ? 0.5 : 0)) // a list is below the words above it
     return above(deep, (i, below) => !isBlank(lines[i]) && there.has(unticked(lines[i])) && number(lines[i], below))
   })
-  const before = new Set(old.map((line, i) => number(line, had[i])))
-  const come = Map.groupBy(next.keys(), i => isBlank(next[i]) || before.has(number(next[i], has[i])) ? -1 : has[i])
+  const left = new Map<number, number>(), count = (one: number, by: number) => { const n = left.get(one) ?? 0; left.set(one, n + by); return n }
+  for (const [i, line] of old.entries()) count(number(line, had[i]), 1)
+  const come = Map.groupBy(next.keys(), i => count(number(next[i], has[i]), -1) > 0 || isBlank(next[i]) ? -1 : has[i]) // also a second one that says the same
   return (at, to) => had[at] === has[to] ? [] : (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
-    const [line, now] = [old[at], next[i]].map(unticked), [head, tail] = ends(line, now)
+    const [line, now] = [old[at], next[i]].map(text => unticked(text).replace(/\d+/g, '0')), [head, tail] = ends(line, now)
     return letters(line.slice(0, head) + line.slice(line.length - tail)) * 2 > letters(line)
   })
 }

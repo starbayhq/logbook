@@ -105,9 +105,7 @@
 </dialog>
 
 <style>
-  dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 1px solid transparent; color: var(--text);
-    background: linear-gradient(var(--background) 0 0) padding-box, var(--dawn) border-box var(--background); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.25); }
-  dialog::backdrop { background: rgb(17 24 26 / 0.45); }
+  dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
   .body { padding: 0.75rem 1.25rem 1.25rem; }
   header { display: flex; align-items: center; justify-content: space-between; margin-inline-end: -0.5rem; }
   h1 { font-size: 1.125rem; }

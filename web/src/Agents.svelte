@@ -202,7 +202,6 @@
   .place.move { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
   .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
   .list h2 + p { padding-block: 0 0.375rem; }
-  li { padding: 0.625rem 1.25rem; }
 
   .key { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--line); background: var(--surface); font: 0.875rem/1.65 var(--mono); overflow-wrap: anywhere; user-select: all; }
   .after { margin-top: 0.75rem; }

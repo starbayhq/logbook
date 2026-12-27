@@ -102,7 +102,7 @@
   a { color: inherit; text-decoration: none; }
   .row .title { white-space: normal; overflow-wrap: anywhere; }
   .place { grid-column: 1 / -1; }
-  li { padding-inline-end: 1.25rem; }
+  ul li { padding: 0; padding-inline-end: 1.25rem; }
   li > :is(.may, .actions) { margin-inline-start: 1.25rem; }
   .actions { margin-block: 0.5rem 0.75rem; }
   .row:has(+ .may) { grid-column: 1 / -1; width: auto; margin-inline-end: -1.25rem; }

@@ -555,8 +555,6 @@
   .paint > :global(:last-child::after) { content: " "; } /* room for the caret after a last line break */
   textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0;
     color: transparent; background: none; caret-color: var(--accent); }
-  textarea::selection { color: #fff1d8; background: #486356; }
-  textarea::placeholder { color: var(--secondary); opacity: 1; }
   .native textarea { color: var(--text); }
   .native .paint { visibility: hidden; }
 
@@ -571,8 +569,7 @@
   .paint :global(.md-tag) { color: var(--sea); }
   .paint :global(.md-link) { color: var(--sea); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
   .paint :global(.md-strike), .paint :global(.md-done) { color: var(--secondary); text-decoration: line-through; }
-  .paint :global(.md-front) { color: var(--sea); }
-  .paint :global(.md-answer) { color: var(--sea); }
+  .paint :global(.md-front), .paint :global(.md-answer) { color: var(--sea); }
   .paint :global(.hint) { position: absolute; z-index: 1; margin-inline-start: 2ch; padding: 0 0.5ch; pointer-events: auto; white-space: nowrap;
     font: inherit; color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   @media (hover: hover) { .paint :global(.hint:hover) { color: var(--heading); } }

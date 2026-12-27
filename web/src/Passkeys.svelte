@@ -95,7 +95,3 @@
     {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
   </div>
 {/if}
-
-<style>
-  li { padding: 0.625rem 1.25rem; }
-</style>

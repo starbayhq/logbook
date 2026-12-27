@@ -40,7 +40,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} tabindex="-1" aria-label="Go to a heading" oncancel={event => { event.preventDefault(); close() }} onclick={event => { if (event.target === dialog) close() }}>
+<dialog class="popup" bind:this={dialog} tabindex="-1" aria-label="Go to a heading" oncancel={event => { event.preventDefault(); close() }} onclick={event => { if (event.target === dialog) close() }}>
   <input bind:this={field} bind:value={typed} onkeydown={keys} placeholder="Go to a heading" aria-label="Heading" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
     role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="headings" aria-activedescendant={found.length ? 'heading-' + picked : undefined}>
   <div class="options" id="headings" role="listbox" tabindex="-1" aria-label="Headings">
@@ -52,11 +52,8 @@
 </dialog>
 
 <style>
-  dialog { width: min(30rem, calc(100vw - 1rem)); margin: 4rem auto auto; padding: 0; border: 1px solid transparent; color: var(--text);
-    outline: 0; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
-  dialog::backdrop { background: none; }
+  dialog { width: min(30rem, calc(100vw - 1rem)); margin: 4rem auto auto; }
   input { display: block; width: 100%; height: calc(var(--control) + 0.5rem); padding: 0 1rem; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: none; }
-  input::placeholder { color: var(--secondary); opacity: 1; }
   .options { max-height: max(var(--control) + 0.75rem, min(26rem, 100dvh - 11.5rem)); }
   .options button { padding-inline-start: calc(0.5rem + var(--level) * 1rem); }
   .copy { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: var(--control); padding: 0 1rem; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--secondary); }

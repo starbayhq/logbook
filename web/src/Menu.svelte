@@ -43,7 +43,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class={{ spot }} style:--x={spot && `${spot.x}px`} style:--y={spot && `${spot.y}px`} style:--rows={commands.length} tabindex="-1" oncancel={event => { event.preventDefault(); close() }} onkeydown={keys} onclick={event => { if (event.target === dialog) close() }} aria-label={spot ? `Actions for ${spot.name}` : 'Commands'}>
+<dialog bind:this={dialog} class={{ popup: true, spot }} style:--x={spot && `${spot.x}px`} style:--y={spot && `${spot.y}px`} style:--rows={commands.length} tabindex="-1" oncancel={event => { event.preventDefault(); close() }} onkeydown={keys} onclick={event => { if (event.target === dialog) close() }} aria-label={spot ? `Actions for ${spot.name}` : 'Commands'}>
   {#if spot}<h2>{spot.name}</h2>{/if}
   <div class="all">
     {#each commands as command (command.key)}
@@ -54,9 +54,7 @@
 </dialog>
 
 <style>
-  dialog { width: min(34rem, calc(100vw - 1rem)); margin: auto auto 1.25rem; padding: 0; border: 1px solid transparent; color: var(--text);
-    outline: 0; background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
-  dialog::backdrop { background: none; }
+  dialog { width: min(34rem, calc(100vw - 1rem)); margin: auto auto 1.25rem; }
   .all { display: grid; grid-template-columns: 1fr 1fr; padding: 0.375rem; }
   button { display: flex; align-items: center; gap: 0.75rem; min-height: var(--control); padding: 0 0.625rem; }
   button:focus-visible { background: var(--tint); color: var(--heading); outline-offset: -2px; }

@@ -106,6 +106,14 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toBeFocused()
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
 
+  // Undo goes on where the text only says the same as at first.
+  await newNote(page)
+  await page.keyboard.type('sea')
+  for (const key of ['Control+a', 'Delete', 'x', 'Control+z', 'Control+z']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('sea')
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('') // and it ends where this note began
+
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('brand new')
   await page.keyboard.press('Enter')

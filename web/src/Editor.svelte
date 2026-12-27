@@ -47,6 +47,7 @@
   let shown: string | null | undefined // the note the field has now
   let foreign = false // it was changed from elsewhere since then
   let floor = '' // what it said then
+  let passed = 0 // how often what was typed since then led back to that, up to now
   let stale = '' // how the events begin that would bring back words from before that, anywhere in the text
   const places = new Map<string, { text: string; start: number; end: number; top: number }>()
 
@@ -99,6 +100,7 @@
     field.value = value = next
     foreign = !other
     floor = next
+    passed = 0
     stale = 'history'
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
@@ -371,8 +373,13 @@
   }
 
   function input(event: Event) {
-    const history = (event as InputEvent).inputType?.startsWith('history')
-    stale = history && field.value === floor ? 'historyUndo' : ''
+    const { inputType = '', isComposing } = event as InputEvent, history = inputType.startsWith('history'), undo = inputType === 'historyUndo'
+    if (undo) passed -= Number(passed > 0 && value === floor)
+    else if (field.value === floor && !isComposing) {
+      passed++
+      field.setSelectionRange(field.selectionStart, field.selectionEnd) // the browser begins another step then, so Undo comes by here again
+    }
+    stale = undo && field.value === floor && !passed ? 'historyUndo' : ''
     // Undo would select what the change replaced, and the next letter would take its place.
     if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
     // And Chrome leaves the caret behind the end of the text while something else has the keys, such as the list.

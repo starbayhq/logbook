@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test'
 import { command, expect, field, hold, phone, status, test } from './harbor.ts'
 
-const FILE = 'Projects/Harbor.md', FIRST = '# Harbor\n\nThe ferry leaves at dusk.\n'
+const FILE = 'Projects/Harbor.md', FIRST = '# Harbor\n\nThe ferry leaves at dusk.\n', LOG = 'Logs/2026-12-26-101530.md'
 const history = (page: Page) => page.getByRole('dialog', { name: 'History of Harbor' })
 const rows = (page: Page) => history(page).locator('label')
 const differs = (page: Page) => history(page).getByRole('region', { name: 'What differs' })
 
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
-  harbor.write('Logs/2026-12-26-101530.md', 'A thought\n')
+  harbor.write(LOG, 'A thought')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/' + FILE)
   await command(page, 'y')
@@ -16,7 +16,8 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(history(page)).toContainText('There are no earlier versions yet.')
   await page.keyboard.press('Escape')
 
-  await harbor.use(harbor.agent('pilot'), 'edit', { path: FILE, edits: [{ find: 'at dusk', replace: 'at dawn' }], append: 'Bring a torch.\n' })
+  const pilot = harbor.agent('pilot')
+  await harbor.use(pilot, 'edit', { path: FILE, edits: [{ find: 'at dusk', replace: 'at dawn' }], append: 'Bring a torch.\n' })
   await expect(field(page)).toHaveValue(/torch/)
   const row = page.locator('.row', { hasText: 'Harbor' })
   await expect(row).toContainText('by pilot')
@@ -60,10 +61,31 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await expect(page.locator('.toast')).toContainText('The earlier versions are deleted.')
   await command(page, 'y')
   await expect(rows(page)).toHaveCount(1)
-  await page.goto('/note/Logs/2026-12-26-101530.md')
-  await command(page, 'y')
+  await page.goto('/note/' + LOG)
   const log = page.getByRole('dialog', { name: 'History of A thought' })
-  await expect(log).toContainText('A log has no history.')
+  await expect(status(page)).toHaveText('Synced')
+  await page.keyboard.press('Control+e')
+  for (const word of [' more', ' most']) {
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type(word)
+    await expect(status(page)).toHaveText('Synced')
+    if (word === ' more') {
+      await command(page, 'y')
+      await expect(log).toContainText('A log has no history.')
+      await page.keyboard.press('Escape')
+    }
+    await harbor.use(pilot, 'edit', { path: LOG, append: 'by pilot' })
+    await expect(field(page)).toHaveValue(new RegExp(word + '\\s+by pilot\\s*$'))
+  }
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(', and mine')
+  await expect(status(page)).toHaveText('Synced')
+  await page.keyboard.press('Control+,')
+  await page.getByRole('tab', { name: 'Agents' }).click()
+  await page.getByRole('dialog').locator('.row').first().click()
+  await expect(log.locator('label')).toHaveCount(3) // now, and what the agent replaced
+  await log.getByRole('button', { name: 'Show all of it' }).click()
+  await expect(log.getByRole('region')).toHaveText(/more\s+by pilot\s+most$/)
   await page.keyboard.press('Escape')
   harbor.wire = 'cut'
   await command(page, 'y')

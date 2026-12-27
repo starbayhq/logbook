@@ -48,13 +48,13 @@ type Writer struct {
 // Version is what a note said until another text took its place.
 type Version struct {
 	Writer
-	ID       string `json:"id,omitempty"` // the name of its file
-	Modified int64  `json:"modified"`     // when it was written, in Unix milliseconds
+	ID       string `json:"id,omitempty"`    // the name of its file
+	Modified int64  `json:"modified"`        // when it was written, in Unix milliseconds
+	Until    int64  `json:"until,omitempty"` // when another text took its place
 	Lines    int    `json:"lines"`
 	Hash     string `json:"hash,omitempty"` // empty if there was no note yet
 	Next     string `json:"next,omitempty"` // the hash of what took its place
 	NextBy   Writer `json:"nextBy,omitzero"`
-	kept     time.Time
 }
 
 // writer is who wrote the text with this hash, if the note says that now.
@@ -100,7 +100,7 @@ func (v *Vault) version(p, id string, text *string) (one Version, err error) {
 	if err := json.Unmarshal(z.Extra, &one); err != nil {
 		return Version{}, err
 	}
-	one.ID, one.kept = id, info.ModTime()
+	one.ID, one.Until = id, info.ModTime().UnixMilli()
 	if text != nil {
 		var data []byte
 		data, err = io.ReadAll(io.LimitReader(z, MaxNote+1)) // up to the end, where gzip sees if something is damaged
@@ -140,7 +140,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 	if now == nil || strings.TrimSpace(strings.TrimPrefix(now.Text, "\ufeff")) == "" { // a blank note says nothing either
 		now = &Content{}
 	}
-	since := time.Since(last.kept)
+	since := time.Since(time.UnixMilli(last.Until))
 	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece ||
 		now.Hash == last.Hash && hash == last.Next && by == last.NextBy { // it is kept already, and then the note could not be written
 		return nil
@@ -349,7 +349,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 			span = "2006-01"
 		}
 		span = at.Format(span) + fmt.Sprint(one.Writer)
-		if last[span] != "" && now.Sub(one.kept) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
+		if last[span] != "" && now.Sub(time.UnixMilli(one.Until)) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
 			var text string
 			if _, bad := v.version(p, last[span], &text); bad == nil { // or this one has to stay in its place
 				err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))

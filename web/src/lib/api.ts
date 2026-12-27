@@ -135,9 +135,9 @@ export const read = (vault: string, paths: string[]) =>
   change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths })
 export const save = (vault: string, path: string, base: string, text: string) =>
   change<Listed & { step?: string }>(vault, '/api/save', { path, base, text })
-/** What a note said from then on. The first of them is what it says now, and has no ID. If neither is set, nobody
- *  knows who wrote it. */
-export interface Past { id?: string; modified: number; lines: number; owner?: boolean; agent?: string }
+/** What a note said from then on, and until when. The first of them is what it says now, and has no ID. If neither is
+ *  set, nobody knows who wrote it. */
+export interface Past { id?: string; modified: number; until?: number; lines: number; owner?: boolean; agent?: string }
 export const versions = async (vault: string, path: string) => (await change<{ versions: Past[] }>(vault, '/api/history', { path })).versions
 /** With a base, the note says it again, if it still has that hash. */
 export const version = async (vault: string, path: string, id: string, base?: string) => (await change<{ text: string }>(vault, '/api/history', { path, id, base })).text

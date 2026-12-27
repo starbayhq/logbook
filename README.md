@@ -156,8 +156,8 @@ said before: when, who wrote it, and what differs from now. **As it was** means 
 Logbook does not know who wrote it, and what another program changed can count as yours.
 One press brings a version back. This needs a connection. A password that you took out
 of a note is still in there until you press **Delete earlier versions**. Your backups
-keep it. Agents cannot read or change any of it. Logs have no history, as they change all
-the time. Only what an agent replaces in one is kept.
+keep it. Agents cannot read or change any of it. Logs change all the time, so what you
+write in them leaves no versions. Only what an agent replaces there is kept.
 
 Put `#tag` anywhere to tag a note, after a space and not in code. A number is no tag,
 and neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
@@ -243,13 +243,15 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   and passkeys have to be added again.
 - **The history** is what each note said before it changed. While you write, Logbook keeps
   a version every 10 minutes, and always before a longer piece disappears or an earlier
-  version comes back. Every change by an agent has a version of its own. The notes in
-  `Logs/` have only those. Everything stays for 7 days, then the last version of each day,
-  and after 30 days the last one of each month, for you and for each agent by itself. What
-  you wrote and an agent replaced stays for good. The versions are gzip files in
-  `history/` in the state folder. They go along when a note moves in Logbook, also to the
-  trash and back. What another program replaces is not kept. When one moves or deletes a
-  note, its history stays at the old place for 30 days, in case that note comes back.
+  version comes back. Every change by an agent has a version of its own. In the notes right
+  in `Logs/`, your own writing leaves none, only an agent's change and bringing a version
+  back do. With `--entries .` that goes for all notes outside folders. Everything stays for
+  7 days, then the last version of each day, and after 30 days the last one of each month,
+  for you and for each agent by itself. What you wrote and an agent replaced stays for good.
+  The versions are gzip files in `history/` in the state folder. They go along when a note
+  moves in Logbook, also to the trash and back. What another program replaces is not kept.
+  When one moves or deletes a note, its history stays at the old place for 30 days, in case
+  that note comes back.
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.

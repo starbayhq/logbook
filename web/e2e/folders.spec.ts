@@ -186,11 +186,15 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   expect(harbor.files()).toContain('People/Crew.md')
 
   // Among the logs there are only logs.
+  await page.clock.install()
+  await page.reload()
   await page.getByRole('button', { name: /^Logs \d/ }).click()
   await expect(page.locator('nav h2')).toHaveText(['Today'])
+  await page.clock.fastForward('24:00:00') // the window stays open overnight
+  await expect(page.locator('nav h2')).toHaveText(['Yesterday'])
   await page.locator('.row').click({ button: 'right' })
   await page.keyboard.press('u')
-  await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Today'])
+  await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Yesterday'])
   await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
 
   const unpinBeds = async () => {

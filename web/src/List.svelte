@@ -28,8 +28,11 @@
     return one
   }
 
+  let today = $state(new Date().toDateString()) // the window can stay open for days
+  $effect(() => { const timer = setInterval(() => { today = new Date().toDateString() }, 60_000); return () => clearInterval(timer) })
+
   const rows = $derived.by(() => {
-    const now = new Date(), room = few ? 60 : 0 // letters, in three lines
+    const now = new Date(today), room = few ? 60 : 0 // letters, in three lines
     const { pins, close } = app
     let last = ''
     return pins.concat(app.list, close).slice(0, limit).map((note, i) => {

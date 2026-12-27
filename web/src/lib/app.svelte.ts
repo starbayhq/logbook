@@ -317,8 +317,7 @@ export class App {
       } else if (ids.includes(id)) {
         const { page = now } = this
         // Its words came in between those that are being written, and may be out of sight.
-        if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast?.act && !this.#sheet.told) {
-          this.#sheet.told = true
+        if (now.agent && now.base !== page.base && now.draft !== null && !page.conflict && !this.quick && !this.toast?.act) {
           const { modified } = this.store.notes.get(id)! // what is being typed is later
           this.say(`${now.agent} wrote in this note too.`, 'See what changed', () => {
             const note = this.store.note(id)
@@ -441,7 +440,7 @@ export class App {
   }
 
   /** A file can take longer to read than the owner stays on a page. A blank one gets its id with the first words. */
-  #sheet: { id: string | null; told?: boolean } = { id: null }
+  #sheet: { id: string | null } = { id: null }
 
   #show(id: string | null, atPin = false) {
     if (this.open && this.reading) this.#places.set(this.open, this.depth())

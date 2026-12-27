@@ -2,7 +2,7 @@
 // thousands of notes, to look through all of them once takes a moment, and after that only what changed.
 import { named } from './files.ts'
 import { textOf, titleOf, type Note } from './model.ts'
-import { changeLinks, last, meant } from './rename.ts'
+import { changeLinks, hasPins, last, meant } from './rename.ts'
 import { bare, linked, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
 
 interface Link { /** As it is written. */ target: string; name: string; line: string }
@@ -42,7 +42,7 @@ export function linkedFrom(path: string, notes: Note[]) {
   }
 }
 
-/** Latest first, each with its first link there. Pause only before a note we have yet to read. */
+/** Latest first, each with its first link there. A pin is none of them. Pause only before a note we have yet to read. */
 function* look(path: string, notes: Note[]): Generator<void, From[]> {
   const name = last(path)
   const some: Note[] = []
@@ -52,7 +52,7 @@ function* look(path: string, notes: Note[]): Generator<void, From[]> {
       yield
       maybe.set(note, names = [...new Set(named(textOf(note)).map(last))])
     }
-    if (names.includes(name) && note.path !== path) some.push(note)
+    if (names.includes(name) && note.path !== path && !hasPins(note)) some.push(note)
   }
   if (!some.length) return []
   const called = notes.filter(note => bare(note.path).endsWith(name) && last(note.path) === name) // a link can mean only these

@@ -599,7 +599,7 @@ export class App {
     const { counts } = this
     if (!this.loaded) return null
     if (this.#from?.path === path && this.#from.counts === counts) return this.#from.found
-    const look = linkedFrom(path, this.#all().filter(note => !hasPins(note)))
+    const look = linkedFrom(path, this.#all())
     const found = look(2)
     if (found) this.#from = { path, counts, found }
     else if (!this.#looking) {

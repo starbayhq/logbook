@@ -16,7 +16,7 @@ ones no note uses, passkeys, saving pages from the browser and from Android's
 share menu, and agents over MCP, which also look at pictures, read PDFs and add
 files, but cannot fill the disk. One note tells all of them what they should
 know, and only you can change it. The app shows what they changed in the others.
-One press brings back any earlier version of a note.
+One press brings back an earlier version of a note.
 
 Still to do:
 

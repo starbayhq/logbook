@@ -142,7 +142,8 @@ box here or press the words to go to that line in the note. A task you tick
 stays crossed out until you close the list.
 
 Under a note is what it is **linked from**: every other note with a link to it, the
-latest first, with the line that has the link. A click leads to that line.
+latest first, with the line that has the link. A click leads to that line. Pins do not
+count.
 
 A note that an agent wrote last says so in the list and above the note, such as **by
 pilot**. Press the words above the note to see what agents changed since you wrote in it.
@@ -240,12 +241,13 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   and passkeys have to be added again.
 - **The history** is what each note said before it changed. While you write, Logbook keeps
   a version every 10 minutes, and always before a longer piece disappears or an earlier
-  version comes back. Every change by an agent has a version of its own. Everything stays
-  for 7 days, then the last version of each day, and after 30 days the last one of each
-  month. What you wrote and an agent replaced stays for good. The versions are gzip files in
-  `history/` in the state folder. They go along when a note moves in Logbook, also to the
-  trash and back. What another program replaces is not kept. When one moves or deletes a
-  note, its history stays at the old place for 30 days, in case that note comes back.
+  version comes back. Every change by an agent has a version of its own. Everything
+  stays for 7 days, then the last version of each day, and after 30 days the last one of
+  each month, for you and for each agent by itself. What you wrote and an agent replaced
+  stays for good. The versions are gzip files in `history/` in the state folder. They go
+  along when a note moves in Logbook, also to the trash and back. What another program
+  replaces is not kept. When one moves or deletes a note, its history stays at the old
+  place for 30 days, in case that note comes back.
 - **Each device** has a full copy of the notes in the browser's storage. Every
   letter is saved there first, then sent. On a new device the note you open
   comes first, then the newest ones, and the rest while you read and write.

@@ -21,11 +21,13 @@ test('the notes that lead to a note, the latest first', () => {
     note('Projects/Crew.md', 'We are [[Crew]], see [[#Names]].\n'), note('Letters/Crew.md', 'Not [[Letters/Crew]] itself.\n'),
     note('Projects/a.md', '[[Crew]]\n'), note('Letters/b.md', '[[Crew]]\n'), note('c.md', 'x\n\n- ![[projects/crew#Names|them]]\n'),
     note('Logs/d.md', 'the [team](../Projects/Crew.md#Names)\n'), note('e.md', '[x]: <Projects/Crew.md>\n'), note('f.md', '| a |\n| - |\n| [[Projects/Crew\\|us]] |\n'),
-    note('g.md', '`[[Projects/Crew]]`\n\n```\n[[Projects/Crew]]\n```\n'), note('h.md', 'Projects/Crew, [[Crewman]] and [[Nobody/Crew]]\n'), note('i.md', '---\nup: "[[Projects/Crew]]"\n---\n'),
+    note('g.md', '`[[Projects/Crew]]`\n\n```\n[[Projects/Crew]]\n```\n'), note('h.md', 'Projects/Crew, [[Crewman]] and [[Nobody/Crew]], [[Pinned]]\n'), note('i.md', '---\nup: "[[Projects/Crew]]"\n---\n'),
+    note('Pinned.md', '- [[Projects/Crew]]\n'), note('Old/Pinned.md'),
   ]
   assert.deepEqual(paths('Projects/Crew.md', all), ['f.md', 'e.md', 'Logs/d.md', 'c.md', 'Projects/a.md'])
   assert.deepEqual(paths('Letters/Crew.md', all), ['Letters/b.md'])
   assert.deepEqual(paths('Projects/a.md', all), [])
+  assert.deepEqual(paths('Old/Pinned.md', all), []) // that link means the one with the pins
 })
 
 test('the app and agents see the same links', () => {

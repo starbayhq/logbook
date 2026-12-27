@@ -128,11 +128,22 @@ export function lastOf(note: Named): string {
   return name
 }
 
+/** The end of a path that has a folder. */
+const ending = (path: string) => bare(path).split('/').slice(-2).join('/')
+const endings = new WeakMap<Named[], Map<string, any[]>>()
+
 /** linked for all links in a text, up to a limit. An agent could write thousands of them with a name that
- *  thousands of notes have. */
+ *  thousands of notes have. If a link says the folder too, it can mean only a few of them. */
 export function limited(): typeof linked {
   let room = 500_000
-  return (target, from, notes) => (room -= notes.length) < 0 ? undefined : linked(target, from, notes)
+  return (target, from, notes) => {
+    const name = target.replace(/#.*/, '').trim().replace(/^(?:\.{0,2}\/)+/, '')
+    if (name.includes('/')) {
+      if (!endings.has(notes)) endings.set(notes, Map.groupBy(notes, note => ending(note.path)))
+      notes = endings.get(notes)!.get(ending(name)) ?? []
+    }
+    return (room -= notes.length) < 0 ? undefined : linked(target, from, notes)
+  }
 }
 
 /** Tells whether a link in a text leads to the note at path. Notes are all of them. */

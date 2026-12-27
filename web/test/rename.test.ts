@@ -230,9 +230,12 @@ test('nobody can hold the app up with backticks, or with links to notes that hav
   for (let i = 1; line.length < 200_000; i++) line += '`'.repeat(i) + 'a'
   const lines = ('\n' + line.slice(0, 5000)).repeat(380), start = process.cpuUsage()
   assert.equal(changeLinks(line + lines + ' [[a]]', () => 'b'), line + lines + ' [[b]]')
-  const same = Array.from({ length: 5000 }, (_, i) => ({ path: `F${i}/a.md` })), links = Array.from({ length: 20_000 }, (_, i) => `[[G${i}/a]]`).join('\n')
-  assert.equal(leadsTo('F1/a.md', same)(links, 'b.md'), false)
-  assert.equal(relinker(same, 'F1/a.md', 'F1/c.md')(links, 'b.md'), links)
+  const same = Array.from({ length: 5000 }, (_, i) => ({ path: `F${i}/x/a.md` })), links = Array.from({ length: 20_000 }, (_, i) => `[[G${i}/x/a]]`).join('\n')
+  assert.equal(leadsTo('F1/x/a.md', same)(links, 'b.md'), false)
+  assert.equal(relinker(same, 'F1/x/a.md', 'F1/c.md')(links, 'b.md'), links)
+  const plans = Array.from({ length: 1000 }, (_, i) => ({ path: `F${i}/Plan.md` })), index = plans.map(({ path }) => `[x](./${path})`).join('\n') // this is no attack
+  assert.equal(leadsTo('F999/Plan.md', plans)(index, 'b.md'), true)
+  assert.equal(relinker(plans, 'F999/Plan.md', 'F999/Old.md')(index, 'b.md'), index.replace('./F999/Plan', 'F999/Old'))
   assert.ok(process.cpuUsage(start).user < 2_000_000)
   assert.equal(changeLinks('`[[a]]` ``[[a]] ` `` [[a]] ```[[a]]``', () => 'b'), '`[[a]]` ``[[a]] ` `` [[b]] ```[[b]]``')
 })

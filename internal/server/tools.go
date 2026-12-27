@@ -515,7 +515,7 @@ func (d *desk) search(in struct {
 		vault.Note
 		words, about, rank int
 	}
-	near = near && len(tags) == 0 && len(words) >= 3
+	near = near && len(tags) == 0 && len(words) > 1
 	logs := d.vault.Logs()
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
@@ -556,7 +556,7 @@ func (d *desk) search(in struct {
 	}
 	best := len(words)
 	if near { // the most that any note has, but one word of many says nothing
-		best = max(2, (len(words)+2)/3)
+		best = max(min(2, len(words)-1), (len(words)+2)/3)
 		for _, one := range hits {
 			best = max(best, one.words)
 		}
@@ -582,7 +582,7 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "Empty folders: %s\n", inQuotes(strings.Join(empty, ", ")))
 	}
 	if best < len(words) && len(hits) > 0 {
-		fmt.Fprintf(&out, "No note has all %d words. With %d of them: ", len(words), best)
+		fmt.Fprintf(&out, "No note has all the words. With %d of them: ", best)
 	}
 	switch {
 	case total == 0 && len(words) > 1:

@@ -92,7 +92,7 @@ export function placeIn(next: string, old: string, at: number): number {
 
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
  *  ones beside them could be meant as well. Low and high are how far that goes. */
-interface Part { from: number; to: number; low: number; high: number; lines: string[]; /** Those that came or went, each with what it is below. */ said: Set<string> }
+interface Part { from: number; to: number; low: number; high: number; lines: string[]; /** Those that came or went, each with what it is below. */ said: Set<string>; /** One that was here is at another place now. */ moved?: boolean }
 
 function changes(old: string[], next: string[]): Part[] {
   const all: Part[] = [], was: string[] = []
@@ -106,7 +106,9 @@ function changes(old: string[], next: string[]): Part[] {
     if (kind === '-') all.at(-1)!.to = all.at(-1)!.high = at
     last = kind
   }
+  const came = new Map(all.flatMap(one => one.lines.map(line => [unticked(line), one] as const)))
   all.forEach((one, n) => {
+    one.moved = old.slice(one.from, one.to).some(line => !isBlank(line) && (came.get(unticked(line)) ?? one) !== one)
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
     const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
@@ -131,8 +133,8 @@ const isDetail = (line = '') => /^\s+\S/.test(line)
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
 const fits = (lines: string[], above: string[], own = depth(begins(lines))) => !above.some(line => !isBlank(line) && depth(line) < own)
 
-/** Whether something new would come below other words than it was written for, as the line above went, moved in or got company. */
-const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && shape(other.lines) !== shape(lines.slice(other.from, other.to)) &&
+/** Whether something new would come below other words than it was written for, as the line above went, moved or got company. */
+const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && (other.moved || shape(other.lines) !== shape(lines.slice(other.from, other.to))) &&
   (isDetail(begins(one.lines)) || one.lines.length > one.to - one.from && !fits(one.lines, [...lines.slice(other.from, other.to), ...other.lines]))
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */

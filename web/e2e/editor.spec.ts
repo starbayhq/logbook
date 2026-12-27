@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
@@ -1321,7 +1321,9 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
 
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {
   const path = 'Home.md', text = '- [ ] Call Sam\r\n' + 'Paint the porch.\r\n'.repeat(80) + '\r\n- [ ] Order the lamps\r\n'
+  harbor.write('Wide.md', '|a'.repeat(400) + '|\n' + '|-'.repeat(400) + '|\n' + '|\n'.repeat(300) + '\n- [ ] Far away\n') // too much for a page
   harbor.write('Boxes.md', '- [ ] Pack\n'.repeat(150))
+  for (const [i, name] of ['Wide.md', 'Boxes.md'].entries()) utimesSync(join(harbor.notes, name), i, i)
   harbor.write(path, text)
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
   const laptop = await harbor.device()
@@ -1348,8 +1350,12 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
     await open()
   }
   const all = dialog.getByRole('checkbox')
-  await expect(all).toHaveCount(102) // of a long note only the first ones, until somebody goes there
-  await all.last().scrollIntoViewIfNeeded()
-  await expect(all).toHaveCount(152)
+  for (const count of [102, 152]) { // of a long note only the first ones, until somebody goes there
+    await expect(all).toHaveCount(count)
+    await all.last().scrollIntoViewIfNeeded()
+  }
+  await dialog.getByRole('button', { name: 'Far away' }).click()
+  await expect(field(page)).toBeFocused()
+  expect(await field(page).evaluate((node: HTMLTextAreaElement) => node.value.slice(node.selectionStart))).toBe('- [ ] Far away')
   expect(laptop.problems).toEqual([])
 })

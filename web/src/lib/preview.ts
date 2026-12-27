@@ -30,11 +30,9 @@ const MANY = 100_000
 let until = 0
 let latest = 0
 let parts = 0
-/** Whether that happened to the last note. */
-let cut = false
 const late = (level: 'block' | 'inline'): TokenizerExtension => ({
   name: 'late-' + level, level,
-  tokenizer: raw => (cut ||= ++parts > MANY || performance.now() > Math.min(until, latest)) ? { type: 'text', raw, text: raw } : undefined,
+  tokenizer: raw => ++parts > MANY || performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
 })
 /** How many of the first cells in the row of a table have words. */
 const cells = (row: string, wide?: number) => row.replace(/^\s*\|/, '').split(/(?<!\\)(?:\\\\)*\|/, wide).filter(cell => !isBlank(cell)).length
@@ -274,10 +272,9 @@ function read(text: string, path: string, around: Around, number = 0, section = 
 
 const PLACE = /[\ufdd0\ufdd1]/g
 
-/** The note as HTML. Each box that can be ticked knows where its line starts.
- *  Until the end that place stands behind the box, between two characters that
- *  mean nothing in any text. */
-export function render(text: string, path: string, around: Around): string {
+/** The note as HTML. Behind each box that can be ticked is where its line starts,
+ *  between two characters that mean nothing in any text. */
+function drawn(text: string, path: string, around: Around): string {
   let placed = ''
   let last = 0
   text = text.replace(PLACE, '\ufffd')
@@ -293,20 +290,21 @@ export function render(text: string, path: string, around: Around): string {
   until = performance.now() + 1000
   latest = until + 9000
   parts = added = 0
-  cut = false
   try {
     page = read(placed.slice(top), path, around)
   } catch { // thousands of quotes in each other are too deep
-    cut = true
-    page = `<pre>${esc(text.slice(top))}</pre>`
+    page = `<pre>${esc(placed.slice(top))}</pre>`
   }
-  return (front ? `<pre class="front">${esc(front)}</pre>` : '') +
-    page.replace(/disabled aria-label="([^"]*)"> \ufdd0(\d+)\ufdd1/g, 'data-at="$2" aria-label="$1">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
+  return (front ? `<pre class="front">${esc(front)}</pre>` : '') + page
 }
+
+/** Now each box knows its place itself. */
+export const render = (text: string, path: string, around: Around) => drawn(text, path, around)
+  .replace(/disabled aria-label="([^"]*)"> \ufdd0(\d+)\ufdd1/g, 'data-at="$2" aria-label="$1">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
 
 export interface TaskGroup { note: Note; text: string; rows: { at: number; box: number; html: string }[] }
 
-/** Only boxes the reader can tick. An embedded note has its own place in the list.
+/** Only boxes the reader can tick, or could if the page did not end before them. An embedded note has its own place in the list.
  *  They come one note at a time, so even a large notebook opens at once. A note can take a
  *  while and have none of them, so it comes without rows then. */
 export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
@@ -314,16 +312,10 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
   const order = new Map(pins.map(({ id }, i) => [id, i]))
   for (const note of notes.sort((a, b) => (order.get(a.id) ?? pins.length) - (order.get(b.id) ?? pins.length) || b.modified - a.modified)) {
     if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
-    const text = textOf(note)
-    const page = render(text, note.path, around)
-    const row = (at: number, html: string) => ({ at, box: text.indexOf('[', at) + 1, html: html.trim() || 'Untitled task' })
-    const rows = Array.from(page.matchAll(/<input type="checkbox" data-at="(\d+)" aria-label="[^"]*">([^]*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b)/g), ([, at, words]) =>
-      row(Number(at), words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '')))
-    const known = new Set(rows.map(one => one.at))
-    if (cut) for (const at of tasks(text)) { // the page has no boxes from there on, but the tasks are still open
-      const [line] = text.slice(text.indexOf('[', at)).split('\n', 1)
-      if (line.startsWith('[ ]') && !known.has(at)) rows.push(row(at, esc(line.slice(3))))
-    }
-    yield { note, text, rows: rows.sort((a, b) => a.at - b.at) }
+    const text = textOf(note), page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
+    const rows = Array.from(page.matchAll(/(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm), ([, at, words]) => ({
+      at: Number(at), box: text.indexOf('[', Number(at)) + 1, html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim() || 'Untitled task',
+    }))
+    yield { note, text, rows }
   }
 }

@@ -174,8 +174,11 @@
       const there = heading(page, goal)
       if (there) go(there)
       else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
-    } else if (typeof goal === 'number') page.querySelector<HTMLElement>(`[data-at="${goal}"]`)?.focus()
-    else show(goal)
+    } else if (typeof goal === 'number') {
+      const box = page.querySelector<HTMLElement>(`[data-at="${goal}"]`)
+      if (box) box.focus()
+      else onedit(goal, page.getBoundingClientRect().top + page.clientHeight / 4) // the note is so long that the page ends before it
+    } else show(goal)
   }
 
   /** The heading comes to the top, and Tab goes on from there. */

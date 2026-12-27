@@ -200,6 +200,19 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	if _, err := v.Save("P/a.md", hashOf([]byte("mine")), "other"); !errors.Is(err, syscall.ENOSPC) || get(t, dir, "P/a.md") != "mine" {
 		t.Fatal(err)
 	}
+	link = before
+	// If only the note finds no room, trying it again leaves no more copies of it.
+	swapped := swap
+	swap = func(*os.File, string, string) error { return syscall.ENOSPC }
+	for range 3 {
+		if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("mine")), "other"); !errors.Is(err, syscall.ENOSPC) {
+			t.Fatal(err)
+		}
+	}
+	swap = swapped
+	if ids, _ := v.versions("P/a.md"); len(ids) != 1 {
+		t.Fatal(ids)
+	}
 	full(onItsWay)
 	if _, err := v.Save("P/a.md", hashOf([]byte("mine")), "other"); err != nil {
 		t.Fatal(err)
@@ -218,11 +231,13 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 		if err := os.Rename(filepath.Join(dir, step[0]), filepath.Join(dir, step[1])); err != nil {
 			t.Fatal(err)
 		}
-		if i == 0 {
+		if i == 0 { // it starts again, also while the history cannot be written
+			os.Chmod(filepath.Join(v.past.Dir(), "P"), 0o500)
 			var err error
 			if v, err = Open(dir, "Logs", v.past.Dir()); err != nil {
 				t.Fatal(err)
 			}
+			os.Chmod(filepath.Join(v.past.Dir(), "P"), 0o700)
 		}
 		if got := said(t, v, step[2]); !slices.Equal(got, []string{"owner: now", ": mine"}) {
 			t.Fatalf("%q", got)

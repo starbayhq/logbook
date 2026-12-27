@@ -218,9 +218,7 @@ func Open(dir, logs, history string) (*Vault, error) {
 		return nil, err
 	}
 	v.past.removeTemps()
-	if err := v.follow(); err != nil { // the last server may have stopped in the middle of a move
-		return nil, err
-	}
+	v.follow() // the last server may have stopped in the middle of a move. On a full disk, every change tries it again.
 	v.removeTemps()
 	return v, nil
 }

@@ -138,7 +138,8 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 		now = &Content{}
 	}
 	since := time.Since(last.kept)
-	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece {
+	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece ||
+		now.Hash == last.Hash && hash == last.Next && by == last.NextBy { // it is kept already, and then the note could not be written
 		return nil
 	}
 	head, err := json.Marshal(Version{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash, Next: hash, NextBy: by})

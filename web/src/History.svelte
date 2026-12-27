@@ -1,6 +1,7 @@
 <!-- What the open note said before. On a phone, first all versions and then the one that was chosen. -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import type { Past } from './lib/api.ts'
   import { why, type App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
@@ -16,7 +17,7 @@
   let { app, at, onclose }: { app: App; at?: number; onclose: () => void } = $props()
   const note = untrack(() => app.page!)
   const work = new Work(untrack(() => app))
-  const wide = matchMedia('(width >= 40em)')
+  const wide = new MediaQuery('width >= 40em')
   const was = new Left()
   const PAGE = 100
   let limit = $state(PAGE)
@@ -38,7 +39,7 @@
     then = now
     const older = at ? found.filter(one => one.until! <= at) : found.slice(1)
     const first = at && older.find(one => !one.agent) || older[0] // what the agent took away, and not only its last step
-    if (first && (at || wide.matches)) {
+    if (first && (at || wide.current)) {
       chosen = first.id!
       limit += found.indexOf(first)
     }
@@ -56,7 +57,7 @@
 
   function back(event: Event) {
     event.preventDefault()
-    if (shown && !wide.matches) {
+    if (shown && !wide.current) {
       const row = dialog.querySelector<HTMLElement>(':checked')
       chosen = ''
       void tick().then(() => row?.focus())
@@ -106,7 +107,7 @@
     {:else if rows.length}<p><button class="link" {@attach was.back('forget')} onclick={() => leaving = true}>Delete earlier versions…</button></p>{/if}
   </div>
   {#if shown}
-    <section {@attach node => { if (!wide.matches) node.querySelector<HTMLElement>('.raw')?.focus() }}>
+    <section {@attach node => { if (!wide.current && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.raw')?.focus() }}>
       <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}. Bringing it back undoes every change since then.{#if !whole}<br>− This version · + The note now{/if}</p>
       {#if whole}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
@@ -138,7 +139,7 @@
   label span { margin-inline-end: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
   .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
   section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
-  section :global(.raw) { flex: 1 0 min(10rem, 40dvh); }
+  section :global(.raw) { flex: 1 0 min(5rem, 20dvh); }
   strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
   @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
   @media (width < 40em) {

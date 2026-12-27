@@ -74,6 +74,9 @@ test('a link that other apps can follow stays one', () => {
   // In every app, Crew.md is the one in the same folder, and not the one at the top.
   assert.equal(linked('Crew.md', 'Letters/Ines.md', notes)?.path, 'Letters/Crew.md')
   assert.equal(linked('../Crew.md', 'Letters/Ines.md', notes)?.path, 'Crew.md')
+  // Thousands of links with a long way would take all the memory, and no note can have that much.
+  const deep = 'd/'.repeat(1000)
+  assert.ok(relinker(['Crew.md', 'Home.md'].map(name => ({ path: deep + name })), deep + 'Home.md', 'Home.md')('[x](Crew.md)'.repeat(20_000), deep + 'Home.md').length < 3 << 20)
 })
 
 test('the shortest form that leads there', () => {

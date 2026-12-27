@@ -217,9 +217,11 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   return (text, path, before) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
     const lead = limited()
+    let room = 2 << 20 // for new links. No note can have more, and thousands with a long path would take all the memory
     return changeLinks(text, (target, plain, line) => {
+      if (room < 0) return target
       const [said, part] = cut(target)
-      const write = (to: string) => (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part
+      const write = (to: string) => { room -= to.length; return (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part }
       const name = named(said, plain)
       const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path

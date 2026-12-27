@@ -64,7 +64,8 @@
 
 {#if all}
   <p role="status">{rows.length.toLocaleString()} {rows.length === 1 ? 'file' : 'files'}{unused ? ' that no note uses' : ''}, {sizeName(rows.reduce((sum, one) => sum + one.size, 0))}.
-    {#if unused && skipped}Logbook could not read {skipped === 1 ? 'one note or folder' : `${skipped} notes or folders`}, which may use some of them.{/if}</p>
+    {#if unused && skipped}Logbook could not read {skipped === 1 ? 'one note or folder' : `${skipped} notes or folders`}, which may use some of them.{/if}
+    {#if unused && all.some(({ path }) => /\.canvas$/i.test(path))}A canvas may use some of them too.{/if}</p>
   <div class="choices" role="radiogroup" aria-label="Which files">
     {#each [[false, 'All files'], [true, 'Not used']] as const as [value, label]}
       <label><input type="radio" name="unused" checked={unused === value} onchange={() => filter(value)}><span>{label}</span></label>

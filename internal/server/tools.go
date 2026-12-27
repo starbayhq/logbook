@@ -1282,7 +1282,9 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 func outline(lines []string) string {
 	var names []string
 	for _, part := range titles(lines) {
-		names = append(names, part[2])
+		if names = append(names, part[2]); len(names) > 100 {
+			break // few shows no more
+		}
 	}
 	if len(names) == 0 {
 		return "The note has no headings."

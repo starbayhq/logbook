@@ -141,7 +141,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 		now = &Content{}
 	}
 	since := time.Since(time.UnixMilli(last.Until))
-	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && gone(now.Text, next) < piece ||
+	if !back && by.Owner && last.NextBy.Owner && since >= 0 && since < pause && (now.Hash == last.Hash || gone(now.Text, next) < piece) ||
 		now.Hash == last.Hash && hash == last.Next && by == last.NextBy { // it is kept already, and then the note could not be written
 		return nil
 	}

@@ -216,14 +216,20 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	// If only the note finds no room, trying it again leaves no more copies of it.
 	swapped := swap
 	swap = func(*os.File, string, string) error { return syscall.ENOSPC }
-	for range 3 {
-		if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("mine")), "other"); !errors.Is(err, syscall.ENOSPC) {
-			t.Fatal(err)
+	long := strings.Repeat("long ", 20)
+	put(t, dir, "P/long.md", long)
+	for i := range 3 {
+		_, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("mine")), "other")
+		_, bad := v.Save("P/long.md", hashOf([]byte(long)), fmt.Sprint(i)) // the owner goes on typing
+		if !errors.Is(err, syscall.ENOSPC) || !errors.Is(bad, syscall.ENOSPC) {
+			t.Fatal(err, bad)
 		}
 	}
 	swap = swapped
-	if ids, _ := v.versions("P/a.md"); len(ids) != 1 {
-		t.Fatal(ids)
+	for _, p := range []string{"P/a.md", "P/long.md"} {
+		if ids, _ := v.versions(p); len(ids) != 1 {
+			t.Fatal(p, ids)
+		}
 	}
 	full(onItsWay)
 	if _, err := v.Save("P/a.md", hashOf([]byte("mine")), "other"); err != nil {

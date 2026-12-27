@@ -99,10 +99,11 @@ func TestLinkedFromInParts(t *testing.T) {
 // The app does the same for the owner, see web/test/rename.test.ts.
 func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 	c := start(t, map[string]string{
-		"Pinned.md": "- [[Boat/Crew]]\n- [[Plan]]\n", "Plan.md": "", "Far/Rig.md": "", "Boat/a.md": "[[Rig]]", forAgents: "Ask [[Crew]] first.",
+		"Pinned.md": "- [[Boat/Crew]]\n- [[Plan]]\n", "Plan.md": "", "Far/Rig.md": "", "Boat/a.md": "[[Rig]] ![[pier.png]]", forAgents: "Ask [[Crew]] first.",
 		"Home.md":      "\ufeff[[Crew]], [[Boat/Crew#Names\\|us]] and [them](Boat/Crew.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
 		"Boat/Crew.md": "![](map.png) ![[map.png|300]] [plan](<the plan.pdf> \"x\") [me](Crew.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: map.png \"Map\"\n[^1]: map.png\n",
 		"Boat/map.png": "", "map.png": "", "C#/go.md": "", "Boat/the plan.pdf": "", "Ship/the plan.pdf": "", "Boat/a%20b.png": "", "Boat/a b.png": "",
+		"Rio/cafes/pier.png": "", "Rio café/pier.png": "",
 	}).agent(Agent{})
 	for _, to := range []string{"Boat/Crew #2.md", "Boat #1/Crew.md"} {
 		c.refused("No link can lead to", "move", m{"from": "Boat/Crew.md", "to": to})
@@ -119,9 +120,12 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 		{"Boat", "Old/Boat", " Links were updated in Ship/9\u202fAM: team (2).md.", map[string]string{
 			"Ship/9\u202fAM: team (2).md": "![](../Old/Boat/map.png) ![[Boat/map.png|300]] [plan](<../Old/Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Old/Boat/map.png \"Map\"\n[^1]: map.png\n",
 		}},
+		{"Rio café", "Café", " Links were updated in Old/Boat/a.md.", map[string]string{
+			"Old/Boat/a.md": "[[Rig]] ![[Rio/cafes/pier.png]]", // both had as many bytes, and this folder came first
+		}},
 		{"Old/Boat/a.md", "C#/a.md", "", nil}, // the owner has this folder
 		{"Plan.md", "Rig.md", " Links were updated in C#/a.md, Pinned.md, Ship/9\u202fAM: team (2).md.", map[string]string{
-			"C#/a.md": "[[Far/Rig]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
+			"C#/a.md": "[[Far/Rig]] ![[Rio/cafes/pier.png]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
 		}},
 	} {
 		if got := c.do("move", m{"from": one.from, "to": one.to}); got != "Moved to "+one.to+"."+one.said {

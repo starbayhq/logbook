@@ -258,8 +258,12 @@ func under(dir, name string) string {
 // For backlinks only notes with the target's name can matter. If there are other
 // files among the notes, a link leads to them as Find in internal/vault does.
 func noteLinks(notes []vault.Note, target string) func(from string) func(name string) string {
-	// The app compares both lengths and letters as UTF-16.
+	// The app compares both lengths and letters as UTF-16. Of files, Find in vault.go takes the one with the
+	// fewest bytes, and of these the first on its way through the folders.
 	earlier := func(a, b string) bool {
+		if bareName(a) == small(a) {
+			return cmp.Or(cmp.Compare(len(a), len(b)), slices.Compare(strings.Split(a, "/"), strings.Split(b, "/"))) < 0
+		}
 		left, right := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
 		return cmp.Or(cmp.Compare(len(left), len(right)), slices.Compare(left, right)) < 0
 	}
@@ -273,6 +277,7 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 		if exact[name] == "" {
 			exact[name] = note.Path
 		}
+		exact[note.Path] = note.Path // Map.png and map.png are two files
 		for key, more := name, true; more; _, key, more = strings.Cut(key, "/") {
 			if old := short[key]; old == "" || earlier(note.Path, old) {
 				short[key] = note.Path
@@ -283,12 +288,9 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 		dir := folderOf(from)
 		low := small(dir)
 		file := func(name string) string {
-			if p := under(dir, name); exact[under(low, small(name))] == p {
-				return p
-			}
 			way := path.Clean("/" + name)[1:]
-			for _, p := range []string{way, path.Join("assets", way)} {
-				if exact[small(p)] == p {
+			for _, p := range []string{under(dir, name), way, path.Join("assets", way)} {
+				if exact[p] == p {
 					return p
 				}
 			}

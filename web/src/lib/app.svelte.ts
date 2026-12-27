@@ -1089,8 +1089,12 @@ export class App {
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
     if (!moving || !this.store.server.etag || this.#sync.partly) return
     const { id, from, to, links, files, changed, undone, old, was } = moving
+    if (old) {
+      if (this.store.server.moving) return // the next list tells how it went
+      this.#changed(await this.store.reload()) // another window may have that list, and what it tells arrives here in any order
+    }
     if (id !== undefined ? this.store.note(id)?.path !== to : !this.#arrived(from, to)) {
-      if (old && !this.store.server.moving) await this.#moved() // the server never heard of it
+      if (old) await this.#moved() // the server never heard of it
       return
     }
     this.#moving = null

@@ -81,6 +81,9 @@ export function names(notes: Note[], typed: string, from: string, logs: string, 
   return shown ? [...of, ...some] : [...some, ...of.slice(0, ROWS - some.length)]
 }
 
+/** What a link says of a heading. Only letters and numbers count there. Of [[Crew|the crew]] the page shows the label. */
+export const inLink = (heading: string) => heading.replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim()
+
 /** The headings of a note that fit what was typed after the # of a link to it.
  *  Of two that are the same, a link means the first. */
 export function headings(note: Note, typed: string): Name[] {
@@ -90,8 +93,7 @@ export function headings(note: Note, typed: string): Name[] {
   for (const line of text.split('\n')) {
     const before = inside
     inside = after(line, inside)
-    // A link cannot say every character, but only letters and numbers count. Of [[Crew|the crew]] the page shows the label.
-    if (!before && !inside && /^ {0,3}#{1,6}\s.{0,200}$/.test(line)) all.add(plain(line).replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim())
+    if (!before && !inside && /^ {0,3}#{1,6}\s.{0,200}$/.test(line)) all.add(inLink(plain(line)))
   }
   return [...all].map(title => ({ title, order: want ? rank(title.toLowerCase(), want) : 0 }))
     .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)

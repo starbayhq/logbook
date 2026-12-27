@@ -118,7 +118,9 @@ before.
 
 In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes
-there. This works while you read and while you write.
+there. This works while you read and while you write. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies
+a link to it instead, such as `[[Projects/Harbor#Next steps]]`, for another note or for an
+agent.
 
 Notes are Markdown, and some things are quicker to write:
 
@@ -376,8 +378,9 @@ can also ask only for what changed since a day or a time, and `- [ ]` finds all 
 
 With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
 by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
-read. It can read a few lines or one section of a long note, and give you a link right to a
-heading. One that may change `Pinned` can pin a note for you.
+read. It can read a few lines or one section of a long note. If you give it a link to a
+heading, it gets only that section, and it can give you such a link too. One that may
+change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. Claude Code saves a PDF to a file and opens that. Pilot reads PDFs of up to 12

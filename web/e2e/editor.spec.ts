@@ -656,6 +656,11 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.press('Enter')
   await expect.poll(() => below(page.locator('article h2').nth(1))).toBeCloseTo(16, -1)
   await expect(page.locator('article h2').nth(1)).toBeFocused() // Tab goes on from there
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  await command(page, 'h')
+  await page.keyboard.press('Control+c')
+  await expect(page).toHaveTitle('[[Long#1. The old pier]]')
+  await expect(page.locator('.toast')).toContainText('Copied [[Long#1. The old pier]]')
 
   await page.keyboard.press('Control+e')
   await command(page, 'h')

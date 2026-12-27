@@ -6,6 +6,8 @@
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, textOf, titleOf, type Note } from './lib/model.ts'
+  import { inLink } from './lib/names.ts'
+  import { PINNED, shortest } from './lib/rename.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
@@ -245,6 +247,17 @@
     const { top } = sheet.closest('article, .scroll')!.getBoundingClientRect()
     headings = { all, now: Math.max(0, all.findLastIndex(({ part }) => part.getBoundingClientRect().top < top + 32)) }
     show('headings')
+  }
+
+  /** For another note, or for an agent, which then reads only this part. It has the whole path, as a pin does. */
+  async function copyLink({ name }: Heading) {
+    const to = shortest(app.page!.path, PINNED, app.store.all())
+    if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
+    const link = `[[${to}#${inLink(name)}]]`
+    try {
+      await navigator.clipboard.writeText(link)
+      app.say(`Copied ${link}`)
+    } catch { app.say('This browser does not let Logbook copy.') } // as at an address without https
   }
 
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
@@ -538,7 +551,7 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) app.past(at) }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
-  {:else if panel === 'headings'}<Headings {...headings} onclose={to => { closed(); if (to) goTo(to) }} />
+  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) (copy ? copyLink : goTo)(to) }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'history'}

@@ -128,9 +128,13 @@ func TestAgentDoesEverything(t *testing.T) {
 	if !strings.Contains(read, "The pier opens on Friday.") || !strings.Contains(read, "Sam runs") || !strings.Contains(read, "no note at gone.md") {
 		t.Fatal(read)
 	}
-	part := c.do("read", m{"paths": []string{"Projects/Harbor.md"}, "heading": "next steps"})
-	if !strings.Contains(part, "lines 5 to 8 of 13") || strings.Contains(part, "Friday") {
-		t.Fatal(part)
+	for _, in := range []m{{"paths": []string{"Projects/Harbor.md"}, "heading": "next steps"}, {"paths": []string{"[[Harbor#Next steps]]"}}} {
+		if part := c.do("read", in); !strings.Contains(part, "lines 5 to 8 of 13") || strings.Contains(part, "Friday") || strings.Contains(part, "version") {
+			t.Fatal(part)
+		}
+	}
+	if whole := c.do("read", m{"paths": []string{"[[Harbor#Gone]]"}}); !strings.Contains(whole, "Friday") || !strings.Contains(whole, "version") {
+		t.Fatal(whole)
 	}
 
 	// Two changes in one step.

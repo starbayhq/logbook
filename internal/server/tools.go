@@ -129,7 +129,7 @@ var tools = []tool{
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
-		`Read paths or [[note names]]. For long notes use heading or limit lines. Each note starts with the same random code and ===. Its end gives the version for write. For PNG, JPEG, GIF, WebP or PDF use the linked name. `+careful,
+		`Read paths or links like [[Harbor#Next steps]]. For long notes use heading or limit lines. Each note starts with the same random code and ===. Its end gives the version for write. For PNG, JPEG, GIF, WebP or PDF use the linked name. `+careful,
 		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"},"lines":{"type":"integer","description":"At most this many per note"}`,
 		[]string{"paths"}, (*desk).read),
 	define("download", true,
@@ -793,7 +793,7 @@ func (d *desk) read(in struct {
 	for i, p := range in.Paths {
 		var note *vault.Content
 		var err error
-		var seen string
+		var seen, part string
 		file := kindOf(p) != ""
 		if file {
 			seen, err = d.look(p)
@@ -812,7 +812,7 @@ func (d *desk) read(in struct {
 				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
 					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
 				}
-				name, _, _ = strings.Cut(name, "#")
+				name, part, _ = strings.Cut(name, "#")
 				if path := linked(name, ""); path != "" {
 					p = path
 					note, err = d.open(p)
@@ -837,12 +837,16 @@ func (d *desk) read(in struct {
 		text, _ := unix(note.Text)
 		lines := strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n")
 		from, to := 0, len(lines)
-		if in.Heading != "" {
-			from, to, err = section(lines, in.Heading)
+		heading := cmp.Or(in.Heading, part)
+		if heading != "" {
+			from, to, err = section(lines, heading)
+		}
+		if err != nil && in.Heading == "" { // a link can say it in other words than the note, or it is gone
+			heading, from, to, err = "", 0, len(lines), nil
 		}
 		if err == nil && in.Line > to {
 			what := "note"
-			if in.Heading != "" {
+			if heading != "" {
 				what = "section"
 			}
 			err = advice(fmt.Sprintf("This %s ends at line %d.", what, to))
@@ -855,7 +859,7 @@ func (d *desk) read(in struct {
 			return "", err
 		}
 		from = max(from, max(1, in.Line)-1)
-		end, size, whole := from, out.Len(), in.Heading == ""
+		end, size, whole := from, out.Len(), heading == ""
 		for end < to && (in.Lines <= 0 || end-from < in.Lines) && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
 			end++

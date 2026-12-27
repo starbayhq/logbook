@@ -201,6 +201,7 @@ type desk struct {
 	*Server
 	agent    Agent
 	attached []any // pictures and PDFs, for the end of the answer
+	pictures int   // how many of them are one
 	room     int64 // for more of them
 	noPDF    bool  // its client cannot take one
 	address  string
@@ -762,10 +763,11 @@ func (d *desk) look(name string) (string, error) {
 	if what == "PDF" {
 		where := url.URL{Scheme: "logbook", Path: "/" + p}
 		d.attached = append(d.attached, map[string]any{"type": "resource", "resource": map[string]any{"uri": where.String(), "mimeType": kindOf(name), "blob": data}})
-		return fmt.Sprintf("%s is PDF %d below. If it was saved to a file, open that. If you got nothing of it, tell the owner that your program does not pass PDFs on.", name, len(d.attached)), nil
+		return fmt.Sprintf("%s is PDF %d below. If it was saved to a file, open that. If you got nothing of it, tell the owner that your program does not pass PDFs on.", name, len(d.attached)-d.pictures), nil
 	}
 	d.attached = append(d.attached, map[string]any{"type": "image", "mimeType": kindOf(name), "data": data})
-	return fmt.Sprintf("%s is picture %d below.", name, len(d.attached)), nil
+	d.pictures++
+	return fmt.Sprintf("%s is picture %d below.", name, d.pictures), nil
 }
 
 // maxAnswer keeps one answer within what clients pass on to a model whole.

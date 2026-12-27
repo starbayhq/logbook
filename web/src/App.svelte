@@ -76,7 +76,7 @@
       return void tick().then(() => { if (seeks) search?.focus(); stay?.() }) // Chrome can have taken the keys out of it by now
     }
     if (touch) return
-    if (!list && !at?.closest('article, textarea')) app.focusEditor()
+    if (!list && !at?.closest('article, textarea, section')) app.focusEditor()
     else if (list && !wide.current && !at?.closest('aside')) toRow()
   })
   // A site can open this window under a click or a key that was meant for the site, or close the one in

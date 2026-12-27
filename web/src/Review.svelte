@@ -25,12 +25,12 @@
 
 <svelte:window onresize={reveal} />
 
-<section aria-label="Needs review">
+<section class={{ open }} aria-label="Needs review">
   {#if other}
-    <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your version is below, and it is not synced until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
+    <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your changes do not sync until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>
-      {#if !app.quick}<button class="button" bind:this={compare} aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
+      {#if !app.quick}<button class="button" bind:this={compare} aria-expanded={open} onclick={() => { open = !open; compare!.focus() }}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
       <button class="button" onclick={() => choose('mine')}>Keep only mine</button>
       <button class="button" onclick={() => choose('theirs')}>Keep only the other</button>
     </div>
@@ -56,4 +56,13 @@
   .actions .button { padding-inline: min(0.875rem, 2.5cqi); } /* in one row, also in Quick Log */
   .date { margin-top: 0.75rem; color: var(--secondary); }
   section :global(.raw) { max-height: 35vh; background: var(--background); }
+  @container (width < 38rem) { .actions:has([aria-expanded]) { display: grid; grid-template-columns: 1fr 1fr; } } /* none moves when Show becomes Hide */
+  @media screen and (width < 40em) { /* it has all the room, until the owner goes on in the note */
+    .open:not(:has(~ :global(:focus-within))) {
+      flex: 1; display: flex; flex-direction: column;
+      :global(.raw) { flex: 1 0 5rem; max-height: none; }
+      ~ :global(:is(article, .scroll)) { flex: none; height: 0; min-height: 0; padding-block: 0; }
+      ~ :global(.tools) { display: none; }
+    }
+  }
 </style>

@@ -267,7 +267,7 @@
       const { top, height } = part.getBoundingClientRect(), share = (y - top) / height
       return () => {
         const now = part.getBoundingClientRect()
-        if (now.height) page.scrollTop += now.top + share * now.height - y
+        if (now.height && page.clientHeight) page.scrollTop += now.top + share * now.height - y // or something else is in front
       }
     }
   }

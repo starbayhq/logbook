@@ -99,7 +99,10 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await review(harbor, page)
+  const mine = page.getByRole('button', { name: 'Keep only mine' }), before = await mine.boundingBox()
   await page.getByRole('button', { name: 'Show what differs' }).tap()
+  expect(await mine.boundingBox()).toEqual(before)
+  await expect(page.locator('.tools')).toBeHidden() // it has all the room, until the owner goes on in the note
   await field(page).focus()
   for (const [width, height] of [[393, 420], [760, 393], [760, 250]]) {
     await page.setViewportSize({ width, height })
@@ -114,7 +117,7 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
     }), `${width} × ${height}`).toBe(true)
   }
   // All of the question can still be reached.
-  await page.getByRole('button', { name: 'Keep only mine' }).tap()
+  await mine.tap()
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor\nMore\nMore\nMore\n$/)
   expect(device.problems).toEqual([])

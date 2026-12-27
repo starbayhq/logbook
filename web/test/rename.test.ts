@@ -65,7 +65,10 @@ test('links still lead to a note with a new name', () => {
 test('a link that still leads there stays as it is', () => {
   const to = relinker(notes, 'Projects/Harbor.md', 'Garden/Harbor.md')
   assert.equal(to('[[Harbor]] [[Projects/Harbor]] [x](Harbor.md)', 'Logs/a.md'), '[[Harbor]] [[Harbor]] [x](Harbor.md)')
-  for (const path of ['Pinned.md', 'For my agents.md']) assert.equal(to('- [[Harbor]]', path), '- [[Garden/Harbor]]') // or another Harbor could take its place later
+  assert.equal(to('- [[Harbor]]', 'Pinned.md'), '- [[Garden/Harbor]]') // or another Harbor could take its place later
+  // An agent can have named the folder, and its words do not get in here.
+  assert.equal(to('[[Harbor]] [[Projects/Harbor]]', 'For my agents.md'), '[[Harbor]] [[Garden/Harbor]]')
+  assert.equal(relinker(notes, 'Projects/Harbor.md', 'Garden/Pier.md')('[[Harbor]]', 'For my agents.md'), '[[Pier]]')
 })
 
 test('a link that other apps can follow stays one', () => {

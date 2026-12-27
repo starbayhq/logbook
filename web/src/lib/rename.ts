@@ -237,6 +237,11 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path
       if (!goal) return target
+      // An agent can have named a folder on the way, and here that would be the owner's word. So a name alone stays one.
+      if (path === FOR_AGENTS && bare(name) !== bare(goal)) {
+        const next = last(goal) === last(now(goal)) ? undefined : shortest(now(goal), '', after.get(last(now(goal))) ?? [], plain)
+        return next && !next.includes('/') ? write(next) : target
+      }
       const called = after.get(last(name)) ?? []
       if (old && !old.has(line) && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
       // A link that every app can follow stays one.

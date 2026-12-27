@@ -843,7 +843,7 @@ func (d *desk) read(in struct {
 			fmt.Fprintf(&out, "%s %s\n", mark, seen)
 			continue
 		}
-		if looked += len(note.Text); looked > maxLooked && i > 0 {
+		if looked += len(note.Text); looked > maxLooked {
 			fmt.Fprintf(&out, "\n%s There was no room for: %s\n", mark, strings.Join(in.Paths[i:], ", "))
 			break
 		}
@@ -881,7 +881,7 @@ func (d *desk) read(in struct {
 			size += len(lines[end])
 			end++
 		}
-		if end == from && end < to {
+		if end == from {
 			if size > 0 {
 				fmt.Fprintf(&out, "\n%s There was no room for: %s\n", mark, strings.Join(in.Paths[i:], ", "))
 				break

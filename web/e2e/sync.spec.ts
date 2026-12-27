@@ -3,10 +3,12 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 
-/** How many notes there are in each list that the server sends to this page. */
+/** How many notes there are in each list that the server sends to this page. The last one can come while the page closes. */
 function listed(page: Page): number[] {
   const all: number[] = []
-  page.on('response', async answer => { if (answer.url().endsWith('/api/notes') && answer.status() === 200) all.push((await answer.json()).notes.length) })
+  page.on('response', answer => {
+    if (answer.url().endsWith('/api/notes') && answer.status() === 200) answer.json().then(({ notes }) => all.push(notes.length), () => {})
+  })
   return all
 }
 

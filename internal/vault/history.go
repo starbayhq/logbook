@@ -103,7 +103,7 @@ func (v *Vault) version(p, id string, text *string) (one Version, err error) {
 	one.ID, one.kept = id, info.ModTime()
 	if text != nil {
 		var data []byte
-		data, err = io.ReadAll(io.LimitReader(z, MaxNote))
+		data, err = io.ReadAll(io.LimitReader(z, MaxNote+1)) // up to the end, where gzip sees if something is damaged
 		*text = string(data)
 	}
 	return one, err
@@ -154,6 +154,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 	if before, err := time.Parse(versionName, last.ID); err == nil && !at.After(before) {
 		at = before.Add(time.Millisecond) // two at once, or the clock went back
 	}
+	v.past.root.Remove(path.Join(p, orphan)) // the note is back
 	return cmp.Or(v.past.folders(p), v.past.write(path.Join(p, at.Format(versionName)), data.Bytes(), nil))
 }
 
@@ -329,7 +330,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 	} else if now.Sub(info.ModTime()) > 30*day {
 		return v.past.root.RemoveAll(p)
 	}
-	seen := map[string]bool{}
+	last := map[string]string{} // the version that stays for each day or month
 	for _, id := range slices.Backward(ids) {
 		one, bad := v.version(p, id, nil)
 		if bad != nil {
@@ -340,10 +341,14 @@ func (v *Vault) sweep(p string, now time.Time) error {
 			span = "2006-01"
 		}
 		span = at.Format(span) + fmt.Sprint(one.Writer)
-		if seen[span] && now.Sub(one.kept) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
-			err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
+		if last[span] != "" && now.Sub(one.kept) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
+			var text string
+			if _, bad := v.version(p, last[span], &text); bad == nil { // or this one has to stay in its place
+				err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
+				continue
+			}
 		}
-		seen[span] = true
+		last[span] = id
 	}
 	return err
 }

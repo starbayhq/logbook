@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -317,19 +318,32 @@ func TestSweep(t *testing.T) {
 		}
 		return all
 	}
+	// The end of one is missing, so another one of that month has to stay.
+	ids, _ := v.versions("P/a.md")
+	damaged := filepath.Join(v.past.Dir(), "P/a.md", ids[slices.Index(hours("P/a.md"), "744")])
+	info, err := os.Stat(damaged)
+	if err := cmp.Or(err, os.Truncate(damaged, info.Size()-8), os.Chtimes(damaged, info.ModTime(), info.ModTime())); err != nil {
+		t.Fatal(err)
+	}
 	if err := v.Sweep(now); err != nil {
 		t.Fatal(err)
 	}
 	// What an agent replaced stays for good, if no agent wrote it.
-	if got := hours("P/a.md"); !slices.Equal(got, []string{"1683", "1681", "1680", "744", "194", "192", "3", "2", "1", "2401", "0", "2400"}) {
+	if got := hours("P/a.md"); !slices.Equal(got, []string{"1683", "1681", "1680", "745", "744", "194", "192", "3", "2", "1", "2401", "0", "2400"}) {
 		t.Fatalf("%q", got)
 	}
-	// Another program removes the note. It is back in time, and then it is gone for good.
+	// Another program removes the note. It is back in time, then for a moment, and then it is gone for good.
 	for _, step := range []struct {
-		there bool
-		days  time.Duration
-		left  int
-	}{{false, 0, 12}, {true, 40, 1}, {false, 0, 1}, {false, 29, 1}, {false, 31, 0}, {false, 31, 0}} {
+		there, written bool
+		days           time.Duration
+		left           int
+	}{{false, false, 0, 13}, {true, false, 40, 1}, {false, false, 0, 1}, {false, false, 29, 1}, {false, true, 31, 1}, {false, false, 31, 0}, {false, false, 31, 0}} {
+		if step.written {
+			put(t, dir, "P/a.md", "text")
+			if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("text")), "other"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		os.Remove(filepath.Join(dir, "P/a.md"))
 		if step.there {
 			put(t, dir, "P/a.md", "text")

@@ -4,8 +4,8 @@ import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExten
 import { ALONE } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
-import { letters } from './names.ts'
-import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, TAG } from './text.ts'
+import { inLink as shownIn, letters } from './names.ts'
+import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
 export interface Around {
@@ -251,7 +251,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       }
     })
     if (section) {
-      const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && is(one.text))
+      const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && (is(one.text) || is(shownIn(unmarked(one.text.slice(0, 500))))))
       tokens = from < 0 ? [] : tokens.slice(from)
       const end = tokens.findIndex((one, i) => i > 0 && one.type === 'heading' && one.depth <= (tokens[0] as Tokens.Heading).depth)
       if (end > 0) tokens.length = end

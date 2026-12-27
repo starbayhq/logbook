@@ -69,6 +69,9 @@ test('embedded notes', () => {
   assert.match(whole, /<input type="checkbox" disabled/)
   assert.equal(words(show('![[Crew#names]]')), 'Crew &gt; names Names Ines More Bo')
   assert.equal(words(show('![[Crew#Nothing]]')), 'Crew &gt; Nothing')
+  notes.push(newNote('4', 'Tides.md', '# Tides\n## **Blue** [[Harbor|pier]]\nNoon', 1)) // as the page shows it, or as Obsidian writes it
+  for (const name of ['Blue pier', 'Blue Harbor pier']) assert.equal(words(show(`![[Tides#${name}]]`)), `Tides &gt; ${name} Blue pier Noon`)
+  notes.pop()
   assert.equal(show('![[Nobody]]'), '<p><span class="missing">Nobody</span></p>')
   assert.doesNotMatch(show('- [ ] see ![[Crew]] here'), /<section/)
   assert.equal(show('![[Harbor]]').match(/<section/g)!.length, 1)

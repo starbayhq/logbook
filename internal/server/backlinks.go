@@ -190,7 +190,7 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 // because the agent cannot know which other notes have the name.
 func relinked(text, was, here string, before, after func(string) string, moved func(string) string, whole bool) string {
 	var out strings.Builder
-	done := 0
+	done, top := 0, len(atTop.FindString(text))
 	left, dir := folderOf(was), folderOf(here)
 	for one := range links(text) {
 		goal := before(one.name)
@@ -215,7 +215,7 @@ func relinked(text, was, here string, before, after func(string) string, moved f
 			names = names[2:]
 		}
 		for _, name := range names {
-			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") {
+			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") || one.from < top && strings.Contains(name, `"`) {
 				continue
 			}
 			if one.plain {
@@ -343,6 +343,7 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 var (
 	listLine   = linkPattern(`^ {0,3}(?:[-*+]|\d{1,9}[.)])[\s]`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
+	property   = regexp.MustCompile(`"\[\[([^\[\]|"\n]+)(?:\|[^\[\]"\n]+)?\]\]"`) // at the top, where Obsidian has links only in quotes
 	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:(?:\[?[^\[\]])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
 	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?#]+\.\w+)(?:#.*)?$`)
 	fileLink   = regexp.MustCompile(`(?i)\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$`) // the app always takes these for files
@@ -406,6 +407,14 @@ func links(text string) iter.Seq[link] {
 	return func(yield func(link) bool) {
 		if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
 			return
+		}
+		for _, pos := range property.FindAllStringSubmatchIndex(atTop.FindString(text), -1) {
+			start := strings.LastIndexByte(text[:pos[0]], '\n') + 1
+			line, _, _ := strings.Cut(text[start:], "\n")
+			name, _, _ := strings.Cut(text[pos[2]:pos[3]], "#")
+			if !yield(link{name, strings.TrimSuffix(line, "\r"), false, start, pos[0] - start, pos[2], pos[2] + len(name)}) {
+				return
+			}
 		}
 		for start, line := range prose(text) {
 			if !strings.Contains(line, "]") {

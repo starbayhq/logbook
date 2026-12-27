@@ -75,6 +75,9 @@ const LINK = /(?<!`)(`{1,9})(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\
 /** [name]: to/a.md on a line of its own says where [x][name] leads. */
 const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]:[ \t]*(<[^<>]+>|[^\s<]\S*)(?=\s*$|\s+["'(])/
 
+/** "[[Crew]]" among the properties at the top, where Obsidian has links only in quotes. */
+const PROPERTY = /(?<=")\[\[([^[\]|"\n]+)(?=(?:\|[^[\]"\n]+)?\]\]")/g
+
 /** A link to a file that is not a note. */
 const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
 
@@ -95,7 +98,10 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   return text.split('\n').map(line => {
     const before = inside
     inside = after(line, inside)
-    if (before === 'top' || before === '---') return line // the note begins after the front matter
+    if (before === 'top' || before === '---') return line.replace(PROPERTY, (all, said: string) => {
+      const next = change(said, false, line)
+      return next.includes('"') ? all : '[[' + next // or the properties end there
+    })
     // Four spaces are code too, but not in a list or in the middle of a paragraph.
     code = !before && /^(?: {4}|\t)/.test(line) && (blank || code) && !list
     if (/^ {0,3}\S/.test(line)) list = isListLine(line, 0) || (list && !blank)

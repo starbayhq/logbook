@@ -101,7 +101,7 @@ func TestLinkedFromInParts(t *testing.T) {
 func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 	c := start(t, map[string]string{
 		"Pinned.md": "- [[Boat/Crew]]\n- [[Plan]]\n", "Plan.md": "", "Far/Rig.md": "", "Boat/a.md": "[[Rig]] ![[pier.png]]", forAgents: "Ask [[Crew]] first.",
-		"Home.md":      "\ufeff[[Crew]], [[Boat/Crew#Names\\|us]] and [them](Boat/Crew.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
+		"Home.md":      "\ufeff---\r\nwith: \"[[Crew]]\"\r\n---\r\n[[Crew]], [[Boat/Crew#Names\\|us]] and [them](Boat/Crew.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
 		"Boat/Crew.md": "![](map.png) ![[map.png|300]] [plan](<the plan.pdf> \"x\") [me](Crew.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: map.png \"Map\"\n[^1]: map.png\n",
 		"Boat/map.png": "", "map.png": "", "C#/go.md": "", "Boat/the plan.pdf": "", "Ship/the plan.pdf": "", "Boat/a%20b.png": "", "Boat/a b.png": "",
 		"Rio/cafes/pier.png": "", "Rio café/pier.png": "",
@@ -115,7 +115,7 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 	}{
 		{"Boat/Crew.md", "Ship/9\u202fAM: team (2).md", " Links were updated in \"Ship/9\u202fAM: team (2).md, Home.md, Pinned.md\". Links in \"For my agents.md\" still lead to the old place. " + string(onlyOwner), map[string]string{
 			"Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Plan]]\n", forAgents: "Ask [[Crew]] first.",
-			"Home.md":                     "\ufeff[[9\u202fAM: team (2)]], [[9\u202fAM: team (2)#Names\\|us]] and [them](Ship/9%E2%80%AFAM%3A%20team%20%282%29.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
+			"Home.md":                     "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[9\u202fAM: team (2)]], [[9\u202fAM: team (2)#Names\\|us]] and [them](Ship/9%E2%80%AFAM%3A%20team%20%282%29.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n",
 			"Ship/9\u202fAM: team (2).md": "![](../Boat/map.png) ![[Boat/map.png|300]] [plan](<../Boat/the%20plan.pdf> \"x\") [me](9%E2%80%AFAM%3A%20team%20%282%29.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: ../Boat/map.png \"Map\"\n[^1]: map.png\n",
 		}},
 		{"Boat", "Old/Boat", " Links were updated in \"Ship/9\u202fAM: team (2).md\".", map[string]string{
@@ -128,6 +128,9 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 		{"Plan.md", "Rig.md", " Links were updated in \"C#/a.md, Pinned.md, Ship/9\u202fAM: team (2).md\".", map[string]string{
 			"C#/a.md": "[[Far/Rig]] ![[Rio/cafes/pier.png]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
 		}},
+		{"Ship/9\u202fAM: team (2).md", `Ship/"We".md`, ` Links were updated in "Home.md, Pinned.md, Ship/\"We\".md".`, map[string]string{
+			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[\"We\"]], [[\"We\"#Names\\|us]] and [them](Ship/\"We\".md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // a " would end the property
+		}},
 	} {
 		if got := c.do("move", m{"from": one.from, "to": one.to}); got != "Moved to "+one.to+"."+one.said {
 			t.Error(got)
@@ -136,7 +139,7 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 			c.file(p, text)
 		}
 	}
-	if last := c.changedBy()[0]; last.From != "Plan.md" || last.Links != 3 {
+	if last := c.changedBy()[0]; last.From != "Ship/9\u202fAM: team (2).md" || last.Links != 3 {
 		t.Error(last)
 	}
 }

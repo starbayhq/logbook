@@ -167,9 +167,11 @@ test('a % in a wiki link is a part of the name', () => {
 test('code is left alone', () => {
   const to = relinker(notes, 'Projects/Harbor.md', 'Pier.md')
   const a = (text: string) => to(text, 'Logs/a.md')
-  const code = '---\nup: "[[Harbor]]"\n---\n`[[Harbor]]` and ``[[Harbor]] ` ``\n\n```\n[[Harbor]]\n```\n~~~md\n[x](Harbor.md)\n~~~\n\n    [[Harbor]]\n\n    [[Harbor]]\n'
+  const code = '---\nup: [[Harbor]]\nx: "to [[Harbor]]"\n---\n`[[Harbor]]` and ``[[Harbor]] ` ``\n\n```\n[[Harbor]]\n```\n~~~md\n[x](Harbor.md)\n~~~\n\n    [[Harbor]]\n\n    [[Harbor]]\n'
   assert.equal(a(code), code)
   assert.equal(a('`x` [[Harbor]] `y`'), '`x` [[Pier]] `y`')
+  assert.equal(a('---\nup: "[[Harbor#Top|x]]"\nall: ["[[Harbor]]", "[[Crew]]"]\n---\n'), '---\nup: "[[Pier#Top|x]]"\nall: ["[[Pier]]", "[[Crew]]"]\n---\n') // as Obsidian has them
+  assert.equal(relinker(notes, 'Projects/Harbor.md', 'The "Pier".md')('---\nup: "[[Harbor]]"\n---\n[[Harbor]]', 'Logs/a.md'), '---\nup: "[[Harbor]]"\n---\n[[The "Pier"]]')
   assert.equal(a('- one\n\n    [[Harbor]]\ntext\n    [[Harbor]]\n`x` [[Harbor]]'), '- one\n\n    [[Pier]]\ntext\n    [[Pier]]\n`x` [[Pier]]')
 })
 

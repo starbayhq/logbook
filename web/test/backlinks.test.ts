@@ -24,7 +24,7 @@ test('the notes that lead to a note, the latest first', () => {
     note('g.md', '`[[Projects/Crew]]`\n\n```\n[[Projects/Crew]]\n```\n'), note('h.md', 'Projects/Crew, [[Crewman]] and [[Nobody/Crew]], [[Pinned]]\n'), note('i.md', '---\nup: "[[Projects/Crew]]"\n---\n'),
     note('Pinned.md', '- [[Projects/Crew]]\n'), note('Old/Pinned.md'),
   ]
-  assert.deepEqual(paths('Projects/Crew.md', all), ['f.md', 'e.md', 'Logs/d.md', 'c.md', 'Projects/a.md'])
+  assert.deepEqual(paths('Projects/Crew.md', all), ['i.md', 'f.md', 'e.md', 'Logs/d.md', 'c.md', 'Projects/a.md'])
   assert.deepEqual(paths('Letters/Crew.md', all), ['Letters/b.md'])
   assert.deepEqual(paths('Projects/a.md', all), [])
   assert.deepEqual(paths('Old/Pinned.md', all), []) // that link means the one with the pins

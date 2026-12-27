@@ -160,7 +160,7 @@
   let undone: readonly [string, number, number] = ['', 0, 0]
 
   /** Changes the text as if it was typed, so that Undo takes it back. The caret is in sight then, or with follow what is chosen. */
-  export function apply(change: Change | null, follow = change?.select[0] === change?.select[1]) {
+  function apply(change: Change | null, follow = change?.select[0] === change?.select[1]) {
     if (!change) return
     field.focus({ preventScroll: true })
     undone = at()
@@ -258,7 +258,7 @@
   }
 
   /** Works out the line that has the caret. */
-  export function look(offer = false): boolean {
+  function look(offer = false): boolean {
     if (offer || (names.length && !offered())) offerNames()
     const { value: v, selectionStart: s } = field
     const start = s === 0 ? 0 : v.lastIndexOf('\n', s - 1) + 1

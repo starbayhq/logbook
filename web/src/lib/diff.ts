@@ -104,6 +104,13 @@ export function placeIn(next: string, old: string, at: number): number {
   return Math.min(next.length, to + (head === at || at < gone.length - tail ? head : at + come.length - gone.length))
 }
 
+/** The same for the caret: a line that is there once in both is the same one, and it goes along wherever somebody moved that. */
+export function caretIn(next: string, old: string, at: number): number {
+  const lines = next.split('\n'), begin = at && old.lastIndexOf('\n', at - 1) + 1, own = unticked(old.slice(begin).split('\n', 1)[0])
+  const row = isBlank(own) || places(old.split('\n')).get(own)! < 0 ? -1 : places(lines).get(own) ?? -1
+  return row < 0 ? placeIn(next, old, at) : lines.slice(0, row).join('\n').length + (row && 1) + at - begin
+}
+
 /** Where a text changed: from which of its lines to which, and what is there now. If lines came or went, equal
  *  ones beside them could be meant as well. Low and high are how far that goes. */
 interface Part {

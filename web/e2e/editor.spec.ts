@@ -187,13 +187,26 @@ test('a list ends with an empty line, several tasks change together, and code st
   await expect(field(page)).toHaveValue('\n- a\n- b!')
 
   // Undo chooses nothing that somebody else wrote in between, or the next letter would take its place.
-  await field(page).fill('- [ ] one\n- [ ] two')
-  for (const key of ['Control+a', 'Control+Enter']) await page.keyboard.press(key)
+  const pilot = harbor.agent('pilot')
+  const by = (find: string, replace: string) => harbor.use(pilot, 'edit', { path: harbor.files()[0], edits: [{ find, replace }] })
+  await field(page).fill('- [ ] Call Ada\n- [ ] Buy ice')
+  for (const key of ['Control+Home', 'End', ...Array(3).fill('ArrowLeft'), 'Control+Shift+End', 'Control+Enter']) await page.keyboard.press(key)
   await expect(status(page)).toHaveText('Synced')
-  await harbor.use(harbor.agent('pilot'), 'edit', { path: harbor.files()[0], edits: [{ find: '- [x] two', replace: '- [ ] new\n- [x] two' }] })
-  await expect(field(page)).toHaveValue('- [x] one\n- [ ] new\n- [x] two')
+  await by('- [x] Buy', '- [ ] Email Ada\n- [x] Buy')
+  await expect(field(page)).toHaveValue('- [x] Call Ada\n- [ ] Email Ada\n- [x] Buy ice')
   for (const key of ['Control+z', '!']) await page.keyboard.press(key)
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] new\n- [ ] two!')
+  await expect(field(page)).toHaveValue('- [ ] Call Ada\n- [ ] Email Ada\n- [ ] Buy ice!')
+  // When somebody sorts them, the caret goes along with its line, and a whole line stays chosen, wherever the next one goes.
+  await expect(status(page)).toHaveText('Synced')
+  await by('- [ ] Call Ada\n- [ ] Email Ada\n- [ ] Buy ice!', '- [ ] Buy ice!\n- [ ] Call Ada\n- [ ] Email Ada')
+  await expect(field(page)).toHaveValue(/Email Ada$/)
+  for (const key of ['!', 'ArrowDown', 'Home', 'Shift+ArrowDown']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('- [ ] Buy ice!!\n- [ ] Call Ada\n- [ ] Email Ada')
+  await expect(status(page)).toHaveText('Synced')
+  await by('- [ ] Buy ice!!\n- [ ] Call Ada\n- [ ] Email Ada', '- [ ] Email Ada\n- [ ] Call Ada\n- [ ] Buy ice!!')
+  await expect(field(page)).toHaveValue(/^- \[ \] Email/)
+  await page.keyboard.press('Backspace')
+  await expect(field(page)).toHaveValue('- [ ] Email Ada\n- [ ] Buy ice!!')
 
   const code = '~~~sh\n[] words\n> status\n- one\n2 + 2 ='
   await field(page).fill('')

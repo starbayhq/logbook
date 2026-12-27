@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compare, merged, placeIn } from '../src/lib/diff.ts'
+import { caretIn, compare, merged, placeIn } from '../src/lib/diff.ts'
 
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
@@ -30,13 +30,15 @@ test('words still differ beside a line that was added or removed', () => {
 })
 
 test('a place stays at its words', () => {
-  for (const [old, next] of [
+  for (const [old, next, caret = next] of [
     ['a\nb\n|c\nd', 'x\na\nb\n|c\ny'], ['a\n|b', 'a\nx\n|b'], ['a|', 'a|\nx'], ['a|', 'x\na|'], ['|a', 'x\n|a'], ['|', '|a'],
     ['The pier is o|pen.\nb', 'x\nThis pier is o|pen.\nb\nc'], ['The p|ier is open', 'The p|ier is closed'], ['The pi|er is open', 'The |quay is open'],
     ['a\nb|b\nc', 'a\n|c'], ['a\nb|', 'a|'],
+    // Only the caret goes along with a line that somebody moved, and with no equal or empty one.
+    ['- a\n- [x] b|', '- [ ] b\n- a|', '- [ ] b|\n- a'], ['a\nb\na|', 'a\nb|'], ['a\n|\nb', 'a\n|b\n\nc'],
     ['# A\na|\n# B\nb\nc\n# C\na', '|# C\na\n# B\nb\nc\n# A\na'], // the same words below another heading are others
     ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
-  ]) assert.equal(placeIn(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), next.indexOf('|'), old)
+  ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)
 })
 
 test('two changes of one text', () => {

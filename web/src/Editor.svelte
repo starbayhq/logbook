@@ -5,7 +5,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
-  import { merged, placeIn } from './lib/diff.ts'
+  import { caretIn, merged, placeIn } from './lib/diff.ts'
   import { reveal, unnamed, type Hit } from './lib/hits.ts'
   import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
@@ -107,8 +107,10 @@
   /** What was chosen in the old text, in the next one. Words stay chosen while they are the same, or the next letter would replace
    *  what somebody else has put there. With more or fewer of them than before, nobody knows which ones were chosen. */
   function still(next: string, old: string, start: number, end: number): [number, number] {
-    const words = old.slice(start, end), to = placeIn(next, old, end), from = to - words.length
-    return words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length !== old.split(words).length) ? [to, to] : [from, to]
+    const words = old.slice(start, end), from = caretIn(next, old, start), to = words ? caretIn(next, old, end - 1) + 1 : from
+    if (next.slice(from, to) === words && (!words || next.split(words).length === old.split(words).length)) return [from, to]
+    const at = caretIn(next, old, end)
+    return [at, at]
   }
   /** The rest of the last change, for when the new text is painted. */
   let settle: (() => void) | null = null

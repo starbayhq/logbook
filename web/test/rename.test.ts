@@ -77,6 +77,8 @@ test('a link that other apps can follow stays one', () => {
   // Thousands of links with a long way would take all the memory, and no note can have that much.
   const deep = 'd/'.repeat(1000)
   assert.ok(relinker(['Crew.md', 'Home.md'].map(name => ({ path: deep + name })), deep + 'Home.md', 'Home.md')('[x](Crew.md)'.repeat(20_000), deep + 'Home.md').length < 3 << 20)
+  const full = '[[Crew]]' + 'é'.repeat((1 << 20) - 4) // one byte more, and the server does not take it
+  assert.equal(relinker([{ path: 'Crew.md' }], 'Crew.md', 'Barge.md')(full, 'Home.md'), full)
 })
 
 test('the shortest form that leads there', () => {

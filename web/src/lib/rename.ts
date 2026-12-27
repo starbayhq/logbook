@@ -44,6 +44,8 @@ export function pathFor(written: string, old: string): string {
   return name.slice(0, name.length - (twice ? 0 : noteEnd(name).length)).replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + end
 }
 
+const size = (text: string) => new TextEncoder().encode(text).length
+
 /** Why a note or a folder cannot have this path, in words. Null: it can. Every is
  *  all folders, and old is '' for a new one. The server has the same rules in vault.go. */
 export function pathProblem(path: string, old: string, others: string[], logs: string, every = folders([...others, old]), kind: 'note' | 'folder' = 'note'): string | null {
@@ -53,7 +55,6 @@ export function pathProblem(path: string, old: string, others: string[], logs: s
   if (parts.includes('')) return 'There is a / too many.'
   if (parts.some(part => part.startsWith('.'))) return 'A name cannot start with a dot.'
   if (/[\u0000-\u001f\u007f]/.test(path)) return 'There is a character in this name that a file cannot have.'
-  const size = (text: string) => new TextEncoder().encode(text).length
   if (parts.some(part => size(part) > 255) || size(path) > 3000 || parts.length > (kind === 'note' ? 32 : 31)) return 'This name is too long.'
   const low = same(path)
   if ([logs && logs + '/', ''].some(top => within(low, same(`${top}trash`)))) return 'This folder is the trash. Choose another one.'
@@ -218,11 +219,14 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   return (text, path, before) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
     const lead = limited()
-    let room = 2 << 20 // for new links. No note can have more, and thousands with a long path would take all the memory
+    let room = (2 << 20) - size(text) // for new links. No note can have more, and thousands with a long path would take all the memory
     return changeLinks(text, (target, plain, line) => {
       if (room < 0) return target
       const [said, part] = cut(target)
-      const write = (to: string) => { room -= to.length; return (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part }
+      const write = (to: string) => {
+        const next = (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part
+        return (room -= size(next) - size(target)) < 0 ? target : next
+      }
       const name = named(said, plain)
       const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path

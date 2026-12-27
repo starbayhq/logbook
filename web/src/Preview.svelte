@@ -9,7 +9,7 @@
   import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { placeOf, textOf, type Note } from './lib/model.ts'
-  import { isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
+  import { isBlank, isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
 
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
@@ -293,7 +293,9 @@
   function copied(event: ClipboardEvent) {
     const chosen = getSelection()!, box = document.createElement('div')
     if (chosen.isCollapsed) return
-    const range = chosen.getRangeAt(0), around = range.commonAncestorContainer
+    const range = chosen.getRangeAt(0).cloneRange(), { startContainer: start, commonAncestorContainer: around } = range, tick = start.previousSibling
+    // Who chooses some tasks begins at the words of the first one.
+    if (tick instanceof HTMLInputElement && range.cloneContents().querySelector('li') && isBlank(start.textContent!.slice(0, range.startOffset))) range.setStartBefore(tick)
     box.append(range.cloneContents())
     // Some items or cells alone are no list or table.
     for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code'); up = up.parentElement!) {
@@ -301,6 +303,7 @@
       outer.append(...box.childNodes)
       box.append(outer)
     }
+    const tasks = box.querySelector('input')
     for (const one of box.querySelectorAll('*')) {
       if (one instanceof HTMLButtonElement) one.remove()
       else if (one instanceof HTMLInputElement) one.replaceWith(one.checked ? '☑' : '☐')
@@ -310,7 +313,9 @@
       if (one instanceof HTMLTableElement) one.border = '1'
     }
     event.clipboardData!.setData('text/html', box.innerHTML)
-    event.clipboardData!.setData('text/plain', String(chosen))
+    if (tasks) page.append(box) // or it has no lines
+    event.clipboardData!.setData('text/plain', tasks ? box.innerText.replace(/^☐/gm, '- [ ]').replace(/^☑/gm, '- [x]') : String(chosen)) // tasks in another note too
+    box.remove()
     event.preventDefault()
   }
 

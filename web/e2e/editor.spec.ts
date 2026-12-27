@@ -413,13 +413,20 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(read.locator('br')).toHaveCount(1)
   await expect(read.locator('td')).toHaveText(['1', '2'])
   await expect(read.locator('a')).toHaveText(['Crew', 'no one', '[map]'])
-  // A mail gets the words without the look of this page, and no address of this server.
-  await read.getByRole('checkbox').first().press('ControlOrMeta+a')
-  expect(await read.evaluate(node => {
+  // A mail gets the words without the look of this page, and no address of this server. Another note gets the tasks.
+  const copied = (type: string) => read.evaluate((node, type) => {
     const clipboardData = new DataTransfer()
     node.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }))
-    return clipboardData.getData('text/html')
-  })).toMatch(/<h1>Harbor<\/h1>[^]*<li>☐ lenses<ul>\s*<li>☑ relay<\/li>[^]*<pre><code>[^]*<table border="1">[^]*<p>See Crew, no one, /)
+    return clipboardData.getData(type)
+  }, type)
+  await read.evaluate(node => { // as the mouse does, from the first letter on
+    const [first, last] = [...node.querySelectorAll('input')].map(one => one.nextSibling!)
+    getSelection()!.setBaseAndExtent(first, 1, last, 6)
+  })
+  expect(await copied('text/plain')).toBe('- [ ] lenses\n- [x] relay')
+  await read.getByRole('checkbox').first().press('ControlOrMeta+a')
+  expect(await copied('text/plain')).toMatch(/^tags: \[x\]\n+Harbor\n[^]*\n- \[ \] lenses\n- \[x\] relay\n/)
+  expect(await copied('text/html')).toMatch(/<h1>Harbor<\/h1>[^]*<li>☐ lenses<ul>\s*<li>☑ relay<\/li>[^]*<pre><code>[^]*<table border="1">[^]*<p>See Crew, no one, /)
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
   await read.locator('pre', { has: page.locator('code') }).hover()
   await read.getByRole('button', { name: 'Copy' }).click()

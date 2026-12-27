@@ -101,7 +101,7 @@
           </button>
         {/if}
         {#if !app.quick}<button class="icon more" aria-label="Actions for {called({ path, note })}" title="Actions" aria-haspopup="dialog"
-          onclick={menu}><Icon name="more" /></button>{/if}
+          onclick={menu} onkeydown={keys}><Icon name="more" /></button>{/if}
       </li>
     {/each}
   </ul>

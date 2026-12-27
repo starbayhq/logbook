@@ -305,6 +305,7 @@ test('folders that are refused', async ({ harbor }) => {
   await page.keyboard.press('Escape')
   // Neither do the keys do more, and they do not reach the note that is open.
   for (const key of ['Delete', 'F2']) await row(page, 'Logs').press(key)
+  await more(page, 'Logs').press('F2')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect.poll(() => harbor.files()).toHaveLength(Object.keys(NOTES).length + 2) // one more while a note is written
   expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('x\n')
@@ -758,10 +759,13 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
   await page.getByRole('button', { name: 'Latest first' }).click()
   const beans = page.locator('.row', { has: page.locator('.title', { hasText: 'Beans' }) })
   await beans.focus()
-  await page.keyboard.press('F2')
-  await expect(name(page)).toHaveValue('Garden/Beans') // not the one that is open
-  await page.keyboard.press('Escape')
-  await expect(beans).toBeFocused()
+  for (let i = 0; i < 2; i++) { // at its row, and at its dots
+    await page.keyboard.press('F2')
+    await expect(name(page)).toHaveValue('Garden/Beans') // not the one that is open
+    await page.keyboard.press('Escape')
+    await expect(beans).toBeFocused()
+    await page.keyboard.press('Tab')
+  }
   await beans.click({ button: 'right' })
   await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Pin to the top/, /History/, /Move to trash/])
   await page.keyboard.press('Escape')

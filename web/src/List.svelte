@@ -82,7 +82,7 @@
             <span class="preview">{#if place}<span class={{ place: true, found }}>{@render marked(place)}</span>{#if preview && !found}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}
         </button>
-        {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)}><Icon name="more" /></button>{/if}
+        {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}><Icon name="more" /></button>{/if}
       </li>
     {/each}
   </ul>

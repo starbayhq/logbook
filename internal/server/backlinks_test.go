@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/starbayhq/logbook/internal/vault"
 )
@@ -176,6 +177,13 @@ func TestLinksThatAreTooMuch(t *testing.T) {
 	long := func(string) string { return strings.Repeat("d/", 1000) + "Crew.md" }
 	if got := relinked(strings.Repeat("[[A]]", 100_000), "b.md", "b.md", leads, leads, long, true); len(got) > 2*vault.MaxNote {
 		t.Error(len(got))
+	}
+	took := cost(func() {
+		for range links("---\nup: " + strings.Repeat(`"[[A]]" `, 100_000) + "\n---\n") {
+		}
+	})
+	if took > 2*time.Second {
+		t.Error(took)
 	}
 }
 

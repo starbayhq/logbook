@@ -408,9 +408,12 @@ func links(text string) iter.Seq[link] {
 		if !strings.Contains(text, "[[") && !strings.Contains(text, "](") && !strings.Contains(text, "]:") {
 			return
 		}
+		start, line := 0, ""
 		for _, pos := range property.FindAllStringSubmatchIndex(atTop.FindString(text), -1) {
-			start := strings.LastIndexByte(text[:pos[0]], '\n') + 1
-			line, _, _ := strings.Cut(text[start:], "\n")
+			if pos[0] >= start+len(line) { // thousands can be in one line
+				start = strings.LastIndexByte(text[:pos[0]], '\n') + 1
+				line, _, _ = strings.Cut(text[start:], "\n")
+			}
 			name, _, _ := strings.Cut(text[pos[2]:pos[3]], "#")
 			if !yield(link{name, strings.TrimSuffix(line, "\r"), false, start, pos[0] - start, pos[2], pos[2] + len(name)}) {
 				return

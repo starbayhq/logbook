@@ -84,7 +84,7 @@
     <header><h1 id="rename">{make ? 'New folder' : copy ? 'Make a copy' : note ? 'Rename or move' : 'Rename or move the folder'}</h1><button type="button" class="icon" aria-label="Close" onclick={() => close()}><Icon name="close" /></button></header>
     <div class="field dawn"><input bind:this={field} bind:value={written} oninput={() => problem = ''} aria-label="Folder and name" aria-describedby="rename-help" aria-invalid={Boolean(problem)}
       enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <p id="rename-help" class={{ bad: problem }} role={problem ? 'alert' : undefined}>{problem || (note ? 'A / puts it in a folder. A folder that does not exist yet is made.' : make ? 'A / puts it in another folder.' : 'Everything in it goes along. A / puts it in another folder.')}</p>
+    <p id="rename-help" class={{ bad: problem }} role={problem ? 'alert' : undefined}>{problem || (note ? 'Folder/Name puts it in a folder, also a new one.' : make ? 'A / puts it in another folder.' : 'Everything in it goes along. A / puts it in another folder.')}</p>
     {#if every.length}
       <div class="folders" role="group" aria-label={fresh ? 'Put it in a folder' : 'Move to a folder'}>
         {#each offered as one (one)}<button type="button" onclick={() => put(one)}>{one || 'No folder'}</button>{/each}

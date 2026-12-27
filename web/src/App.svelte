@@ -56,7 +56,10 @@
   $effect(() => {
     if (!editor || untrack(() => app.shared)) return
     if (seek) setTimeout(app.focusSearch)
-    else if (!touch || fresh) app.focusEditor()
+    else if (!touch || fresh) {
+      void app.reading // Back can lead from a task to what was being written
+      if (document.activeElement !== search) app.focusEditor()
+    }
   })
   // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
   $effect(() => {

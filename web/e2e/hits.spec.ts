@@ -36,6 +36,7 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   const device = await harbor.device()
   const page = await device.signIn('/note/Home.md')
   const search = page.getByRole('searchbox')
+  await page.keyboard.press('Control+e') // the first result switches from writing to reading
   await search.fill('#bay rope')
   await expect(page.locator('.row').first()).toContainText('Bring ROPE')
   await search.press('ArrowDown')

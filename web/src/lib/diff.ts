@@ -91,13 +91,14 @@ const unticked = (line: string) => line.replace(/\[[xX]\]/, '[ ]')
 const share = (some: string[], others: string[]) => { const said = new Set(others.map(unticked)); return some.some(line => !isBlank(line) && said.has(unticked(line))) }
 
 const isHeading = (line = '') => /^#{1,6}\s/.test(line)
-/** If both have something new at one place, what goes on with the line above comes first, and a new paragraph or section last. */
-const turn = ([first = '', ...more]: string[]) => /^\s+\S/.test(first) ? 0 : isBlank(first) || [first, ...more].some(isHeading) ? 2 : 1
+const isDetail = (line = '') => /^\s+\S/.test(line)
+/** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
+const fits = (lines: string[], above: string[]) => isHeading(lines.find(line => !isBlank(line))) ||
+  !above.some(isHeading) && !(isDetail(lines[0]) && above.some(line => !isBlank(line) && !isDetail(line)))
 
-/** Whether something new would come below other words than it was written for: a detail, as its task above went or got
- *  company, or what goes on with a section, as that went or another one begins there. */
+/** Whether something new would come below other words than it was written for, as the line above went or got company. */
 const adrift = (one: Part, other: Part, lines: string[]) => other.to === one.from && other.from < one.to && other.lines.length !== other.to - other.from &&
-  (turn(one.lines) === 0 || one.lines.length > one.to - one.from && !isHeading(one.lines.find(line => !isBlank(line))) && [...lines.slice(other.from, other.to), ...other.lines].some(isHeading))
+  (isDetail(one.lines[0]) || one.lines.length > one.to - one.from && !fits(one.lines, [...lines.slice(other.from, other.to), ...other.lines]))
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
@@ -112,7 +113,11 @@ export function merged(old: string, mine: string, theirs: string): string | null
   for (const one of [...new Map([...a, ...b]).values()].sort((one, other) => one.from - other.from || one.to - other.to)) {
     if (one.from === last?.from && one.to === last.to) {
       if (share(one.lines, last.lines)) return null
-      out.splice(turn(one.lines) < turn(last.lines) ? -1 : out.length, 0, one.lines)
+      const ways = [[last.lines, one.lines], [one.lines, last.lines]]
+      if (isBlank(last.lines[0]) && !isBlank(one.lines[0])) ways.reverse() // a new paragraph comes after what goes on with the old one
+      const way = ways.find(([above, below]) => fits(below, above))
+      if (!way) return null
+      out.splice(-1, 1, ...way)
     } else out.push(lines.slice(at, one.from), one.lines)
     at = one.to
     last = one

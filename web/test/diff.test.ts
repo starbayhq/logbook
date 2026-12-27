@@ -48,6 +48,8 @@ test('two changes of one text', () => {
     ['- a\n- b\n- c', '- a\n- c', '- a\n- b\n  theirs\n- c', null], ['- a\n- b', '- a\n  mine', '- a\n- theirs\n- b', null], // it would come below another one
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
     ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null],
+    ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
+    ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
     ['a', 'a\nnew', 'a\nnew\nmore', null],
     ['a\nb\nc', 'b\nc\na', 'b\nc', null], ['- [ ] a\nb\nc', 'b\nc\n- [x] a', 'b\n- [x] a\nc', null], // one of them moved what the other took away or moved too
     ['a\nb', 'a and mine\nb', 'a or theirs\nb', null], ['a\nb', 'b', 'A\nb', null], ['a b', 'a\nb', 'a b c', null], ['a\nb\nc', 'a\nc', 'a\n\nc', null],

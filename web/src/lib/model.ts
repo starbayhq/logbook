@@ -139,7 +139,8 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   if (both !== null) {
     const { refused: _refused, ...rest } = stored
     const next = withDraft({ ...rest, rev: stored.rev + 1, ...when }, both)
-    if (next.conflict && next.conflict !== 'gone' && toEditor(next.conflict.text) === both) return [adopted(next, next.conflict)]
+    const other = next.conflict
+    if (other && other !== 'gone' && toEditor(other.text) === both) return [{ ...clean(next), base: other.hash, raw: other.text, draft: null }]
     return [next]
   }
   if (!stored.trashed && (stored.draft === null || now === together(toEditor(from.raw), textOf(from), toEditor(stored.raw)))) {
@@ -163,11 +164,6 @@ export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Ed
   return done ? { ...edit, from: after(stored, { ...done, from: edit.from }) } : edit
 }
 
-/** The note after its draft turned out to be what the server has. */
-function adopted(note: Note, version: Version): Note {
-  return { ...clean(note), base: version.hash, raw: version.text, draft: null }
-}
-
 /** The note as a new one, for a file that is gone. */
 export const asNew = (note: Note): Note => ({ ...clean(note), base: null, draft: textOf(note), rev: note.rev + 1 })
 
@@ -184,21 +180,22 @@ export function accepted(note: Note, hash: string, text: string): Note {
   return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
 }
 
+/** The note as the server has it, with nothing left to send. */
+function fromServer(note: Note, version: Version, modified = version.modified): Note {
+  return { ...clean(note), base: version.hash, raw: version.text, agent: version.agent, draft: null, rev: note.rev + 1, modified }
+}
+
 /** The server has this version now, whoever wrote it. Open: a save got no answer, so nobody knows whether
  *  those words are in it. */
 export function received(note: Note, version: Version, open = Boolean(note.sent)): Note {
   if (note.base === version.hash) return note.conflict ? settled(note) : note
   if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text)
-  if (note.draft === null) {
-    // Something else changed it after it was put in the trash here: keep it.
-    return { ...clean(note), base: version.hash, raw: version.text, agent: version.agent, rev: note.rev + 1, modified: version.modified }
-  }
+  // Something else changed it after it was put in the trash here: keep it.
+  if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
   const theirs = toEditor(version.text)
   const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs)
-  if (both !== null) {
-    return withDraft({ ...clean(note), base: version.hash, raw: version.text, agent: version.agent, rev: note.rev + 1, modified: Math.max(note.modified, version.modified) }, both)
-  }
+  if (both !== null) return withDraft(fromServer(note, version, Math.max(note.modified, version.modified)), both)
   const { trashed: _trashed, sent: _sent, ...rest } = note
   return { ...rest, conflict: version }
 }
@@ -275,7 +272,7 @@ export function resolved(note: Note, choice: Choice, newId: () => string, taken:
   if (choice === 'mine') {
     return [withDraft({ ...rest, base: conflict.hash, raw: conflict.text, rev: note.rev + 1, modified: now }, textOf(note))]
   }
-  const theirs = { ...clean(note), base: conflict.hash, raw: conflict.text, agent: conflict.agent, draft: null, rev: note.rev + 1, modified: conflict.modified }
+  const theirs = fromServer(note, conflict)
   if (choice === 'theirs') return [theirs]
   return [theirs, newNote(newId(), freeName(note.path, taken()), textOf(note), now)]
 }

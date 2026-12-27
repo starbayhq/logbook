@@ -361,6 +361,7 @@
     li::marker { color: var(--accent); }
     li:has(> input, > p > input) { list-style: none; }
     li:has(> input:checked, > p > input:checked) { color: var(--secondary); }
+    @media (pointer: coarse) { input::after { inset-inline: -1rem auto; width: var(--control); } }
     blockquote { padding-inline-start: 1em; border-inline-start: 4px solid var(--rose); font-style: italic; }
     :is(blockquote, h3) em { font-style: normal; }
     blockquote > :last-child { margin-bottom: 0; }

@@ -587,7 +587,7 @@
     .paint { padding: 0; }
   }
   @media (pointer: coarse) {
-    .paint :global(.md-box)::after { content: ""; position: absolute; inset: -0.5rem -0.75rem; }
+    .paint :global(.md-box)::after { content: ""; position: absolute; inset: 50% -0.5rem auto; height: 1lh; translate: 0 -50%; } /* not into the box below */
   }
   @media (forced-colors: active) {
     .paint { visibility: hidden; }

@@ -85,6 +85,7 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 		"Boat/Crew.md": "![](map.png) ![[map.png|300]] [plan](<the plan.pdf> \"x\") [me](Crew.md#Top) [home](../Home.md) [[Plan]] [[a%20b.png]]\n\n[site]: map.png \"Map\"\n[^1]: map.png\n",
 		"Boat/map.png": "", "map.png": "", "Boat/the plan.pdf": "", "Ship/the plan.pdf": "", "Boat/a%20b.png": "", "Boat/a b.png": "",
 	}).agent(Agent{})
+	c.refused("No link can lead to", "move", m{"from": "Boat/Crew.md", "to": "Boat/Crew #2.md"})
 	for _, one := range []struct {
 		from, to, said string
 		want           map[string]string

@@ -1017,6 +1017,9 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if err := d.place(in.To); err != nil {
 		return "", err
 	}
+	if name := path.Base(in.To); name != path.Base(in.From) && strings.ContainsAny(name, "#|[]") {
+		return "", advice("Nothing was moved. No link can lead to a name with # | [ or ]. Choose another one.")
+	}
 	d.links.Lock()
 	defer d.links.Unlock()
 	if _, err := d.charge(in.To, 0); err != nil {

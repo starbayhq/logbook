@@ -728,6 +728,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.goBack()
   await expect(page.locator('article')).toContainText('Fog')
   await page.keyboard.press('Control+\\')
+  await page.getByRole('button', { name: /^Notes/ }).click()
   await command(page, 'x')
   await page.getByRole('dialog').getByRole('button', { name: 'Splice' }).click()
   await expect(page.locator('aside')).toBeHidden()

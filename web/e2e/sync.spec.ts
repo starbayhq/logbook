@@ -1175,7 +1175,8 @@ test('the address has another notebook', async ({ harbor }) => {
 
 test('what one device writes is on the other at once', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  harbor.write('other.md', 'other\n')
+  harbor.write('Logs/2026-11-01-080000.md', 'older\n')
+  utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1e9, 1e9) // the list has it below
   const [laptop, phone] = await Promise.all([harbor.device('laptop'), harbor.device('phone')])
   const [a, b] = await Promise.all([laptop.signIn(), phone.signIn()])
   await expect.poll(() => harbor.waits).toBe(2)

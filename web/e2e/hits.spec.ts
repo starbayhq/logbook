@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, field, status, test } from './harbor.ts'
+import { command, expect, field, status, test } from './harbor.ts'
 
 const gap = 'The next day.\n\n'.repeat(35)
 const entry = 'Logs/2026-12-12-072300.md'
@@ -69,6 +69,25 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   expect(await marks(page)).toEqual([])
   // These keys belong to the browser again.
   expect(await page.evaluate(() => ['F3', 'g'].every(key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ctrlKey: key === 'g', cancelable: true }))))).toBe(true)
+
+  // In a narrow window the list stays in front of the note until Enter.
+  await page.setViewportSize({ width: 500, height: 700 })
+  await command(page, 'f')
+  await page.keyboard.type('#bay rope')
+  for (const title of ['Rope', 'Trip']) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('.scopes').getByRole('status')).toHaveText(`2 found, ${title}`) // a screen reader says it
+  }
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Enter')
+  await nearTop(page, 'Rope')
+  await page.goBack()
+  await expect(search).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.row').first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article')).toBeFocused()
+  await nearTop(page, 'ROPE')
   expect(device.problems).toEqual([])
 })
 

@@ -55,6 +55,8 @@
     if (seek) setTimeout(app.focusSearch)
     else if (!untrack(() => app.shared) && (!touch || fresh)) app.focusEditor()
   })
+  // In a narrow window the list was in front of the note, and what had the keys there is gone.
+  $effect(() => { if (app.show === 'page' && !wide.current && !touch && !untrack(() => app.shared)) app.focusEditor() })
   // A site can open this window under a click or a key that was meant for the site, or close the one in
   // front of it. So a shared page is not ready to type in, and nothing happens in the first second. What
   // comes too early begins another one, so that a key that is held, or many clicks, never get through.
@@ -350,12 +352,15 @@
     const at = event.target as Element
     if (key === 'mod+z' && app.toast?.label === 'Undo' && (panel === 'tasks' || !panel && !at.closest('textarea, input'))) return run(event, act)
     if (panel) return
-    const by = key.endsWith('arrowdown') ? 1 : -1
+    const move = () => {
+      app.move(key.endsWith('arrowdown') ? 1 : -1)
+      if (!wide.current) keepKeys() // the list covers the note until Enter
+    }
     const command = key !== 'tab' && commands.find(one => one.keys === key) // the editor has its own Tab
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
     else if (key === 'mod+s') run(event, () => app.shared ? app.type(app.shared) : app.retry()) // all else is saved already, so it only hurries
-    else if (/^alt\+arrow(up|down)$/.test(key)) run(event, () => app.move(by))
+    else if (/^alt\+arrow(up|down)$/.test(key)) run(event, move)
     else if (count && (key === 'f3' || key === 'mod+g')) run(event, () => step(1))
     else if (count && (key === 'shift+f3' || key === 'mod+shift+g')) run(event, () => step(-1))
     else if (count && key === 'escape') run(event, () => { app.result = undefined })
@@ -364,7 +369,7 @@
     else if (!at.closest('textarea, input, button:not(.row)')) {
       if (event.key === '?') run(event, () => show('menu'))
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
-      else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, () => app.move(by))
+      else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)
     }
   }
 
@@ -431,7 +436,7 @@
       <div class="scopes" role="group" aria-label="Which notes">
         <button aria-pressed={app.scope === 'log'} onclick={() => app.setScope('log')}>Logs <span>{app.counts.log}</span></button>
         <button aria-pressed={app.scope === 'all'} onclick={() => app.setScope('all')}>Notes <span>{app.counts.all}</span></button>
-        {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}</span>
+        {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)}</span>{/if}</span>
         {:else if app.scope === 'all'}
           {#if app.tree && !app.quick}<button class="icon" aria-label="New folder" title="New folder" onclick={() => name({ path: '', make: true })}><Icon name="folder" /></button>{/if}
           <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={() => app.toggleTree()}><Icon name="clock" /></button>{/if}

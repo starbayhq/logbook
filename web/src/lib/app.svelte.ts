@@ -532,7 +532,7 @@ export class App {
     }).catch(() => {})
   }
 
-  select(id: string, how?: 'result' | 'enter' | 'pin') {
+  select(id: string, how?: 'result' | 'enter' | 'pin', stay = false) {
     this.#picked = true
     if (!id) return this.focusEditor()
     if (id !== this.open) {
@@ -542,7 +542,7 @@ export class App {
       this.#left(before)
     }
     this.#atPin = how === 'pin'
-    if (narrow() && this.show === 'list') this.#go('page')
+    if (!stay && narrow() && this.show === 'list') this.#go('page')
     if (how && this.page && !isBlank(this.query)) {
       this.goal = ''
       this.result = { note: this.page, query: this.query }
@@ -836,14 +836,14 @@ export class App {
     } else this.select(((!this.query || this.#picked) && this.list.find(note => note.id === this.open) || this.list[0])?.id ?? this.open ?? '', 'enter')
   }
 
-  /** To the next note down the list, or up. */
+  /** To the next note down the list, or up. A list that covers the note stays until Enter. */
   move(by: 1 | -1) {
     if (this.#listTimer) this.#refresh()
     const { pins } = this, all = pins.concat(this.list)
     const at = all.findIndex((note, i) => rowId(note.id, i < pins.length) === this.row)
     // The first arrow after new words goes to the first note they found.
     const to = at < 0 || this.query && !this.#picked ? 0 : at + by
-    if (all[to]) this.select(all[to].id, to < pins.length ? 'pin' : 'result')
+    if (all[to]) this.select(all[to].id, to < pins.length ? 'pin' : 'result', true)
   }
 
   #newPath() {

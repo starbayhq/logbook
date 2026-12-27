@@ -1213,14 +1213,14 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await expect(field(a)).toHaveValue(new RegExp(come + chosen + '$'))
     await a.keyboard.type(' all')
   }
-  // If they are gone, the same words in the line above are not those that were chosen.
-  await a.keyboard.type('\nall')
-  await expect(field(b)).toHaveValue('start one two three, four five all\nall')
-  await a.keyboard.press('Control+Shift+ArrowLeft')
-  await field(b).fill('start one two three, four five all')
-  await expect(field(a)).toHaveValue('start one two three, four five all')
+  // With one less of them, those that are left may not be the ones that were chosen.
+  await a.keyboard.type('\nall for all')
+  await expect(field(b)).toHaveValue('start one two three, four five all\nall for all')
+  await field(a).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.length - 11, node.value.length - 8))
+  await field(b).fill('start one two three, four five all\nall')
+  await expect(field(a)).toHaveValue('start one two three, four five all\nall')
   await a.keyboard.type('!')
-  await expect(field(a)).toHaveValue('start one two three, four five all!')
+  await expect(field(a)).toHaveValue('start one two three, four five all\nall!')
   expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 

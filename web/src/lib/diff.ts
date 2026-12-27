@@ -124,7 +124,7 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   }
   const fresh = now.slice(first, j).flatMap((line, n) => known.has(line) || isBlank(line) ? [] : first + n)
   if (along && !once) to = only((line, i) => line === own && after[i][0] === '+' && after[i][2] === under) // moved with what it is below
-  else if (along && !fresh.length && letters(own)) to = only(line => !known.has(line) && keeps(own, line))
+  else if (along && letters(own)) to = only(line => !known.has(line) && (fresh.length ? line.startsWith(own) && !goesOn(line, own.length) : keeps(own, line)))
   if (to >= 0) return inside(to)
   // A line can be several now, or a list. The letters before or after the place lead there, or its word if there are no other words than before.
   const all = now.slice(first, j).join(' '), part = spot(all, [60, 0], [0, 60], [15, 0], [0, 15], ...bare(own) === bare(all) ? [word] : [])
@@ -133,7 +133,7 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   let best = Math.min(first + row - from, j - 1), most = 0
   for (const n of fresh) {
     const [head, tail] = ends(own, now[n]), much = letters(own.slice(0, head) + own.slice(own.length - tail))
-    const score = much && much + (much === letters(now[n]) && (off <= head || tail && off >= own.length - tail) ? own.length : 0)
+    const score = much && much + (much === letters(now[n]) && (off <= head || tail && off >= own.length - tail) ? own.length : 0) - (goesOn(now[n], head) ? 0.5 : 0)
     if (score > most) [best, most] = [n, score]
   }
   return Math.min(next.length, best < first ? begin(first) : inside(best))
@@ -216,6 +216,8 @@ const unquoted = (line: string) => line.replace(/^(?:[ \t]*>)+ ?/, '')
 /** The words, without numbers and marks. */
 const bare = (text: string) => text.toLowerCase().match(/\p{L}[\p{L}\p{M}]*/gu)?.join(' ')
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
+/** Whether a word does not end here, as Jo in John. */
+const goesOn = (line: string, at: number) => /^[\p{L}\p{M}\p{N}]/u.test(line.slice(at, at + 2))
 /** How much two texts or lists have in common from the start, up to a place, and from the end. */
 export function ends(a: string | string[], b: string | string[], at = a.length): [head: number, tail: number] {
   let head = 0, tail = 0

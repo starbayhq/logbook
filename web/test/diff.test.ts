@@ -43,6 +43,7 @@ test('a place stays at its words', () => {
     ['- [ ] A\n  owes 1\n- [ ] B\n  owes 1|', '- [x] B\n  owes 1|\n- [x] A\n  owes 1'], // but a ticked task is the same one
     // Of several new lines, the one that has the most of it, and no other one elsewhere. Of a line that is two now, the one with the place.
     ['Ada|\n- a', 'Ben|\n- a\n- Tell Ada'], ['- Call Ada|', '- Call Ben|\n- Mail Ada'], ['- Call Ada now|\nb\nc\n- Call Ada', '- Phone Ada now|\n- Call Ada\nb\nc'], ['- Send reciept|\n- a', '- Send receipt|\n- Send eggs\n- a'], ['a b|', 'c d|\ne'],
+    ['- Call Jo|\n- Call John', '- Call John tonight\n- Call Jo| tomorrow'], ['- Call Jo|\n- Milk\n- Call John', '- Call Jo|hn tonight\n- Milk\n- Call Jo tomorrow', '- Call John tonight\n- Milk\n- Call Jo| tomorrow'],
     ['- Mail rope|', '- Mail\n- rope|'], ['- Ma|il the rope', '- Ma|il\n- the rope'], ['- a\n- [ ] |\n- b', '- a\n|- b\n- [ ] x'],
     // Or the letters around it show the place, if they are there only once.
     ['One boat and one rope. Th|en rain and more. Sun.', '- One boat and one rope.\n- Th|en rain and more.\n- Sun.'], [`${'One boat and one rope. '.repeat(3)}S|un.`, `${'One boat and one rope. '.repeat(3)}\nS|un.`],

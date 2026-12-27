@@ -304,7 +304,7 @@ var quoted = regexp.MustCompile(`"([^"]+)"[,;:.!?]*|\S+`)
 var (
 	aColor  = regexp.MustCompile(`^#[a-f]*[0-9][0-9a-f]*$`)
 	aTag    = regexp.MustCompile(`^#[\p{L}\p{M}\p{N}_/-]*[\p{L}\p{M}_/-][\p{L}\p{M}\p{N}_/-]*$`)
-	atTop   = regexp.MustCompile(`(?s)^---[ \t\r]*\n(.*?\n)??(?:---|\.\.\.)[ \t\r]*(?:\n|$)`)
+	atTop   = regexp.MustCompile(`(?s)^\x{feff}?---[ \t\r]*\n(.*?\n)??(?:---|\.\.\.)[ \t\r]*(?:\n|$)`)
 	tagList = regexp.MustCompile(`(?m)^tags?:(.*(?:\n[ \t]*-[ \t].*)*)`)
 	inList  = regexp.MustCompile(`[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_/-]*`)
 )
@@ -347,7 +347,7 @@ func tagged(text []byte, tags []string) bool {
 			at += next + len(tag)
 			rest := text[at:]
 			rest = rest[:len(rest)-len(bytes.TrimLeftFunc(rest, inTag))]
-			if (size == 0 || unicode.IsSpace(before) || strings.ContainsRune("(,;", before)) && ends(rest) {
+			if (size == 0 || linkSpace(before) || strings.ContainsRune("(,;", before)) && ends(rest) {
 				return false
 			}
 		}

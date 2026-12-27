@@ -996,7 +996,7 @@ func TestAnExcerptOfManyLines(t *testing.T) {
 		t.Error(got)
 	}
 	// If only the path or a tag has the words, it is what the note is about.
-	if got := excerpt("---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer); got != "5: # Opening\n" {
+	if got := excerpt("\ufeff---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer); got != "5: # Opening\n" {
 		t.Error(got)
 	}
 }
@@ -1024,6 +1024,7 @@ func TestTagsInCode(t *testing.T) {
 		"```\nx\n```\n#sea": true, "````\n```\n````\n#sea": true, "`x` #sea": true, "` #sea": true, "`\n #sea `": true, "`` #sea ``": false, "`` #sea": true, "~~ #sea ~~": true,
 		"[[x|at #sea]]": false, "[[x]] #sea": true, "[[[x|at #sea]] b": false, "[[x #sea": true, "[[a]b #sea]]": true, "[ #sea ]": true,
 		"a ``` #sea": true, "``` \n``` #sea": true, "---\ntags: sea\n---\n`x`": true, "---\n---\n#sea\n---\n": true, "```\n#sea\n```\n#sea": true,
+		"\ufeff---\r\ntags: sea\r\n---\r\n": true, "\ufeff#sea": true, // from Windows
 	} {
 		if tagged([]byte(text), []string{"#sea"}) != want {
 			t.Errorf("%q: %v", text, !want)

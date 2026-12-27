@@ -86,11 +86,11 @@
     {#each rows.slice(start, start + MOST) as { path, depth, note, pin, open, review, empty }, i (note ? rowId(note.id, pin) : path)}
       <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path, pin }}>
         {#if note}
+          {const beside = $derived(near(note, pin))}
           <button id={rowId(note.id, pin)} class="row" title={path} aria-current={rowId(note.id, pin) === app.row ? 'true' : undefined} onclick={() => app.select(note.id, pin ? 'pin' : undefined)} onkeydown={keys}>
-            {#if pin}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" role="img" aria-label="Pinned"><path d="M4 1.5h4M4.5 1.5V5L3 7h6L7.5 5V1.5M6 7v4" /></svg>{/if}<span class="name">{shownAs(note)}</span>{#if pin}<span class="near">{near(note)}</span>{/if}
+            {#if pin}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" role="img" aria-label="Pinned"><path d="M4 1.5h4M4.5 1.5V5L3 7h6L7.5 5V1.5M6 7v4" /></svg>{/if}<span class="name">{shownAs(note)}</span>{#if beside}<span class="near">{beside}</span>{/if}
             {#if note.conflict}<span class="flag">Needs review</span>
-            {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>
-            {:else if note.agent && !pin}<span class="near">by {note.agent}</span>{/if}
+            {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           </button>
         {:else}
           <button class={['row', 'folder', { holds: !open && app.page?.path.startsWith(path + '/') }]} title={path} aria-expanded={open}

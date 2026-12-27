@@ -1,12 +1,12 @@
 // The notes in their folders, as the flat list of rows that can be seen now.
-import { titleOf, type Note } from './model.ts'
+import { isWaiting, titleOf, type Note } from './model.ts'
 import { fileName, folder, isTimed } from './text.ts'
 
 /** A note that is named after a moment is shown by its first line, and any other one by its name. */
 export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : fileName(note.path)
 
-/** The folder that a note is in, without those around it. */
-export const near = (note: Note) => folder(note.path).split('/').pop()!
+/** What is beside its name: the agent that wrote it last, or for a pin the folder that it is in, without those around it. */
+export const near = (note: Note, pin?: boolean) => note.agent && !isWaiting(note) ? `by ${note.agent}` : pin ? folder(note.path).split('/').pop()! : ''
 
 /** A note, or a folder if there is none. */
 export interface Row {

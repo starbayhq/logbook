@@ -42,7 +42,8 @@
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
         found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
         // The search looks at names of files too, and one can have another title.
-        place: app.scope === 'log' ? '' : pin ? near(note) : searching && !isTimed(note.path) && fileName(note.path) !== title ? note.path.replace(/\.\w+$/, '') : folder(note.path),
+        beside: near(note, pin && app.scope === 'all'),
+        place: app.scope === 'log' || pin ? '' : searching && !isTimed(note.path) && fileName(note.path) !== title ? note.path.replace(/\.\w+$/, '') : folder(note.path),
       }
     })
   })
@@ -69,16 +70,15 @@
     </div>
   {/if}
   <ul>
-    {#each rows as { note, title, group, id, row, mark, preview, place, found } (id)}
+    {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
       <li class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}
         <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
-          <span class="title">{@render marked(title)}</span>{#if row.pin}<span class="near">{place} <span class="hidden">Pinned</span></span>{/if}
+          <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>{/if}
           {#if note.conflict}<span class="flag">Needs review</span>
-          {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>
-          {:else if note.agent && !row.pin}<span class="near">by {note.agent}</span>{/if}
+          {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           {#if !row.pin && (place || preview)}
             <span class="preview">{#if place}<span class={{ place: true, found }}>{@render marked(place)}</span>{#if preview && !found}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}

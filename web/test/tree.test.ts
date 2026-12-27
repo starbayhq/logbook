@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { newNote, type Note } from '../src/lib/model.ts'
-import { above, rows } from '../src/lib/tree.ts'
+import { above, near, rows } from '../src/lib/tree.ts'
 
 const notes = (...paths: string[]): Note[] => paths.map((path, i) => newNote(path, path, 'x', i))
 /** The rows as they look: a step in for each folder, + for a closed one and - for an open one. */
@@ -46,4 +46,9 @@ test('folders with nothing in them', () => {
   const all = notes('a/one.md', 'top.md')
   const seen = rows(all, new Set(['a', 'b', 'b/c']), 'Logs', ['b/c', 'a', 'd', ''])
   assert.deepEqual(seen.map(({ path, empty }) => path + (empty ? ' empty' : '')), ['a', 'a/one.md', 'b', 'b/c empty', 'd empty', 'top.md'])
+})
+
+test('beside a name is the agent that wrote it last, or the folder of a pin', () => {
+  const [note] = notes('Projects/Old/a.md'), by: Note = { ...note, draft: null, agent: 'pilot' }
+  assert.deepEqual([near(by), near(by, true), near({ ...by, draft: 'more' }, true), near(note)], ['by pilot', 'by pilot', 'Old', ''])
 })

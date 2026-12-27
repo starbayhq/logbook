@@ -277,7 +277,7 @@
     if (!sheet) return // the preview is still on its way
     const parts = [...sheet.querySelectorAll<HTMLElement>(app.reading ? ':is(h1, h2, h3, h4, h5, h6):not(.embed *, .from *)' : '.md-heading')]
     const all = parts.map(part => ({ part, ...app.reading ? { name: part.textContent.trim(), level: Number(part.tagName[1]) }
-      : { name: plain(part.textContent.slice(0, 200)), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
+      : { name: plain(part.textContent.slice(0, 1000)), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
     if (!all.length) return app.say('This note has no headings.')
     const { top } = sheet.closest('article, .scroll')!.getBoundingClientRect()
     headings = { all, now: Math.max(0, all.findLastIndex(({ part }) => part.getBoundingClientRect().top < top + 32)) }

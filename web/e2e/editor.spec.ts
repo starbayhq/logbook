@@ -760,8 +760,10 @@ test('the words stay where they are while an agent writes above them', async ({ 
       await expect.poll(async () => Math.abs(await top(what) - was)).toBeLessThan(3)
     }
   }
-  await next.evaluate(node => node.scrollIntoView())
-  await resize(next)
+  await heading.evaluate(node => { node.scrollIntoView(); return new Promise(requestAnimationFrame) })
+  await page.setViewportSize({ width: 1000, height: 600 }) // right after that, and it does not lead back
+  await resize(heading)
+  await expect(heading).toBeInViewport()
 
   await page.keyboard.press('Control+e')
   // In the middle, and at the start, where nobody scrolled yet.

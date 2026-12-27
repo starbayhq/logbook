@@ -304,18 +304,23 @@
   /** Puts back what was in sight when nothing had moved for a moment. */
   let stay: (() => void) | undefined
   let rest: ReturnType<typeof setTimeout> | undefined
+  let tall = innerHeight, across = innerWidth, moves = false // the window
   const keepSight = (lower?: number) => { stay = app.reading ? reader?.keep() : editor?.keep(lower) }
-  const look = () => { clearTimeout(rest); rest = setTimeout(keepSight, 200) }
-  const lookAnew = () => { stay = undefined; look() }
+  function look() {
+    if (!moves) stay = undefined
+    clearTimeout(rest)
+    rest = setTimeout(() => { moves = false; if (innerHeight === tall && innerWidth === across) keepSight() }, 200) // else it moves, and says so in a moment
+  }
+  const lookAnew = () => { moves = false; look() }
   $effect(() => { void app.page; void app.reading; lookAnew() })
-  let tall = innerHeight
   /** Another window takes some of the room, or the keyboard of a phone comes up. Every line can break somewhere else then. */
   function resized() {
     const before = tall, at = document.activeElement
-    tall = innerHeight
-    clearTimeout(rest)
+    tall = innerHeight, across = innerWidth
     if (!stay) keepSight(before - tall)
+    moves = true
     stay?.()
+    look()
     if (!at?.closest('aside, dialog')) return
     // What has the keys, or is chosen with them.
     const one = document.getElementById(at === search ? app.row : at.getAttribute('aria-activedescendant') ?? '') ?? at, { top, bottom } = one.getBoundingClientRect()

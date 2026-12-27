@@ -515,6 +515,7 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await page.keyboard.type(' Japan')
   await page.keyboard.press('Control+Shift+ArrowLeft')
   await compose('に')
+  await page.evaluate(() => { const { now } = Date; Date.now = () => now() + 5000 }) // to choose the word takes a while
   await devtools.send('Input.insertText', { text: '日本' })
   await expect(field(page)).toHaveValue(/\] 日本\n\nBelow$/)
   await page.keyboard.press('Control+z')

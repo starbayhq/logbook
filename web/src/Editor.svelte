@@ -418,6 +418,7 @@
     if (quiet) return
     const { inputType = '' } = event as InputEvent
     changed(stood, inputType.includes('Composition') ? 'insertText' : inputType, true)
+    if (native) since = Infinity // to choose the word can take a while
     if (!pending) return
     const change = pending
     // The line break or the space is there already, just after where the caret was.
@@ -484,6 +485,7 @@
   function composing({ type, data }: CompositionEvent) {
     const on = type === 'compositionupdate'
     native = on && /[^\u0000-\u024f]/.test(data)
+    if (!on) since = Date.now()
     oncompose(!on ? 0 : native ? 30_000 : 3000)
   }
 

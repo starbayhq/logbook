@@ -6,9 +6,9 @@
   import { updated, type App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
-  import { bytesOf } from './lib/model.ts'
+  import { titleOf } from './lib/model.ts'
   import { FOR_AGENTS } from './lib/rename.ts'
-  import { fileName, folder, isTimed, summary } from './lib/text.ts'
+  import { fileName, folder, isTimed } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
 
@@ -94,7 +94,7 @@
 
   function title(path: string) {
     const note = isTimed(path) && app.store.all().find(note => note.path === path)
-    return note ? summary(bytesOf(note), path).title : fileName(path)
+    return note ? titleOf(note) : fileName(path)
   }
 
   function tell() {

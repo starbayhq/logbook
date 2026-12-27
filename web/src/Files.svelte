@@ -8,8 +8,8 @@
   import { fullDate } from './lib/dates.ts'
   import { sizeName, uses } from './lib/files.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
-  import { bytesOf } from './lib/model.ts'
-  import { folder, PDF, PICTURE, summary } from './lib/text.ts'
+  import { titleOf } from './lib/model.ts'
+  import { folder, PDF, PICTURE } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
@@ -49,7 +49,7 @@
   function user(path: string): string {
     const [note, ...others] = used.get(path) ?? []
     if (!note) return ''
-    return summary(bytesOf(note), note.path).title + (others.length ? ` and ${others.length} other ${others.length === 1 ? 'note' : 'notes'}` : '')
+    return titleOf(note) + (others.length ? ` and ${others.length} other ${others.length === 1 ? 'note' : 'notes'}` : '')
   }
 
   /** To the note that uses it. The browser opens a file that no note uses. */

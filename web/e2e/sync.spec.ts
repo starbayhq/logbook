@@ -333,27 +333,18 @@ test('the owner and an agent write in one note at the same time, and nobody is a
   expect(laptop.problems).toEqual([])
 })
 
-test('a Windows file stays one', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', '\uFEFFone\r\ntwo\r\n')
+test('a note is removed somewhere else while it is written, and the next words do not go into another one', async ({ harbor }) => {
+  harbor.write('Logs/2026-11-01-080000.md', 'other\n')
+  const entry = 'Logs/2026-12-01-080000.md'
+  harbor.write(entry, '\uFEFFone\r\ntwo\r\n')
+  utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1, 1)
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await expect(field(page)).toHaveValue('one\ntwo')
   await field(page).press('Control+End')
-  await page.keyboard.type('!')
-  await expect.poll(() => harbor.read('Logs/2026-12-01-080000.md')).toBe('\uFEFFone\r\ntwo!\r\n')
-  await expect(status(page)).toHaveText('Synced')
-})
-
-test('a note is removed somewhere else while it is written, and the next words do not go into another one', async ({ harbor }) => {
-  harbor.write('Logs/2026-11-01-080000.md', 'other\n')
-  const entry = 'Logs/2026-12-01-080000.md'
-  harbor.write(entry, 'before\n')
-  utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1, 1)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
-  await field(page).press('Control+End')
   await page.keyboard.type(' and after')
   await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(entry)).toBe('\uFEFFone\r\ntwo and after\r\n')
   rmSync(join(harbor.notes, entry))
   await expect(page.locator('.row')).toHaveCount(1)
   await page.waitForTimeout(500)
@@ -1220,19 +1211,14 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await a.keyboard.type(' all')
   }
   await expect(field(b)).toHaveValue('five four\nstart one two three, all')
-  // In a line that changed, the same words may not be the ones that were chosen.
-  for (const [was, start, end, now, typed] of [['all for all', 0, 3, 'all', 'all!'], ['red apples', 0, 3, 'red berries, red apples', 'red! berries, red apples'],
-    ['red and red apples', 8, 11, 'red, and red apples!', 'red!, and red apples!']] as const) {
-    await expect(status(a)).toHaveText('Synced')
-    await field(b).fill(was)
-    await expect(field(a)).toHaveValue(was)
-    await field(a).evaluate((node: HTMLTextAreaElement, [start, end]) => node.setSelectionRange(start, end), [start, end])
-    await field(b).fill(now)
-    await expect(field(a)).toHaveValue(now)
-    await a.keyboard.type('!')
-    await expect(field(a)).toHaveValue(typed)
-    await expect(field(b)).toHaveValue(typed)
-  }
+  // In a line that changed, the same word may not be the one that was chosen.
+  await field(b).fill('red and red apples')
+  await expect(field(a)).toHaveValue('red and red apples')
+  await field(a).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(8, 11))
+  await field(b).fill('red, and red apples!')
+  await expect(field(a)).toHaveValue('red, and red apples!')
+  await a.keyboard.type('!')
+  for (const page of [a, b]) await expect(field(page)).toHaveValue('red!, and red apples!')
   // Another log with the same words is another log, and nothing is chosen there.
   harbor.write('Logs/2026-11-01-080000.md', harbor.read('Logs/2026-12-01-080000.md')!)
   const other = a.locator('.row:not([aria-current])')

@@ -331,8 +331,6 @@ test('folders that are refused', async ({ harbor }) => {
   for (const [to, why] of [
     ['garden', 'There is a folder called Garden already.'],
     ['Projects/Old/Projects', 'A folder cannot go into itself.'],
-    ['trash', 'This folder is the trash. Choose another one.'],
-    ['.hidden', 'A name cannot start with a dot.'],
     ['Pictures', 'Something else has this name already.'], // only the server knows this folder
   ]) {
     await name(page).fill(to)

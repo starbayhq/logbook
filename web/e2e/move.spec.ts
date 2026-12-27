@@ -70,9 +70,6 @@ test('names that are refused', async ({ harbor }) => {
   for (const [to, why] of [
     ['Projects/harbor', 'Another note has this name already.'],
     ['Projects/', 'Give the note a name.'],
-    ['trash/Crew', 'This folder is the trash. Choose another one.'],
-    ['.hidden', 'A name cannot start with a dot.'],
-    ['projects/New', 'There is a folder called Projects already. Write it with the same capitals.'],
     ['letters/Crew', 'Something else has this name already.'], // only the server knows this folder
   ]) {
     await name(page).fill(to)

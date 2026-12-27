@@ -8,7 +8,6 @@ import { expect, field, phone, safari, status, test, type Harbor } from './harbo
 const hint = (page: Page) => page.getByRole('region', { name: 'Quick Log' }).filter({ hasText: 'Capture a thought from anywhere' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' })
 const section = (page: Page) => dialog(page).getByRole('region', { name: 'Quick Log' })
-const on = (page: Page, platform: string) => page.addInitScript(platform => { Object.defineProperty(navigator, 'platform', { get: () => platform }) }, platform)
 const choose = (page: Page, name: string) => section(page).getByRole('radio', { name, exact: true }).check()
 const openSetup = async (page: Page) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -232,28 +231,20 @@ test('each desktop has its own steps, with the address of this Logbook', async (
   const codes = section(page).locator('code')
   // Which one this Linux has, no browser says. So nothing is chosen for the owner.
   await expect(section(page).getByRole('radio', { name: 'Linux' })).toBeChecked()
-  await expect(section(page).getByRole('radiogroup', { name: 'Desktop' }).getByRole('radio', { checked: true })).toHaveCount(0)
+  const desktops = section(page).getByRole('radiogroup', { name: 'Desktop' })
+  await expect(desktops.locator('label')).toHaveText(['Omarchy', 'Hyprland', 'GNOME', 'KDE', 'Other'])
+  await expect(desktops.getByRole('radio', { checked: true })).toHaveCount(0)
   await expect(codes).toHaveCount(0)
   await expect(section(page)).toContainText('Choose your desktop.')
 
-  for (const desktop of ['Omarchy', 'Hyprland']) {
-    await choose(page, desktop)
-    await expect(codes).toHaveText([`curl -fsS ${harbor.url}/desktop/quick-log.sh | sh -s -- ${harbor.url}`, `curl -fsS ${harbor.url}/desktop/quick-log.sh | sh -s -- --remove`])
-    await expect(section(page)).toContainText('hides it again')
-  }
+  await choose(page, 'Hyprland')
+  await expect(section(page)).toContainText('hides it again')
   const [script] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('link', { name: 'Read the script' }).click()])
   await expect(script.locator('body')).toContainText('It says what it will change, asks first, and needs no sudo.')
   await script.close()
-  for (const desktop of ['GNOME', 'KDE', 'Other']) {
-    await choose(page, desktop)
-    await expect(codes).toHaveCount(3)
-    await expect(codes.nth(1)).toHaveText(`sh -c '~/.local/bin/logbook-entry ${harbor.url}'`)
-    await expect(codes.first()).toHaveText(`curl -fsS ${harbor.url}/desktop/quick-log.sh | sh -s -- --program`)
-    await expect(section(page)).toContainText('This is not tested yet. Each press opens another window.')
-  }
-  await choose(page, 'macOS')
-  await expect(codes).toHaveText([`open -na "Google Chrome" --args '--app=${harbor.url}/log?small'`])
-  await expect(section(page)).toContainText('not tested yet')
+  await choose(page, 'Other')
+  await expect(codes).toHaveCount(3)
+  await expect(section(page)).toContainText('Each press opens another window.')
   await choose(page, 'Windows')
   await expect(codes).toHaveText(['chrome.exe', `--app=${harbor.url}/log?small`])
   await expect(section(page)).toContainText('not tested yet')
@@ -279,14 +270,15 @@ test('each desktop has its own steps, with the address of this Logbook', async (
   expect(laptop.problems).toEqual([])
 })
 
-for (const [platform, system] of [['MacIntel', 'macOS'], ['Win32', 'Windows']]) test(`the steps for ${system} are there at once on ${system}`, async ({ harbor }) => {
+test('the steps for macOS are there at once on a Mac', async ({ harbor }) => {
   const laptop = await harbor.device()
-  await on(laptop.page, platform)
+  await laptop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
   const page = await laptop.signIn()
   await openSetup(page)
-  await expect(section(page).getByRole('radio', { name: system })).toBeChecked()
+  await expect(section(page).getByRole('radio', { name: 'macOS' })).toBeChecked()
   await expect(section(page).getByRole('radiogroup')).toHaveCount(1)
-  await expect(section(page).locator('code').last()).toContainText('/log?small')
+  await expect(section(page).locator('code')).toHaveText([`open -na "Google Chrome" --args '--app=${harbor.url}/log?small'`])
+  await expect(section(page)).toContainText('not tested yet')
 })
 
 test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {

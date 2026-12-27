@@ -386,11 +386,10 @@ test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ 
 })
 
 test('the preview, also without a connection', async ({ harbor }) => {
-  writeSample(harbor.notes)
+  harbor.write('Projects/Crew.md', '# Crew\n')
   harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] lenses\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn('/')
-  await expect(page.locator('.sync')).toHaveText('Synced')
   await page.getByRole('button', { name: 'Latest first' }).click()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await expect(page.getByText('Ready offline.')).toBeVisible()
@@ -427,9 +426,8 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('hello')
   await page.keyboard.press('Control+e')
   await expect(read).toHaveText('hello')
-  for (let left = 11; left >= 0; left--) {
-    await page.keyboard.press('Control+k')
-    await page.keyboard.press('d')
+  for (let left = 2; left >= 0; left--) {
+    await command(page, 'd')
     await expect(page.locator('.row')).toHaveCount(left)
     if (left) await expect(page.locator('.row[aria-current]')).toHaveCount(1) // the next one is open
   }

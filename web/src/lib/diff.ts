@@ -40,17 +40,20 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
 }
 
 /** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
- *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it. */
+ *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it.
+ *  Of some that say the same, the line after it tells which one it is. */
 function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, line: string, below?: string][] {
   const { pairs } = left, plain = way(a, b, left), only = (kind: Kind) => plain.flatMap(([one, line]) => one === kind ? [line] : [])
   if (left.pairs === pairs || !share(only('-'), only('+'))) return plain
-  const numbers = new Map<string, number>()
+  const numbers = new Map<string, number>(), twins = new Set([a, b].flatMap(lines => [...places(lines)].flatMap(([name, at]) => at < 0 ? name : [])))
   const placed = (lines: string[], others: string[]) => {
     const both = new Set(others.map(unticked)), above: [depth: number, number: number][] = []
-    return lines.map(line => {
-      const level = isBlank(line) ? Infinity : depth(line), name = unticked(line)
+    let code = false // a # begins no section there
+    return lines.map((line, i) => {
+      if (/^\s*(?:`{3}|~{3})/.test(line)) code = !code
+      const level = isBlank(line) ? Infinity : code ? 7 + indent(line) : depth(line), name = unticked(line)
       while (above.length && above.at(-1)![0] >= level) above.pop()
-      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name}`
+      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name} ${twins.has(name) ? lines[i + 1] : ''}`
       if (both.has(name)) above.push([level, numbers.get(key) ?? numbers.set(key, numbers.size + 1).size])
       return `${line}\n${below}`
     })
@@ -108,13 +111,15 @@ function changes(old: string[], next: string): Part[] {
 }
 
 const unticked = (line: string) => line.replace(/\[[xX]\]/, '[ ]')
+/** Where each line is, ticked or not. -1: more than one says this. */
+const places = (lines: string[]) => { const all = new Map<string, number>(); for (const [i, name] of lines.map(unticked).entries()) all.set(name, all.has(name) ? -1 : i); return all }
 /** Whether a line with words is in both, ticked or not. */
 const share = (some: string[], others: string[]) => { const said = new Set(others.map(unticked)); return some.some(line => !isBlank(line) && said.has(unticked(line))) }
 
 /** How far to the right a line begins. */
 const indent = (line: string) => line.replaceAll('\t', '    ').search(/\S|$/)
 /** How deep a heading is. All other lines are deeper, the more the further they begin to the right. */
-const depth = (line = '') => /^(#{1,6})\s/.exec(line)?.[1].length ?? 7 + indent(line)
+const depth = (line = '') => /^ {0,3}(#{1,6})\s/.exec(line)?.[1].length ?? 7 + indent(line)
 const begins = (lines: string[]) => lines.find(line => !isBlank(line))
 const shape = (lines: string[]) => lines.filter(line => !isBlank(line)).map(indent).join()
 const isDetail = (line = '') => /^\s+\S/.test(line)

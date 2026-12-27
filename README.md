@@ -113,8 +113,9 @@ The entry you had open in Quick Log stays as you left it.
 
 ## In a note
 
-Notes open to be read, and logs to be written. To edit a note, double-click a
-word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd> leads back.
+What you open in **Notes** is there to be read, and in **Logs** to be written. To edit
+a note, double-click a word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd>
+leads back.
 You keep your place between the two. After a link, or a jump to a heading while you
 read, the browser's Back leads to where you were. A link to a note that is not there
 yet offers to make it.
@@ -139,7 +140,7 @@ Notes are Markdown, and some things are quicker to write:
   After `[[`, the names of notes and files that fit are there to choose from,
   also without a connection, and after `[[Harbor#` the headings of that note.
   After `![[`, which shows a picture or a note in place, the files come first.
-  A picture or a PDF that has the line for itself is shown in the preview.
+  A picture that has the line for itself is shown in the preview, and on a computer a PDF too.
 - `[] ` at the start of a line makes a task.
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all
   chosen ones, up or down.
@@ -219,7 +220,7 @@ name or a deletion, **Undo** is there for a moment.
 
 **Pin to the top** in the same menu keeps a note at the top of the list. It also
 stays in its folder. The pins are in an ordinary note called `Pinned`, outside all
-folders: every line that begins with a link is one. So all your devices have them,
+folders: every line that begins with a link to a note is one. So all your devices have them,
 also without a connection, and you change their order by moving the lines. **Logs**
 shows only the logs among them.
 
@@ -245,7 +246,7 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
 - **Deleted notes and files** move to `trash/`. Nothing is erased, and the app can take
-  them back. A note that you leave empty goes there too, with the text it had. A whole
+  them back. A note that you leave empty goes there too, with the text that the server had. A whole
   folder gets the time in its name there, such as
   `trash/Projects (2026-05-04 09.30.00)`. If you gave a folder such a name yourself, it
   has two pairs of brackets there.
@@ -275,9 +276,10 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 Pictures, PDFs and other files stay on the server, so a device shows them only
 while it is connected. Signing out also clears the pictures that the browser kept.
 
-**Settings > Files** lists them, the largest first, with the notes that use them.
+**Settings > Files** lists them, the largest first, each with a note that uses it.
 It can show only those that no note uses, and move a file to the trash. A file
-that a note links to counts as used, also in code or in a comment.
+that a note links to counts as used, also in code or in a comment. One that only a
+canvas of Obsidian shows does not.
 
 **Export** in Settings saves what the server has as one ZIP file. It leaves out
 the trash, the history, hidden files and folders, and symbolic links. The ZIP
@@ -347,8 +349,8 @@ one edited opens with its history, at what you had written before. **Bring this 
 back** puts that in the place of all that the note says now. A new note that you do not
 want goes to the trash from its menu.
 
-The command line on the server does the same. There too, an agent can only read
-unless you say `--write`, and it gets all notes unless you name folders:
+The command line on the server also adds and removes agents. There too, an agent can only
+read unless you say `--write`, and it gets all notes unless you name folders:
 
 ```sh
 logbook agent add pilot --state DIR --write            # reads and changes all notes
@@ -417,8 +419,8 @@ because a page that you saved or a text that you pasted could have one in it.
 
 What agents add goes to `assets/`, like your own files, and never replaces one. An agent
 that is limited to some folders uses an `assets` folder in the first of them instead,
-unless `assets` is one of its folders. It can then read the pictures and PDFs it added,
-and hears nothing of your other files.
+unless `assets` is one of its folders. It can read the pictures and PDFs in all its
+folders, and hears nothing of your other files.
 
 An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
 slowly, all of it in a day. A file counts with its size, every save of a note with all of

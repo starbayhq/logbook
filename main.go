@@ -37,7 +37,7 @@ Options for serve
   --entries FOLDER   Folder for new entries, inside the vault (Logs). Use . for the vault itself
 
 Options for agent add
-  --only FOLDERS     Only these folders, like Projects,Logs
+  --only FOLDERS     Only these folders, like Projects,Logs, and the note For my agents
   --write            It can also change notes. Without this it can only read
 
 More at https://logbook.starbayhq.com

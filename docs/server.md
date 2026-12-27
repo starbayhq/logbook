@@ -113,7 +113,7 @@ seconds to appear.
 
 Use Settings > Agents in the app, or do it here, again as the user in the unit. An
 agent that also writes, such as Pilot, needs **Read and change** there and `--write`
-here. With `--only Projects` it gets just that folder:
+here. With `--only Projects` it gets just that folder, and the note `For my agents`:
 
 ```sh
 logbook agent add pilot --write --state /var/lib/logbook
@@ -166,8 +166,11 @@ notes. With it your devices also stay signed in. Without it they see another not
 what they had not sent yet must be downloaded from each of them by hand.
 
 To restore on this server or a new one, first install the program and the unit
-as above, but do not start it. Then put both folders aside, or what is newer than the
-backup gets mixed into the history of your notes:
+as above, but do not start it. After a restore, every device takes over the restored
+notes, even where its own copy is newer. Only what it had not sent yet still comes to the
+server then. So keep a copy of the newer notes, and if only a few are damaged, copy back
+only those. Then put both folders aside, or what is newer than the backup gets mixed into
+the history of your notes:
 
 ```sh
 sudo systemctl stop logbook
@@ -177,10 +180,6 @@ sudo tar -C / -xpzf logbook-2027-01-31-0900.tar.gz
 sudo systemctl enable --now logbook
 curl http://127.0.0.1:1248/healthz     # says ok
 ```
-
-After a restore, every device takes over the restored notes, even where its own
-copy is newer. Only what it had not sent yet still comes to the server then. If only a
-few notes are damaged, copy back only those.
 
 An old state also knows old keys and passkeys. If you made a new key, took one
 from an agent or removed a passkey since the backup, do that again.
@@ -236,11 +235,13 @@ If two notes have the same name, say the folder in the link too, as in
 `[[…]]`, a `#` begins a heading, so a picture with one in its name needs a Markdown link,
 such as `![Bay](Images/Bay%20%232.png)`. No link leads to a note with a `#` in its name.
 
-When you are happy, sign out of the trial and stop it. Then give the real folder to
-`--vault` and a new one to `--state`, because the old one knows only the copy.
+When you are happy, sign out of the trial and stop it. What you wrote in it is in the copy,
+so take over what you want to keep. Then give the real folder to `--vault` and a new one to
+`--state`, because the old one knows only the copy.
 
 **To go back,** stop Logbook and open the old app. Your files are where they
-were, and only what you changed yourself has changed. What you deleted is in
+were, and only what you or your agents changed has changed, and the links to what was
+moved. What you deleted is in
 `trash/`. A note whose path is so long that it could not come back from there
 does not go to the trash. Give it a shorter one first.
 

@@ -1,4 +1,5 @@
 // What differs between two versions of a note, for the owner to see before choosing.
+import { after, type Inside } from './markdown.ts'
 import { isBlank } from './text.ts'
 
 type Kind = ' ' | '-' | '+'
@@ -41,21 +42,24 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
 
 /** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
  *  that, only those above count that both texts have, ticked or not, or a new name for a heading would change all below it.
- *  Of some that say the same, the line after it tells which one it is. */
+ *  Of some that say the same, what is below each tells which one it is. */
 function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, line: string, below?: string][] {
   const { pairs } = left, plain = way(a, b, left), only = (kind: Kind) => plain.flatMap(([one, line]) => one === kind ? [line] : [])
   if (left.pairs === pairs || !share(only('-'), only('+'))) return plain
   const numbers = new Map<string, number>(), twins = new Set([a, b].flatMap(lines => [...places(lines)].flatMap(([name, at]) => at < 0 ? name : [])))
   const placed = (lines: string[], others: string[]) => {
     const both = new Set(others.map(unticked)), above: [depth: number, number: number][] = []
-    let code = false // a # begins no section there
+    let code: Inside = null // a # begins no section there
     return lines.map((line, i) => {
-      if (/^\s*(?:`{3}|~{3})/.test(line)) code = !code
-      const level = isBlank(line) ? Infinity : code ? 7 + indent(line) : depth(line), name = unticked(line)
+      if (isBlank(line)) return `${line}\n${above.findLast(([level]) => level < 7)?.[1] ?? 0}` // only by its section
+      code = after(line, code)
+      const level = code ? 7 + indent(line) : depth(line), name = unticked(line), twin = twins.has(name)
       while (above.length && above.at(-1)![0] >= level) above.pop()
-      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name} ${twins.has(name) ? lines[i + 1] : ''}`
-      if (both.has(name)) above.push([level, numbers.get(key) ?? numbers.set(key, numbers.size + 1).size])
-      return `${line}\n${below}`
+      const next = twin ? lines.slice(i + 1, i + 20) : [], end = next.findIndex(line => !isBlank(line) && depth(line) <= level)
+      const below = above.at(-1)?.[1] ?? 0, key = `${below} ${name} ${next.slice(0, end < 0 ? 20 : end).join('\n').trimEnd()}`
+      const number = numbers.get(key) ?? numbers.set(key, numbers.size + 1).size
+      if (both.has(name)) above.push([level, number])
+      return `${line}\n${twin ? number : below}`
     })
   }
   return way(placed(a, b), placed(b, a), { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])

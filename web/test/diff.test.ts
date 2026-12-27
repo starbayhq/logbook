@@ -67,14 +67,15 @@ test('two changes of one text', () => {
     // Or they change places, and nobody knows which one a tick or a new line was for.
     ...['- [x] Book\n  ferry\n  Monday\n- [ ] Book\n  hotel\n  Monday', '- [ ] Book\n  ferry\n  Monday\n  at ten\n- [ ] Book\n  hotel\n  Monday'].map(mine =>
       ['- [ ] Book\n  ferry\n  Monday\n- [ ] Book\n  hotel\n  Monday', mine, '- [ ] Book\n  hotel\n  Monday\n- [ ] Book\n  ferry\n  Monday', null] as const),
+    ['- [ ] Book\n  ferry\n- c\n- [ ] Book\n  hotel', '- [x] Book\n  ferry\n- c\n- [ ] Book\n  hotel', '- [ ] Book\n  hotel\n- c\n- [ ] Book\n  ferry', null],
     // The same words are below two headings or names, and these change places or get another name. No change may get to the other one.
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
-    [' # A\ndue\n # B\ndue', ' # A\ndue at ten\n # B\ndue', ' # B\ndue\n # A\ndue', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
+    ['```a```\n # A\ndue\nb\n # B\ndue\nb', '```a```\n # A\ndue at ten\nb\n # B\ndue\nb', '```a```\n # B\ndue\nb\n # A\ndue\nb', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
     ['- A\n  - c\n    - a\n- C\n  - a\n- B\n  - c\n    - a', '- A\n  - c\n    - a 2\n- C\n  - a\n- B\n  - c\n    - a', '- B\n  - c\n    - a\n- C\n  - a\n- A\n  - c\n    - a', null],
     // A tick goes along with its task, but not if somebody could mistake it.
     ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
-    ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null],
-    ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], // an empty line belongs to the words above it
+    ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null], ['- [ ] a\n- b\n- [ ] a\n- c', '- [x] a\n- b\n- [ ] a\n- c', '- [ ] a\n- theirs\n- c\n- b\n- [ ] a', '- [x] a\n- theirs\n- c\n- b\n- [ ] a'],
+    ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], ['- A\n\n  owes 1\n- B\n\n  owes 1', '- A\n\n  owes 2\n- B\n\n  owes 1', '- B\n\n  owes 1\n- A\n\n  owes 1', null], // also with an empty line between
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
     ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\na 2\ne\n- [ ] b\n  c\n  f 2\n# D\nd', '# D\nd\n# A 2\na\ne\n- [x] b\n  c 2\n  f', '# D\nd\n# A 2\na 2\ne\n- [x] b\n  c 2\n  f 2'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)

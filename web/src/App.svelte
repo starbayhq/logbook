@@ -435,7 +435,7 @@
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
       else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)
       else if (/^(shift\+)?.$/u.test(key)) {
-        if (key !== ' ') typed = event.timeStamp
+        if (!writes && key !== ' ') typed = event.timeStamp
         if (!writes || key === ' ' && at !== opener) return // a row that was not pressed yet takes Space for itself
         front()
         app.focusEditor()

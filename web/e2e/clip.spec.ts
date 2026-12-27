@@ -96,6 +96,10 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
 })
 
 test('a Hatchway draft waits for review and saves as a new log with the original text', async ({ harbor }) => {
+  const manifest = await fetch(harbor.url + '/manifest.webmanifest', { redirect: 'error' })
+  expect(await manifest.json()).toMatchObject({
+    short_name: 'Logbook', x_logbook_drafts: true, share_target: { action: '/share', method: 'POST' },
+  })
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const quick = await laptop.signIn('/log?small')

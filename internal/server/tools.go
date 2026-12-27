@@ -1028,7 +1028,7 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 		return "", err
 	}
 	for p := in.To; p != path.Dir(p); p = path.Dir(p) {
-		there := func(n vault.Note) bool { return within(n.Path, p) } // the owner can have a folder with such a name
+		there := func(n vault.Note) bool { return d.may(n.Path) && within(n.Path, p) } // the owner can have a folder with such a name
 		if name := path.Base(p); name != path.Base(in.From) && strings.ContainsAny(name, "#|[]") && !slices.ContainsFunc(notes, there) {
 			return "", advice("Nothing was moved. No link can lead to a name with # | [ or ]. Choose another one.")
 		}

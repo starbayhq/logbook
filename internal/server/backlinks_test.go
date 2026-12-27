@@ -125,11 +125,12 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 	files := map[string]string{
 		"Work/A/a.md": "![[map.png]] ![[near.png]] [[hidden]] ![](../../Private/x.png) ![](../x.png)\n", "Work/A/map.png": "x", "Work/B/near.png": "x", "Work/x.png": "x", "Work/b.md": "[[a]]",
 	}
-	hidden := map[string]string{"map.png": "x", "assets/map.png": "x", "near.png": "x", "Private/x.png": "x", "hidden.md": "[[Work/A/a]]", "Do this.md": ""}
+	hidden := map[string]string{"map.png": "x", "assets/map.png": "x", "near.png": "x", "Private/x.png": "x", "hidden.md": "[[Work/A/a]]", "Do this.md": "", "C#/go.md": ""}
 	for _, more := range []map[string]string{nil, hidden} {
 		all := maps.Clone(files)
 		maps.Copy(all, more)
-		c := start(t, all).agent(Agent{Only: []string{"Work"}})
+		c := start(t, all).agent(Agent{Only: []string{"Work", "C#/Mine"}})
+		c.refused("No link can lead to", "move", m{"from": "Work/b.md", "to": "C#/Mine/b.md"})
 		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != "Moved to Work/B/Do this.md. Links were updated in Work/B/Do this.md, Work/b.md." {
 			t.Error(got)
 		}
@@ -146,6 +147,11 @@ func TestLinksThatAreTooMuch(t *testing.T) {
 	c := start(t, map[string]string{"A/Crew.md": "", "A/[[A/Crew]].md": "", "b.md": "[x]: A/[[A/Crew]].md"}).agent(Agent{})
 	c.do("move", m{"from": "A", "to": "B"})
 	c.file("b.md", "[x]: B/[[A/Crew]].md")
+	leads := func(name string) string { return name + ".md" }
+	long := func(string) string { return strings.Repeat("d/", 1000) + "Crew.md" }
+	if got := relinked(strings.Repeat("[[A]]", 100_000), "b.md", "b.md", leads, leads, long, true); len(got) > 2*vault.MaxNote {
+		t.Error(len(got))
+	}
 }
 
 // Another one moves the note on as soon as it is there.

@@ -903,7 +903,7 @@ func (d *desk) read(in struct {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
 		said := strings.TrimSuffix(strings.Join(lines[from:end], ""), "\n")
-		fmt.Fprintf(&out, "%d lines)\n%s\n", len(lines), said)
+		fmt.Fprintf(&out, "%s)\n%s\n", count(len(lines), "line"), said)
 		if other, err := d.apart(p, said); err != nil {
 			return "", err
 		} else if other != "" {

@@ -221,7 +221,7 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	pilot, claude := f.agent(Agent{Name: "pilot"}), f.agent(Agent{Name: "claude", ReadOnly: true})
 	reads := func(c *client, want string) {
 		t.Helper()
-		if text := c.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, want+", 1 lines)") {
+		if text := c.do("read", m{"paths": []string{"P/a.md"}}); !strings.Contains(text, want+", 1 line)") {
 			t.Fatal(text)
 		}
 	}

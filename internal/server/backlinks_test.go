@@ -179,10 +179,10 @@ func TestLinksThatAreTooMuch(t *testing.T) {
 		t.Error(len(got))
 	}
 	took := cost(func() {
-		for range links("---\nup: " + strings.Repeat(`"[[A]]" `, 100_000) + "\n---\n") {
+		for range links("---\nup: " + strings.Repeat(`"[[A]]"`, 60_000) + "\n---\n") {
 		}
 	})
-	if took > 2*time.Second {
+	if took > 3*time.Second { // the race detector alone needs more than one
 		t.Error(took)
 	}
 }

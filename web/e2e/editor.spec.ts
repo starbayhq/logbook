@@ -22,6 +22,7 @@ test('the calculator beside the text', async ({ harbor }) => {
   await field(page).focus()
   await page.keyboard.press('Control+Home')
   await page.keyboard.press('End')
+  await expect(page.getByRole('status').filter({ hasText: /^38$/ })).toBeAttached() // a screen reader says it
   await page.keyboard.press('Tab')
   await expect(field(page)).toHaveValue('2 + 12 * 3 = 38\n67 miles to km\n2026-09-03\nlast')
   await expect(field(page)).toBeFocused()

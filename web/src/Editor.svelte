@@ -459,6 +459,7 @@
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
       {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
       oncompositionupdate={composing} oncompositionend={composing}></textarea>
+    <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->
       <div class="names options" id="names" role="listbox" tabindex="-1" aria-label="Notes and files" onmousedown={event => event.preventDefault()} {@attach place}>

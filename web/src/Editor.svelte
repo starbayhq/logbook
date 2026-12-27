@@ -143,7 +143,7 @@
   /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of
    *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down. */
   export function sight(writing = false): Sight & { at: number } | null {
-    const { top, bottom } = scroller.getBoundingClientRect(), caret = field.value ? height(field.selectionEnd) : 0, start = !writing && scroller.scrollTop < 1
+    const { top, bottom } = scroller.getBoundingClientRect(), caret = height(field.selectionEnd), start = !writing && scroller.scrollTop < 1
     let from = 0, to = field.value.length
     if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) from = to = Math.max(0, field.selectionEnd - 100)
     else if (start) return null
@@ -159,8 +159,8 @@
   /** The text before the last change, and where the caret was in it. */
   let undone: readonly [string, number, number] = ['', 0, 0]
 
-  /** Changes the text as if it was typed, so that Undo takes it back. */
-  export function apply(change: Change | null) {
+  /** Changes the text as if it was typed, so that Undo takes it back. The caret is in sight then, or with follow what is chosen. */
+  export function apply(change: Change | null, follow = change?.select[0] === change?.select[1]) {
     if (!change) return
     field.focus({ preventScroll: true })
     undone = at()
@@ -176,13 +176,13 @@
     }
     field.setSelectionRange(...change.select)
     look()
-    const [start, end] = change.select
-    if (start === end && start >= change.from && start <= change.from + change.insert.length) keepUp() // not after a box was ticked elsewhere
+    if (follow) keepUp()
   }
   /** The browser keeps the caret in sight only for what is typed. The line below it too, as an empty one is measured too high. */
   const keepUp = () => void tick().then(() => {
-    const { top, bottom } = scroller.getBoundingClientRect(), y = height(field.selectionEnd)
-    scroller.scrollTop += Math.max(0, y + 42 - bottom) + Math.min(0, y - 16 - top)
+    const { top, bottom } = scroller.getBoundingClientRect()
+    scroller.scrollTop += Math.max(0, height(field.selectionEnd) + 42 - bottom)
+    scroller.scrollTop += Math.min(0, height(field.selectionStart) - 16 - top)
   })
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
@@ -197,7 +197,7 @@
     if (by < 0 ? !from : to === v.length) return
     const start = by < 0 ? v.slice(0, from - 1).lastIndexOf('\n') + 1 : from, middle = by < 0 ? from : to + 1
     const end = by < 0 ? to : (v + '\n').indexOf('\n', middle), moved = by < 0 ? start - middle : end + 1 - middle
-    apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] })
+    apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] }, true)
   }
   /** Makes this line a task, or ticks it. Of several, those that are none become tasks first, and then all are ticked together. */
   export function task() {
@@ -213,7 +213,7 @@
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
   export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
-  export const mark = (marker: string) => { const [v, s, e] = at(); apply(toggleMarker(v, s, e, marker)) }
+  export const mark = (marker: string) => { const [v, s, e] = at(); apply(toggleMarker(v, s, e, marker), true) }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */
   export function swap(make: (text: string) => string): boolean {
@@ -223,7 +223,13 @@
     apply({ from, to: from + text.length, insert, select: [end, end] })
     return true
   }
-  export const undo = () => { field.focus({ preventScroll: true }); if (stale) onstuck(foreign); else { document.execCommand('undo'); keepUp() } }
+  export function undo() {
+    field.focus({ preventScroll: true })
+    if (stale) return onstuck(foreign)
+    const caret = field.selectionEnd
+    document.execCommand('undo')
+    if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
+  }
 
   /** Writes the result of this line into it. False if there is none. */
   export function insertAnswer(position = field.selectionStart): boolean {
@@ -315,7 +321,7 @@
     while (place > painted[i].text.length) place -= painted[i++].text.length
     // Results are not part of the text.
     const walk = document.createTreeWalker(paper.children[i], NodeFilter.SHOW_TEXT, node => node.parentElement!.closest('.hint') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
-    let node = walk.nextNode()!
+    let node = walk.nextNode() ?? paper // an empty note has no letters
     while (place > (node as Text).length) { place -= (node as Text).length; node = walk.nextNode()! }
     return [node, place]
   }
@@ -442,7 +448,7 @@
     const place = placeOf(part)
     if (part.matches('.hint')) return insertAnswer(place)
     const tick = toggleTask(field.value, place)
-    if (document.activeElement === field) return apply({ ...tick, select: [field.selectionStart, field.selectionEnd] })
+    if (document.activeElement === field) return apply({ ...tick, select: [field.selectionStart, field.selectionEnd] }, false) // the caret can be far away
     // Ticking a task while reading does not open the keyboard of a phone.
     field.setRangeText(tick.insert, tick.from, tick.to)
     typed()

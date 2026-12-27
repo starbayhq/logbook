@@ -463,6 +463,10 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   const page = await device.signIn()
   await page.getByRole('button', { name: 'New note' }).last().tap()
   await expect(field(page)).toBeFocused()
+  for (const text of ['- ', '']) {
+    await page.getByRole('button', { name: 'List item' }).tap()
+    await expect(field(page)).toHaveValue(text)
+  }
   await page.keyboard.type('67 miles to km')
   await page.getByRole('button', { name: 'Insert 107.83 km' }).tap()
   await expect(field(page)).toHaveValue('67 miles to km = 107.83 km')
@@ -472,6 +476,7 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await page.getByRole('button', { name: 'Task' }).tap()
   await expect(field(page)).toHaveValue('- [ ] 67 miles to km')
   await expect(field(page)).toBeFocused()
+  expect(device.problems).toEqual([])
 })
 
 test('a phone: names of notes, with a keyboard that composes', async ({ harbor }) => {
@@ -710,14 +715,15 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   await field(page).focus()
   await page.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
   await page.keyboard.press('Control+End')
-  const inSight = () => page.evaluate(() => {
-    const words = document.querySelector('.paint > :last-child')!
+  const inSight = (words = '') => page.evaluate(words => {
     const range = document.createRange()
-    range.selectNodeContents(words)
+    range.selectNodeContents(document.querySelector('.paint > :last-child')!)
+    const all = document.createTreeWalker(document.querySelector('.paint')!, NodeFilter.SHOW_TEXT)
+    for (let one; words && (one = all.nextNode());) if (one.textContent!.includes(words)) range.setStart(one, one.textContent!.indexOf(words)), range.setEnd(one, range.startOffset + words.length)
     const lines = range.getClientRects()
     const last = lines[lines.length - 1]
     return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
-  })
+  }, words)
   await page.keyboard.type('\nlast words\n- one')
   await expect.poll(inSight).toBe(true)
   await page.keyboard.press('Enter') // the app begins the next item, and the browser does not follow that
@@ -728,6 +734,17 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   await box.scrollIntoViewIfNeeded()
   await box.tap()
   await expect(box).toHaveText('[x]')
+  await expect(box).toBeInViewport()
+  await page.getByRole('button', { name: 'Undo' }).tap()
+  await expect(box).toHaveText('[ ]')
+  await expect(box).toBeInViewport()
+  // Lines that change places stay in sight.
+  await page.keyboard.press('Control+Home')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowDown')
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Alt+Shift+ArrowDown')
+  await expect(field(page)).toHaveValue(/^line 3\n[^]*line 42\n- \[ \] line 0\nline 1\nline 2\nline 43\n/)
+  await expect.poll(() => inSight('line 2\n')).toBe(true)
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Alt+Shift+ArrowUp')
   await expect(box).toBeInViewport()
 })
 

@@ -151,7 +151,7 @@ test('a note that is called what was searched comes before a folder that is', ()
 test('tags', () => {
   const texts = {
     a: 'Fuel #Sea/Fish, and #sea-', b: '---\r\ntitle: x\r\ntags:\r\n  - land\r\n  - "Sea"\r\n---\r\ntext #land',
-    c: '---\ntags: [seaside, air]\n---\n#seaside https://a.example/#x [[x#y]] a#z #12 (#air) #A7c489 #12ab34ff #facade',
+    c: '---\ntags: [seaside, air]\n---\n#seaside https://a.example/#x [[x#y|at #code]] a#z #12 (#air) #A7c489 #12ab34ff #facade',
     d: '`#code` and\n```sh\n#code\n```\n#नमस्ते', e: '---\n#sea #2026-12',
   }
   const notes = Object.entries(texts).map(([id, text]) => newNote(id, `${id}.md`, toEditor(text), 1))

@@ -17,7 +17,8 @@ function fold(note: Note) {
   return one
 }
 
-const CODE = /^[ \t>]*(`{3,}|~{3,})[^]*?(?:\n[ \t>]*\1|(?![^]))|`[^`\n]+`/gm
+/** Where a # begins no tag: in code, and in a link. */
+const APART = /^[ \t>]*(`{3,}|~{3,})[^]*?(?:\n[ \t>]*\1|(?![^]))|`[^`\n]+`|\[\[[^[\]\n]*\]\]/gm
 const tagged = new WeakMap<Note, string[]>()
 
 /** The tags of a note in small letters, each once: every #tag, and the list that Obsidian keeps at the top. */
@@ -26,7 +27,7 @@ function tagsOf(note: Note): string[] {
   if (!one) {
     const text = textOf(note).toLowerCase(), top = frontMatter(text)
     const listed = /^tags?:(.*(?:\n[ \t]*-[ \t].*)*)/m.exec(text.slice(0, top))?.[1].match(/[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_/-]*/gu) ?? []
-    one = [...new Set([...listed, ...Array.from(text.slice(top).replace(CODE, '`').matchAll(TAG), found => found[1])])]
+    one = [...new Set([...listed, ...Array.from(text.slice(top).replace(APART, '`').matchAll(TAG), found => found[1])])]
     tagged.set(note, one)
   }
   return one

@@ -162,9 +162,9 @@ of a note is still in there until you press **Delete earlier versions**. Your ba
 keep it. Agents cannot read or change any of it. Logs change all the time, so what you
 write in them leaves no versions. Only what an agent replaces there is kept.
 
-Put `#tag` anywhere to tag a note, after a space and not in code. A number is no tag,
-and neither is a color such as `#a7c489`. Click a tag in the preview, or type `#` in the
-search, to see the notes that have it. More words after it narrow them down.
+Put `#tag` anywhere to tag a note, after a space and not in code or a link. A number is
+no tag, and neither is a color such as `#a7c489`. Click a tag in the preview, or type `#`
+in the search, to see the notes that have it. More words after it narrow them down.
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
 file** in the menu. On a touch screen, that is the paperclip above the keyboard.

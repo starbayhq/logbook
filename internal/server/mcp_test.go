@@ -1016,12 +1016,13 @@ func TestAgentSearchesForTags(t *testing.T) {
 	}
 }
 
-// Code has no tags, as in the app: CODE in web/src/lib/search.ts.
+// Code and links have no tags, as in the app: APART in web/src/lib/search.ts.
 func TestTagsInCode(t *testing.T) {
 	for text, want := range map[string]bool{
 		"```\n#sea\n```": false, "```c\r\n#sea\r\n```\r\n": false, "~~~\n#sea\n~~~": false, "> ```\n> #sea\n> ```": false, "a `#sea` b": false, "` #sea `": false,
 		"```\n#sea": false, "````\n```\n#sea\n````": false, "```\n~~~\n#sea\n```": false, "x\n\t```\n #sea": false, "`a`#sea": false,
 		"```\nx\n```\n#sea": true, "````\n```\n````\n#sea": true, "`x` #sea": true, "` #sea": true, "`\n #sea `": true, "`` #sea ``": false, "`` #sea": true, "~~ #sea ~~": true,
+		"[[x|at #sea]]": false, "[[x]] #sea": true, "[[[x|at #sea]] b": false, "[[x #sea": true, "[[a]b #sea]]": true, "[ #sea ]": true,
 		"a ``` #sea": true, "``` \n``` #sea": true, "---\ntags: sea\n---\n`x`": true, "```\n#sea\n```\n#sea": true,
 	} {
 		if tagged([]byte(text), []string{"#sea"}) != want {

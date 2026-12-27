@@ -355,9 +355,9 @@ func tagged(text []byte, tags []string) bool {
 	return !slices.ContainsFunc(tags, missing)
 }
 
-// uncoded puts one ` in the place of all code, as the app does before it looks for tags.
+// uncoded leaves one mark in the place of all code and of each [[link]], as the app does before it looks for tags.
 func uncoded(text []byte) []byte {
-	if bytes.IndexByte(text, '`') < 0 && !bytes.Contains(text, []byte("~~~")) {
+	if !bytes.ContainsAny(text, "`[") && !bytes.Contains(text, []byte("~~~")) {
 		return text
 	}
 	out, start := make([]byte, 0, len(text)), true // of a line
@@ -367,18 +367,22 @@ func uncoded(text []byte) []byte {
 				out, text = append(out, '`'), rest
 			}
 		}
-		at := bytes.IndexAny(text, "`\n")
+		at := bytes.IndexAny(text, "`[\n")
 		if at < 0 {
 			return append(out, text...)
 		}
-		start = text[at] == '\n'
-		out, text = append(out, text[:at+1]...), text[at+1:]
-		if start {
-			continue
+		mark, rest := text[at], text[at+1:]
+		start = mark == '\n'
+		if mark == '`' {
+			if end := bytes.IndexAny(rest, "`\n"); end > 0 && rest[end] == '`' {
+				rest = rest[end+1:]
+			}
+		} else if name, found := bytes.CutPrefix(rest, []byte("[")); found && mark == '[' {
+			if end := bytes.IndexAny(name, "[]\n"); end >= 0 && bytes.HasPrefix(name[end:], []byte("]]")) {
+				rest = name[end+2:]
+			}
 		}
-		if end := bytes.IndexAny(text, "`\n"); end > 0 && text[end] == '`' {
-			text = text[end+1:]
-		}
+		out, text = append(out, text[:at+1]...), rest
 	}
 }
 

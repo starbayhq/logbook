@@ -18,7 +18,7 @@
   function close(command?: Command) {
     dialog.close()
     const at = document.activeElement
-    if (at instanceof HTMLTextAreaElement) { // after a click, Chrome gives it the keys, but no caret and no chosen words
+    if (at instanceof HTMLElement) { // after a click, Chrome gives a field the keys, but no caret and no chosen words
       at.blur()
       at.focus({ preventScroll: true })
     }

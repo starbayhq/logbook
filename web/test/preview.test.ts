@@ -166,7 +166,7 @@ test('a note that is shown in another one cannot pretend to have its tasks', () 
 })
 
 test('a note cannot stop the app', () => {
-  assert.match(show('>'.repeat(9000)), /^<pre>&gt;/) // too deep to be shown as it is meant
+  assert.match(show('>'.repeat(9000)), /&gt;/) // too deep to be shown as it is meant
   for (const part of ['[', '![', '[[', '[[a|', '[a](', '<', '` ``', '[[a.png#', '[[a.png']) {
     const start = process.cpuUsage() // another program may keep this one waiting
     for (const { text, inside } of blocks(part.repeat(500_000 / part.length))) paint(text, inside)

@@ -335,9 +335,10 @@ export class App {
       this.typed = this.open !== null && this.store.isTyped(this.open)
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
     }
-    // While somebody types, the list can wait a moment.
-    if (this.typing) this.#listTimer ??= setTimeout(() => this.#refresh(), 250)
-    else this.#refresh()
+    if (!this.typing) return this.#refresh()
+    // The list waits for a rest. Where a row or a dot leaves the page, Chrome begins another step for Undo.
+    clearTimeout(this.#listTimer)
+    this.#listTimer = setTimeout(() => this.#refresh(), 250)
   }
 
   /** The notes that are not in the trash, also those that are not here yet. Only what
@@ -870,6 +871,9 @@ export class App {
   }
 
   type(text: string) {
+    this.typing = true
+    clearTimeout(this.#typingTimer)
+    this.#typingTimer = setTimeout(() => { this.typing = false }, 500)
     if (this.open) this.store.edit(this.open, text, this.page)
     else {
       this.#share('')
@@ -878,9 +882,6 @@ export class App {
       this.#show(this.#sheet.id)
     }
     this.#wants()
-    this.typing = true
-    clearTimeout(this.#typingTimer)
-    this.#typingTimer = setTimeout(() => { this.typing = false }, 500)
     this.#sync.typed()
   }
 

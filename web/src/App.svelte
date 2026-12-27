@@ -93,6 +93,13 @@
     const timer = setTimeout(count, 200)
     return () => clearTimeout(timer)
   })
+  /** What the header says of the page: its folder, and its name. */
+  const called = $derived.by(() => {
+    const { page, into, quick } = app
+    if (!page) return ['', app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
+    const name = page.path.lastIndexOf('/') + 1
+    return !wide.current && isTimed(page.path) ? ['', titleOf(page)] : [page.path.slice(0, name), page.path.slice(name)]
+  })
   // The text that is there says something else then. If it left the page, Undo would take back one letter of the first line at a time.
   $effect(() => { (document.querySelector('title')!.firstChild as Text).data = title ? `${title} – Logbook` : 'Logbook' })
 
@@ -481,12 +488,6 @@
   onpopstate={() => { if (panel) closed(); else goOn() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
-<!-- Without room for all of it, the folders go before the name. -->
-{#snippet whole(path: string)}
-  {#if !wide.current && app.page && isTimed(path)}<span>{titleOf(app.page)}</span>
-  {:else}<span>{path.slice(0, path.lastIndexOf('/') + 1)}</span><span>{path.slice(path.lastIndexOf('/') + 1)}</span>{/if}
-{/snippet}
-
 {#if app.phase === 'sign-in'}
   <SignIn {app} />
 {:else if app.phase === 'broken'}
@@ -532,23 +533,22 @@
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>
         </button>
-        {#if app.page && !app.quick}<button class="path" title="Rename or move (F2)" onclick={rename}>{@render whole(app.page.path)}</button>
-        {:else}<span class="path">{#if app.page}{@render whole(app.page.path)}{:else}<span>{app.scope === 'log' || app.quick ? 'New entry' : app.into ? `New note in ${app.into}` : 'New note'}</span>{/if}</span>{/if}
-        <span class="matches" role="status">{#if count > 1}{current + 1} of {count}{matches.length > LIMIT ? '+' : ''}{/if}</span>
-        {#if count > 1}
-          <div class="steps">
-            <button class="icon" aria-label="Previous match" title="Previous match ({label('mod+shift+g')})" onclick={() => step(-1)}><Icon name="up" /></button>
-            <button class="icon" aria-label="Next match" title="Next match ({label('mod+g')})" onclick={() => step(1)}><Icon name="down" /></button>
-          </div>
-        {:else}
+        <!-- Nothing here leaves the page when somebody begins to write. That would be another step for Undo. -->
+        <button class="path" title="Rename or move (F2)" disabled={!app.page || app.quick} onclick={rename}><span>{called[0]}</span><span>{called[1]}</span></button>
+        <span class="matches" role="status">{count > 1 ? `${current + 1} of ${count}${matches.length > LIMIT ? '+' : ''}` : ''}</span>
+        <div class="steps" hidden={count < 2}>
+          <button class="icon" aria-label="Previous match" title="Previous match ({label('mod+shift+g')})" onclick={() => step(-1)}><Icon name="up" /></button>
+          <button class="icon" aria-label="Next match" title="Next match ({label('mod+g')})" onclick={() => step(1)}><Icon name="down" /></button>
+        </div>
+        {#if count < 2}
           <span class="words idle">{label('mod+k')} for commands</span>
           {#if words}<span class="words">{words} {words === 1 ? 'word' : 'words'}</span>{/if}
         {/if}
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
-          {#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => app.past(app.page!.modified)}>{app.status.text}</button>
-          {:else}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
+          <button class="status link calm" title="See what changed" hidden={!app.status.agent} onclick={() => app.past(app.page!.modified)}>{app.status.text}</button>
+          <span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined} hidden={app.status.agent}>{app.status.text}</span>
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onclick={() => show('menu')}><Icon name="more" /></button>
@@ -637,7 +637,7 @@
   .scopes { display: flex; gap: 1rem; min-height: calc(var(--control) + 0.5rem); padding: 0.25rem 0.5rem 0.25rem 1rem; border-bottom: 1px solid var(--line); }
   .scopes button:not(.icon) { color: var(--secondary); border-bottom: 2px solid var(--unseen); margin-bottom: -0.3125rem; }
   .scopes button span { font: 0.75rem var(--mono); }
-  @media (hover: hover) { .scopes button:not([aria-pressed="true"]):hover, button.path:hover { color: var(--heading); } }
+  @media (hover: hover) { .scopes button:not([aria-pressed="true"]):hover, .path:hover { color: var(--heading); } }
   .scopes button[aria-pressed="true"]:not(.icon) { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
   .scopes .icon { margin-inline-start: auto; }
   .scopes .icon + .icon { margin-inline-start: -1rem; }
@@ -646,14 +646,14 @@
   .sync { flex: 1; font-size: 0.75rem; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   main > header { position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; min-height: calc(var(--control) + 0.5rem); }
-  .path { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem var(--mono); color: var(--secondary); }
+  .path { flex: 1; min-width: 0; min-height: var(--control); display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem var(--mono); color: var(--secondary); }
   .path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .path span:first-child:not(:last-child) { flex-shrink: 9999; }
-  button.path { min-height: var(--control); }
+  .path span:first-child { flex-shrink: 9999; } /* without room for all of it, the folders go before the name */
+  .path:disabled { opacity: 1; pointer-events: none; }
   .state { display: grid; justify-items: end; line-height: 1rem; }
   .matches:empty { position: absolute; }
   .matches { font-variant-numeric: tabular-nums; }
-  .steps { display: flex; }
+  .steps:not([hidden]) { display: flex; }
   .state, .words, .matches { font-size: 0.75rem; color: var(--secondary); white-space: nowrap; }
   .words { margin-inline-end: 0.5rem; }
   main:has(:global(textarea:focus)) .idle, main:not(:has(:global(textarea:focus))) .idle ~ .words { display: none; }
@@ -687,12 +687,12 @@
   @container (max-width: 27rem) {
     /* What went wrong has a row of its own. That all is well does not need one. */
     main > .stepping { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
-    .stepping .path span:first-child:not(:last-child) { width: 0; }
+    .stepping .path span:first-child { width: 0; }
     .stepping .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }
     .stepping .calm { display: none; }
   }
   @container (max-width: 30rem) { .words { display: none; } }
-  @container (max-width: 22rem) { .path span:first-child:not(:last-child) { width: 0; } }
+  @container (max-width: 22rem) { .path span:first-child { width: 0; } }
   @container (max-width: 16rem) {
     main > header { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
     .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }

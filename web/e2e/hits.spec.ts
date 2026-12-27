@@ -169,7 +169,7 @@ test('the log has its marks behind the field and its caret at the word until the
   await page.keyboard.type('a')
   await expect(count(page)).toBeEmpty()
   expect(await marks(page)).toEqual([])
-  await expect(page.locator('header .status')).toHaveText('Synced')
+  await expect(status(page)).toHaveText('Synced')
   await search.press('Enter')
   await expect(count(page)).toHaveText('1 of 2')
   harbor.write(entry, 'Other words.\n')

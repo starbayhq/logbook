@@ -83,7 +83,7 @@ test('keys', async ({ harbor }) => {
   await newNote(page)
   await page.keyboard.type('second')
   await page.keyboard.press('Control+z')
-  await expect(field(page)).toHaveValue(/^s?$/) // all of it. The first letter also makes the note, and that can be a step of its own
+  await expect(field(page)).toHaveValue('') // all of it, also the first letter, which makes the note
   await page.keyboard.press('Control+Shift+z')
   await page.keyboard.press('Alt+ArrowDown')
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
@@ -673,6 +673,9 @@ test('the words stay where they are while an agent writes above them', async ({ 
     }
     await frames.evaluate(come => come())
     expect(Math.abs(await top(line) - was)).toBeLessThan(2)
+    await page.keyboard.type('!?')
+    await page.keyboard.press('Control+z')
+    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}\n`)) // both, though the agent's name has left the header
     await page.keyboard.type('!')
     await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}!\n`))
     await expect(status(page)).toHaveText('Synced') // or the next change of the agent would be asked about
@@ -1258,7 +1261,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await expect(page.locator('[draggable=true]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Actions for|^New folder/ })).toHaveCount(0)
   // This is all there is. What is new stays out until it is added here on purpose.
-  await expect(page.locator('.app button:visible:not(.row)')).toHaveText(['', /^Logs/, /^Notes/, '', '', '', ''])
+  await expect(page.locator('.app button:enabled:visible:not(.row)')).toHaveText(['', /^Logs/, /^Notes/, '', '', '', ''])
   expect(await page.locator('.app button[aria-label]:visible:not(.row)').evaluateAll(all => all.map(one => one.ariaLabel))).toEqual(['New note', 'Latest first', 'Hide or show the list', 'Edit', 'Commands'])
   await page.keyboard.press('Control+k')
   await expect(page.getByRole('dialog').getByRole('button')).toHaveText([/New note/, /Search/, /Find by tag/, /Edit/, /Show the logs/, /Latest first/, /Hide or show the list/, /Open in a full window/])

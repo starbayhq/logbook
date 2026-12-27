@@ -719,6 +719,11 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await expect(ropes.first()).toBeFocused() // still the one of that day
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n- [ ] Rope 20\n', replace: '- [ ] Rope 20\n- [ ] Rope 20 m\n' }] })
   await expect(page.locator('article')).toBeFocused() // nobody knows which of the two that looked the same has other words now
+  // The line at the top of the screen goes somewhere else, but the page does not go with it.
+  await page.locator('article').getByRole('heading', { name: 'Day 10' }).evaluate(node => node.scrollIntoView())
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Day 10\n', replace: '' }], append: '\n## Day 10\n' })
+  await expect(page.locator('article h2').last()).toHaveText('Day 10')
+  await expect(page.locator('article').getByRole('heading', { name: 'Day 11' })).toBeInViewport()
 
   await page.keyboard.press('Control+e')
   // In the middle, and at the start, where nobody scrolled yet.
@@ -749,6 +754,12 @@ test('the words stay where they are while an agent writes above them', async ({ 
     await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}!\n`))
     await expect(status(page)).toHaveText('Synced') // or the next change of the agent would be asked about
   }
+  // If an agent moves the line that they write in, the page goes along with it.
+  const line = page.locator('.paint').getByText('Day 0!')
+  was = await top(line)
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '## Day 0!\n', replace: '' }, { find: '## Day 30\n', replace: '## Day 0!\n\n## Day 30\n' }] })
+  await expect(field(page)).toHaveValue(/Day 29[^]*Day 0!/)
+  await expect.poll(async () => Math.abs(await top(line) - was)).toBeLessThan(2)
   // Undo takes back what was typed here, and leaves what the agent wrote before and after it.
   for (const day of ['Day 0', 'Day 20']) {
     await page.keyboard.press('Control+z')

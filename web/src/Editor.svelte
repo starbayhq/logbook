@@ -98,7 +98,7 @@
     settle = () => {
       settle = null
       scroller.scrollTop = Math.min(down, scroller.scrollHeight)
-      const at = seen ? placeIn(next, old, seen.at) : 0
+      const at = !seen ? 0 : seen.word ? placeIn(next, old, seen.at) : field.selectionEnd
       if (seen && next.startsWith(seen.word, at)) down = scroller.scrollTop += height(at) - seen.y // and the words stay on the screen
     }
     requestAnimationFrame(() => settle?.())
@@ -149,12 +149,15 @@
   }
 
   /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of
-   *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down. */
+   *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down.
+   *  While somebody writes, it is the caret and no word. */
   export function sight(writing = false): Sight & { at: number } | null {
     const { top, bottom } = scroller.getBoundingClientRect(), caret = height(field.selectionEnd), start = !writing && scroller.scrollTop < 1
     let from = 0, to = field.value.length
-    if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) from = to = Math.max(0, field.selectionEnd - 100)
-    else if (start) return null
+    if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) {
+      if (writing) return { word: '', times: 0, at: field.selectionEnd, y: caret }
+      from = to = Math.max(0, field.selectionEnd - 100)
+    } else if (start) return null
     while (from < to) {
       const middle = (from + to) >> 1
       if (height(middle) < top) from = middle + 1

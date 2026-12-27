@@ -1,10 +1,15 @@
 // How the list tells when a note was last changed.
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
-const month = new Intl.DateTimeFormat(undefined, { month: 'long' })
-const monthOfYear = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
-const full = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' })
+/** One of Intl's own keeps the time zone in which the window was opened, and a laptop travels. */
+const local = (options: Intl.DateTimeFormatOptions) => {
+  const { format } = new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' })
+  return (at: number) => format(at - new Date(at).getTimezoneOffset() * 60_000)
+}
+const time = local({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const weekday = local({ weekday: 'long' })
+const month = local({ month: 'long' })
+const monthOfYear = local({ month: 'long', year: 'numeric' })
+const day = local({ day: 'numeric', month: 'short' })
+export const fullDate = local({ dateStyle: 'full', timeStyle: 'short' })
 
 const midnight = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
 
@@ -12,14 +17,13 @@ const midnight = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getD
 export function when(modified: number, now: Date): { group: string; mark: string } {
   const at = new Date(modified)
   const days = Math.round((midnight(now) - midnight(at)) / 86_400_000)
-  if (days <= 0) return { group: 'Today', mark: time.format(at) }
-  if (days === 1) return { group: 'Yesterday', mark: time.format(at) }
-  if (days < 7) return { group: weekday.format(at), mark: time.format(at) }
-  return { group: (at.getFullYear() === now.getFullYear() ? month : monthOfYear).format(at), mark: day.format(at) }
+  if (days <= 0) return { group: 'Today', mark: time(modified) }
+  if (days === 1) return { group: 'Yesterday', mark: time(modified) }
+  if (days < 7) return { group: weekday(modified), mark: time(modified) }
+  return { group: (at.getFullYear() === now.getFullYear() ? month : monthOfYear)(modified), mark: day(modified) }
 }
 
 export const shortDate = (modified: number, now: Date) => {
   const { group, mark } = when(modified, now)
-  return group === 'Today' ? mark : day.format(modified)
+  return group === 'Today' ? mark : day(modified)
 }
-export const fullDate = (modified: number) => full.format(modified)

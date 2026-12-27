@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { when } from '../src/lib/dates.ts'
 import { amount, assetName, exportName, freePath, fromEditor, frontMatter, entryName, linked, summary, toEditor, shownAt, wordAt } from '../src/lib/text.ts'
 
 test('a file that was not edited keeps its bytes', () => {
@@ -44,6 +45,14 @@ test('titles', () => {
   assert.equal(summary('- _The Sea_ and snake_case_name, 2 * 3 * 4\n', entry).title, 'The Sea and snake_case_name, 2 * 3 * 4')
   assert.equal(frontMatter('---\nnot closed\n'), 0)
   assert.equal(frontMatter('---\na: b\n---'), 12)
+})
+
+test('days and hours are those of where the device is now', () => {
+  const at = Date.UTC(2026, 11, 27, 21, 30)
+  for (const [zone, group, mark] of [['UTC', 'Yesterday', '21:30'], ['Asia/Kolkata', 'Today', '03:00'], ['America/St_Johns', 'Today', '18:00']]) {
+    process.env.TZ = zone
+    assert.deepEqual(when(at, new Date(at + 4 * 3_600_000)), { group, mark }, zone)
+  }
 })
 
 test('names', () => {

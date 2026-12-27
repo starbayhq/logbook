@@ -367,6 +367,7 @@ test('a note is removed somewhere else while it is written, and the next words d
     await expect(page.locator('article')).toContainText('Pack the ropes.')
     await page.keyboard.press('Control+k')
     rmSync(join(harbor.notes, 'Trip.md'))
+    await wake(page)
     await expect(page.locator('main > header .path')).toContainText('Logs/')
     await page.keyboard.press(key)
     await expect(page.locator('.toast')).toHaveText('This note was removed or renamed somewhere else.')
@@ -604,8 +605,7 @@ test('the trash, and taking it back', async ({ harbor }) => {
   await page.keyboard.type('newer')
   await expect(status(page)).toHaveText('Synced')
   const file = harbor.files().find(name => name !== 'Logs/2026-12-01-080000.md')!
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('d')
+  await command(page, 'd')
   await expect(field(page)).toHaveValue('older')
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect(field(page)).toHaveValue('newer')
@@ -616,9 +616,10 @@ test('the trash, and taking it back', async ({ harbor }) => {
   expect(harbor.read(file)).toBe('newer\n')
   await page.keyboard.press('Alt+ArrowDown')
   await expect(page.getByText('Empty note moved to trash')).toBeVisible()
-  await expect.poll(() => harbor.files(), { timeout: 15_000 }).toEqual(['Logs/2026-12-01-080000.md', 'trash/' + file])
-  expect(harbor.read('trash/' + file)).toBe('newer\n')
   await expect(page.locator('.row')).toHaveCount(1)
+  await command(page, 'r') // opening the trash sends it at once
+  await expect.poll(() => harbor.files()).toEqual([ENTRY, 'trash/' + file])
+  expect(harbor.read('trash/' + file)).toBe('newer\n')
 })
 
 const review = (page: Page) => page.getByRole('region', { name: 'Needs review' })
@@ -1044,7 +1045,9 @@ test('another program takes a note out of the trash before this device looks', a
   const trashed = page.waitForResponse('**/api/trash')
   await command(page, 'd')
   await expect(page.locator('.row')).toHaveCount(1)
+  await command(page, 'r')
   await trashed
+  await page.keyboard.press('Escape')
   await wake(page) // the server may not have seen that the note was away, and then says nothing
   await expect(page.locator('.row')).toHaveCount(2)
   await expect(page.locator('.sync')).toHaveText('Synced')
@@ -1447,10 +1450,11 @@ test('what a note embeds is always what its link leads to', async ({ harbor }) =
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Team/Home.md')
   await expect(page.locator('.embed')).toContainText(['By Drew'])
-  await expect(page.locator('.sync')).toHaveText('Synced')
   harbor.write('Crew.md', 'Everyone\n\n## Night watch\n\nSam\n')
+  await wake(page)
   await expect(page.locator('.embed').first()).toContainText('Sam')
   harbor.write('Team/Plan.md', 'By Alex\n') // this one is closer
+  await wake(page)
   await expect(page.locator('.embed').last()).toContainText('By Alex')
   await page.locator('.embed').last().getByRole('link').first().click()
   await expect(page.locator('main > header .path')).toHaveText('Team/Plan.md')

@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test } from './harbor.ts'
+import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test, wake } from './harbor.ts'
 import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
@@ -1110,6 +1110,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   await expect(link('Sam')).toHaveClass('unmade')
   await link('Sam').click()
   harbor.write('Projects/Sam.md', 'I was here first.\n')
+  await wake(page)
   await expect(link('Sam')).not.toHaveClass('unmade')
   await make.click()
   await expect(page.locator('article > p')).toHaveText(['I was here first.'])
@@ -1124,6 +1125,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   await page.keyboard.press('Control+e')
   await expect(page.locator('article')).toBeVisible()
   rmSync(join(harbor.notes, 'Projects/Sam.md'))
+  await wake(page)
   await expect(link('Sam')).toHaveClass('unmade')
   await link('Sam').click()
   const there = await page.locator('article').evaluate(node => node.scrollTop)
@@ -1457,6 +1459,7 @@ test('a log that is moved while it is open in Quick Log can only be read there',
   const move = async (from: string, to: string) => {
     mkdirSync(join(harbor.notes, 'Work'), { recursive: true })
     renameSync(join(harbor.notes, from), join(harbor.notes, to))
+    await wake(page)
     await expect(page.locator('.path')).toHaveText(to)
   }
   await row('an entry').click()

@@ -372,9 +372,11 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
 
   // Another program changes the notes, and then there is no connection.
   harbor.write('Pier.md', 'Now [they](Projects/Crew.md) are here.\n')
+  await wake(page)
   await expect(links).toHaveCount(3)
   await expect(links.first()).toHaveText(/Pier\s*Now they are here\./)
   harbor.write('Pier.md', 'Nobody.\n')
+  await wake(page)
   await expect(links).toHaveCount(2)
   harbor.wire = 'cut'
   const [other] = await Promise.all([laptop.context.waitForEvent('page'), links.filter({ hasText: 'The plan' }).click({ modifiers: ['Control'] })])
@@ -606,10 +608,12 @@ test('Undo of the trash says where the note is if the answer got lost', async ({
   const page = await laptop.signIn()
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(field(page)).toHaveValue('one')
+  await page.clock.install()
   await command(page, 'd')
   await undo.focus() // so it stays
   harbor.wire = 'lose answers'
-  await expect.poll(() => harbor.files().includes(ENTRY), { timeout: 20_000 }).toBe(false)
+  await page.clock.fastForward(11_000) // send the deletion while Undo still has focus
+  await expect.poll(() => harbor.files().includes(ENTRY)).toBe(false)
   const files = harbor.files()
   harbor.wire = 'fine'
   await wake(page)

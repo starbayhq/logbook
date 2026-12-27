@@ -76,16 +76,16 @@ test('keys', async ({ harbor }) => {
     await page.keyboard.press('Control+b')
     await expect(field(page)).toHaveValue(`- [ ] ${text}\n- [ ] two\n\nword`)
   }
-  for (const text of ['- [ ] **one**\n- [ ] **two**\n\n**word**', '- [ ] one\n- [ ] two\n\nword']) { // of more lines, those of each
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n- [ ]')
+  for (const text of ['- [ ] **one**\n- [ ] **two**\n\n**word**\n- [ ]', '- [ ] one\n- [ ] two\n\nword\n- [ ]']) { // of more lines, those of each
     await page.keyboard.press('Control+a')
     await page.keyboard.press('Control+b')
     await expect(field(page)).toHaveValue(text)
   }
   await page.keyboard.press('Control+End')
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('Shift+ArrowRight')
-  await page.keyboard.press('Control+b')
-  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n****\nword') // and of an empty one, not those of the next
+  for (const key of ['ArrowUp', 'ArrowUp', 'Shift+ArrowRight', 'Control+b']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n****\nword\n- [ ]') // and of an empty one, not those of the next
 
   await newNote(page)
   await page.keyboard.type('second')

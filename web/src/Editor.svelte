@@ -271,7 +271,7 @@
     const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
     let next = from
     const all = lines.flatMap(line => {
-      const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
+      const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
       next += line.length + 1
       return lines.length > 1 && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
     })

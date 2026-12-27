@@ -225,12 +225,15 @@ test('links when a folder gets another name or place', () => {
   assert.equal(up('[[x/Crew]] [[Crew]]', 'n.md'), '[[x/Crew]] [[x/Crew]]')
 })
 
-test('a line of backticks does not hold the app up', () => {
+test('nobody can hold the app up with backticks, or with links to notes that have the same name', () => {
   let line = ''
   for (let i = 1; line.length < 200_000; i++) line += '`'.repeat(i) + 'a'
-  const from = performance.now()
-  assert.equal(changeLinks(line + ' [[a]]', () => 'b'), line + ' [[b]]')
-  assert.ok(performance.now() - from < 2000)
+  const lines = ('\n' + line.slice(0, 5000)).repeat(380), start = process.cpuUsage()
+  assert.equal(changeLinks(line + lines + ' [[a]]', () => 'b'), line + lines + ' [[b]]')
+  const same = Array.from({ length: 5000 }, (_, i) => ({ path: `F${i}/a.md` })), links = Array.from({ length: 20_000 }, (_, i) => `[[G${i}/a]]`).join('\n')
+  assert.equal(leadsTo('F1/a.md', same)(links, 'b.md'), false)
+  assert.equal(relinker(same, 'F1/a.md', 'F1/c.md')(links, 'b.md'), links)
+  assert.ok(process.cpuUsage(start).user < 2_000_000)
   assert.equal(changeLinks('`[[a]]` ``[[a]] ` `` [[a]] ```[[a]]``', () => 'b'), '`[[a]]` ``[[a]] ` `` [[b]] ```[[b]]``')
 })
 

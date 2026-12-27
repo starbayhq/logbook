@@ -66,7 +66,7 @@ export function pathProblem(path: string, old: string, others: string[], logs: s
 
 /** Code, [[a wiki link|with a label]] or [a link](to/a.md). Code has a limit, or a
  *  long line of backticks takes minutes. */
-const LINK = /(?<!`)(`+)(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
+const LINK = /(?<!`)(`{1,9})(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
 
 /** [name]: to/a.md on a line of its own says where [x][name] leads. */
 const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]:[ \t]*(<[^<>]+>|[^\s<]\S*)(?=\s*$|\s+["'(])/
@@ -128,14 +128,22 @@ export function lastOf(note: Named): string {
   return name
 }
 
+/** linked for all links in a text, up to a limit. An agent could write thousands of them with a name that
+ *  thousands of notes have. */
+export function limited(): typeof linked {
+  let room = 500_000
+  return (target, from, notes) => (room -= notes.length) < 0 ? undefined : linked(target, from, notes)
+}
+
 /** Tells whether a link in a text leads to the note at path. Notes are all of them. */
 export function leadsTo(path: string, notes: Named[]): (text: string, from: string) => boolean {
   const called = notes.filter(note => last(note.path) === last(path)) // a link can mean only these
+  const lead = limited()
   return (text, from) => {
     let found = false
     changeLinks(text, (target, plain) => {
       const name = meant(target, plain)
-      found ||= last(name) === last(path) && linked(name, from, called)?.path === path
+      found ||= last(name) === last(path) && lead(name, from, called)?.path === path
       return target
     })
     return found
@@ -193,11 +201,12 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   const findNow = files.some(file => within(file.path, from)) ? finder(files.map(file => ({ ...file, path: now(file.path) })), true) : find
   return (text, path, before) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
+    const lead = limited()
     return changeLinks(text, (target, plain, line) => {
       const [said, part] = cut(target)
       const write = (to: string) => (plain ? to.replace(/[%#]/g, encodeURIComponent) : to) + part
       const name = named(said, plain)
-      const note = within(path, from) || names.has(last(name)) ? linked(name, path, then.get(last(name)) ?? [])?.path : undefined
+      const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path
       if (!goal) return target
       const called = after.get(last(name)) ?? []

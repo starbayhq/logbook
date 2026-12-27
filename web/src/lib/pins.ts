@@ -3,8 +3,8 @@
 import { isListLine } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { labelOf } from './names.ts'
-import { changeLinks, hasPins, last, lastOf, meant, PINNED, shortest } from './rename.ts'
-import { isBlank, linked, NOTE_LINK } from './text.ts'
+import { changeLinks, hasPins, last, lastOf, limited, meant, PINNED, shortest } from './rename.ts'
+import { isBlank, NOTE_LINK } from './text.ts'
 
 export const START = '# Pinned\n\nThese notes are at the top of the list, in this order.'
 
@@ -22,10 +22,9 @@ function pins(text: string, notes: Note[]): [line: string, note: Note][] {
   })
   const called = new Set([...names.values()].map(last))
   const some = Map.groupBy(notes.filter(note => called.has(lastOf(note))), lastOf) // a link can mean only these
-  let room = 500_000 // an agent could write thousands of pins with a name that thousands of notes have
+  const lead = limited()
   return [...names].flatMap(([line, name]): [string, Note][] => {
-    const all = some.get(last(name)) ?? []
-    const note = (room -= all.length) < 0 ? undefined : linked(name, PINNED, all)
+    const note = lead(name, PINNED, some.get(last(name)) ?? [])
     return note ? [[line, note]] : []
   })
 }

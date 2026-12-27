@@ -2,8 +2,8 @@
 // thousands of notes, to look through all of them once takes a moment, and after that only what changed.
 import { named } from './files.ts'
 import { textOf, titleOf, type Note } from './model.ts'
-import { changeLinks, hasPins, last, meant } from './rename.ts'
-import { bare, linked, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
+import { changeLinks, hasPins, last, limited, meant } from './rename.ts'
+import { bare, NOTE_LINK, plain, wordAt, type Sight } from './text.ts'
 
 interface Link { /** As it is written. */ target: string; name: string; line: string }
 
@@ -56,10 +56,10 @@ function* look(path: string, notes: Note[]): Generator<void, From[]> {
   }
   if (!some.length) return []
   const called = notes.filter(note => bare(note.path).endsWith(name) && last(note.path) === name) // a link can mean only these
-  const found: From[] = []
+  const found: From[] = [], lead = limited()
   for (const note of some) {
     if (!links.has(note)) yield
-    const link = linksOf(note).find(link => last(link.name) === name && linked(link.name, note.path, called)?.path === path)
+    const link = linksOf(note).find(link => last(link.name) === name && lead(link.name, note.path, called)?.path === path)
     if (link) found.push({ note, link })
   }
   return found.sort((a, b) => b.note.modified - a.note.modified)

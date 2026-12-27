@@ -1106,6 +1106,9 @@ func (d *desk) trash(in struct {
 		return "", advice(fmt.Sprintf("Nothing was moved. %s has %s and is from %s%s. To move it to the trash, give version as %s.", in.Path, lines, day(note.Note), d.by(note.Note), version(note.Note)))
 	}
 	where, err := d.vault.Trash(in.Path, note.Hash)
+	if err == nil && where == "" { // another agent was faster
+		err = advice("There is no note at " + in.Path + " any more.")
+	}
 	if err != nil {
 		return "", err
 	}

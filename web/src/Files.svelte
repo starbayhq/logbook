@@ -100,6 +100,7 @@
 <style>
   .choices { margin-top: 0.75rem; }
   a { color: inherit; text-decoration: none; }
+  .row .title { white-space: normal; overflow-wrap: anywhere; }
   .place { grid-column: 1 / -1; }
   li { padding-inline-end: 1.25rem; }
   li > :is(.may, .actions) { margin-inline-start: 1.25rem; }

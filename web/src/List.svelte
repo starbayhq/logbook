@@ -123,7 +123,7 @@
   /* The words that were found get a line of their own, or a long folder would push them out of sight. */
   .place.found { display: block; overflow: hidden; text-overflow: ellipsis; }
   mark { background: none; color: var(--accent); font-weight: 650; }
-  .empty { padding: 1.5rem 1rem 0; color: var(--secondary); }
+  .empty { padding: 1.5rem 1rem 0; color: var(--secondary); overflow-wrap: anywhere; }
   .empty + .empty { padding-top: 0.5rem; }
   /* The dots take their room only while they are there. */
   @media (hover: hover) { li:is(:has(> button:hover), :focus-within) .row { padding-inline-end: calc(var(--control) + 0.25rem); } }

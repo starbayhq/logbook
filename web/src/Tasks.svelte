@@ -66,7 +66,7 @@
   p { color: var(--secondary); margin: 1rem 0; }
   .flag { color: var(--red); margin: 0; }
   h2:not(:first-child) { padding-top: 1rem; border-top: 1px solid var(--line); }
-  .near { font-weight: 400; }
+  .near { font-weight: 400; letter-spacing: 0; white-space: normal; }
   .item { display: flex; align-items: baseline; padding-inline-start: 1.75em; font: 1rem/1.5 var(--reading); }
   .item input { flex: none; margin-inline-end: 0.875em; }
   .item input::after { inset: calc((1em - var(--control)) / 2); }

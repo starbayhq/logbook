@@ -53,6 +53,7 @@ test('a place stays at its words', () => {
 test('what is chosen', () => {
   const place = (text: string) => { const from = text.search(/[<|]/); return [from, from < 0 ? -1 : Math.max(from, text.indexOf('>') - 1)] }
   for (const [old, next] of [
+    ['a😀|b', 'a😄|c'], ['कि|ताब', 'कु|तुब'], // an emoji stays whole, and so does a letter with its sign
     ['a <be> c', 'x\na <be> c\nbe'], ['a <be>', 'a x be|'], ['<Ada>\n- a', 'Ben|\n- a\n- Tell Ada'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['<all> for all', 'all|'], ['<red> apples', 'red| berries, red apples'], ['a\n|b', 'a\n|c\nd'], ['- [ ] <a>\n- b', '- [x] <a>\n- b'], ['<a>\nb', 'a|\na\nb'], ['<a\nb>', 'a\na\nb|'], ['a <b>', 'a b| b'], ['a <be> c', 'a or| c\nto be'],
     ['- <a\n- b>', '- x\n- <a\n- b>'], ['- <a\n- b>', '- a\n- x\n- b|'], ['- Call <Ada\n- b>', '- Phone Ada\n- Email Ada\n- b|'], ['- <a\n- b> c', '- a\n- b| d'], // not the same lines
     ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], ['## A\n- Pay <30>\n- Send\n## B\n- Pay 20\n- Send', '## A\n- Pay 40|\n- Send\n## B\n- Pay 30\n- Send'], // a whole line, also as the last one, and never the one below it

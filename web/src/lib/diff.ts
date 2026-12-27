@@ -138,8 +138,11 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   }
   return Math.min(next.length, best < first ? begin(first) : inside(best))
 }
-/** The same for the caret, which goes along with its line. */
-export const caretIn = (next: string, old: string, at: number) => placeIn(next, old, at, true)
+/** The same for the caret, which goes along with its line. It never stands inside an emoji, or between a letter and its sign. */
+export function caretIn(next: string, old: string, at: number): number {
+  const place = placeIn(next, old, at, true), letter = place && new Intl.Segmenter().segment(next).containing(place - 1)
+  return letter ? letter.index + letter.segment.length : place
+}
 
 /** What was chosen in the old text, in the next one. It stays chosen while its lines say the same, ticked or not, or the next letter
  *  would replace what somebody else has put there. With more or fewer such lines than before, nobody knows which ones were chosen. */

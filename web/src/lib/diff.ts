@@ -271,11 +271,13 @@ export function merged(old: string, mine: string, theirs: string): string | null
   // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const known = places(lines), [here, there] = [one, two].map(side => {
     const all = places(side)
-    for (const { from, to, lines: come } of changes(lines, side)) come.slice(0, to - from).forEach((line, i) => {
-      const was = unticked(lines[from + i]), is = unticked(line)
-      const more = come.length > to - from ? come.slice(Math.max(0, i - 25), i + 26).filter(one => one !== line) : [] // Call Jo can be Call John or Call Jo tomorrow
-      if (!(all.has(was) && letters(was)) && !known.has(is) && keeps(was, is) && !more.some(one => keeps(was, unticked(one)))) all.set(was, all.get(is)!)
-    })
+    for (const { from, to, lines: come } of changes(lines, side)) {
+      const [was, is] = [lines.slice(from, to), come].map(some => some.map(unticked)), stays = (i: number) => i < Math.min(was.length, is.length) && keeps(was[i], is[i])
+      // Call Jo can be Call John or Call Jo tomorrow. But unless lines came, one that stays where it is can be no other.
+      const other = (line: string, some: string[], i: number, first = Math.max(0, i - 25)) =>
+        some.slice(first, i + 26).some((one, n) => first + n !== i && keeps(line, one) && !(is.length <= was.length && stays(first + n)))
+      for (const [i, line] of was.entries()) if (!(all.has(line) && letters(line)) && !known.has(is[i]) && stays(i) && !other(line, is, i) && !other(is[i], was, i)) all.set(line, all.get(is[i])!)
+    }
     return all
   })
   let others: ReturnType<typeof reworded>[] | undefined

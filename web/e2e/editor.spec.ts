@@ -704,21 +704,31 @@ test('going to a heading, while reading, while writing and with a finger', async
 })
 
 test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `line ${i}`).join('\n') + '\n')
+  harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await field(page).focus()
   await page.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
   await page.keyboard.press('Control+End')
-  await page.keyboard.type('\nlast words')
-  await expect.poll(() => page.evaluate(() => {
+  const inSight = () => page.evaluate(() => {
     const words = document.querySelector('.paint > :last-child')!
     const range = document.createRange()
     range.selectNodeContents(words)
     const lines = range.getClientRects()
     const last = lines[lines.length - 1]
     return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
-  })).toBe(true)
+  })
+  await page.keyboard.type('\nlast words\n- one')
+  await expect.poll(inSight).toBe(true)
+  await page.keyboard.press('Enter') // the app begins the next item, and the browser does not follow that
+  await expect(field(page)).toHaveValue(/- one\n- $/)
+  await expect.poll(inSight).toBe(true)
+  // A box that is ticked somewhere else does not lead back to it.
+  const box = page.locator('.md-box')
+  await box.scrollIntoViewIfNeeded()
+  await box.tap()
+  await expect(box).toHaveText('[x]')
+  await expect(box).toBeInViewport()
 })
 
 test('nothing comes from another server, and the page allows nothing else', async ({ harbor }) => {

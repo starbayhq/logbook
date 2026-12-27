@@ -3,7 +3,7 @@
      transparent. The copy has the same letters in the same places, in color.
      Based on the notes editor in Starbay Pilot. MIT License. -->
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
   import { placeIn } from './lib/diff.ts'
   import { reveal, type Hit } from './lib/hits.ts'
@@ -176,7 +176,14 @@
     }
     field.setSelectionRange(...change.select)
     look()
+    const [start, end] = change.select
+    if (start === end && start >= change.from && start <= change.from + change.insert.length) keepUp() // not after a box was ticked elsewhere
   }
+  /** The browser keeps the caret in sight only for what is typed. The line below it too, as an empty one is measured too high. */
+  const keepUp = () => void tick().then(() => {
+    const { top, bottom } = scroller.getBoundingClientRect(), y = height(field.selectionEnd)
+    scroller.scrollTop += Math.max(0, y + 42 - bottom) + Math.min(0, y - 16 - top)
+  })
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
   /** Where the line with the caret begins and ends, or all lines that are chosen. */
@@ -216,7 +223,7 @@
     apply({ from, to: from + text.length, insert, select: [end, end] })
     return true
   }
-  export const undo = () => { field.focus({ preventScroll: true }); if (stale) onstuck(foreign); else document.execCommand('undo') }
+  export const undo = () => { field.focus({ preventScroll: true }); if (stale) onstuck(foreign); else { document.execCommand('undo'); keepUp() } }
 
   /** Writes the result of this line into it. False if there is none. */
   export function insertAnswer(position = field.selectionStart): boolean {

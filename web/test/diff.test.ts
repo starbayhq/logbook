@@ -55,7 +55,7 @@ test('two changes of one text', () => {
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
     ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null], ['## A\n- a\n## B\n- b', '## A\n- a\n- mine', '## A\n- a\n## C\n## B\n- b', null],
     ['- a\n  b', '- a\n  b\n- mine', '- a at ten\n  b\n## Theirs\n- c\n  b', null], // also if an equal line hides it
-    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
+    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['- a\n- b\n  c', '- a\n- b\n  c\n  mine', '- theirs\n- b\n  c', '- theirs\n- b\n  c\n  mine'], ['- a\n  b\n  c', '- a\n  b\n  mine', '- theirs\n  b\n  c', '- theirs\n  b\n  mine'], ['## A\n- a', '## A\n- a\n- mine', '## Theirs\n- a', '## Theirs\n- a\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
     ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
@@ -78,10 +78,16 @@ test('two changes of one text', () => {
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
     ['```a```\n # A\ndue\nb\n # B\ndue\nb', '```a```\n # A\ndue at ten\nb\n # B\ndue\nb', '```a```\n # B\ndue\nb\n # A\ndue\nb', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
     ['- A\n  - c\n    - a\n- C\n  - a\n- B\n  - c\n    - a', '- A\n  - c\n    - a 2\n- C\n  - a\n- B\n  - c\n    - a', '- B\n  - c\n    - a\n- C\n  - a\n- A\n  - c\n    - a', null],
-    // More words go along with a line that moved, but not if it could be another line.
-    ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null],
+    // More words, or fewer, go along with a line that moved, but not if it could be another line.
+    ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null], ['- London to Paris', '- London to Paris\n  mine', '- Paris to London', null],
     ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null], ['- \n- x\n- a b', '- a\n- a b\n- ', '- a\n- x', null],
+    ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
+    ['- a b\n- c\n- d', '- a\n- c\n- d', '- d\n- c\n- a b', '- d\n- c\n- a'], ['- a b c', '- a c', '- a b c\n  theirs', '- a c\n  theirs'],
+    // So nobody is asked in the middle of a word, or in a new task, when something comes below it.
+    ['- Eg', '- Eggs\n- b', '- Eg\n  theirs', '- Eggs\n  theirs\n- b'], ['- a\n- [ ] ', '- a\n- [ ] b', '- a\n- [ ] \ntheirs', '- a\n- [ ] b\ntheirs'],
+    ['- Eg\n- b', '- Eggs\n- b c\n- b', '- Eg\n- b\n  theirs', '- Eggs\n- b c\n- b\n  theirs'],
     // A tick goes along with its task, but not if somebody could mistake it.
+    ...[['[ ] a x', '[ ] a x'], ['[x] a', '[x] a']].map(([mine, both]) => ['- [ ] a\n  b\n- [ ] a\n  b', `- [ ] a\n  b\n- ${mine}\n  b`, '- [x] a\n  b\n- [ ] a\n  b', `- [x] a\n  b\n- ${both}\n  b`] as const),
     ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
     ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null], ['- [ ] a\n- b\n- [ ] a\n- c', '- [x] a\n- b\n- [ ] a\n- c', '- [ ] a\n- theirs\n- c\n- b\n- [ ] a', '- [x] a\n- theirs\n- c\n- b\n- [ ] a'],
     ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], ['- A\n\n  owes 1\n- B\n\n  owes 1', '- A\n\n  owes 2\n- B\n\n  owes 1', '- B\n\n  owes 1\n- A\n\n  owes 1', null], // also with an empty line between

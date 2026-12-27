@@ -163,10 +163,12 @@ function depths(lines: string[]): number[] {
     return isBlank(line) ? Infinity : own
   })
 }
-/** Whether a line has words, and all of them are still in what it is now. */
+/** Whether a line only says more now, or only less, and begins as far to the right. With other words, it could be another one. */
 function keeps(line: string, now: string) {
-  const [old, said] = [line, now].map(text => new Set(text.match(/[\p{L}\p{M}\p{N}]+/gu)))
-  return old.size > 0 && [...old].every(word => said.has(word))
+  const [short, long] = [line, now].sort((a, b) => a.length - b.length), [few, many] = [short, long].map(text => text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])
+  let found = 0
+  for (const word of many) if (word === few[found]) found++ // from London to Paris is not the way back
+  return short.search(/[^\s>]/) === long.search(/[^\s>]/) && (long.startsWith(short) || found > 0 && found === few.length)
 }
 const shape = (deep: number[]) => deep.filter(one => one < Infinity).map(one => one < 7 ? 0 : one).join()
 /** Whether lines came or went, or one is deeper or less deep now. */
@@ -177,16 +179,16 @@ const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
 /** Whether something new would come below other words than it was written for, as the line above went, changed or got company. */
-const adrift = (one: Part, other: Part) => fresh(one) && one.from >= other.to && one.from <= other.high && other.low < one.to &&
+const adrift = (one: Part, other: Part) => fresh(one) && one.from === other.to && other.low < one.to &&
   begins(one.deep) > 0 && !fits(one.deep, [...other.was, ...other.deep])
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
   const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n')), out: string[][] = []
-  // A tick and more words go along with their line, wherever the other side moved it.
+  // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const known = places(lines), [here, there] = [one, two].map(side => {
     const all = places(side)
-    for (const part of changes(lines, side)) if (!fresh(part) && part.lines.length === part.to - part.from) part.lines.forEach((line, i) => {
+    for (const part of changes(lines, side)) part.lines.slice(0, part.to - part.from).forEach((line, i) => {
       const was = unticked(lines[part.from + i]), is = unticked(line)
       if (!known.has(is) && keeps(was, is)) all.set(was, all.get(is)!)
     })

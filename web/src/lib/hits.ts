@@ -14,8 +14,12 @@ export function texts(root: Node): Text[] {
   return all
 }
 
-/** The text of a note without the names of its own pictures, which are not on the page. All else keeps its place. */
-export const unnamed = (text: string) => text.replace(/!\[\[[^[\]\n]*|!\[[^[\]\n]*\](?!\(https?:)/gi, all => ' '.repeat(all.length))
+/** A picture or a PDF that has the rest of the line for itself. */
+export const ALONE = String.raw`\[\[[^\]|#\n]+\.(?:png|jpe?g|gif|webp|avif|svg|pdf)(?:[#|][^\]\n]*)?\]\][ \t]*$`
+const SHOWN = new RegExp(String.raw`!\[\[[^[\]\n]*|!\[[^[\]\n]*\](?!\(https?:)(?:\([^)\n]*)?|^[ \t>]*` + ALONE, 'gim')
+
+/** The text of a note without what names its pictures and the like, as those are on the page themselves. All else keeps its place. */
+export const unnamed = (text: string) => text.replace(SHOWN, all => ' '.repeat(all.length))
 
 /** The title has its own place in the list. Go to the line below it that the list shows. */
 function titleLine(note: Note, root: HTMLElement, writing: boolean) {

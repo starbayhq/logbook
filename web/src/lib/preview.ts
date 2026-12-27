@@ -1,6 +1,7 @@
 // A note as it reads, the way Obsidian shows it too. HTML in a note is shown
 // as text, never run, and only links the reader presses lead anywhere.
 import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
+import { ALONE } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { letters } from './names.ts'
@@ -54,7 +55,7 @@ const CODE = [
 // with it the line that it had for itself. A picture or a PDF that has the line
 // for itself is shown, with or without the ! that Obsidian wants.
 const BEFORE = new RegExp(`(?<code>${CODE})|^[ \\t]*%%(?:(?!%%)[^])*%%[ \\t]*\\n|%%[^]*?%%|` +
-  '^(?<alone>[ \\t>]*)(?=\\[\\[[^\\]|#\\n]+\\.(?:png|jpe?g|gif|webp|avif|svg|pdf)(?:[#|][^\\]\\n]*)?\\]\\][ \\t]*$)', 'gim')
+  `^(?<alone>[ \\t>]*)(?=${ALONE})`, 'gim')
 const HIGHLIGHT = /^==(?![\s=])((?:`[^`\n]*`|[^`\n])+?)(?<!\s)==/
 const FOOTNOTE = /^\[\^([^\]\s]+)\]/
 const INLINE_FOOTNOTE = /^\^\[((?:\[+[^[\]]*\]+|[^[\]])+)\]/

@@ -216,7 +216,7 @@
   let began = 0
 
   /** What is on the page and not in the note itself. */
-  const OTHER = '.embed, .from'
+  const OTHER = '.embed, .from, .missing, .pdf'
 
   /** The words on the page, without those of other notes. */
   const words = () => texts(page).filter(one => !one.parentElement!.closest(OTHER))

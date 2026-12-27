@@ -1325,7 +1325,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
     () => page.getByRole('button', { name: 'Edit', exact: true }).click(), () => read.getByRole('checkbox').click(),
   ]) {
     await attempt()
-    await expect(toast).toContainText('Notes can only be read in Quick Log.')
+    await expect(toast).toContainText('Quick Log is only for logs.')
     await expect(field(page)).toBeHidden()
     await expect(read.getByRole('checkbox')).not.toBeChecked()
   }

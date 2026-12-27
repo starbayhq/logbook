@@ -34,7 +34,7 @@ export function why(error: unknown): string {
     passkey: 'Logbook does not take this passkey. It may have been removed, or belong to another address.',
     address: 'The server does not know that it has this address, so a passkey would not work. Its guide says what the proxy has to pass on.',
     wait: 'Too many tries. Wait a minute and try again.',
-    agent: 'The server does not take this name.',
+    agent: 'A name has up to 64 letters and does not start with a hyphen.',
     vault: 'This address has another notebook now.',
     name: 'Something else has this name already.',
     path: 'The server does not take this name.',
@@ -531,7 +531,7 @@ export class App {
   fixed(path = this.page?.path): boolean { return this.quick && path !== undefined && folder(path) !== this.store.server.logs }
 
   #refuse() {
-    this.say('Notes can only be read in Quick Log.', 'Open in a full window', () => this.enlarge())
+    this.say('Quick Log is only for logs.', 'Open in a full window', () => this.enlarge())
   }
 
   /** What this window shows, for another one. A log is open there to go on writing. */

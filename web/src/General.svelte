@@ -45,7 +45,7 @@
 <section>
   <h2>Your notes</h2>
   <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
-  <p>Export saves all notes and files that the server has as one ZIP file.</p>
+  <p>Export saves all notes and files that the server has as one ZIP file, without the trash and the history.</p>
   <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}</p>
   {#if skipped.length}
     <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>
@@ -66,7 +66,7 @@
   <section>
     <h2>Save web pages</h2>
     <a class="button" href={bookmark()} onclick={event => event.preventDefault()}>Save to Logbook</a>
-    <p>Drag this button to your bookmarks bar. There it saves the page you are on, with the text you selected.</p>
+    <p>Drag this button to your bookmarks bar. There it opens a new entry with the title and the address of a page, and the text you selected in it. Press Save to keep it.</p>
   </section>
 {/if}
 

@@ -1216,8 +1216,9 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await expect(field(a)).toHaveValue(new RegExp(come + chosen + '$'))
     await a.keyboard.type(' all')
   }
-  // The same words that are left, or that are somewhere else, may not be the ones that were chosen.
-  for (const [was, start, end, now, typed] of [['all for all', 0, 3, 'all', 'all!'], ['red and red apples', 8, 11, 'red, and red apples!', 'red!, and red apples!']] as const) {
+  // The same words that are left, that came, or that are somewhere else, may not be the ones that were chosen.
+  for (const [was, start, end, now, typed] of [['all for all', 0, 3, 'all', 'all!'], ['red apples', 0, 3, 'red berries, red apples', 'red! berries, red apples'],
+    ['red and red apples', 8, 11, 'red, and red apples!', 'red!, and red apples!']] as const) {
     await expect(status(a)).toHaveText('Synced')
     await field(b).fill(was)
     await expect(field(a)).toHaveValue(was)

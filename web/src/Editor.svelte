@@ -90,12 +90,12 @@
     let { selectionStart: from, selectionEnd: to } = field
     let top = down
     // Words stay chosen while they are the same, or the next letter would replace what somebody else has put there.
-    // With fewer of them than before, nobody knows whether those that were chosen are still there.
+    // With more or fewer of them than before, nobody knows which ones were chosen.
     const stay = (old: string, start: number, end: number) => {
       const words = old.slice(start, end)
       to = placeIn(next, old, end)
       from = to - words.length
-      if (words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length < old.split(words).length)) from = to
+      if (words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length !== old.split(words).length)) from = to
     }
     field.value = value = next
     foreign = !other

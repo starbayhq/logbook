@@ -248,6 +248,11 @@ func TestAgentFindsHeadings(t *testing.T) {
 		t.Fatal(text)
 	}
 	c.refused("Only append uses heading", "edit", m{"path": "h.md", "heading": "Two", "edits": []m{{"find": "end", "replace": "gone"}}})
+	// A link says what the page shows of a heading, and means the first of two.
+	c = start(t, map[string]string{"Plan.md": "# Plan\n\n## Check `deploy` with [[Crew|the **team**]], [Sam](Sam.md)\n\n## check deploy with the team Sam\n"}).agent(Agent{})
+	if text := c.do("read", m{"paths": []string{"[[Plan#Plan#Check deploy with the team, Sam]]"}}); !strings.Contains(text, "lines 3 to 4 of 5") {
+		t.Fatal(text)
+	}
 }
 
 func TestOneMessageAtATime(t *testing.T) {

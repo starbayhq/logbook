@@ -839,9 +839,9 @@ func (d *desk) read(in struct {
 		from, to := 0, len(lines)
 		heading := cmp.Or(in.Heading, part)
 		if heading != "" {
-			from, to, err = section(lines, heading)
+			from, to, err = section(lines, heading, in.Heading == "")
 		}
-		if err != nil && in.Heading == "" { // a link can say it in other words than the note, or it is gone
+		if err != nil && in.Heading == "" { // this heading is gone
 			heading, from, to, err = "", 0, len(lines), nil
 		}
 		if err == nil && in.Line > to {
@@ -1220,7 +1220,7 @@ func add(text, more, heading string) (string, error) {
 	to := len(lines)
 	if heading != "" {
 		var err error
-		if _, to, err = section(lines, heading); err != nil {
+		if _, to, err = section(lines, heading, false); err != nil {
 			return "", err
 		}
 	}
@@ -1247,12 +1247,24 @@ var (
 	item  = regexp.MustCompile(`^\s*([-*+]|\d{1,9}[.)])\s`)
 	title = regexp.MustCompile(`^ {0,3}(#{1,6})[ \t]+(.*?)([ \t]+#+)?[ \t]*\r?\n?$`)
 	fence = regexp.MustCompile("^ {0,3}(```+|~~~+)(.*?)\\s*$")
+	// Where a link in a heading goes, if the page shows something else.
+	unshown = regexp.MustCompile(`\[\[[^\[\]|]*\||\]\([^)]*\)`)
 )
 
+// letters is what a link has to say of a heading: only what the page shows, without signs. The app does
+// the same in web/src/lib/names.ts.
+func letters(heading string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(unshown.ReplaceAllString(heading, " ")), func(r rune) bool { return !unicode.In(r, unicode.L, unicode.M, unicode.N) }), " ")
+}
+
 // section finds the lines of the section under a heading, with the heading.
-// It ends before the next heading of the same or a higher level.
-func section(lines []string, heading string) (from, to int, err error) {
-	want := strings.ToLower(strings.TrimSpace(strings.TrimLeft(heading, "#")))
+// It ends before the next heading of the same or a higher level. A link means the first of several.
+func section(lines []string, heading string, link bool) (from, to int, err error) {
+	said := strings.ToLower
+	if link {
+		said, heading = letters, heading[strings.LastIndex(heading, "#")+1:]
+	}
+	want := said(strings.TrimSpace(strings.TrimLeft(heading, "#")))
 	var names, found []string
 	open, level := "", 0
 	from, to = -1, len(lines)
@@ -1277,7 +1289,7 @@ func section(lines []string, heading string) (from, to int, err error) {
 		if from >= 0 && to == len(lines) && len(part[1]) <= level {
 			to = i
 		}
-		if strings.ToLower(part[2]) == want {
+		if said(part[2]) == want {
 			found = append(found, fmt.Sprint(i+1))
 			if from < 0 {
 				from, level = i, len(part[1])
@@ -1289,7 +1301,7 @@ func section(lines []string, heading string) (from, to int, err error) {
 		return 0, 0, advice("The note has no headings.")
 	case len(found) == 0:
 		return 0, 0, advice(fmt.Sprintf("There is no such heading. Headings from the note: %q", few(names)))
-	case len(found) > 1:
+	case len(found) > 1 && !link:
 		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Use line or edits instead.")
 	}
 	return from, to, nil

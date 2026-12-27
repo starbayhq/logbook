@@ -731,12 +731,24 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.goBack()
   await expect(page.locator('article')).toContainText('Fog')
   await page.keyboard.press('Control+\\')
-  await page.getByRole('button', { name: /^Notes/ }).click()
-  await command(page, 'x')
-  await page.getByRole('dialog').getByRole('button', { name: 'Splice' }).click()
-  await expect(page.locator('aside')).toBeHidden()
-  await page.goBack()
-  await expect(page.locator('aside')).toBeVisible()
+  const splice = async () => {
+    await command(page, 'x')
+    await page.getByRole('dialog').getByRole('button', { name: 'Splice' }).click()
+    await expect(page.locator('aside')).toBeHidden()
+    await page.goBack()
+  }
+  for (const name of [/^Logs/, /^Notes/]) {
+    await page.getByRole('button', { name }).click()
+    await splice()
+    await expect(page.getByRole('button', { name, pressed: true })).toBeVisible()
+  }
+  await page.locator('.row', { hasText: 'Long' }).click()
+  await page.keyboard.press('Control+e')
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('Ashore')
+  await splice()
+  await page.keyboard.type('!') // it goes on where the caret was
+  await expect(field(page)).toHaveValue(/Ashore!$/)
 
   const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
   await small.getByRole('button', { name: 'Commands' }).tap()

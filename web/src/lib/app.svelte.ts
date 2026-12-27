@@ -487,14 +487,14 @@ export class App {
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. */
   #back() {
     if (!this.#stays) this.result = undefined
-    const { show, id, top } = history.state ?? {}
-    this.show = show ?? (this.scope === 'log' ? 'page' : 'list')
-    const stays = this.#stays || narrow() && this.show === 'list'
+    const { show, id, top, reading } = history.state ?? {}, log = location.pathname.startsWith('/log')
+    this.show = show ?? (log ? 'page' : 'list')
+    const note = this.#stays || narrow() && this.show === 'list' ? undefined : this.store.note(id)
+    if (!this.#stays) this.setScope(log && (!note || folder(note.path) === this.store.server.logs) ? 'log' : 'all')
     this.#stays = false
-    const note = stays ? undefined : this.store.note(id)
     if (note && note.trashed === undefined && note.id !== this.open) {
-      this.setScope(location.pathname.startsWith('/log') && folder(note.path) === this.store.server.logs ? 'log' : 'all')
       this.select(note.id)
+      if (reading !== undefined && !this.fixed()) this.reading = reading // as it was left
       this.top = top ?? 0
       this.goal = '' // the note that was left may not be drawn yet
     } else if (note && this.reading && top !== undefined) this.depth(top)
@@ -663,8 +663,9 @@ export class App {
   step(id = this.open, top = this.depth()): void {
     if (this.#stays) return addEventListener('popstate', () => this.step(id, top), { once: true }) // the list of the logs has not gone yet
     const { state } = history
-    record('replaceState', { ...state, top })
-    record('pushState', { show: 'page', id, steps: state?.steps && state.steps + 1 })
+    record('replaceState', { ...state, top, reading: this.reading })
+    record('pushState', { show: 'page', id, steps: this.scope === 'log' ? 0 : this.show === 'list' ? 1 : state?.steps && state.steps + 1 })
+    this.show = 'page'
   }
 
   /** Opens that note at this place in it. In a window of its own, only a heading can be one. */
@@ -672,7 +673,7 @@ export class App {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
     const listed = narrow() && this.show === 'list' // from there the page is a step of its own
-    if (!listed && this.store.note(note.id) && (note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
+    if (this.store.note(note.id) && (listed || note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
     this.result = undefined
     this.#visit(note)
     if (this.open !== note.id) return // it is still to come

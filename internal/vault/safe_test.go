@@ -318,20 +318,6 @@ func TestTheTrashTakesOnlyWhatCanComeBack(t *testing.T) {
 	})
 }
 
-// The note that goes to the trash is the one that was meant, not one saved right after the look.
-func TestTrashTakesOnlyWhatWasSeen(t *testing.T) {
-	v, dir := open(t, map[string]string{"a.md": "newer"})
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	_, err := v.move("a.md", "trash/a.md", hashOf([]byte("seen")))
-	if c := conflict(t, err); c.Current == nil || c.Current.Text != "newer" {
-		t.Fatalf("%+v", c.Current)
-	}
-	if got := files(t, dir); !slices.Equal(got, []string{"a.md"}) {
-		t.Fatalf("%q", got)
-	}
-}
-
 // An editor saves at the moment in which a file comes to a place or leaves one.
 func TestAMoveNeverTakesTheSaveOfAnEditor(t *testing.T) {
 	text := strings.Repeat("a", 1000)

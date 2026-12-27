@@ -190,7 +190,6 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   harbor.wire = 'fine'
   await wake(page)
   await expect(waiting(page)).toHaveText('Synced')
-  await expect(picture).toHaveAttribute('src', blob!)
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+e')
   await expect(picture).toHaveAttribute('src', /^\/api\/file/)

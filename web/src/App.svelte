@@ -653,6 +653,7 @@
   [aria-pressed="true"].icon { color: var(--accent); }
   .status.bad { color: var(--red); font-weight: 600; }
   .status.link { max-width: min(10rem, 30cqi); overflow: hidden; text-overflow: ellipsis; }
+  @media (pointer: coarse) { .status.link { padding-inline: 0.5rem; margin-inline: -0.5rem; min-height: var(--control); } }
   @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }

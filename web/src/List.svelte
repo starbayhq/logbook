@@ -127,6 +127,7 @@
   mark { background: none; color: var(--accent); font-weight: 650; }
   .empty { padding: 1.5rem 1rem 0; color: var(--secondary); overflow-wrap: anywhere; }
   .empty + .empty { padding-top: 0.5rem; }
+  @media (pointer: coarse) { .empty:has(button) + .empty { padding-top: 1.5rem; } } /* a finger needs room for each */
   /* Leave room for the dots when text wraps, so moving the mouse cannot move the next row. */
   @media (hover: hover) { .excerpts .row, li:is(:has(> button:hover), :focus-within) .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
   @media (hover: none) { .row { padding-inline-end: calc(var(--control) + 0.25rem); } }

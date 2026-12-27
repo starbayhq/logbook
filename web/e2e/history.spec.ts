@@ -96,6 +96,9 @@ test('on a phone, first come the versions and then one of them', async ({ harbor
   await harbor.use(harbor.agent('pilot'), 'edit', { path: FILE, edits: [{ find: 'at dusk', replace: 'at dawn' }] })
   const device = await harbor.device('phone', phone)
   const page = await device.signIn('/note/' + FILE)
+  const title = (await page.locator('main > header .path').boundingBox())!, by = (await status(page).boundingBox())!
+  expect(by.x).toBeGreaterThanOrEqual(title.x + title.width)
+  expect(by.x + by.width).toBeLessThanOrEqual((await page.getByRole('button', { name: 'Edit', exact: true }).boundingBox())!.x)
   await page.getByRole('button', { name: 'Commands' }).tap()
   await page.getByRole('button', { name: 'History' }).tap()
   await expect(rows(page)).toHaveCount(2)

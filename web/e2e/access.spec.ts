@@ -710,12 +710,15 @@ test('a finger can hit the words that are buttons', async ({ harbor }) => {
   await device.readyOffline()
   harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+  await page.getByRole('button', { name: /^Logs/ }).tap()
   await page.getByRole('searchbox').fill('paint the boat')
   for (const name of ['make it a new note', 'Update']) {
     const button = page.getByRole('button', { name })
     await expect(button).toBeVisible()
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
+  const make = (await page.getByText('make it a new note').boundingBox())!
+  expect((await page.getByText('Search all notes', { exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(make.y + make.height)
   const [update, plus] = await Promise.all(['Update', 'New note'].map(name => page.locator('footer').getByRole('button', { name }).boundingBox()))
   await page.touchscreen.tap(plus!.x + 2, plus!.y + plus!.height / 2) // they are close, and + is still +
   await expect(field(page)).toBeVisible()

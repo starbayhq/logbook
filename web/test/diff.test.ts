@@ -55,7 +55,7 @@ test('two changes of one text', () => {
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
     ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null], ['## A\n- a\n## B\n- b', '## A\n- a\n- mine', '## A\n- a\n## C\n## B\n- b', null],
     ['- a\n  b', '- a\n  b\n- mine', '- a at ten\n  b\n## Theirs\n- c\n  b', null], // also if an equal line hides it
-    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
+    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
     ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
@@ -78,16 +78,19 @@ test('two changes of one text', () => {
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 2\n\n# B\nowes 1', '# B\nowes 1\n\n# A\nowes 1', null], ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# B\nowes 1\n\n# A\nowes 1', '# B\nowes 2\n\n# A\nowes 1'],
     ['```a```\n # A\ndue\nb\n # B\ndue\nb', '```a```\n # A\ndue at ten\nb\n # B\ndue\nb', '```a```\n # B\ndue\nb\n # A\ndue\nb', null], ['# A\n```\n# go\nrun\n```\n# B\n```\n# go\nrun\n```', '# A\n```\n# go\nrun fast\n```\n# B\n```\n# go\nrun\n```', '# B\n```\n# go\nrun\n```\n# A\n```\n# go\nrun\n```', null],
     ['- A\n  - c\n    - a\n- C\n  - a\n- B\n  - c\n    - a', '- A\n  - c\n    - a 2\n- C\n  - a\n- B\n  - c\n    - a', '- B\n  - c\n    - a\n- C\n  - a\n- A\n  - c\n    - a', null],
+    // More words go along with a line that moved, but not if it could be another line.
+    ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null],
+    ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null], ['- \n- x\n- a b', '- a\n- a b\n- ', '- a\n- x', null],
     // A tick goes along with its task, but not if somebody could mistake it.
     ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
     ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null], ['- [ ] a\n- b\n- [ ] a\n- c', '- [x] a\n- b\n- [ ] a\n- c', '- [ ] a\n- theirs\n- c\n- b\n- [ ] a', '- [x] a\n- theirs\n- c\n- b\n- [ ] a'],
     ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], ['- A\n\n  owes 1\n- B\n\n  owes 1', '- A\n\n  owes 2\n- B\n\n  owes 1', '- B\n\n  owes 1\n- A\n\n  owes 1', null], // also with an empty line between
-    ['\na\n- b', '\na and mine\n- b', '- b\n\na', '- b\n\na and mine'], // which is the same everywhere
-    ['- a\n- b\nText', '- a\n- b\nText and mine', '- b\n- a\nText', '- b\n- a\nText and mine'], // as is a text right below a list
+    ['\na\n- b', '\nmine\n- b', '- b\n\na', '- b\n\nmine'], // which is the same everywhere
+    ['- a\n- b\nText', '- a\n- b\nMine', '- b\n- a\nText', '- b\n- a\nMine'], // as is a text right below a list
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
     // Each day has the same heading below it, and a task goes from one day to the other.
-    ['# A\n## Tasks\n- a\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a and mine\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a\n# B\n## Tasks\n- c\n- b', '# A\n## Tasks\n- a and mine\n# B\n## Tasks\n- c\n- b'],
-    ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\na 2\ne\n- [ ] b\n  c\n  f 2\n# D\nd', '# D\nd\n# A 2\na\ne\n- [x] b\n  c 2\n  f', '# D\nd\n# A 2\na 2\ne\n- [x] b\n  c 2\n  f 2'],
+    ['# A\n## Tasks\n- a\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- mine\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a\n# B\n## Tasks\n- c\n- b', '# A\n## Tasks\n- mine\n# B\n## Tasks\n- c\n- b'],
+    ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\nmine\ne\n- [ ] b\n  c\n  my own\n# D\nd', '# D\nd\n# A2\na\ne\n- [x] b\n  theirs\n  f', '# D\nd\n# A2\nmine\ne\n- [x] b\n  theirs\n  my own'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
   const long = Array.from({ length: 150_000 }, (_, i) => i % 9).join('\n')
   assert.ok(merged(long, 'mine\n' + long, long + '\ntheirs') === 'mine\n' + long + '\ntheirs')

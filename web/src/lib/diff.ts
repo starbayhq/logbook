@@ -117,7 +117,6 @@ interface Part {
   from: number; to: number; low: number; high: number; lines: string[]
   /** How deep these are, and those that were here. */ deep: number[]; was: number[]
   /** Those that came or went, each with what it is below. */ said: Set<string>
-  /** There is more to it than other words in the same lines. */ turned: boolean
 }
 
 function changes(old: string[], next: string[]): Part[] {
@@ -125,7 +124,7 @@ function changes(old: string[], next: string[]): Part[] {
   let at = 0, to = 0, last: Kind = ' '
   for (const [kind, line, below] of ways(old, next, { pairs: MOST })) {
     const said = `${line}\n${below}`
-    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], deep: [], was: [], said: new Set(), turned: false })
+    if (kind !== ' ' && last === ' ') all.push({ from: at, to: at, low: at, high: at, lines: [], deep: [], was: [], said: new Set() })
     const one = all.at(-1)!
     if (kind !== ' ') one.said.add(said)
     if (kind === '+') { one.lines.push(line); one.deep.push(now[to]) }
@@ -134,12 +133,8 @@ function changes(old: string[], next: string[]): Part[] {
     else to++
     last = kind
   }
-  const came = new Map(all.flatMap(one => one.lines.map(line => [unticked(line), one] as const)))
   all.forEach((one, n) => {
-    const [gone, come] = [old.slice(one.from, one.to), one.lines].map(lines => lines.filter(line => !isBlank(line)))
     one.was = before.slice(one.from, one.to)
-    // Lines came or went, one is at another place now, or another one took its place.
-    one.turned = shape(one.was) !== shape(one.deep) || gone.some((line, i) => (came.get(unticked(line)) ?? one) !== one || !share(terms(line), terms(come[i])))
     if (one.to - one.from === 1 && one.lines.length === 1) return // this line changed where it is
     const same = (i: number) => isBlank(old[i]) || one.said.has(was[i])
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
@@ -168,24 +163,37 @@ function depths(lines: string[]): number[] {
     return isBlank(line) ? Infinity : own
   })
 }
-const terms = (line: string) => line.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+/** Whether a line has words, and all of them are still in what it is now. */
+function keeps(line: string, now: string) {
+  const [old, said] = [line, now].map(text => new Set(text.match(/[\p{L}\p{M}\p{N}]+/gu)))
+  return old.size > 0 && [...old].every(word => said.has(word))
+}
 const shape = (deep: number[]) => deep.filter(one => one < Infinity).map(one => one < 7 ? 0 : one).join()
+/** Whether lines came or went, or one is deeper or less deep now. */
+const fresh = ({ was, deep }: Part) => shape(was) !== shape(deep)
 /** How deep the first line with words is. */
 const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
-/** Whether something new would come below other words than it was written for, as the line above went, moved or got company. */
-const adrift = (one: Part, other: Part) => one.turned && other.turned && one.from >= other.to && one.from <= other.high && other.low < one.to &&
+/** Whether something new would come below other words than it was written for, as the line above went, changed or got company. */
+const adrift = (one: Part, other: Part) => fresh(one) && one.from >= other.to && one.from <= other.high && other.low < one.to &&
   begins(one.deep) > 0 && !fits(one.deep, [...other.was, ...other.deep])
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
   const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n')), out: string[][] = []
-  // A tick goes along with its task, wherever the other side moved it.
-  const [here, there] = [one, two].map(places)
-  for (const [task, at] of places(lines)) {
-    const i = here.get(task) ?? -1, j = there.get(task) ?? -1
+  // A tick and more words go along with their line, wherever the other side moved it.
+  const known = places(lines), [here, there] = [one, two].map(side => {
+    const all = places(side)
+    for (const part of changes(lines, side)) if (!fresh(part) && part.lines.length === part.to - part.from) part.lines.forEach((line, i) => {
+      const was = unticked(lines[part.from + i]), is = unticked(line)
+      if (!known.has(is) && keeps(was, is)) all.set(was, all.get(is)!)
+    })
+    return all
+  })
+  for (const [line, at] of known) {
+    const i = here.get(line) ?? -1, j = there.get(line) ?? -1
     if (at < 0 || i < 0 || j < 0) continue
     if (two[j] === lines[at]) lines[at] = two[j] = one[i]
     else if (one[i] === lines[at]) lines[at] = one[i] = two[j]

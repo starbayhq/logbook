@@ -676,8 +676,8 @@
   .gap { flex: 1 1 auto; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; padding-inline: 0.5rem; }
   .answer { min-height: 2.25rem; max-width: 100%; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   .icon.main { background: var(--accent); color: var(--background); }
-  @media (pointer: coarse) { .tools { display: flex; } .words.idle { display: none; }
-    .told :global(.scroll) { scroll-padding-bottom: 7.75rem; } } /* a message does not lie over what is being written */
+  @media (pointer: coarse) { .tools { display: flex; } .words.idle { display: none; } }
+  .told :global(.scroll) { scroll-padding-bottom: 7.75rem; } /* a message does not lie over what is being written */
 
   .says { position: fixed; z-index: 2; inset-inline: 1rem; bottom: calc(4.5rem + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100vw - 2rem); margin-inline: auto; }
   .toast { display: flex; gap: 1rem; align-items: center;

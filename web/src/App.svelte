@@ -384,6 +384,8 @@
 
   /** The browser finds words in the note, and not also in the list. */
   let finding = $state(false)
+  /** When a letter was typed where no text is. */
+  let typed = -Infinity
 
   function keys(event: KeyboardEvent) {
     const key = pressed(event)
@@ -407,9 +409,15 @@
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (!at.closest('textarea, input, button:not(.row)')) {
-      if (event.key === '?') run(event, () => show('menu'))
+      if (event.key === '?' && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
+      else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
       else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)
+      else if (/^(shift\+)?.$/u.test(key)) {
+        if (key !== ' ') typed = event.timeStamp
+        // Somebody who has clicked a log goes on in its text. A row that was not pressed yet takes Space for itself.
+        if (!app.reading && !app.shared && (key !== ' ' || at === opener)) app.focusEditor()
+      }
     }
   }
 

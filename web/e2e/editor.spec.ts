@@ -1357,11 +1357,14 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.keyboard.type('Now: ')
   await expect(status(page)).toHaveText('Synced')
 
-  // Along the list every note is there to be read, and Enter edits it.
+  // Along the list every note is there to be read. Enter goes into it, and then edits it.
   await page.locator('.row', { hasText: 'Pier' }).click()
   await page.keyboard.press('ArrowUp')
-  await expect(read).toHaveText('Two boats')
-  await page.keyboard.press('Control+e')
+  await expect(read.locator('p').first()).toHaveText('Two boats')
+  await page.keyboard.type('Rain? Do') // it takes no words, and none of them is a command
+  await page.keyboard.press('Enter')
+  await expect(read).toBeFocused()
+  await page.keyboard.press('Enter')
   await page.keyboard.type('Hull: ')
   await expect(field(page)).toHaveValue('Hull: Two boats')
   await page.keyboard.press('Control+e')
@@ -1370,7 +1373,11 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('Hull: Two boats')
   await page.getByRole('button', { name: /^Logs/ }).first().click()
   await page.locator('.row', { hasText: 'an entry' }).click()
-  await expect(field(page)).toBeVisible()
+  await page.keyboard.press('Delete') // the row still has the keys
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.locator('.row', { hasText: 'an entry' }).click()
+  await page.keyboard.type(' of rain? Do we need coats?') // no command, and the first letter is there too
+  await expect(field(page)).toHaveValue('an entry of rain? Do we need coats?')
   expect(laptop.problems).toEqual([])
 })
 

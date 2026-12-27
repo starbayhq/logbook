@@ -111,6 +111,7 @@ test('keys and clicks that go on from another site do not save a shared page', a
   await expect(notice(page)).toBeVisible()
   // Nor does a click that was on its way when the window in front of it closed. The tests have all windows in front.
   await page.waitForTimeout(1050)
+  await page.keyboard.type('h') // nor a letter, before somebody clicks into it
   await page.evaluate(() => dispatchEvent(new Event('focus')))
   await button(page).click()
   await expect(notice(page)).toBeVisible()

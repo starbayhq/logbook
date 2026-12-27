@@ -1017,9 +1017,6 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if err := d.place(in.To); err != nil {
 		return "", err
 	}
-	if name := path.Base(in.To); name != path.Base(in.From) && strings.ContainsAny(name, "#|[]") {
-		return "", advice("Nothing was moved. No link can lead to a name with # | [ or ]. Choose another one.")
-	}
 	d.links.Lock()
 	defer d.links.Unlock()
 	if _, err := d.charge(in.To, 0); err != nil {
@@ -1029,6 +1026,12 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	files, bad := d.vault.Files()
 	if err := cmp.Or(err, bad); err != nil {
 		return "", err
+	}
+	for p := in.To; p != path.Dir(p); p = path.Dir(p) {
+		there := func(n vault.Note) bool { return within(n.Path, p) } // the owner can have a folder with such a name
+		if name := path.Base(p); name != path.Base(in.From) && strings.ContainsAny(name, "#|[]") && !slices.ContainsFunc(notes, there) {
+			return "", advice("Nothing was moved. No link can lead to a name with # | [ or ]. Choose another one.")
+		}
 	}
 	err = d.relocate(in.From, in.To)
 	if conflict, ok := errors.AsType[*vault.Conflict](err); ok && conflict.Current == nil {

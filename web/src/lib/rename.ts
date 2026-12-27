@@ -100,7 +100,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     inside = after(line, inside)
     if (before === 'top' || before === '---') return line.replace(PROPERTY, (all, said: string) => {
       const next = change(said, false, line)
-      return next.includes('"') ? all : '[[' + next // or the properties end there
+      return /["\\]/.test(next) ? all : '[[' + next // or no app can read the properties
     })
     // Four spaces are code too, but not in a list or in the middle of a paragraph.
     code = !before && /^(?: {4}|\t)/.test(line) && (blank || code) && !list

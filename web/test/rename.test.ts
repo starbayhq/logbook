@@ -175,7 +175,7 @@ test('code is left alone', () => {
   assert.equal(a(code), code)
   assert.equal(a('`x` [[Harbor]] `y`'), '`x` [[Pier]] `y`')
   assert.equal(a('---\nup: "[[Harbor#Top|x]]"\nall: ["[[Harbor]]", "[[Crew]]"]\n---\n'), '---\nup: "[[Pier#Top|x]]"\nall: ["[[Pier]]", "[[Crew]]"]\n---\n') // as Obsidian has them
-  assert.equal(relinker(notes, 'Projects/Harbor.md', 'The "Pier".md')('---\nup: "[[Harbor]]"\n---\n[[Harbor]]', 'Logs/a.md'), '---\nup: "[[Harbor]]"\n---\n[[The "Pier"]]')
+  for (const name of ['The "Pier"', 'The \\pier']) assert.equal(relinker(notes, 'Projects/Harbor.md', name + '.md')('---\nup: "[[Harbor]]"\n---\n[[Harbor]]', 'Logs/a.md'), `---\nup: "[[Harbor]]"\n---\n[[${name}]]`)
   assert.equal(a('- one\n\n    [[Harbor]]\ntext\n    [[Harbor]]\n`x` [[Harbor]]'), '- one\n\n    [[Pier]]\ntext\n    [[Pier]]\n`x` [[Pier]]')
 })
 

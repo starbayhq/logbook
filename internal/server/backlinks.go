@@ -215,7 +215,7 @@ func relinked(text, was, here string, before, after func(string) string, moved f
 			names = names[2:]
 		}
 		for _, name := range names {
-			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") || one.from < top && strings.Contains(name, `"`) {
+			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") || one.from < top && strings.ContainsAny(name, `"\`) {
 				continue
 			}
 			if one.plain {

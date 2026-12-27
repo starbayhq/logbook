@@ -128,8 +128,8 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 		{"Plan.md", "Rig.md", " Links were updated in \"C#/a.md, Pinned.md, Ship/9\u202fAM: team (2).md\".", map[string]string{
 			"C#/a.md": "[[Far/Rig]] ![[Rio/cafes/pier.png]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
 		}},
-		{"Ship/9\u202fAM: team (2).md", `Ship/"We".md`, ` Links were updated in "Home.md, Pinned.md, Ship/\"We\".md".`, map[string]string{
-			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[\"We\"]], [[\"We\"#Names\\|us]] and [them](Ship/\"We\".md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // a " would end the property
+		{"Ship/9\u202fAM: team (2).md", `Ship/W\e.md`, ` Links were updated in "Home.md, Pinned.md, Ship/W\\e.md".`, map[string]string{
+			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[W\\e]], [[W\\e#Names\\|us]] and [them](Ship/W\\e.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // in a property it would be a sign of YAML
 		}},
 	} {
 		if got := c.do("move", m{"from": one.from, "to": one.to}); got != "Moved to "+one.to+"."+one.said {

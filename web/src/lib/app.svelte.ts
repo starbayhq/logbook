@@ -842,7 +842,9 @@ export class App {
   }
 
   /** Whether the open note was chosen since the words in the search changed. If not, it is only there by chance. */
-  #picked = false
+  #picked = $state(false)
+  /** The same of a note that only comes close. */
+  chosen = $derived(this.#picked && this.close.some(note => note.id === this.open))
 
   /** The notes with a tag, wherever they are. */
   findTag(tag: string) {
@@ -858,7 +860,7 @@ export class App {
    *  one that was found. If there is none, or whoever asks wants it anew, the words become a new note. */
   found(anew = false) {
     if (this.elsewhere) this.setScope('all')
-    const none = !this.list.length && (anew || !this.#picked || !this.close.some(note => note.id === this.open))
+    const none = !this.list.length && (anew || !this.chosen)
     if (none && !this.complete) return
     if (none && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()

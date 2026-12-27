@@ -291,6 +291,7 @@ test('a search that finds nothing says what Enter does', async ({ harbor }) => {
   await expect(page.getByText('Press Enter to make it a new note.')).toBeVisible()
   await expect(page.locator('nav li')).toContainText('Close matches') // the one that has most of the words
   await page.keyboard.press('ArrowDown')
+  await expect(page.getByText('Press Enter to open the chosen one, or click to make it a new note.')).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL('/note/Harbor.md')
   await page.getByRole('button', { name: 'make it a new note' }).click()

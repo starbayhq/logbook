@@ -262,20 +262,22 @@ func TestTheHistoryIsForTheOwner(t *testing.T) {
 	reads(claude, day(vault.Note{Modified: int64(back["modified"].(float64))}))
 }
 
+func (f *fixture) checkPost(path string, body m, want int, reason any) {
+	f.t.Helper()
+	if status, out, _ := f.do("POST", path, body); status != want || out["error"] != reason {
+		f.t.Errorf("%s %v = %d %v, want %d %v", path, body, status, out, want, reason)
+	}
+}
+
 func TestMoveAndTrashed(t *testing.T) {
 	f := start(t, map[string]string{"A.md": "one", "B.md": "two", "trash/P/old.md": "x", "Logs/trash/entry.md": "x"})
 	f.signIn()
 	if status, out, _ := f.do("POST", "/api/move", m{"from": "A.md", "to": "P/A.md"}); status != 200 || out["path"] != "P/A.md" {
 		t.Fatalf("%d %v", status, out)
 	}
-	for _, c := range []struct {
-		from, to, reason string
-		status           int
-	}{{"B.md", "P/A.md", "name", 409}, {"A.md", "C.md", "conflict", 409}, {"B.md", "trash/B.md", "path", 422}} {
-		if status, out, _ := f.do("POST", "/api/move", m{"from": c.from, "to": c.to}); status != c.status || out["error"] != c.reason {
-			t.Errorf("%s to %s: %d %v", c.from, c.to, status, out)
-		}
-	}
+	f.checkPost("/api/move", m{"from": "B.md", "to": "P/A.md"}, 409, "name")
+	f.checkPost("/api/move", m{"from": "A.md", "to": "C.md"}, 409, "conflict")
+	f.checkPost("/api/move", m{"from": "B.md", "to": "trash/B.md"}, 422, "path")
 	if status, _, _ := f.do("POST", "/api/move", m{"from": "B.md", "to": "C.md"}, "X-Logbook-Vault", "OTHER"); status != 409 {
 		t.Fatalf("a move meant for another vault = %d", status)
 	}
@@ -294,20 +296,17 @@ func TestMoveAndTrashed(t *testing.T) {
 func TestFolders(t *testing.T) {
 	f := start(t, map[string]string{"P/A.md": "one", "P/a.png": "png", "Q/B.md": "two"})
 	f.signIn()
-	for _, c := range []struct {
-		path   string
-		body   m
-		reason any
-		status int
-	}{
-		{"/api/folder", m{"path": "New/Trips"}, nil, 200}, {"/api/folder", m{"path": "New/Trips"}, "name", 409}, {"/api/folder", m{"path": "../x"}, "path", 422}, {"/api/folder", m{"path": "x.md"}, "folder", 422},
-		{"/api/move", m{"from": "P", "to": "Q"}, "name", 409}, {"/api/move", m{"from": "P", "to": "P/x"}, "folder", 422}, {"/api/move", m{"from": "P", "to": "New/P"}, nil, 200}, {"/api/move", m{"from": "P", "to": "Z"}, "conflict", 409},
-		{"/api/folder/remove", m{"path": "New"}, "inside", 409}, {"/api/folder/remove", m{"path": "Gone"}, "conflict", 409}, {"/api/folder/remove", m{"path": ".."}, "path", 422},
-	} {
-		if status, out, _ := f.do("POST", c.path, c.body); status != c.status || out["error"] != c.reason {
-			t.Errorf("%s %v = %d %v", c.path, c.body, status, out)
-		}
-	}
+	f.checkPost("/api/folder", m{"path": "New/Trips"}, 200, nil)
+	f.checkPost("/api/folder", m{"path": "New/Trips"}, 409, "name")
+	f.checkPost("/api/folder", m{"path": "../x"}, 422, "path")
+	f.checkPost("/api/folder", m{"path": "x.md"}, 422, "folder")
+	f.checkPost("/api/move", m{"from": "P", "to": "Q"}, 409, "name")
+	f.checkPost("/api/move", m{"from": "P", "to": "P/x"}, 422, "folder")
+	f.checkPost("/api/move", m{"from": "P", "to": "New/P"}, 200, nil)
+	f.checkPost("/api/move", m{"from": "P", "to": "Z"}, 409, "conflict")
+	f.checkPost("/api/folder/remove", m{"path": "New"}, 409, "inside")
+	f.checkPost("/api/folder/remove", m{"path": "Gone"}, 409, "conflict")
+	f.checkPost("/api/folder/remove", m{"path": ".."}, 422, "path")
 	_, list, _ := f.do("GET", "/api/notes", nil)
 	if fmt.Sprint(list["empty"]) != "[New/Trips]" || list["notes"].([]any)[0].(m)["path"] != "New/P/A.md" {
 		t.Fatal(list)
@@ -336,19 +335,12 @@ func TestAFolderInTheTrash(t *testing.T) {
 	if fmt.Sprint(all["folders"].([]any)[0]) != fmt.Sprint(gone) || len(all["notes"].([]any)) != 2 || all["notes"].([]any)[0].(m)["from"] != "P/A.md" {
 		t.Fatal(all)
 	}
-	for _, c := range []struct {
-		path   string
-		body   m
-		reason any
-		status int
-	}{
-		{"/api/folder/trash", m{"path": "P"}, "conflict", 409}, {"/api/folder/trash", m{"path": "Logs"}, "folder", 422}, {"/api/folder/trash", m{"path": ".."}, "path", 422}, {"/api/folder/restore", m{"from": "Logs", "to": "x"}, "path", 422},
-		{"/api/folder/restore", m{"from": gone["path"], "to": "P"}, nil, 200}, {"/api/folder/restore", m{"from": gone["path"], "to": "P"}, "conflict", 409},
-	} {
-		if status, out, _ := f.do("POST", c.path, c.body); status != c.status || out["error"] != c.reason {
-			t.Errorf("%s %v = %d %v", c.path, c.body, status, out)
-		}
-	}
+	f.checkPost("/api/folder/trash", m{"path": "P"}, 409, "conflict")
+	f.checkPost("/api/folder/trash", m{"path": "Logs"}, 422, "folder")
+	f.checkPost("/api/folder/trash", m{"path": ".."}, 422, "path")
+	f.checkPost("/api/folder/restore", m{"from": "Logs", "to": "x"}, 422, "path")
+	f.checkPost("/api/folder/restore", m{"from": gone["path"], "to": "P"}, 200, nil)
+	f.checkPost("/api/folder/restore", m{"from": gone["path"], "to": "P"}, 409, "conflict")
 	f.do("POST", "/api/folder", m{"path": "New"})
 	if status, gone, _ = f.do("POST", "/api/folder/trash", m{"path": "New"}); status != 200 || gone["path"] != "" {
 		t.Fatal(status, gone)

@@ -48,7 +48,7 @@
   let foreign = false // it was changed from elsewhere since then
   let floor = '' // what it said then
   let stale = '' // how the events begin that would bring back words from before that, anywhere in the text
-  const places = new Map<string, { start: number; end: number; top: number }>()
+  const places = new Map<string, { text: string; start: number; end: number; top: number }>()
 
   let names = $state.raw<Name[]>([])
   let picked = $state(0)
@@ -83,21 +83,26 @@
     const other = nextId !== shown
     if (other && hidden) away = true
     if (field.value === next && (!other || shown === null)) { shown = nextId; value = next; return }
-    if (other && shown) places.set(shown, { start: field.selectionStart, end: field.selectionEnd, top: down })
+    if (other && shown) places.set(shown, { text: value, start: field.selectionStart, end: field.selectionEnd, top: down })
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
     let { selectionStart: from, selectionEnd: to } = field
     let top = down
+    // Words stay chosen while they are the same, or the next letter would replace what somebody else has put there.
+    const stay = (old: string, start: number, end: number) => {
+      to = placeIn(next, old, end)
+      from = next.endsWith(old.slice(start, end), to) ? to - end + start : to
+    }
     field.value = value = next
     foreign = !other
     floor = next
     stale = 'history'
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
-      from = Math.min(place?.start ?? (end ? next.length : 0), next.length)
-      to = Math.min(place?.end ?? from, next.length)
+      from = to = end ? next.length : 0
+      if (place) stay(place.text, place.start, place.end)
       top = place?.top ?? (end ? Infinity : 0)
-    } else [from, to] = [from, to].map(at => placeIn(next, old, at)) // the caret stays at the same words
+    } else stay(old, from, to)
     shown = nextId
     names = []
     field.setSelectionRange(from, to)

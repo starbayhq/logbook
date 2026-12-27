@@ -1200,6 +1200,19 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   await expect(a.locator('.toast')).toContainText('Undo stops at the last change that was not typed here.')
   await a.keyboard.type(',')
   await expect(field(a)).toHaveValue('start one two three, and the phone')
+  // Only the words that were chosen are replaced, also after another note, and not what came right before them.
+  for (const [chosen, come] of [[' and the phone', ' four'], [' all', ' five']]) {
+    await expect(field(b)).toHaveValue(await field(a).inputValue())
+    for (const page of [a, b]) await field(page).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length, node.value.length), chosen)
+    await b.keyboard.press('ArrowLeft') // before the words that are chosen on the laptop
+    if (come === ' five') await a.keyboard.press('Alt+ArrowDown')
+    await b.keyboard.type(come)
+    await expect(a.locator('.row', { hasText: come })).toBeVisible()
+    if (come === ' five') await a.keyboard.press('Alt+ArrowUp')
+    await expect(field(a)).toHaveValue(new RegExp(come + chosen + '$'))
+    await a.keyboard.type(' all')
+  }
+  await expect(field(a)).toHaveValue('start one two three, four five all')
   expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 

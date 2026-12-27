@@ -97,20 +97,20 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("POST /api/session/passkey", s.signInPasskey)
 	mux.HandleFunc("GET /api/notes", s.owner(s.list))
 	mux.HandleFunc("GET /api/wait", s.owner(s.wait))
-	mux.HandleFunc("POST /api/read", s.owner(s.read))
-	mux.HandleFunc("POST /api/save", s.owner(s.save))
-	mux.HandleFunc("POST /api/history", s.owner(s.history))
-	mux.HandleFunc("POST /api/history/forget", s.owner(s.forget))
-	mux.HandleFunc("POST /api/trash", s.owner(s.trash))
-	mux.HandleFunc("POST /api/move", s.owner(s.move))
-	mux.HandleFunc("POST /api/folder", s.owner(s.folder(s.vault.MakeFolder)))
-	mux.HandleFunc("POST /api/folder/remove", s.owner(s.folder(s.vault.RemoveFolder)))
-	mux.HandleFunc("POST /api/folder/trash", s.owner(s.trashFolder))
-	mux.HandleFunc("POST /api/folder/restore", s.owner(s.restoreFolder))
+	mux.HandleFunc("POST /api/read", post(s, s.read))
+	mux.HandleFunc("POST /api/save", post(s, s.save))
+	mux.HandleFunc("POST /api/history", post(s, s.history))
+	mux.HandleFunc("POST /api/history/forget", post(s, s.forget))
+	mux.HandleFunc("POST /api/trash", post(s, s.trash))
+	mux.HandleFunc("POST /api/move", post(s, s.move))
+	mux.HandleFunc("POST /api/folder", s.folder(s.vault.MakeFolder))
+	mux.HandleFunc("POST /api/folder/remove", s.folder(s.vault.RemoveFolder))
+	mux.HandleFunc("POST /api/folder/trash", post(s, s.trashFolder))
+	mux.HandleFunc("POST /api/folder/restore", post(s, s.restoreFolder))
 	mux.HandleFunc("POST /api/file", s.owner(s.addFile))
 	mux.HandleFunc("GET /api/files", s.owner(s.files))
 	mux.HandleFunc("GET /api/trashed", s.owner(s.trashed))
-	mux.HandleFunc("POST /api/restore", s.owner(s.restore))
+	mux.HandleFunc("POST /api/restore", post(s, s.restore))
 	mux.HandleFunc("GET /api/agents", s.owner(s.agents))
 	mux.HandleFunc("POST /api/agents", s.owner(s.addAgent))
 	mux.HandleFunc("POST /api/agents/remove", s.owner(s.removeAgent))
@@ -392,20 +392,31 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 	send(w, r, http.StatusOK, list)
 }
 
-func (s *Server) read(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Paths []string }
-	if !s.receive(w, r, &body) {
-		return
-	}
+// post handles the owner's JSON requests to the vault.
+func post[In, Out any](s *Server, run func(In) (Out, error)) http.HandlerFunc {
+	return s.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		var body In
+		if !s.receive(w, r, &body) {
+			return
+		}
+		value, err := run(body)
+		if err != nil {
+			s.problem(w, r, err)
+			return
+		}
+		send(w, r, http.StatusOK, value)
+	})
+}
+
+func (s *Server) read(body struct{ Paths []string }) (map[string]any, error) {
 	notes, done, err := s.vault.Read(body.Paths)
 	if err != nil {
-		s.problem(w, r, err)
-		return
+		return nil, err
 	}
 	for i := range notes {
 		s.sign(&notes[i])
 	}
-	send(w, r, http.StatusOK, map[string]any{"notes": notes, "done": done})
+	return map[string]any{"notes": notes, "done": done}, nil
 }
 
 // sign adds the name of the agent that wrote the note last, if it was one.
@@ -413,26 +424,13 @@ func (s *Server) sign(note *vault.Content) {
 	note.Agent = s.vault.WrittenBy(note.Path, note.Hash).Agent
 }
 
-func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Path, Base, Text string }
-	if !s.receive(w, r, &body) {
-		return
-	}
-	note, err := s.vault.Save(body.Path, body.Base, body.Text)
-	if err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, note)
+func (s *Server) save(body struct{ Path, Base, Text string }) (vault.Note, error) {
+	return s.vault.Save(body.Path, body.Base, body.Text)
 }
 
 // history answers with the versions of a note, or with the text of the one with this ID. With a base,
 // that comes back.
-func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Path, ID, Base string }
-	if !s.receive(w, r, &body) {
-		return
-	}
+func (s *Server) history(body struct{ Path, ID, Base string }) (map[string]any, error) {
 	var versions []vault.Version
 	var text string
 	var err error
@@ -441,36 +439,16 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, _ string) {
 	} else {
 		text, err = s.vault.Said(body.Path, body.ID, body.Base)
 	}
-	if err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, map[string]any{"versions": versions, "text": text})
+	return map[string]any{"versions": versions, "text": text}, err
 }
 
-func (s *Server) forget(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Path, ID string }
-	if !s.receive(w, r, &body) {
-		return
-	}
-	if err := s.vault.Forget(body.Path, body.ID); err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, struct{}{})
+func (s *Server) forget(body struct{ Path, ID string }) (struct{}, error) {
+	return struct{}{}, s.vault.Forget(body.Path, body.ID)
 }
 
-func (s *Server) trash(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Path, Base string }
-	if !s.receive(w, r, &body) {
-		return
-	}
+func (s *Server) trash(body struct{ Path, Base string }) (map[string]string, error) {
 	where, err := s.vault.Trash(body.Path, body.Base)
-	if err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, map[string]string{"path": where})
+	return map[string]string{"path": where}, err
 }
 
 // carry does what moves a folder, and lets the limits of agents go along. The vault tells the
@@ -508,57 +486,24 @@ func (s *Server) relocate(from, to string) error {
 	return s.carry(func() error { return s.vault.Move(from, to) })
 }
 
-func (s *Server) move(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ From, To string }
-	if !s.receive(w, r, &body) {
-		return
-	}
-	if err := s.relocate(body.From, body.To); err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, map[string]string{"path": body.To})
+func (s *Server) move(body struct{ From, To string }) (map[string]string, error) {
+	return map[string]string{"path": body.To}, s.relocate(body.From, body.To)
 }
 
 // folder makes an empty folder or removes one.
-func (s *Server) folder(change func(string) error) func(http.ResponseWriter, *http.Request, string) {
-	return func(w http.ResponseWriter, r *http.Request, _ string) {
-		var body struct{ Path string }
-		if !s.receive(w, r, &body) {
-			return
-		}
-		if err := change(body.Path); err != nil {
-			s.problem(w, r, err)
-			return
-		}
-		send(w, r, http.StatusOK, map[string]string{"path": body.Path})
-	}
+func (s *Server) folder(change func(string) error) http.HandlerFunc {
+	return post(s, func(body struct{ Path string }) (map[string]string, error) {
+		return map[string]string{"path": body.Path}, change(body.Path)
+	})
 }
 
-func (s *Server) trashFolder(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ Path string }
-	if !s.receive(w, r, &body) {
-		return
-	}
-	gone, err := s.bin(body.Path, func(vault.Folder) bool { return true })
-	if err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, gone)
+func (s *Server) trashFolder(body struct{ Path string }) (vault.Folder, error) {
+	return s.bin(body.Path, func(vault.Folder) bool { return true })
 }
 
-func (s *Server) restoreFolder(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ From, To string }
-	if !s.receive(w, r, &body) {
-		return
-	}
+func (s *Server) restoreFolder(body struct{ From, To string }) (map[string]string, error) {
 	where, err := s.unbin(body.From, body.To)
-	if err != nil {
-		s.problem(w, r, err)
-		return
-	}
-	send(w, r, http.StatusOK, map[string]string{"path": where})
+	return map[string]string{"path": where}, err
 }
 
 // bin moves a folder to the trash.
@@ -679,18 +624,12 @@ func (s *Server) trashed(w http.ResponseWriter, r *http.Request, _ string) {
 	send(w, r, http.StatusOK, map[string]any{"notes": all, "folders": folders})
 }
 
-func (s *Server) restore(w http.ResponseWriter, r *http.Request, _ string) {
-	var body struct{ From, To string }
-	if !s.receive(w, r, &body) {
-		return
-	}
+func (s *Server) restore(body struct{ From, To string }) (vault.Content, error) {
 	note, err := s.vault.Restore(body.From, body.To)
-	if err != nil {
-		s.problem(w, r, err)
-		return
+	if err == nil {
+		s.sign(&note)
 	}
-	s.sign(&note)
-	send(w, r, http.StatusOK, note)
+	return note, err
 }
 
 // The files that the browser may show. Any other could be a page that runs in

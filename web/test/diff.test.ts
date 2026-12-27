@@ -49,6 +49,7 @@ test('two changes of one text', () => {
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
     ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
+    ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
     ['a', 'a\nnew', 'a\nnew\nmore', null],
     ['a\nb\nc', 'b\nc\na', 'b\nc', null], ['- [ ] a\nb\nc', 'b\nc\n- [x] a', 'b\n- [x] a\nc', null], // one of them moved what the other took away or moved too

@@ -229,7 +229,7 @@
   export const mark = (marker: string) => {
     const [v, s, e] = at(), [from, to] = whole()
     const start = Math.max(s, from + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?)*/.exec(v.slice(from, to))![0].length)
-    apply(toggleMarker(v, start, Math.max(start, e), marker), true)
+    apply(toggleMarker(v, start, Math.max(start, Math.min(e, to)), marker), true)
   }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */

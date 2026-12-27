@@ -81,6 +81,7 @@ test('keys', async ({ harbor }) => {
   }
   await page.keyboard.press('Control+End')
   await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Shift+ArrowRight')
   await page.keyboard.press('Control+b')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n****\nword') // and of an empty one, not those of the next
 

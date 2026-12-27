@@ -242,7 +242,8 @@ const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
 /** Two prices went up, and one says now what the other one said. If a line is below another heading, item or name than before, this finds the
- *  lines that are new where it was and most of it. Then each of them can be that line, and what says the same can be another one. */
+ *  lines that are new where it was and most of it. Then each of them can be that line, and what says the same can be another one.
+ *  A price or a day has no words of its own. So any other one there will do, if this one also took the place of a line that is gone. */
 function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
   const numbers = new Map<string, number>(), number = (line: string, below: number) => { const name = `${below}\n${unticked(line)}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
   const [had, has] = [old, next].map((lines, n, both) => {
@@ -250,11 +251,13 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
     return above(deep, (i, below) => !isBlank(lines[i]) && there.has(unticked(lines[i])) && number(lines[i], below))
   })
   const left = new Map<number, number>(), count = (one: number, by: number) => { const n = left.get(one) ?? 0; left.set(one, n + by); return n }
-  for (const [i, line] of old.entries()) count(number(line, had[i]), 1)
+  const own = old.map((line, i) => number(line, had[i]))
+  for (const one of own) count(one, 1)
   const come = Map.groupBy(next.keys(), i => count(number(next[i], has[i]), -1) > 0 || isBlank(next[i]) ? -1 : has[i]) // also a second one that says the same
+  const gone = new Set(had.filter((_, i) => !isBlank(old[i]) && left.get(own[i])! > 0)) // what lost a line
   return (at, to) => had[at] === has[to] ? [] : (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
-    const [line, now] = [old[at], next[i]].map(text => unticked(text).replace(/\d+/g, '0')), [head, tail] = ends(line, now)
-    return letters(line.slice(0, head) + line.slice(line.length - tail)) * 2 > letters(line)
+    const [line, now] = [old[at], next[i]].map(text => unticked(text).replace(/\d+/g, '0').match(/[\p{L}\p{M}\p{N}]+/gu) ?? []), [head, tail] = ends(line, now)
+    return (head + tail) * 2 > line.length || gone.has(has[to]) && [line, now].every(words => words.filter(word => word !== '0').length < 2)
   })
 }
 

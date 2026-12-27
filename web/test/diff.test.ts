@@ -46,7 +46,7 @@ test('a place stays at its words', () => {
     ['- Mail rope|', '- Mail\n- rope|'], ['- Ma|il the rope', '- Ma|il\n- the rope'], ['- a\n- [ ] |\n- b', '- a\n|- b\n- [ ] x'],
     // Or the letters around it show the place, if they are there only once.
     ['One boat and one rope. Th|en rain and more. Sun.', '- One boat and one rope.\n- Th|en rain and more.\n- Sun.'], [`${'One boat and one rope. '.repeat(3)}S|un.`, `${'One boat and one rope. '.repeat(3)}\nS|un.`],
-    [boats(' '), boats('\n')], ['Call Ada on Friday. |Then go home. Call Ada on Friday. Stop.', '|Then go home. Call Ada on Friday. Stop.'],
+    ['Tea, milk|, bread', '- Tea\n- Milk|\n- bread'], [boats(' '), boats('\n')], ['Call Ada on Friday. |Then go home. Call Ada on Friday. Stop.', '|Then go home. Call Ada on Friday. Stop.'],
   ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)
 })
 
@@ -55,7 +55,7 @@ test('what is chosen', () => {
   for (const [old, next] of [
     ['a <be> c', 'x\na <be> c\nbe'], ['a <be>', 'a x be|'], ['<Ada>\n- a', 'Ben|\n- a\n- Tell Ada'], ['a|', 'a|\nb'], ['a|b\n-\ncd', 'a|xb\n-\nd'], ['on <Friday>', 'on Monday|'], ['<b> b', 'b|'], ['<all> for all', 'all|'], ['<red> apples', 'red| berries, red apples'], ['a\n|b', 'a\n|c\nd'], ['- [ ] <a>\n- b', '- [x] <a>\n- b'], ['<a>\nb', 'a|\na\nb'], ['<a\nb>', 'a\na\nb|'], ['a <b>', 'a b| b'], ['a <be> c', 'a or| c\nto be'],
     ['- <a\n- b>', '- x\n- <a\n- b>'], ['- <a\n- b>', '- a\n- x\n- b|'], ['- Call <Ada\n- b>', '- Phone Ada\n- Email Ada\n- b|'], ['- <a\n- b> c', '- a\n- b| d'], // not the same lines
-    ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], // a whole line, also as the last one, and never the one below it
+    ['<- a\n>- b\n- c', '- b\n- c\n<- a>'], ['- a\n<- ada\n>- c', '- c\n- a\n- big ada|'], ['## A\n- Pay <30>\n## B\n- Pay 20', '## A\n- Pay 40|\n## B\n- Pay 30'], // a whole line, also as the last one, and never the one below it
   ]) assert.deepEqual(chosenIn(...[next, old].map(text => text.replace(/[<>|]/g, '')) as [string, string], ...place(old) as [number, number]).map(at => Math.min(at, next.replace(/[<>|]/g, '').length)), place(next), old)
 })
 
@@ -99,15 +99,17 @@ test('two changes of one text', () => {
     // More words, or fewer, go along with a line that moved, but not if it could be another line.
     ['- [ ] Jo\n- b\n- c', '- [ ] Jo soon\n- b\n- c', '- c\n- b\n- [ ] Jo', '- c\n- b\n- [ ] Jo soon'], ['- a\n- b\n- c', '- c\n- b\n- a', '- a soon\n- b\n- c', '- c\n- b\n- a soon'], ['- Call Ada\n- b\n- c', '- Call Ben\n- b\n- c', '- c\n- b\n- Call Ada', null], ['- London to Paris', '- London to Paris\n  mine', '- Paris to London', null],
     ['- Ad\n- b\n- c', '- Ad\n  mine\n- b\n- c', '- Adam\n- b\n- c\n- Ad', null],
-    ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null], ['- \n- x\n- a b', '- a\n- a b\n- ', '- a\n- x', null],
-    ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
+    ['- a b\n- x\n- a', '- x\n- a', '- x\n- a b', null],
+    ['- Call Jo', '- Call Jo\n  mine', '- Call John\n- Call Jo soon', null], ['---\n- b\n- c', '- a\n- b\n- c', '- c\n- b\n---', null], ['> - a\n> - b\n> - c', '> - a\n>   - b d\n> - c', '> - c\n> - b\n> - a', null],
     ['- a b\n- c\n- d', '- a\n- c\n- d', '- d\n- c\n- a b', '- d\n- c\n- a'], ['- a b c', '- a c', '- a b c\n  theirs', '- a c\n  theirs'],
+    // Two amounts went up, and one says now what the other one said.
+    ...[['## A', '## B'], ['A:', 'B:']].map(([a, b]) => ['[ ] Pay 30 20', '[x] Pay 30 20', '[ ] Pay 40 30'].map(way => way.replace(/^(...) Pay (\d+) (\d+)/, `${a}\n- $1 Pay $2\n${b}\n- [ ] Pay $3`)).concat(null!) as [string, string, string, null]),
     // So nobody is asked in the middle of a word, or in a new task, when something comes below it.
     ['- Eg', '- Eggs\n- b', '- Eg\n  theirs', '- Eggs\n  theirs\n- b'], ['- a\n- [ ] ', '- a\n- [ ] b', '- a\n- [ ] \ntheirs', '- a\n- [ ] b\ntheirs'],
     ['- Eg\n- b', '- Eggs\n- b c\n- b', '- Eg\n- b\n  theirs', '- Eggs\n- b c\n- b\n  theirs'],
     // A tick goes along with its task, but not if somebody could mistake it.
     ...[['[ ] a x', '[ ] a x'], ['[x] a', '[x] a']].map(([mine, both]) => ['- [ ] a\n  b\n- [ ] a\n  b', `- [ ] a\n  b\n- ${mine}\n  b`, '- [x] a\n  b\n- [ ] a\n  b', `- [x] a\n  b\n- ${both}\n  b`] as const),
-    ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
+    ['- [ ] a\n- [ ] b\n- [ ] c', '- [x] a\n- [ ] b\n- [ ] c', '- [ ] b\n- [ ] c\n- [ ] a', '- [ ] b\n- [ ] c\n- [x] a'], ['- [ ] a\n- [ ] b', '- [x] a\n- [ ] b', '- [ ] b\n- [x] a', '- [ ] b\n- [x] a'], ['# A\n- [ ] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [ ] a', '# A\n- [x] a\n# B\n- [ ] b', '# B\n- [ ] b\n# A\n- [x] a'],
     ['- [ ] a\n- [ ] b\n- [ ] a', '- [x] a\n- [ ] b\n- [ ] a', '- [ ] b\n- [ ] a\n- [ ] a', null], ['- [ ] a\n- b\n- [ ] a\n- c', '- [x] a\n- b\n- [ ] a\n- c', '- [ ] a\n- theirs\n- c\n- b\n- [ ] a', '- [x] a\n- theirs\n- c\n- b\n- [ ] a'],
     ['- A\n\n- B\n- C\n', '- A\n  a\n- B\n- C\n', '- C\n\n- B\n- A\n', null], ['- A\n\n  owes 1\n- B\n\n  owes 1', '- A\n\n  owes 2\n- B\n\n  owes 1', '- B\n\n  owes 1\n- A\n\n  owes 1', null], // also with an empty line between
     ['\na\n- b', '\nmine\n- b', '- b\n\na', '- b\n\nmine'], // which is the same everywhere

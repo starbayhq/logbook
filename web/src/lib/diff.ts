@@ -27,7 +27,7 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   const few = old.length * fresh.length <= left.pairs
   if (few) left.pairs -= old.length * fresh.length
   // How much of the rest is the same, from each place on.
-  const worth = old.map(text => isBlank(text) ? 1 : 99)
+  const worth = old.map(text => isBlank(text) ? 1 : isListLine(text, 0) ? 98 : 99) // a name counts more than what is listed below it
   const rest = new Uint32Array(few ? (old.length + 1) * wide : 0)
   if (few) for (let i = old.length - 1; i >= 0; i--) for (let j = fresh.length - 1; j >= 0; j--) {
     rest[i * wide + j] = old[i] === fresh[j] ? rest[(i + 1) * wide + j + 1] + worth[i] : Math.max(rest[(i + 1) * wide + j], rest[i * wide + j + 1])
@@ -38,6 +38,17 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
     else out.push(['+', fresh[j++]])
   }
   return out.concat(a.slice(a.length - end).map(text => [' ', text]))
+}
+
+/** For each line the number of the one that it is below, or 0. Number gives each line its own, or false if it does not count. */
+function above(deep: number[], number: (i: number, below: number) => number | false): number[] {
+  const over: [depth: number, number: number][] = []
+  return deep.map((own, i) => {
+    while (over.length && over.at(-1)![0] >= own) over.pop()
+    const below = over.at(-1)?.[1] ?? 0, mine = number(i, below)
+    if (mine) over.push([own, mine])
+    return below
+  })
 }
 
 /** As way, for the lines of two texts. If some moved, the same words below another heading or task are something else. For
@@ -67,14 +78,10 @@ function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, l
       trees[i] = number(key)
       right.push(i)
     }
-    const both = new Set(texts[1 - n].names), above: [depth: number, number: number][] = []
-    return lines.map((line, i) => {
-      if (isBlank(line)) return line + '\n' // the same everywhere
-      while (above.length && above.at(-1)![0] >= deep[i]) above.pop()
-      const twin = twins.has(names[i]), below = above.at(-1)?.[1] ?? 0, own = number(below + (twin ? '\n' + trees[i] : ' ' + names[i]))
-      if (both.has(names[i])) above.push([deep[i], own])
-      return `${line}\n${twin ? own : deep[i] % 1 ? '' : below}`
-    })
+    const both = new Set(texts[1 - n].names), own = (i: number, below: number) => number(below + (twins.has(names[i]) ? '\n' + trees[i] : ' ' + names[i]))
+    const heads = above(deep, (i, below) => !isBlank(lines[i]) && both.has(names[i]) && own(i, below))
+    return lines.map((line, i) => isBlank(line) ? line + '\n' : // the same everywhere
+      `${line}\n${twins.has(names[i]) ? own(i, heads[i]) : deep[i] % 1 ? '' : heads[i]}`)
   })
   return way(old, next, { pairs }).map(([kind, said]) => [kind, ...said.split('\n') as [string, string]])
 }
@@ -86,16 +93,29 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   const [was, now] = [old, next].map(text => text.split('\n').map(unticked)), known = places(was)
   const row = old.slice(0, at).split('\n').length - 1, own = was[row], off = at - (at && old.lastIndexOf('\n', at - 1) + 1)
   const begin = (i: number) => now.slice(0, i).reduce((sum, line) => sum + line.length + 1, 0)
+  const word = [/[\p{L}\p{M}\p{N}]*$/u.exec(own.slice(Math.max(0, off - 60), off))![0].length, /^[\p{L}\p{M}\p{N}]*/u.exec(own.slice(off, off + 60))![0].length]
+  /** Where the place is in this text, if it has so many letters before and after the place, and so has the old line, both only once. */
+  const spot = (text: string, ...around: number[][]) => {
+    const [line, said] = [own, text].map(one => one.toLowerCase())
+    for (const [before, after] of around) {
+      const part = line.slice(Math.max(0, off - before), off + after), found = said.indexOf(part)
+      if (part && part.length === before + after && found >= 0 && found === said.lastIndexOf(part) && line.indexOf(part) === line.lastIndexOf(part)) return found + before
+    }
+  }
   /** The same place in this line. */
   const inside = (i: number) => {
     const [head, tail] = ends(own, now[i], off)
-    return begin(i) + (head === off || off < own.length - tail ? head : off + now[i].length - own.length)
+    return begin(i) + (head === off ? off : off < own.length - tail ? spot(now[i], word) ?? head : off + now[i].length - own.length)
   }
   const only = (is: (line: string, i: number) => boolean) => { const i = now.findIndex(is); return now.findLastIndex(is) === i ? i : -1 }
   along &&= !isBlank(own)
   const once = known.get(own)! >= 0
   let to = along && once ? only(line => line === own) : -1
-  if (to >= 0) return inside(to)
+  if (to >= 0) {
+    const beside = (lines: string[], i: number) => [lines.slice(0, i).findLast(line => !isBlank(line)), lines.slice(i + 1).find(line => !isBlank(line))]
+    const [before, after] = beside(was, row), here = (i: number) => { const [a, b] = beside(now, i); return a === before || b === after }
+    return inside(here(to) ? to : reworded(was, now)(row, to).find(here) ?? to)
+  }
   // The lines around it that changed in a row begin at from, and at first now.
   const steps = ways(was, now, { pairs: MOST }), after = steps.filter(([kind]) => kind !== '-')
   let i = 0, j = 0, from = 0, first = 0, under: string | undefined
@@ -111,12 +131,9 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   if (along && !once) to = only((line, i) => line === own && after[i][0] === '+' && after[i][2] === under) // moved with what it is below
   else if (along && !fresh.length && letters(own)) to = only(line => !known.has(line) && keeps(own, line))
   if (to >= 0) return inside(to)
-  // A long line can be several now, or a list. The letters before or after the place lead there, if they are in both texts only once.
-  const all = now.slice(first, j).join(' '), alone = (text: string, part: string) => { const at = text.indexOf(part); return text.lastIndexOf(part) === at ? at : -1 }
-  for (const n of [60, 15]) for (const from of [off - n, off]) {
-    const part = own.slice(Math.max(0, from), from + n), at = part.length === n && alone(own, part) >= 0 ? alone(all, part) : -1
-    if (at >= 0) return begin(first) + at + off - from
-  }
+  // A line can be several now, or a list. The letters before or after the place lead there, or its word if there are no other words than before.
+  const all = now.slice(first, j).join(' '), part = spot(all, [60, 0], [0, 60], [15, 0], [0, 15], ...bare(own) === bare(all) ? [word] : [])
+  if (part !== undefined) return begin(first) + part
   // The new line with the most of it. If it is two lines now, the one with this place.
   let best = Math.min(first + row - from, j - 1), most = 0
   for (const n of fresh) {
@@ -187,7 +204,7 @@ function depths(lines: string[]): number[] {
   let code: Inside = null, item = 0
   return lines.map(line => {
     code = after(line, code)
-    const bare = line.replace(/^(?:[ \t]*>)+ ?/, ''), heading = code ? null : /^ {0,3}(#{1,6})\s/.exec(line)
+    const bare = unquoted(line), heading = code ? null : /^ {0,3}(#{1,6})\s/.exec(line)
     const own = heading ? heading[1].length : 7 + bare.replaceAll('\t', '    ').search(/\S|$/)
     if (code || heading || isBlank(bare)) item = 0
     else if (isListLine(bare, 0)) item = own
@@ -195,6 +212,9 @@ function depths(lines: string[]): number[] {
     return isBlank(line) ? Infinity : own
   })
 }
+const unquoted = (line: string) => line.replace(/^(?:[ \t]*>)+ ?/, '')
+/** The words, without numbers and marks. */
+const bare = (text: string) => text.toLowerCase().match(/\p{L}+/gu)?.join(' ')
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
 /** How much two lines have in common from the start, up to a place, and from the end. */
 function ends(a: string, b: string, at = a.length): [head: number, tail: number] {
@@ -221,6 +241,22 @@ const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 7))
 
+/** Two prices went up, and one says now what the other one said. If a line is below another heading, item or name than before, this finds the
+ *  lines that are new where it was and most of it. Then each of them can be that line, and what says the same can be another one. */
+function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
+  const numbers = new Map<string, number>(), number = (line: string, below: number) => { const name = `${below}\n${unticked(line)}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
+  const [had, has] = [old, next].map((lines, n, both) => {
+    const there = places(both[1 - n]), deep = depths(lines).map((deep, i) => Math.floor(deep) + (isListLine(unquoted(lines[i]), 0) ? 0.5 : 0)) // a list is below the words above it
+    return above(deep, (i, below) => !isBlank(lines[i]) && there.has(unticked(lines[i])) && number(lines[i], below))
+  })
+  const before = new Set(old.map((line, i) => number(line, had[i])))
+  const come = Map.groupBy(next.keys(), i => isBlank(next[i]) || before.has(number(next[i], has[i])) ? -1 : has[i])
+  return (at, to) => had[at] === has[to] ? [] : (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
+    const [line, now] = [old[at], next[i]].map(unticked), [head, tail] = ends(line, now)
+    return letters(line.slice(0, head) + line.slice(line.length - tail)) * 2 > letters(line)
+  })
+}
+
 /** Whether something new would come below other words than it was written for, as the line above went, changed or got company. */
 const adrift = (one: Part, other: Part) => other.from <= one.up && one.up < other.to || fresh(one) && one.from === other.to && other.low < one.to &&
   begins(one.deep) > 0 && !fits(one.deep, [...other.was, ...other.deep])
@@ -231,16 +267,19 @@ export function merged(old: string, mine: string, theirs: string): string | null
   // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const known = places(lines), [here, there] = [one, two].map(side => {
     const all = places(side)
-    for (const part of changes(lines, side)) part.lines.slice(0, part.to - part.from).forEach((line, i) => {
-      const was = unticked(lines[part.from + i]), is = unticked(line)
-      if (!(all.has(was) && letters(was)) && !known.has(is) && keeps(was, is)) all.set(was, all.get(is)!)
+    for (const { from, to, lines: come } of changes(lines, side)) come.slice(0, to - from).forEach((line, i) => {
+      const was = unticked(lines[from + i]), is = unticked(line), more = come.slice(to - from).slice(0, 50) // Call Jo can be Call John or Call Jo tomorrow
+      if (!(all.has(was) && letters(was)) && !known.has(is) && keeps(was, is) && !more.some(one => keeps(was, unticked(one)))) all.set(was, all.get(is)!)
     })
     return all
   })
+  let others: ReturnType<typeof reworded>[] | undefined
   for (const [line, at] of known) {
     const i = here.get(line) ?? -1, j = there.get(line) ?? -1
-    if (at < 0 || i < 0 || j < 0) continue
-    if (two[j] === lines[at]) lines[at] = two[j] = one[i]
+    if (at < 0 || i < 0 || j < 0 || one[i] === lines[at] && two[j] === lines[at]) continue
+    others ??= [one, two].map(side => reworded(lines, side))
+    if (others[0](at, i).length || others[1](at, j).length) return null
+    if (two[j] === lines[at] || two[j] === one[i]) lines[at] = two[j] = one[i]
     else if (one[i] === lines[at]) lines[at] = one[i] = two[j]
   }
   const [a, b] = [one, two].map(side => new Map(changes(lines, side).map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))

@@ -274,6 +274,7 @@ test('the menu', async ({ harbor }) => {
   await page.locator('.row').first().click()
   await page.keyboard.press('ArrowDown')
   await expect(field(page)).toHaveValue('first note')
+  await page.keyboard.press('Control+e')
   await page.keyboard.press('?')
   await expect(menu).toBeVisible()
   await page.keyboard.press('Escape')
@@ -1365,6 +1366,9 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   const page = await laptop.signIn()
   const read = page.locator('article')
   await expect(field(page)).toBeFocused()
+  await page.locator('.row', { hasText: 'an entry' }).click()
+  await page.keyboard.type('? Do we') // no command, and the first letter is there too
+  await expect(field(page)).toHaveValue('an entry? Do we')
   await page.getByRole('button', { name: /^Notes/ }).click()
   await page.locator('.row', { hasText: 'Pier' }).click()
   await expect(read.locator('h1')).toHaveText('Pier')
@@ -1408,15 +1412,20 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.keyboard.press('Delete') // the row still has the keys
   await page.getByRole('button', { name: 'Undo' }).click()
   await page.locator('.row', { hasText: 'an entry' }).click()
-  await page.keyboard.type(' of rain? Do we need coats?') // no command, and the first letter is there too
-  await expect(field(page)).toHaveValue('an entry of rain? Do we need coats?')
+  await page.keyboard.type(' need coats?')
+  await expect(field(page)).toHaveValue('an entry? Do we need coats?')
   const coats = await middle(page, 'coats'), search = page.getByRole('searchbox'), { x: left, y: top } = (await search.boundingBox())!
   await page.mouse.dblclick(coats.x, coats.y)
   await page.mouse.down()
   await page.mouse.move(left + 40, top + 10, { steps: 4 })
   await page.mouse.up()
   await expect(search).toHaveValue('coats')
-  await expect(field(page)).toHaveValue('an entry of rain? Do we need coats?') // the browser alone would take them out
+  await expect(field(page)).toHaveValue('an entry? Do we need coats?') // the browser alone would take them out
+  await page.setViewportSize({ width: 560, height: 800 })
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Control+\\')
+  await page.keyboard.type('Boots? Do') // the list was in front of it
+  await expect(field(page)).toHaveValue(/Boots\? Do/)
   expect(laptop.problems).toEqual([])
 })
 

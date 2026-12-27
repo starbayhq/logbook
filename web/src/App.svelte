@@ -277,10 +277,13 @@
     } catch { app.say('This browser does not let Logbook copy.') } // as at an address without https
   }
 
+  /** In a narrow window the list can be in front of the page. */
+  const front = () => { if (!wide.current && app.show === 'list') flushSync(() => app.toggleRail()) }
+
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
   function goTo({ part }: Heading) {
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
-    if (!wide.current && app.show === 'list') flushSync(() => app.toggleRail()) // the list was in front of it
+    front()
     const range = document.createRange()
     range.selectNodeContents(part)
     if (app.reading) {
@@ -417,14 +420,16 @@
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (!at.closest('textarea, input, button:not(.row)')) {
-      if (event.key === '?' && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
+      const writes = !app.reading && !app.shared // somebody who has clicked a log goes on in its text
+      if (event.key === '?' && !writes && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
       else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)
       else if (/^(shift\+)?.$/u.test(key)) {
         if (key !== ' ') typed = event.timeStamp
-        // Somebody who has clicked a log goes on in its text. A row that was not pressed yet takes Space for itself.
-        if (!app.reading && !app.shared && (key !== ' ' || at === opener)) app.focusEditor()
+        if (!writes || key === ' ' && at !== opener) return // a row that was not pressed yet takes Space for itself
+        front()
+        app.focusEditor()
       }
     }
   }

@@ -1,6 +1,6 @@
-<!-- Every command. Ctrl+K opens it from anywhere, and so does ? when nothing
-     is being typed, or the button with the dots. A note or a folder in the list
-     has a small one of its own. -->
+<!-- Every command. Ctrl+K opens it from anywhere, and so does the button with
+     the dots, or ? while a note is read. A note or a folder in the list has a
+     small one of its own. -->
 <script lang="ts" module>
   export interface Command { key: string; name: string; run: () => unknown; /** What does the same without the menu. */ keys?: string; /** Quick Log has it too. */ quick?: boolean }
 </script>

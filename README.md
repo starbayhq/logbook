@@ -83,7 +83,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings. The arrow keys go from one section to the next |
 | <kbd>Ctrl</kbd>+click | While you write, open the link under the pointer. In the preview, open a note in a window of its own |
 | <kbd>Ctrl</kbd>+<kbd>O</kbd> | In [Quick Log](docs/entry-window.md), go on in a full window |
-| <kbd>?</kbd> | The menu too, when you are not writing |
+| <kbd>?</kbd> | The menu too, while you read a note |
 
 There is no need to save. <kbd>Ctrl</kbd>+<kbd>S</kbd> only makes the sync hurry.
 **Saved on device** above a note means that the server does not have the last

@@ -112,8 +112,11 @@
       await tick()
       forget(before)
       if (!page) return
-      // The link that was followed is gone, or the task that had the keys is a new box now.
-      if (document.activeElement === document.body && had !== document.body) (page.querySelector<HTMLElement>(`[data-at="${placeIn(now.text, old, Number(had.dataset.at))}"]`) ?? page).focus({ preventScroll: true })
+      // The link that was followed is gone, or the task that had the keys is a new box now, or was removed.
+      if (document.activeElement === document.body && had !== document.body) {
+        const box = had.dataset.at && page.querySelector<HTMLElement>(`[data-at="${placeIn(now.text, old, Number(had.dataset.at))}"]`)
+        ;(box && box.ariaLabel === had.ariaLabel ? box : page).focus({ preventScroll: true })
+      }
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
       if (other) {
         page.scrollTop = app.top

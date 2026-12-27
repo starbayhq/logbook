@@ -606,20 +606,25 @@ test('the same words stay in sight between writing and reading', async ({ harbor
 })
 
 test('the words stay where they are while an agent writes above them', async ({ harbor }) => {
-  harbor.write('Long.md', '# Long\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n\n- [ ] Rope\n`).join(''))
+  harbor.write('Long.md', '# Long\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n\n- [ ] Rope ${i}\n- [ ] Lamp\n`).join(''))
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
   const page = await laptop.signIn('/note/Long.md')
   const above = (word: string) => harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '# Long\n', replace: '# Long\n' + `\n${word}\n`.repeat(3) }], append: `${word}\n` })
   const top = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top)
   const heading = page.locator('article').getByRole('heading', { name: 'Day 20' })
   await heading.evaluate(node => node.scrollIntoView({ block: 'center' }))
-  const task = page.getByRole('checkbox').nth(20)
+  const task = page.getByRole('checkbox', { name: 'Rope 20' })
   await task.focus()
   let was = await top(heading)
   await above('Fog')
   await expect(page.locator('article')).toContainText('Fog')
   expect(Math.abs(await top(heading) - was)).toBeLessThan(2)
   await expect(task).toBeFocused()
+  await page.keyboard.press('Control+\\')
+  await expect(page.locator('aside')).toBeHidden()
+  await expect(task).toBeFocused()
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '- [ ] Rope 20\n', replace: '' }] })
+  await expect(page.locator('article')).toBeFocused() // and not the task that is in its place now
 
   await page.keyboard.press('Control+e')
   // In the middle, and at the start, where nobody scrolled yet.

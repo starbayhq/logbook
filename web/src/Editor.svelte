@@ -369,6 +369,8 @@
     stale = history && field.value === floor ? 'historyUndo' : ''
     // Undo would select what the change replaced, and the next letter would take its place.
     if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
+    // And Chrome leaves the caret behind the end of the text while something else has the keys, such as the list.
+    else if (field.selectionEnd > field.value.length) field.setSelectionRange(field.value.length, field.value.length)
     typed(!history) // it does not open the list again
     if (!pending) return
     const change = pending

@@ -984,10 +984,10 @@ export class App {
     this.#put(id, next.text)
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
       const all = this.#all(), now = all.find(note => note.id === id && hasPins(note)), both = now && merged(next.text, before, textOf(now))
-      const ids = (notes: Note[]) => pinned(notes).map(one => one.id), is = ids(all)
+      const ids = (notes: Note[]) => pinned(notes).map(one => one.id), is = ids(all), others = (ids: string[]) => ids.filter(id => id !== page.id).join()
       if (is.includes(page.id) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
-      const then = both ? ids(all.map(note => note === now ? { ...note, draft: both } : note)) : []
-      if (both && [...is, ...then].filter(one => is.includes(one) !== then.includes(one)).join() === page.id) this.#put(id, both)
+      const then = both ? ids(all.map(note => note === now ? { ...note, draft: both } : note)) : is
+      if (both && then.includes(page.id) !== next.pinned && others(then) === others(is)) this.#put(id, both)
       else this.pin(page) // one of the two has another name by now, or a line leads to another note
     })
   }

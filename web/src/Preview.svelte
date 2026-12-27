@@ -304,7 +304,7 @@
     for (const one of box.querySelectorAll('*')) {
       if (one instanceof HTMLButtonElement) one.remove()
       else if (one instanceof HTMLInputElement) one.replaceWith(one.checked ? '☑' : '☐')
-      else if (one instanceof HTMLImageElement) one.replaceWith(one.alt)
+      else if (one instanceof HTMLImageElement) one.replaceWith(one.dataset.name?.endsWith(one.alt) ? '' : one.alt)
       else if (one instanceof HTMLAnchorElement && one.origin === location.origin) one.replaceWith(...one.childNodes)
       else for (const name of one.getAttributeNames()) if (!['href', 'align', 'start'].includes(name)) one.removeAttribute(name)
       if (one instanceof HTMLTableElement) one.border = '1'

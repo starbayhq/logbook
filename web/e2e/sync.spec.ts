@@ -1228,6 +1228,14 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await expect(field(a)).toHaveValue(typed)
     await expect(field(b)).toHaveValue(typed)
   }
+  // Another log with the same words is another log, and nothing is chosen there.
+  harbor.write('Logs/2026-11-01-080000.md', harbor.read('Logs/2026-12-01-080000.md')!)
+  const other = a.locator('.row:not([aria-current])')
+  await expect(other).toContainText('red!')
+  await field(a).press('Control+a')
+  await other.click()
+  await a.keyboard.type('?')
+  await expect.poll(() => harbor.read('Logs/2026-11-01-080000.md')).toBe('red!, and red apples!?\n')
   expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 

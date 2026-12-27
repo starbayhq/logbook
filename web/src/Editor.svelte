@@ -101,7 +101,7 @@
     floor = next
     stale = 'history'
     if (other) {
-      const place = nextId ? places.get(old === next ? shown! : nextId) : undefined // the same words: both were kept, and the owner goes on
+      const place = nextId ? places.get(nextId) : undefined
       from = to = end ? next.length : 0
       if (place) stay(place.text, place.start, place.end)
       top = place?.top ?? (end ? Infinity : 0)
@@ -123,6 +123,9 @@
   let settle: (() => void) | null = null
 
   export function sheet() { return paper }
+
+  /** What is in the field is this note from now on, with its caret and all that Undo knows. */
+  export function become(id: string) { shown = id }
 
   /** A tap or an arrow in the search must not bring up the keyboard. */
   export function match(hit?: Hit) {

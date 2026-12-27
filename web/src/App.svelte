@@ -41,6 +41,7 @@
     if (app.reading) document.querySelector('article')?.focus({ preventScroll: true })
     else editor?.focus(at)
   }
+  app.become = id => editor?.become(id)
   app.focusSearch = () => {
     if (!app.rail) app.toggleRail()
     if (app.show === 'page' && matchMedia('(width < 40em)').matches) app.openList()

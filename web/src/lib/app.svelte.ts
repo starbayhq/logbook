@@ -80,7 +80,7 @@ const narrow = () => matchMedia('(width < 40em)').matches
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
-const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
+const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'openList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
   'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
 
 export class App {
@@ -152,6 +152,8 @@ export class App {
   /** Set by the editor. */
   focusEditor: (at?: number) => void = () => {}
   focusSearch: () => void = () => {}
+  /** The text in the editor is this note from now on. */
+  become: (id: string) => void = () => {}
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
   /** Opens the history of the open note, also at the time when an agent changed it. */
@@ -243,7 +245,7 @@ export class App {
     this.#read(sent || shared ? '/log' : location.pathname)
     history.replaceState({ show: this.show }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
-    this.store.onsplit = (from, to) => { if (this.open === from) this.#show(to) }
+    this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
     this.store.onstale = () => { this.stale = true }
     this.store.onerased = () => { this.#share(''); location.replace('/') }
     this.#sync.onchange = () => this.#synced()
@@ -468,6 +470,12 @@ export class App {
     this.#mark()
     this.#unseen = this.scope === 'all' && !atPin
     if (this.rows) this.#refresh()
+  }
+
+  /** The owner goes on in their own text, which is another note now. */
+  #goOn(id: string) {
+    this.become(id)
+    this.#show(id)
   }
 
   /** Tells the browser what is shown, for the address and for Back. */
@@ -1329,7 +1337,7 @@ export class App {
       settled = true
       return second ? [first, second] : [first]
     })
-    if (next) this.#show(next.id) // the owner goes on in their own text, and the address has its path
+    if (next) this.#goOn(next.id)
     if (next && choice === 'both') this.say(`Yours is now a note of its own.`)
     // One press must not cost what somebody wrote.
     const lost = choice === 'theirs' ? textOf(page) : choice === 'mine' && page.conflict !== 'gone' ? toEditor(page.conflict.text) : ''

@@ -143,7 +143,7 @@ var tools = []tool{
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
 		`Apply edits in order, all or none. Each find must occur once in the note. Append adds to the end of the note or the section under heading.`,
-		`"path":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
+		`"path":{"type":"string"},"version":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
 		[]string{"path"}, (*desk).edit),
 	define("add", false,
 		`Get a command that uploads a picture or another file from your computer. It returns the Markdown link.`,
@@ -965,11 +965,14 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 }
 
 func (d *desk) edit(in struct {
-	Path    string
-	Edits   []struct{ Find, Replace string }
-	Append  string
-	Heading string
+	Path, Version string
+	Edits         []struct{ Find, Replace string }
+	Append        string
+	Heading       string
 }) (string, error) {
+	if bareName(in.Path) == small(in.Path) {
+		in.Path += ".md" // which links leave out
+	}
 	if in.Heading != "" && in.Append == "" {
 		return "", advice("Nothing was changed. Only append uses heading. For edits, leave it out and include enough text in find to match once in the whole note.")
 	}
@@ -983,6 +986,9 @@ func (d *desk) edit(in struct {
 		note, err := d.open(in.Path)
 		if err != nil {
 			return "", err
+		}
+		if in.Version != "" && !is(note, in.Version) {
+			return "", advice("Nothing was changed. The note has another version now. Read it again, or leave version out.")
 		}
 		text, windows := unix(note.Text)
 		for i, one := range in.Edits {

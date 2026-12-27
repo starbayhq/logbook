@@ -283,7 +283,7 @@ func TestOneMessageAtATime(t *testing.T) {
 func TestAnEditNeedsOneMatchAlsoWhenTheyOverlap(t *testing.T) {
 	const text = "- check mail\n- check mail\n- check mail\n"
 	c := start(t, map[string]string{"Plan.md": text}).agent(Agent{})
-	c.refused("in the note 2 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check mail\n- check mail", "replace": "- check twice"}}})
+	c.refused("in the note 2 times", "edit", m{"path": "Plan", "edits": []m{{"find": "- check mail\n- check mail", "replace": "- check twice"}}}) // which is Plan.md
 	c.refused("in the note 3 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check mail", "replace": "- check"}}})
 	c.refused("in the note 0 times", "edit", m{"path": "Plan.md", "edits": []m{{"find": "- check the mail", "replace": "- check"}}})
 	c.file("Plan.md", text)
@@ -324,7 +324,8 @@ func TestAgentReplacesOnlyWhatItRead(t *testing.T) {
 		}
 	}
 	old := c.version("long.md")
-	c.do("edit", m{"path": "long.md", "append": "more"})
+	c.do("edit", m{"path": "long.md", "append": "more", "version": old}) // not needed here, but models give it
+	c.refused("another version now", "edit", m{"path": "long.md", "append": "even more", "version": old})
 	for version, why := range map[string]string{old: "another version now. Read it again", "": "read all of it"} {
 		got, failed := c.try("write", m{"path": "long.md", "text": "new", "version": version})
 		if !failed || !strings.Contains(got, why) || strings.Contains(got, c.version("long.md")) {

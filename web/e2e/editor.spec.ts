@@ -500,6 +500,14 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/ pier\n- \[ \] \n\nBelow$/)
   await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue(/ pier\n\[\]\n\nBelow$/)
+  // Over chosen words it is another step.
+  await page.keyboard.type(' Japan')
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await compose('に')
+  await devtools.send('Input.insertText', { text: '日本' })
+  await expect(field(page)).toHaveValue(/\] 日本\n\nBelow$/)
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
 test('a phone: list, page and Back', async ({ harbor }) => {

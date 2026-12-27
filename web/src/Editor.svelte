@@ -535,7 +535,7 @@
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
       {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
-      oncompositionupdate={composing} oncompositionend={composing}></textarea>
+      oncompositionstart={() => { if (field.selectionStart !== field.selectionEnd) kind = '' }} oncompositionupdate={composing} oncompositionend={composing}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->

@@ -338,7 +338,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 	} else if now.Sub(info.ModTime()) > 30*day {
 		return v.past.root.RemoveAll(p)
 	}
-	last := map[string]string{} // the version that stays for each day or month
+	last, whole := map[string]string{}, map[string]bool{} // the version that stays for each day or month, and those that nothing has damaged
 	for _, id := range slices.Backward(ids) {
 		one, bad := v.version(p, id, nil)
 		if bad != nil {
@@ -350,8 +350,11 @@ func (v *Vault) sweep(p string, now time.Time) error {
 		}
 		span = at.Format(span) + fmt.Sprint(one.Writer)
 		if last[span] != "" && now.Sub(time.UnixMilli(one.Until)) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
-			var text string
-			if _, bad := v.version(p, last[span], &text); bad == nil { // or this one has to stay in its place
+			if !whole[last[span]] {
+				_, bad = v.version(p, last[span], new(string))
+			}
+			if bad == nil { // or this one has to stay in its place
+				whole[last[span]] = true
 				err = cmp.Or(err, v.past.root.Remove(path.Join(p, id)))
 				continue
 			}

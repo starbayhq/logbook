@@ -114,8 +114,10 @@
       if (!page) return
       // The link that was followed is gone, or the task that had the keys is a new box now, or was removed.
       if (document.activeElement === document.body && had !== document.body) {
-        const box = had.dataset.at && page.querySelector<HTMLElement>(`[data-at="${placeIn(now.text, old, Number(had.dataset.at))}"]`)
-        ;(box && box.ariaLabel === had.ariaLabel ? box : page).focus({ preventScroll: true })
+        const was = Number(had.dataset.at ?? NaN), at = placeIn(now.text, old, was)
+        const task = (text: string, at: number) => text.slice(at).split('\n', 1)[0].replace(/\[[ xX]\]/, '') // two can look the same and link to different notes
+        const box = page.querySelector<HTMLElement>(`[data-at="${at}"]`)
+        ;(box && task(now.text, at) === task(old, was) ? box : page).focus({ preventScroll: true })
       }
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
       if (other) {

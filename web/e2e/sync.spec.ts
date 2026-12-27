@@ -1493,6 +1493,8 @@ test('a break in the first sync goes on where it was', async ({ harbor }) => {
   await page.locator('.row[title="Projects"]').click()
   await page.locator('.row[title="Projects/Old.md"]').click()
   await expect(page.getByText('This note is not on this device yet.')).toBeVisible()
+  await page.locator('.row[title="Projects/Old.md"]').click({ button: 'right' })
+  await page.keyboard.press('y') // nor its history, and that of the open note is not the one
   await page.keyboard.press('Control+e')
   await field(page).press('Control+End')
   await page.keyboard.type('mine')

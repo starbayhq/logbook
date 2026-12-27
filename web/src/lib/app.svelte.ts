@@ -443,9 +443,6 @@ export class App {
   /** The note to open as soon as it is here, unless the owner goes on with something else. */
   #wish: Note & { pin?: boolean } | undefined
 
-  /** The one that is open is not the one that the owner asked for. */
-  get coming() { return Boolean(this.#wish) }
-
   #wants(note?: Note & { pin?: boolean }) {
     this.#wish = note
     if (note) this.say(COMING)

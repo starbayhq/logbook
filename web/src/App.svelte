@@ -313,7 +313,7 @@
   let since = $state<number>()
   app.past = at => {
     since = at
-    if (app.page && !app.coming) show('history')
+    if (app.page) show('history')
   }
 
   /** The menu of one row in the list. */
@@ -321,7 +321,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { if (app.visit(note.path)) app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
+    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { if (app.visit(note.path) && app.page?.id === note.id) app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },

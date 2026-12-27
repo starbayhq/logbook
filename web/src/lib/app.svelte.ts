@@ -2,6 +2,7 @@
 import { addAgent, agents, exported, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { received } from './clip.ts'
+import { merged } from './diff.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
 import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
@@ -982,9 +983,10 @@ export class App {
     const id = list?.id ?? this.store.create(PINNED, START)
     this.#put(id, next.text)
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
-      const now = this.store.note(id)
-      if (now && textOf(now) === next.text) this.#put(id, before)
-      else if (this.pinned.some(one => one.id === page.id) === next.pinned) this.pin(page) // somebody else has changed it meanwhile
+      if (this.pinned.some(one => one.id === page.id) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
+      const now = this.store.note(id), both = now && merged(next.text, before, textOf(now))
+      if (both) this.#put(id, both)
+      else this.pin(page)
     })
   }
 

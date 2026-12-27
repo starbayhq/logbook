@@ -198,12 +198,28 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await expect(page.locator('nav h2:not([hidden])')).toHaveText(['Pinned', 'Today'])
   await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
 
-  // Undo takes back this one, and not what somebody else has pinned meanwhile.
-  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Peas]]\n')
+  // Undo takes back this one, whatever its line says by now, and not what somebody else has pinned meanwhile.
+  harbor.write('Pinned.md', harbor.read('Pinned.md')!.replace('|Fog until ten', '|Fog') + '- [[Peas]]\n')
   await page.getByRole('button', { name: /^Notes \d/ }).click()
   await expect(pin).toHaveText(['Beds', 'Crew', 'Fog until ten', 'Peas'])
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(pin).toHaveText(['Beds', 'Crew', 'Peas'])
+  await row(page, 'Beds').first().click({ button: 'right' })
+  await page.keyboard.press('u')
+  await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
+  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Harbor]]\n')
+  await expect(pin).toHaveText(['Crew', 'Peas', 'Harbor'])
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(pin).toHaveText(['Beds', 'Crew', 'Peas', 'Harbor']) // in its old place
+  await row(page, 'Beds').first().click({ button: 'right' })
+  await page.keyboard.press('u')
+  await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
+  harbor.write('Pinned.md', harbor.read('Pinned.md') + '- [[Beds]]\n') // by somebody else, so there is nothing to take back
+  await expect(pin).toHaveText(['Crew', 'Peas', 'Harbor', 'Beds'])
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await row(page, 'Pinned').click()
+  await expect(page.locator('article li')).toHaveCount(4)
+  await row(page, 'Crew').first().click()
 
   // Until Pinned is in the trash, there cannot be another one.
   await row(page, 'Pinned').press('Delete')

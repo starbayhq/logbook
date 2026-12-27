@@ -70,6 +70,7 @@
   // front of it. So a shared page is not ready to type in, and nothing happens in the first second. What
   // comes too early begins another one, so that a key that is held, or many clicks, never get through.
   let offered = -Infinity
+  let held = false // the button or the finger went down too early, however long it stays there
   const offer = () => { if (app.shared && app.phase === 'ready') offered = performance.now() }
   $effect(offer)
   function early(event: Event) {
@@ -233,6 +234,8 @@
   /** The last button that was pressed behind a dialog, so the one that opened it. Safari does not give it the focus. */
   let opener: HTMLElement | null = null
   function clicked(event: MouseEvent) {
+    if (held) offered = event.timeStamp
+    held = false
     early(event)
     const at = event.target as Element
     if (!at.closest('dialog')) opener = at.closest('button')
@@ -489,7 +492,7 @@
 
 </script>
 
-<svelte:window onfocus={() => { finding = false; offer() }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 

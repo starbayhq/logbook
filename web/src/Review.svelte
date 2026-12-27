@@ -48,7 +48,6 @@
   /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
   section ~ :global(:is(.scroll, article)) { min-height: 6rem; }
   strong { color: var(--heading); font-weight: 600; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
   .date { margin-top: 0.75rem; color: var(--secondary); }
   section :global(.raw) { max-height: 35vh; background: var(--background); }
 </style>

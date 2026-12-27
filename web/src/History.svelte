@@ -139,7 +139,6 @@
   .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
   section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
   section :global(.raw) { flex: 1 0 min(10rem, 40dvh); }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
   strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
   @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
   @media (width < 40em) {

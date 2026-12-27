@@ -1331,7 +1331,7 @@ test('a log that is moved while it is open in Quick Log can only be read there',
 
 test('notes open to be read, and logs to be written', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
-  harbor.write('Pier.md', '# Pier\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn.\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
+  harbor.write('Pier.md', '# Pier\n\n![[Boats]]\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn\nBoats are near.\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
   harbor.write('Boats.md', 'Two boats\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
@@ -1346,7 +1346,11 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   const caret = () => field(page).evaluate((one: HTMLTextAreaElement) => one.value.slice(0, one.selectionStart).split('\n').pop() + '|' + one.value.slice(one.selectionStart).split('\n')[0])
   await read.locator('strong').dblclick({ position: { x: 1, y: 8 } })
   await expect(field(page)).toBeFocused()
-  expect(await caret()).toBe('The [old pier](https://example.com/pier) and the **|pier** at dawn.')
+  expect(await caret()).toBe('The [old pier](https://example.com/pier) and the **|pier** at dawn')
+  await page.keyboard.press('Escape')
+  const near = read.locator('p', { hasText: 'Boats are near' })
+  await near.dblclick({ position: { x: 1, y: (await near.boundingBox())!.height - 8 } })
+  expect(await caret()).toBe('|Boats are near.')
   await page.keyboard.press('Escape')
   const last = read.getByText('The last pier')
   await last.scrollIntoViewIfNeeded()

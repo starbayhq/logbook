@@ -14,6 +14,9 @@ export function texts(root: Node): Text[] {
   return all
 }
 
+/** The text of a note without the names of its own pictures, which are not on the page. All else keeps its place. */
+export const unnamed = (text: string) => text.replace(/!\[\[[^[\]\n]*|!\[[^[\]\n]*\](?!\(https?:)/gi, all => ' '.repeat(all.length))
+
 /** The title has its own place in the list. Go to the line below it that the list shows. */
 function titleLine(note: Note, root: HTMLElement, writing: boolean) {
   const text = textOf(note).slice(0, 4096), start = frontMatter(text)

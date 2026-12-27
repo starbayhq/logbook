@@ -6,7 +6,7 @@
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
   import { placeIn } from './lib/diff.ts'
-  import { reveal, texts, type Hit } from './lib/hits.ts'
+  import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
@@ -161,7 +161,7 @@
       if (height(middle) < top) from = middle + 1
       else to = middle
     }
-    const found = wordAt(field.value, from)
+    const found = wordAt(unnamed(field.value), from)
     return found && { ...found, y: height(found.at) }
   }
 

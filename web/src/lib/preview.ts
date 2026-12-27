@@ -199,6 +199,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         const name = `[${esc(text || href)}]`
         return WEB.test(href) && !inLink ? web(href, name) : name
       },
+      br: () => '\n<br>', // or the last word of this line and the first one of the next would be one
       checkbox: ({ checked }) => `<input type="checkbox"${checked ? ' checked' : ''} disabled aria-label="Done"> `,
       listitem({ tokens, task }) {
         const inner = this.parser.parse(tokens)

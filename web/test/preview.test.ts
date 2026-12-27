@@ -91,14 +91,14 @@ test('highlights, comments and block marks', () => {
   assert.equal(show('a %%b%% c'), '<p>a  c</p>')
   assert.equal(words(show('a\n%%\nb\n\n- c\n\n```\nd\n```\n%%\ne %%f\n\ng%% h')), 'a e h')
   assert.equal(show('100%% sure'), '<p>100%% sure</p>')
-  assert.equal(show('a **b** ^abc-1\nc ^d'), '<p>a <strong>b</strong><br>c</p>')
+  assert.equal(show('a **b** ^abc-1\nc ^d'), '<p>a <strong>b</strong>\n<br>c</p>')
   assert.equal(show('- a ^abc'), '<ul>\n<li>a</li>\n</ul>')
   assert.equal(show('2 ^3 is 8'), '<p>2 ^3 is 8</p>')
 })
 
 test('tags', () => {
   const tag = (name: string) => `<a href="/" data-tag="${name}">#${name}</a>`
-  assert.equal(show('#sea, **#Sea/fish** (#नमस्ते) &amp; <b>\n#12 a#no it\'s'), `<p>${tag('sea')}, <strong>${tag('Sea/fish')}</strong> (${tag('नमस्ते')}) &amp; &lt;b&gt;<br>#12 a#no it&#39;s</p>`)
+  assert.equal(show('#sea, **#Sea/fish** (#नमस्ते) &amp; <b>\n#12 a#no it\'s'), `<p>${tag('sea')}, <strong>${tag('Sea/fish')}</strong> (${tag('नमस्ते')}) &amp; &lt;b&gt;\n<br>#12 a#no it&#39;s</p>`)
   assert.doesNotMatch(show('`#a` [x #b](https://a.example/#c) [[Crew#d]] https://a.example/#e #A7C489\n\n    #f'), /data-tag/)
   assert.match(show('- [ ] #sea'), /data-at="0".*data-tag="sea"/)
 })

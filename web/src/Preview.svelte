@@ -6,7 +6,7 @@
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
   import { placeIn } from './lib/diff.ts'
-  import { reveal, texts, type Hit } from './lib/hits.ts'
+  import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
   import { placeOf, textOf, type Note } from './lib/model.ts'
   import { isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
@@ -241,7 +241,7 @@
 
   /** A word in the first line in sight. It stays there while an agent changes what is above it, but not at the start of the page. */
   function hold() {
-    const place = page.scrollTop < 1 ? null : first(), found = place && wordAt(shown.text, place[0]), y = found && heightOf(found)
+    const place = page.scrollTop < 1 ? null : first(), found = place && wordAt(unnamed(shown.text), place[0]), y = found && heightOf(found)
     return y ? { ...found, y } : null
   }
 
@@ -272,7 +272,7 @@
       if (one === end) break
       before += one.data
     }
-    return shownAt(shown.text, before + end.data.slice(0, offset), end.data.slice(offset))
+    return shownAt(unnamed(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
   async function copy(code: Element) {

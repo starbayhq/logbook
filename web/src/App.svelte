@@ -338,6 +338,13 @@
     goOn()
   }
 
+  /** Undo finds nothing more that was typed here. What was done last may have an Undo of its own, and that can be the only way back. */
+  function stuck(foreign: boolean) {
+    const path = app.page?.path
+    if (app.toast?.label === 'Undo') act()
+    else if (foreign) app.say('Undo stops at the last change that was not typed here.', 'Open the history', app.quick || !path ? undefined : () => { if (app.visit(path)) app.past() })
+  }
+
   /** The keys go on in the note, if what had them is gone. On a touch screen that would open the keyboard. */
   function goOn() {
     flushSync()
@@ -513,7 +520,7 @@
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
       <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={wait => app.compose(wait)}
-        onstuck={() => app.say('Undo stops at the last change that was not typed here.', 'Open the history', () => app.past())} suggest={app.names} known={app.loaded && app.known} />
+        onstuck={stuck} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}
       <!-- Above the keyboard on a touch screen. The buttons must not take the focus, or the keyboard would close. -->

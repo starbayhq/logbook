@@ -28,7 +28,7 @@
     /** A keyboard composes a word. Nothing may change the text before it is done, or for this many milliseconds. */
     oncompose: (wait: number) => void
     /** The browser cannot undo what was typed before a change from elsewhere, and says nothing. */
-    onstuck: () => void
+    onstuck: (foreign: boolean) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
     /** When this changes, there may be more names. */
@@ -46,6 +46,8 @@
   let painted: Block[] = []
   let shown: string | null | undefined // the note the field has now
   let foreign = false // it was changed from elsewhere since then
+  let floor = '' // what it said then
+  let stale = '' // how the events begin that would bring back words from before that, anywhere in the text
   const places = new Map<string, { start: number; end: number; top: number }>()
 
   let names = $state.raw<Name[]>([])
@@ -84,6 +86,8 @@
     let top = down
     field.value = value = next
     foreign = !other
+    floor = next
+    stale = 'history'
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
       from = Math.min(place?.start ?? (end ? next.length : 0), next.length)
@@ -212,7 +216,7 @@
     apply({ from, to: from + text.length, insert, select: [end, end] })
     return true
   }
-  export const undo = () => { field.focus({ preventScroll: true }); document.execCommand('undo') }
+  export const undo = () => { field.focus({ preventScroll: true }); if (stale) onstuck(foreign); else document.execCommand('undo') }
 
   /** Writes the result of this line into it. False if there is none. */
   export function insertAnswer(position = field.selectionStart): boolean {
@@ -313,6 +317,10 @@
   // coming. Where that cannot be stopped, the change is made after it.
   let pending: Change | null = null
   function before(event: InputEvent) {
+    if (stale && event.inputType.startsWith(stale)) {
+      event.preventDefault()
+      return onstuck(foreign)
+    }
     const [v, s, e] = at()
     const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
     if ((enter || event.data === ' ') && inCode(s)) return
@@ -331,7 +339,7 @@
 
   function input(event: Event) {
     const history = (event as InputEvent).inputType?.startsWith('history')
-    if (history && field.value === value) return foreign && onstuck()
+    stale = history && field.value === floor ? 'historyUndo' : ''
     // Undo would select what the change replaced, and the next letter would take its place.
     if (history && field.value === undone[0]) field.setSelectionRange(undone[1], undone[2])
     typed(!history) // it does not open the list again

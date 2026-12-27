@@ -503,7 +503,10 @@ test('Undo brings back the version that was dropped', async ({ harbor }) => {
   await wake(page)
   await page.getByRole('button', { name: 'Keep only the other' }).click()
   await expect(field(page)).toHaveValue('what they wrote')
-  await undo.click()
+  await page.keyboard.press('Control+z') // nothing was typed since then, so it is the button
+  await expect(field(page)).toHaveValue('what I wrote')
+  // Chrome would put the text here that was replaced in the other note.
+  for (const key of ['!', 'Control+z', 'Control+z']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue('what I wrote')
   await expect.poll(logs).toHaveLength(3)
   expect(harbor.read(ENTRY)).toBe('what they wrote\n')

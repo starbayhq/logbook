@@ -140,8 +140,8 @@
   /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of
    *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down.
    *  While somebody writes, it is the caret and no word. */
-  export function sight(writing = false): Sight & { at: number } | null {
-    const { top, bottom } = scroller.getBoundingClientRect(), caret = height(field.selectionEnd), start = !writing && scroller.scrollTop < 1
+  export function sight(writing = false, lower = 0): Sight & { at: number } | null {
+    const { top, bottom: end } = scroller.getBoundingClientRect(), bottom = end + lower, caret = height(field.selectionEnd), start = !writing && scroller.scrollTop < 1
     let from = 0, to = field.value.length
     if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) {
       if (writing) return { word: '', times: 0, at: field.selectionEnd, y: caret }
@@ -220,14 +220,16 @@
     scroller.scrollTop += Math.min(0, height(field.selectionStart) - 16 - top)
   })
 
-  let tall = innerHeight
-  /** The keyboard of a phone comes up, or another window takes some of the room. The caret stays in sight, if it was. */
-  function lower() {
-    const { top, bottom } = scroller.getBoundingClientRect(), before = bottom + tall - innerHeight
-    tall = innerHeight
-    if (before <= bottom || document.activeElement !== field) return
-    const caret = height(field.selectionEnd)
-    if (caret > top && caret < before) keepUp()
+  /** For when the window gets another size: what is in sight stays at its height, and the caret in sight. The window can be
+   *  this much lower already. */
+  export function keep(lower = 0) {
+    const seen = hidden ? null : sight(document.activeElement === field, lower)
+    return () => {
+      if (hidden || !scroller.clientHeight) return // the list is in front
+      names = names.slice() // their list finds its place again
+      if (seen) scroller.scrollTop += height(seen.word ? seen.at : field.selectionEnd) - seen.y
+      if (seen && !seen.word) keepUp()
+    }
   }
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
@@ -528,7 +530,6 @@
   }
 </script>
 
-<svelte:window onresize={lower} />
 <div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>

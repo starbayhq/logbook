@@ -253,6 +253,20 @@
     return null
   }
 
+  /** For when the window gets another size: what is at the top now stays there. */
+  export function keep() {
+    const box = page.getBoundingClientRect()
+    if (page.scrollTop >= 1) for (let y = box.top + 16; y < box.bottom; y += 16) {
+      const part = document.elementFromPoint(box.left + box.width / 2, y)
+      if (!part || part === page || !page.contains(part)) continue
+      const { top, height } = part.getBoundingClientRect(), share = (y - top) / height
+      return () => {
+        const now = part.getBoundingClientRect()
+        if (now.height) page.scrollTop += now.top + share * now.height - y
+      }
+    }
+  }
+
   function edit({ target, clientX: x, clientY: y }: MouseEvent) {
     if (!(target as Element).closest('a, button, input, summary, ' + OTHER)) onedit(placeAt(x, y), y)
   }

@@ -71,7 +71,10 @@
     const behind = broad !== wide.current && (list ? !wide.current && last?.closest('main') : last === search)
     broad = wide.current
     if (touch || untrack(() => app.shared)) return
-    if (behind) return app.toggleRail()
+    if (behind) {
+      app.toggleRail()
+      return void tick().then(() => stay?.())
+    }
     if (!list && !at?.closest('article, textarea')) app.focusEditor()
     else if (list && !wide.current && !at?.closest('aside')) toRow()
   })
@@ -297,6 +300,23 @@
   /** In a narrow window the list can be in front of the page. */
   const front = () => { if (!wide.current && app.show === 'list') flushSync(() => app.toggleRail()) }
 
+  /** Puts back what was in sight when nothing had moved for a moment. */
+  let stay: (() => void) | undefined
+  let rest: ReturnType<typeof setTimeout> | undefined
+  const keepSight = (lower?: number) => { stay = app.reading ? reader?.keep() : editor?.keep(lower) }
+  const look = () => { clearTimeout(rest); rest = setTimeout(keepSight, 200) }
+  const lookAnew = () => { stay = undefined; look() }
+  $effect(() => { void app.page; void app.reading; lookAnew() })
+  let tall = innerHeight
+  /** Another window takes some of the room, or the keyboard of a phone comes up. Every line can break somewhere else then. */
+  function resized() {
+    const before = tall
+    tall = innerHeight
+    clearTimeout(rest)
+    if (!stay) keepSight(before - tall)
+    stay?.()
+  }
+
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
   function goTo({ part }: Heading) {
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
@@ -489,7 +509,7 @@
 
 </script>
 
-<svelte:window onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onresize={resized} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 
@@ -533,7 +553,7 @@
       </footer>
     </aside>
 
-    <main>
+    <main onscrollcapture={look} onselectionchange={lookAnew}>
       <header class={{ stepping: count > 1 }}>
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>

@@ -236,6 +236,8 @@ test('names of notes after [[', async ({ harbor }) => {
   await newNote(page)
   await page.keyboard.type('See [[')
   await expect(names).toHaveText(['CrewGarden', 'Harbor', 'CrewProjects', 'Beans', 'नमस्तेहिन्दी नोट', 'Logbook', /^Harbor launch/])
+  await page.setViewportSize({ width: 320, height: 380 })
+  await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
   await page.keyboard.type('ha')
   await expect(names).toHaveText(['Harbor', /^Harbor launch/])
   await expect(page.getByRole('combobox', { name: 'Note', expanded: true })).toBeFocused()
@@ -689,7 +691,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
 })
 
 test('the words stay where they are while an agent writes above them', async ({ harbor }) => {
-  harbor.write('Long.md', '# Long\n\n## Lost\n\n- [ ] Rope 20\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\nIt rained, and the harbor was busy.\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
+  harbor.write('Long.md', '# Long\n\n## Lost\n\n- [ ] Rope 20\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\n${'It rained, and the harbor was busy. '.repeat(9)}\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
   const page = await laptop.signIn('/note/Long.md')
   const above = (word: string) => harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '# Long\n', replace: '# Long\n' + `\n${word}\n`.repeat(3) }], append: `${word}\n` })
@@ -720,7 +722,19 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await page.locator('article').getByRole('heading', { name: 'Thunderstorm' }).evaluate(node => node.scrollIntoView())
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Thunderstorm\n', replace: '' }], append: '\n## Thunderstorm\n' })
   await expect(page.locator('article h2').last()).toHaveText('Thunderstorm')
-  await expect(page.locator('article').getByRole('heading', { name: 'Day 11' })).toBeInViewport()
+  const next = page.locator('article').getByRole('heading', { name: 'Day 11' })
+  await expect(next).toBeInViewport()
+  // Another window takes half of the room, and every line breaks somewhere else.
+  const resize = async (what: Locator) => {
+    await page.waitForTimeout(300) // nothing moves
+    was = await top(what)
+    for (const width of [560, 1000]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect.poll(async () => Math.abs(await top(what) - was)).toBeLessThan(3)
+    }
+  }
+  await next.evaluate(node => node.scrollIntoView())
+  await resize(next)
 
   await page.keyboard.press('Control+e')
   // In the middle, and at the start, where nobody scrolled yet.
@@ -757,6 +771,7 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '## Day 0 ahoy\n', replace: '' }, { find: '## Day 30\n', replace: '## Day 0 ahoy\n\n## Day 30\n' }] })
   await expect(field(page)).toHaveValue(/Day 29[^]*Day 0 ahoy/)
   await expect.poll(async () => Math.abs(await top(line) - was)).toBeLessThan(2)
+  await resize(line)
   // Undo takes back what was typed here, and leaves what the agent wrote before and after it.
   for (const day of ['Day 0', 'Day 20']) {
     await page.keyboard.press('Control+z')
@@ -874,7 +889,7 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   const page = await device.signIn()
   const { x, y } = await middle(page, 'line 299')
   await page.touchscreen.tap(x, y)
-  await page.setViewportSize({ width: 393, height: 330 }) // the keyboard opens
+  for (const height of [600, 450, 330]) await page.setViewportSize({ width: 393, height }) // the keyboard opens
   const inSight = (words = '') => page.evaluate(words => {
     const range = document.createRange()
     range.selectNodeContents(document.querySelector('.paint > :last-child')!)
@@ -890,6 +905,8 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   await expect.poll(inSight).toBe(true)
   await page.keyboard.press('Enter') // the app begins the next item, and the browser does not follow that
   await expect(field(page)).toHaveValue(/- one\n- $/)
+  await expect.poll(inSight).toBe(true)
+  await page.setViewportSize({ width: 393, height: 320 })
   await expect.poll(inSight).toBe(true)
   // A box that is ticked somewhere else does not lead back to it.
   const box = page.locator('.md-box')

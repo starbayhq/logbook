@@ -206,6 +206,7 @@ type desk struct {
 	noPDF    bool  // its client cannot take one
 	address  string
 	lead     func(from string) func(name string) string // what leads gives
+	named    map[string]int                             // how many notes and files have this name
 }
 
 func (d *desk) tools() []tool {

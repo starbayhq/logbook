@@ -81,7 +81,7 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 	return out.String(), nil
 }
 
-// leads is noteLinks among what this agent may see, for one answer.
+// leads is noteLinks among what this agent may see, for one answer. It also counts how many have the same name.
 func (d *desk) leads() (func(from string) func(name string) string, error) {
 	if d.lead == nil {
 		notes, _, _, err := d.vault.List()
@@ -92,24 +92,30 @@ func (d *desk) leads() (func(from string) func(name string) string, error) {
 		for _, file := range files {
 			notes = append(notes, vault.Note{Path: file.Path})
 		}
-		d.lead = noteLinks(slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents }), "")
+		notes = slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) && n.Path != forAgents })
+		d.lead, d.named = noteLinks(notes, ""), map[string]int{}
+		for _, note := range notes {
+			d.named[bareName(path.Base(note.Path))]++
+		}
 	}
 	return d.lead, nil
 }
 
-// apart says where links in the text of the note at p lead, if read and download take their names for something else.
+// apart says which one a link in the text of the note at p means, if several notes or files have the name. A whole path is clear.
 func (d *desk) apart(p, text string) (string, error) {
 	var all []string
-	var here, alone func(name string) string
+	var here func(name string) string
 	for one := range links(text) {
 		if here == nil { // a note without links needs no list
 			lead, err := d.leads()
 			if err != nil {
 				return "", err
 			}
-			here, alone = lead(p), lead("")
+			here = lead(p)
 		}
-		if to := here(one.name); to != "" && to != alone(one.name) {
+		to := here(one.name)
+		whole := strings.Contains(one.name, "/") && strings.HasPrefix(to, one.name)
+		if d.named[bareName(path.Base(to))] > 1 && !whole {
 			all = append(all, clip("[["+one.name+"]] is "+to, 0))
 		}
 	}

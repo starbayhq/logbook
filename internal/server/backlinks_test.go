@@ -54,18 +54,20 @@ func TestLinkedFromOnlyHere(t *testing.T) {
 	}
 }
 
-// Alone, a short name can mean another note or picture than it does in the note with the link.
+// An agent would guess which one a link means if several have the name.
 func TestWhereLinksOfANoteLead(t *testing.T) {
-	c := start(t, map[string]string{
+	f := start(t, map[string]string{
 		"Home/Timetable.md": "", "Projects/Timetable.md": "", "Crew.md": "", "assets/map.png": "", "Projects/map.png": "", "Private/Crew.md": "",
-		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Crew]] and ![[map.png]]\n\n[Boats](Timetable.md)\n",
-	}).agent(Agent{Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})
-	const want = "=== In this note, [[Timetable.md]] is Projects/Timetable.md, [[Timetable]] is Projects/Timetable.md, [[map.png]] is Projects/map.png.\n"
-	if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}}); !strings.HasSuffix(plain(got), "[Boats](Timetable.md)\n"+want) {
-		t.Error(got)
-	}
-	if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}, "lines": 2}); strings.Contains(got, "In this note") {
-		t.Error(got)
+		"Projects/Trip.md": "# Trip\n\n[[Timetable#Boats|when]], [[Timetable]], [[Home/Timetable]], [[Crew]], [[Trip]] and ![[map.png]]\n\n[Boats](Timetable.md)\n",
+	})
+	const want = "[[Timetable.md]] is Projects/Timetable.md, [[Timetable]] is Projects/Timetable.md, [[map.png]] is Projects/map.png.\n"
+	for before, c := range map[string]*client{"[[Crew]] is Crew.md, ": f.agent(Agent{}), "": f.agent(Agent{Name: "some", Only: []string{"Home", "Projects", "assets"}, ReadOnly: true})} {
+		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}}); !strings.HasSuffix(plain(got), "[Boats](Timetable.md)\n=== In this note, "+before+want) {
+			t.Error(got)
+		}
+		if got := c.do("read", m{"paths": []string{"Projects/Trip.md"}, "lines": 2}); strings.Contains(got, "In this note") {
+			t.Error(got)
+		}
 	}
 }
 

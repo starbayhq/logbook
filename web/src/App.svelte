@@ -527,7 +527,7 @@
           : app.sync === 'offline' ? `No connection${app.counts.waiting ? `, ${app.counts.waiting} waiting` : app.complete ? '' : ', some notes are missing'}`
           : app.sync === 'signed-out' ? 'Signed out'
           : !app.complete ? 'Getting notes'
-          : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : 'Synced'}</span>
+          : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : app.loaded ? 'Synced' : ''}</span>
         {#if app.update}<button class="link" onclick={() => app.update?.()}>Update</button>{/if}
         <button class="icon main narrow" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </footer>

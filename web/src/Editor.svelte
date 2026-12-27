@@ -5,7 +5,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
-  import { chosenIn, merged, placeIn } from './lib/diff.ts'
+  import { chosenIn, ends, merged, placeIn } from './lib/diff.ts'
   import { reveal, unnamed, type Hit } from './lib/hits.ts'
   import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
@@ -172,9 +172,7 @@
   /** Makes this of the text. Chrome can take seconds to set a long one again, so a few lines go in as if they were typed. */
   function set(next: string) {
     const old = field.value
-    let from = 0, end = 0
-    while (from < old.length && old[from] === next[from]) from++
-    while (end < Math.min(old.length, next.length) - from && old[old.length - 1 - end] === next[next.length - 1 - end]) end++
+    const [from, end] = ends(old, next)
     const insert = next.slice(from, next.length - end)
     if (document.activeElement === field && next !== old && insert.split('\n').length < 50) {
       quiet = true

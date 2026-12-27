@@ -18,9 +18,7 @@ const AROUND = 2
 /** A short way from one list to the other. Lines with words stay rather than empty ones.
  *  It takes what it compares off the pairs that are left. */
 function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][] {
-  let top = 0, end = 0
-  while (top < a.length && top < b.length && a[top] === b[top]) top++
-  while (end < Math.min(a.length, b.length) - top && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  const [top, end] = ends(a, b)
   const old = a.slice(top, a.length - end), fresh = b.slice(top, b.length - end)
   const out = a.slice(0, top).map((text): [Kind, string] => [' ', text])
   const wide = fresh.length + 1
@@ -150,11 +148,13 @@ export const caretIn = (next: string, old: string, at: number) => placeIn(next, 
  *  would replace what somebody else has put there. With more or fewer such lines than before, nobody knows which ones were chosen. */
 export function chosenIn(next: string, old: string, start: number, end: number): [number, number] {
   if (next === old) return [start, end]
-  const [now, was] = [next, old].map(text => `\n${text}\n`.replace(/\[[xX]\]/g, '[ ]')), from = caretIn(next, old, start), to = from + end - start
+  const from = caretIn(next, old, start)
+  if (start === end) return [from, from]
+  const [now, was] = [next, old].map(text => `\n${text}\n`.replace(/\[[xX]\]/g, '[ ]')), to = from + end - start
   const lines = (text: string, from: number, to: number) => text.slice(text.lastIndexOf('\n', from), text.indexOf('\n', to) + 1)
   const own = lines(was, start, end), times = (text: string) => { let n = 0; for (let at = -1; (at = text.indexOf(own, at + 1)) >= 0;) n++; return n }
   if (lines(now, from, to) === own && times(now) === times(was)) return [from, to]
-  const at = caretIn(next, old, start < end && old[end - 1] === '\n' ? end - 1 : end)
+  const at = caretIn(next, old, old[end - 1] === '\n' ? end - 1 : end)
   return [at, at]
 }
 
@@ -216,11 +216,11 @@ const unquoted = (line: string) => line.replace(/^(?:[ \t]*>)+ ?/, '')
 /** The words, without numbers and marks. */
 const bare = (text: string) => text.toLowerCase().match(/\p{L}+/gu)?.join(' ')
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
-/** How much two lines have in common from the start, up to a place, and from the end. */
-function ends(a: string, b: string, at = a.length): [head: number, tail: number] {
+/** How much two texts or lists have in common from the start, up to a place, and from the end. */
+export function ends(a: string | string[], b: string | string[], at = a.length): [head: number, tail: number] {
   let head = 0, tail = 0
-  while (head < at && a[head] === b[head]) head++
-  while (tail < Math.min(a.length, b.length) - head && a.at(-1 - tail) === b.at(-1 - tail)) tail++
+  while (head < Math.min(at, b.length) && a[head] === b[head]) head++
+  while (tail < Math.min(a.length, b.length) - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++
   return [head, tail]
 }
 /** Whether a line only says more now, or only less, and begins as far to the right. With other words, it could be another one. */

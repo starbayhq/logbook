@@ -31,7 +31,7 @@ export function suggested(path: string, raw: string, others: string[], fresh = f
   const taken = [...others, FOR_AGENTS, PINNED]
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
-  const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || fileName(path)) + '.md'
+  const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|(?:[. ]|\.(?:md|markdown))+$/gi, '') || fileName(path)) + '.md'
   const wish = timed ? path.slice(0, -name.length) + title : path
   const next = fresh ? freeName(wish, taken) : timed ? freePath(wish, taken) : wish
   return next.slice(0, next.length - noteEnd(next).length)

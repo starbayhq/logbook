@@ -100,7 +100,7 @@
       {#if limit < all.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
     </div>
     {#if !rows.length && work.busy}<p role="status">Getting the versions.</p>
-    {:else if rows.length === 1}<p>{folder(note.path) === app.store.server.logs ? 'A log has no history. Only what an agent replaces is kept.' : 'There are no earlier versions yet.'}{#if rows[0].agent} If you do not want this note, move it to the trash.{/if}</p>
+    {:else if rows.length === 1}<p>{folder(note.path) === app.store.server.logs ? 'A log has no history. Only what an agent replaces is kept.' : 'There are no earlier versions yet.'}{rows[0].agent ? ' If you do not want this note, move it to the trash.' : ''}</p>
     {:else if leaving}
       <p id="forget">All earlier versions of this note are deleted for good. Those in your backups stay.</p>
       <div class="actions"><button class="button" disabled={work.busy} aria-describedby="forget" onclick={forget}>Delete them</button><button class="button" {@attach focus} onclick={cancel}>Cancel</button></div>

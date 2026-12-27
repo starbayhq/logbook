@@ -8,8 +8,8 @@
   import { placeIn } from './lib/diff.ts'
   import { reveal, type Hit } from './lib/hits.ts'
   import { held } from './lib/keys.ts'
-  import { textOf, type Note } from './lib/model.ts'
-  import { folder, isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
+  import { placeOf, textOf, type Note } from './lib/model.ts'
+  import { isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
 
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
@@ -43,7 +43,7 @@
   let all = $state(false)
   const rows = $derived((all ? from : from.slice(0, FEW)).map(one => {
     const { path, modified } = one.note
-    return { ...told(one), note: one.note, where: isTimed(path) ? shortDate(modified, new Date()) : folder(path) }
+    return { ...told(one), note: one.note, where: isTimed(path) ? shortDate(modified, new Date()) : placeOf(one.note) }
   }))
 
   /** When Show all goes away, the next link takes its place. */

@@ -326,7 +326,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
 
   await page.goto('/note/Projects/Crew.md')
   await expect(links).toHaveCount(2)
-  await expect(links.filter({ hasText: 'The plan' })).toHaveText(/The plan\s*Projects\s*Ask the rowers about Friday/)
+  await expect(links.filter({ hasText: 'The plan' })).toHaveText(/The plan\s*Projects\/Plan\s*Ask the rowers about Friday/) // the file has another name
   await expect(links.filter({ hasText: 'Met' })).toHaveText(/^Met Crew at the pier\s*\S+( \S+)?\s*$/) // it is all in the title
   // It is no part of the note.
   await from.getByRole('heading').dblclick()

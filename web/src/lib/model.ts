@@ -2,7 +2,7 @@
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
 import { merged } from './diff.ts'
-import { bare, beside, freePath, fromEditor, isBlank, noteEnd, summary, toEditor, within } from './text.ts'
+import { bare, beside, fileName, folder, freePath, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
 export interface Version { hash: string; text: string; modified: number; agent?: string }
@@ -53,6 +53,10 @@ export function titleOf(note: Note): string {
   if (title === undefined) titles.set(note, title = summary(bytesOf(note), note.path, false).title)
   return title
 }
+
+/** Its folder, with the name of the file if the title is another one. */
+export const placeOf = (note: Note) =>
+  isTimed(note.path) || fileName(note.path) === titleOf(note) ? folder(note.path) : note.path.replace(/\.\w+$/, '')
 
 /** Whether the server does not have everything yet. */
 export const isWaiting = (note: Note) => note.draft !== null || note.trashed !== undefined

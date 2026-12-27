@@ -1,11 +1,11 @@
 <!-- The notes as a log: the time on the left, what was written beside it. -->
 <script lang="ts">
   import type { App } from './lib/app.svelte.ts'
-  import { bytesOf, isWaiting, type Note } from './lib/model.ts'
+  import { bytesOf, isWaiting, placeOf, type Note } from './lib/model.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, shortDate, when } from './lib/dates.ts'
   import { parts, pattern, snippet } from './lib/search.ts'
-  import { fileName, folder, isBlank, isTimed, summary } from './lib/text.ts'
+  import { folder, isBlank, summary } from './lib/text.ts'
   import { near, rowId, type Row } from './lib/tree.ts'
   import Icon from './Icon.svelte'
 
@@ -41,9 +41,8 @@
         note, title, group: first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
         mark: searching || !mark ? shortDate(note.modified, now) : mark,
         found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-        // The search looks at names of files too, and one can have another title.
         beside: near(note, pin && app.scope === 'all'),
-        place: app.scope === 'log' || pin ? '' : searching && !isTimed(note.path) && fileName(note.path) !== title ? note.path.replace(/\.\w+$/, '') : folder(note.path),
+        place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too
       }
     })
   })

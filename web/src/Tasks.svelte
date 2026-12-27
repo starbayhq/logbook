@@ -3,9 +3,8 @@
   import { untrack, type Snippet } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
-  import { textOf, titleOf } from './lib/model.ts'
+  import { placeOf, textOf, titleOf } from './lib/model.ts'
   import { openTasks, type TaskGroup } from './lib/preview.ts'
-  import { folder } from './lib/text.ts'
   import Icon from './Icon.svelte'
 
   let { app, onclose, children }: { app: App; onclose: () => void; children: Snippet } = $props()
@@ -38,7 +37,7 @@
   <div class="tasks">
     {#each groups as group (group.note.id)}
       {const why = $derived(app.taskProblem(group))}
-      <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{folder(group.note.path)}</span></h2>
+      <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{placeOf(group.note)}</span></h2>
       {#if why}<p class="flag" role="status">{why}</p>{/if}
       {#each group.rows as { at, box, html } (at)}
         {const id = $derived(group.note.id + '-' + at)}

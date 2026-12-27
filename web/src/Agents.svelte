@@ -3,7 +3,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fileAddress, type Agent, type Agents, type Change } from './lib/api.ts'
-  import type { App } from './lib/app.svelte.ts'
+  import { updated, type App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { bytesOf } from './lib/model.ts'
@@ -189,7 +189,7 @@
           <span class="title">{title(one.path)}</span>
           <time datetime={one.at} title={fullDate(Date.parse(one.at))}>{shortDate(Date.parse(one.at), new Date())}</time>
           <span class={{ place: true, move: one.from }}>
-            {DID[one.did]} by {one.agent}{one.from ? ` from ${one.from} to ${one.path}` : folder(one.path) && `, ${folder(one.path)}`}
+            {DID[one.did]} by {one.agent}{one.from ? ` from ${one.from} to ${one.path}${one.links ? '.' + updated(one.links) : ''}` : folder(one.path) && `, ${folder(one.path)}`}
           </span>
         </button>
       {:else}<p>Nothing yet.</p>{/each}

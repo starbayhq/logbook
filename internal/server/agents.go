@@ -17,7 +17,8 @@ type change struct {
 	Agent string    `json:"agent"`
 	Did   string    `json:"did"` // wrote for a new note, edited, moved, trashed or restored, for other files added, and only for folders made, removed or "trashed folder"
 	Path  string    `json:"path"`
-	From  string    `json:"from,omitempty"` // where it was before a move
+	From  string    `json:"from,omitempty"`  // where it was before a move
+	Links int       `json:"links,omitempty"` // how many notes had links to it that were updated
 	At    time.Time `json:"at"`
 }
 

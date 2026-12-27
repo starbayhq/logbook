@@ -1037,8 +1037,9 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d.record(change{Did: "moved", From: in.From, Path: in.To})
-	return "Moved to " + in.To + "." + d.relink(in.From, in.To, notes, files), nil
+	said, count := d.relink(in.From, in.To, notes, files)
+	d.record(change{Did: "moved", From: in.From, Path: in.To, Links: count})
+	return "Moved to " + in.To + "." + said, nil
 }
 
 func (d *desk) folder(in struct{ Path string }) (string, error) {

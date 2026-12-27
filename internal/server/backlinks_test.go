@@ -109,6 +109,9 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 			c.file(p, text)
 		}
 	}
+	if last := c.changedBy()[0]; last.From != "Plan.md" || last.Links != 3 {
+		t.Error(last)
+	}
 }
 
 // Others are to an agent with some folders as if they were not there. It neither hears of them nor changes them, and

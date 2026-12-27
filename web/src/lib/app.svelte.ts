@@ -58,7 +58,7 @@ interface Moving { key: string; id?: string; from: string; to: string; links: bo
 /** What the server had of a note, and which text that was here. The text itself is only kept if a link in it has to change. */
 interface Was { path: string; base: string | null; rev: number; text?: string }
 
-const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
+export const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
 export const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
 

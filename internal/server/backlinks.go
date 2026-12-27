@@ -86,12 +86,12 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 // maxLinking is how long a move looks for links. Thousands of notes take less than a second.
 const maxLinking = 10 * time.Second
 
-// relink is for a move by an agent. Every link leads where it did, as after one by the owner in the app, and
-// the answer says which notes took a change. It is only about what the agent may see, as it was before the
-// move, and changes only what the agent may change.
-func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (said string) {
+// relink is for a move by an agent. Every link leads where it did, as after one by the owner in the app. The
+// answer says which notes took a change, and how many. It is only about what the agent may see, as it was
+// before the move, and changes only what the agent may change.
+func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (said string, count int) {
 	old := slices.DeleteFunc(notes, func(n vault.Note) bool { return !d.may(n.Path) })
-	count := len(old)
+	all := len(old)
 	for _, file := range files {
 		if d.may(file.Path) {
 			old = append(old, vault.Note{Path: file.Path})
@@ -112,15 +112,15 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 		return relinked(text, old[i].Path, now[i].Path, before, after, moved, len(d.agent.Only) > 0)
 	}
 	start := time.Now()
-	wrong := make([]bool, count)
-	err := d.vault.Scan(now[:count], func(i int, text []byte) {
+	wrong := make([]bool, all)
+	err := d.vault.Scan(now[:all], func(i int, text []byte) {
 		wrong[i] = time.Since(start) < maxLinking && correct(i, string(text)) != string(text)
 	})
 	if err != nil || time.Since(start) >= maxLinking {
 		said = " Not every note could be looked at, so search for links to the old place."
 	}
 	var done, left []string
-	for i, one := range now[:count] {
+	for i, one := range now[:all] {
 		for try := 1; wrong[i]; try++ {
 			note, bad := d.open(one.Path)
 			if bad == nil {
@@ -141,7 +141,7 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 	if len(left) > 0 {
 		said += " Links in " + clip(strings.Join(left, ", "), 0) + " still lead to the old place. " + d.explain(err)
 	}
-	return said
+	return said, len(done)
 }
 
 // relinked is a text with links that lead where they did before a move, see relinker in

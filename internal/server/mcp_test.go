@@ -946,11 +946,11 @@ func TestSearchForADecision(t *testing.T) {
 		}
 	}
 	for query, want := range map[string]string{
-		"Kestrel, staging: DNS?":                       "31 notes. These are the first 20.\n\n" + target,
+		"Kestrel, staging:\u3000DNS?":                  "31 notes. These are the first 20.\n\n" + target,
 		"What did Mei choose for Kestrel staging DNS?": "No note has all the words. With 4 of them: 31 notes. These are the first 3.\n\n" + target,
-		"Release list":                                 "No note has all the words. With 1 of them: 1 note.\n\n" + target,
-		`"Kestrel staging", DNS`:                       "1 note.\n\n" + target,
-		`"missing" Kestrel staging`:                    "No notes found.",
+		"Release list":              "No note has all the words. With 1 of them: 1 note.\n\n" + target,
+		`"Kestrel staging", DNS`:    "1 note.\n\n" + target,
+		`"missing" Kestrel staging`: "No notes found.",
 	} {
 		got := c.do("search", m{"query": query})
 		if !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") || strings.Contains(got, last) != strings.Contains(want, "first 3") { // what was said last is one of the three

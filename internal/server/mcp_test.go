@@ -785,6 +785,9 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 func TestTheNoteForAllAgents(t *testing.T) {
 	f := start(t, map[string]string{"Projects/a.md": "a\n", "trash/For my agents.md": "old\n"})
 	both := []*client{f.agent(Agent{Name: "all"}), f.agent(Agent{Name: "some", Only: []string{"Projects"}})}
+	f.inner.now = func() time.Time { return time.Date(2026, 12, 27, 19, 0, 0, 0, time.UTC) }
+	f.signIn()
+	f.do("GET", "/api/notes", nil, "X-Logbook-Zone", "Asia/Calcutta") // half past midnight there
 	told := func(c *client, program string) (times int, instructions string) {
 		_, list := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
 		_, hello := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, map[string]string{"User-Agent": program + "/2.1.358 (cli)"})
@@ -814,10 +817,10 @@ func TestTheNoteForAllAgents(t *testing.T) {
 	os.WriteFile(filepath.Join(f.dir, "For my agents.md"), []byte("Call me Ada.\n"), 0o644)
 	os.Link(filepath.Join(f.dir, "For my agents.md"), filepath.Join(f.dir, "FORMYA~1.md")) // as on a disk with short names
 	for i, c := range both {
-		if n, text := told(c, []string{"claude-code", "codex-mcp-client"}[i]); n != 2 || !strings.HasSuffix(text, "says:\n\nCall me Ada.\n") {
+		if n, text := told(c, []string{"claude-code", "codex-mcp-client"}[i]); n != 2 || !strings.HasSuffix(text, " began on Monday, 2026-12-28, where the owner is.\n\nFor my agents.md says:\n\nCall me Ada.\n") {
 			t.Error("told", n, "times:", text)
 		}
-		if n, text := told(c, "node"); n != 2 || strings.Contains(text, "Ada") {
+		if n, text := told(c, "node"); n != 2 || strings.Contains(text, "Ada") || strings.Contains(text, "Monday") {
 			t.Error("a program that may ask only once is told", n, "times:", text)
 		}
 		text := c.do("read", m{"paths": []string{"For my agents.md"}})

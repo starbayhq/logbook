@@ -245,9 +245,14 @@ func (d *desk) instructions() string {
 	if !d.agent.ReadOnly {
 		text += " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions and link [[related notes]]."
 	}
-	// Small models often forget to read it. Claude Code cuts this after 4096 letters. A client that asks
-	// only once would keep words that the owner has changed since.
-	if note, err := d.open(forAgents); d.anew && err == nil && len(note.Text) <= 3000 {
+	if !d.anew { // it would keep a day that is over, and words that the owner has changed since
+		return text
+	}
+	// Claude Code tells its model the date where it runs, without the weekday, and small models then
+	// look for "on Wednesday" on a Thursday.
+	text += " This conversation began on " + d.local(d.now()).Format("Monday, 2006-01-02") + ", where the owner is."
+	// Small models often forget to read it. Claude Code cuts this after 4096 letters.
+	if note, err := d.open(forAgents); err == nil && len(note.Text) <= 3000 {
 		text += "\n\n" + forAgents + " says:\n\n" + note.Text
 	}
 	return text

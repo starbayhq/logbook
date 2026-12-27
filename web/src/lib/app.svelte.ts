@@ -343,7 +343,7 @@ export class App {
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
     }
     if (!this.typing) return this.#refresh()
-    // The list waits for a rest. Where a row or a dot leaves the page, Chrome begins another step for Undo.
+    // The list waits for a rest.
     clearTimeout(this.#listTimer)
     this.#listTimer = setTimeout(() => this.#refresh(), 250)
   }

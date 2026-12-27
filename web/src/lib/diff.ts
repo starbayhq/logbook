@@ -63,6 +63,7 @@ function ways(a: string[], b: string[], left: { pairs: number }): [kind: Kind, l
 
 /** Where a place in the old text is in the next one: at the same words, or where they were. */
 export function placeIn(next: string, old: string, at: number): number {
+  if (next === old) return at
   let start = 0, to = 0, gone = '', come = '', moved = false // where the lines begin that changed in a row, what they said and say, and whether some moved
   for (const [kind, line, below] of ways(old.split('\n'), next.split('\n'), { pairs: MOST })) {
     moved = below !== undefined

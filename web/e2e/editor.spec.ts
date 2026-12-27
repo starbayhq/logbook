@@ -31,10 +31,7 @@ test('the calculator beside the text', async ({ harbor }) => {
   await page.setViewportSize({ width: 400, height: 700 })
   await newNote(page)
   await page.keyboard.type(' '.repeat(15) + '67 miles to km\nShip')
-  await expect(page.locator('.hint')).toBeHidden() // it has no room, and Undo still takes back more than a letter
-  await page.keyboard.type('wrecks')
-  await page.keyboard.press('Control+z')
-  await expect(field(page)).not.toHaveValue(/Shipw/)
+  await expect(page.locator('.hint')).toBeHidden() // it has no room
 })
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {
@@ -101,8 +98,8 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('second')
   await page.keyboard.type(' thought')
   await page.setViewportSize({ width: 560, height: 800 })
-  for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command. It gets shorter, and its caret goes along
-  await expect(page.locator('article')).toHaveText('second')
+  for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command
+  await expect(page.locator('article')).toHaveText('second thought')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('two')
@@ -111,14 +108,16 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toBeFocused()
   await expect(field(page)).toHaveValue(/^- \[ \] one/)
 
-  // Undo goes on where the text only says the same as at first, and chooses nothing that was chosen for an earlier change.
+  // Over chosen words and after Undo, typing is another step.
   await newNote(page)
   await page.keyboard.type('sea')
-  for (const key of ['Control+a', 'Delete', 'x', 'Control+z', 'Control+z']) await page.keyboard.press(key)
+  for (const key of ['Control+a', 'x', 'Control+z']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue('sea')
   for (const key of ['Control+a', 'Control+b', 'Control+z', 'End', '?', 'Control+z', '!']) await page.keyboard.press(key)
   await expect(field(page)).toHaveValue('sea!')
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('sea')
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue('') // and it ends where this note began
   // Redo loses nothing after all of the text was deleted, and Undo of two commands leaves no words chosen.
   for (const key of ['s', 'Control+a', 'Delete', ...'one', 'Enter', ...'two', ...Array(6).fill('Control+z'), ...Array(6).fill('Control+Shift+z')]) await page.keyboard.press(key)
@@ -127,6 +126,8 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('one\ntwo!')
 
   await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.press('Control+z') // Chrome alone would take back words in the note
+  await expect(field(page)).toHaveValue('one\ntwo!')
   await page.keyboard.type('brand new')
   await page.keyboard.press('Enter')
   await page.keyboard.type(' idea')
@@ -483,6 +484,12 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await harbor.use(pilot, 'edit', { path, append: 'Below' })
   await expect(field(page)).toHaveValue('Above\n\n日本 harbor日本 pier\n\nBelow')
   await expect.poll(() => harbor.read(path)).toBe('Above\n\n日本 harbor日本 pier\n\nBelow\n')
+  // It cannot be stopped, so what the app makes of it comes after it. Undo takes back both.
+  await devtools.send('Input.insertText', { text: ' pier\n[]' })
+  await compose(' ')
+  await expect(field(page)).toHaveValue(/ pier\n- \[ \] \n\nBelow$/)
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(/ pier\n\[\]\n\nBelow$/)
 })
 
 test('a phone: list, page and Back', async ({ harbor }) => {
@@ -707,10 +714,15 @@ test('the words stay where they are while an agent writes above them', async ({ 
     expect(Math.abs(await top(line) - was)).toBeLessThan(2)
     await page.keyboard.type('!?')
     await page.keyboard.press('Control+z')
-    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}\n`)) // both, though the agent's name has left the header
+    await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}\n`)) // both
     await page.keyboard.type('!')
     await expect(field(page)).toHaveValue(new RegExp(`\n## ${day}!\n`))
     await expect(status(page)).toHaveText('Synced') // or the next change of the agent would be asked about
+  }
+  // Undo takes back what was typed here, and leaves what the agent wrote before and after it.
+  for (const day of ['Day 0', 'Day 20']) {
+    await page.keyboard.press('Control+z')
+    await expect(field(page)).toHaveValue(new RegExp(`^# Long\n\nSun\n[^]*\nHail\n[^]*\nSnow\n[^]*\n## ${day}\n`))
   }
   expect(laptop.problems).toEqual([])
 })
@@ -1482,11 +1494,18 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.locator('.row', { hasText: 'an entry' }).click()
   await page.keyboard.type(' need coats?')
   await expect(field(page)).toHaveValue('an entry? Do we all need coats?')
-  const coats = await middle(page, 'coats'), search = page.getByRole('searchbox'), { x: left, y: top } = (await search.boundingBox())!
-  await page.mouse.dblclick(coats.x, coats.y)
-  await page.mouse.down()
-  await page.mouse.move(left + 40, top + 10, { steps: 4 })
-  await page.mouse.up()
+  const coats = await middle(page, 'coats'), need = await middle(page, 'need'), search = page.getByRole('searchbox'), { x: left, y: top } = (await search.boundingBox())!
+  const drag = async (x: number, y: number) => {
+    await page.mouse.dblclick(coats.x, coats.y)
+    await page.mouse.down()
+    await page.mouse.move(x, y, { steps: 4 })
+    await page.mouse.up()
+  }
+  await drag(need.x, need.y)
+  await expect(field(page)).toHaveValue(/^an entry\? Do we all n\w*coats\w* ?\?$/)
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('an entry? Do we all need coats?') // and not only half of it
+  await drag(left + 40, top + 10)
   await expect(search).toHaveValue('coats')
   await expect(field(page)).toHaveValue('an entry? Do we all need coats?') // the browser alone would take them out
   await page.setViewportSize({ width: 560, height: 800 })

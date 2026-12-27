@@ -1200,8 +1200,8 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   await field(b).press('Control+End')
   await b.keyboard.type(' and the phone')
   await expect(field(a)).toHaveValue('start one two three and the phone')
-  await a.keyboard.press('Control+z') // the browser does nothing
-  await expect(a.locator('.toast')).toContainText('Undo stops at the last change that was not typed here.')
+  await a.keyboard.press('Control+z')
+  await expect(a.locator('.toast')).toContainText('These lines have changed since, so Undo stops here.')
   await a.keyboard.type(',')
   await expect(field(a)).toHaveValue('start one two three, and the phone')
   // Only the words that were chosen are replaced, also after another note, and not what came right before them.

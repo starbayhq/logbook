@@ -1,13 +1,13 @@
 <!-- A plain text field with a painted copy of its text behind it. The field does
-     the typing, the keyboard, the selection and the undo, and its own letters are
+     the typing, the keyboard and the selection, and its own letters are
      transparent. The copy has the same letters in the same places, in color.
      Based on the notes editor in Starbay Pilot. MIT License. -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
-  import { placeIn } from './lib/diff.ts'
-  import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
-  import { held } from './lib/keys.ts'
+  import { merged, placeIn } from './lib/diff.ts'
+  import { reveal, unnamed, type Hit } from './lib/hits.ts'
+  import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
   import { isBlank, wordAt, type Sight } from './lib/text.ts'
@@ -28,7 +28,7 @@
     onlink: (text: string, after: string) => void
     /** A keyboard composes a word. Nothing may change the text before it is done, or for this many milliseconds. */
     oncompose: (wait: number) => void
-    /** The browser cannot undo what was typed before a change from elsewhere, and says nothing. */
+    /** Undo has nothing more, or somebody else changed the same lines since. */
     onstuck: (foreign: boolean) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
     suggest: (typed: string, shown: boolean) => Name[]
@@ -44,14 +44,15 @@
   let paper: HTMLDivElement
   let value = $state.raw('')
   let native = $state(false)
-  let painted: (Block & { /** The one that had its element before. */ first?: Block })[] = []
+  let painted: Block[] = []
   let shown: string | null | undefined // the note the field has now
-  let foreign = false // it was changed from elsewhere since then
-  let floor = '' // what it said then
-  let passed = 0 // how often what was typed since then led back to that, up to now
-  let stale = '' // how the events begin that would bring back words from before that, anywhere in the text
-  let emptied = false // since then, Chrome's Redo loses words
-  let back: string[] = [], forth: string[] = [] // so this is what the next Undo and Redo lead to, where it is known
+  /** One change that was made here: the text before and after it, and what was chosen. The browser's own Undo would lose words
+   *  where a script or somebody else wrote too. */
+  interface Step { was: string; from: [number, number]; is: string; to: [number, number] }
+  let done: Step[] = [], undone: Step[] = []
+  let kind = '', since = 0 // how the last of them was typed, and when
+  let stood: [number, number] = [0, 0] // what was chosen before the next one
+  let quiet = false // what comes now is not typed
   const places = new Map<string, { text: string; start: number; end: number; top: number }>()
 
   let names = $state.raw<Name[]>([])
@@ -70,11 +71,7 @@
   /** How far down the field was while it was last seen. Chrome forgets it when the field is hidden. */
   let down = 0
 
-  const parts = $derived.by(() => {
-    const next: typeof painted = blocks(value, painted)
-    if (next.length === painted.length) next.forEach((one, i) => { if (one !== painted[i]) one.first = painted[i].first ?? painted[i] })
-    return painted = next
-  })
+  const parts = $derived.by(() => painted = blocks(value, painted))
 
   // Puts text into the field that did not come from it: another note, or a
   // change to this one from another device.
@@ -100,13 +97,11 @@
       from = to - words.length
       if (words && (from < placeIn(next, old, start) || !next.endsWith(words, to) || next.split(words).length !== old.split(words).length)) from = to
     }
-    field.value = value = next
-    foreign = !other
-    floor = next
-    passed = 0
-    emptied = false
-    stale = 'history'
+    set(next)
+    value = next
     if (other) {
+      done = []
+      undone = []
       const place = nextId ? places.get(nextId) : undefined
       from = to = end ? next.length : 0
       if (place) stay(place.text, place.start, place.end)
@@ -177,27 +172,64 @@
     return found && { ...found, y: height(found.at) }
   }
 
-  /** The text after the last change and before it, and where the caret was then. */
-  let undone: readonly [now: string, old: string, start: number, end: number] = ['', '', 0, 0]
-
-  /** Changes the text as if it was typed, so that Undo takes it back. The caret is in sight then, or with follow what is chosen. */
-  function apply(change: Change | null, follow = change?.select[0] === change?.select[1]) {
+  /** Changes the text, and Undo takes it back. The caret is in sight then, or with follow what is chosen. A box can be far away
+   *  from the caret, and to tick it opens no keyboard on a phone. */
+  function apply(change: Change | null, follow = change?.select[0] === change?.select[1], focus = true) {
     if (!change) return
-    field.focus({ preventScroll: true })
-    const old = field.value
-    const expected = old.slice(0, change.from) + change.insert + old.slice(change.to)
-    undone = [expected, ...at()]
-    if (expected !== old) {
-      field.setSelectionRange(change.from, change.to)
-      const done = change.insert ? document.execCommand('insertText', false, change.insert) : document.execCommand('delete')
-      if (!done || field.value !== expected) {
-        field.value = expected
-        typed()
-      }
-    }
+    if (focus) field.focus({ preventScroll: true })
+    const [old, ...from] = at()
+    set(old.slice(0, change.from) + change.insert + old.slice(change.to))
     field.setSelectionRange(...change.select)
+    changed(from)
     look()
     if (follow) keepUp()
+  }
+
+  /** Makes this of the text. Chrome can take seconds to set a long one again, so a few lines go in as if they were typed. */
+  function set(next: string) {
+    const old = field.value
+    let from = 0, end = 0
+    while (from < old.length && old[from] === next[from]) from++
+    while (end < Math.min(old.length, next.length) - from && old[old.length - 1 - end] === next[next.length - 1 - end]) end++
+    const insert = next.slice(from, next.length - end)
+    if (document.activeElement === field && next !== old && insert.split('\n').length < 50) {
+      quiet = true
+      field.setSelectionRange(from, old.length - end)
+      document.execCommand(insert ? 'insertText' : 'delete', false, insert)
+      quiet = false
+    }
+    if (field.value !== next) field.value = next
+  }
+
+  /** A step for Undo. What is typed without a rest is one, and so are words that go to another place. */
+  function changed(from: [number, number], how = '', offer = false) {
+    const [is, ...to] = at(), last = done.at(-1), now = Date.now()
+    if (is === value) return
+    undone = []
+    const more = !how ? pending : how === kind ? /^(insertText|deleteContent)/.test(how) && now - since < 1000 && last?.to[1] === from[1] : kind === 'deleteByDrag' && how === 'insertFromDrop'
+    if (more && last?.is === value) Object.assign(last, { is, to })
+    else done.push({ was: value, from, is, to })
+    kind = how
+    since = now
+    while (done.length * is.length > 20_000_000) done.shift()
+    typed(offer)
+  }
+
+  /** Takes back what was changed here last, also if somebody else has changed other lines since. Again: does it once more. */
+  export function undo(again = false) {
+    field.focus({ preventScroll: true })
+    const [from, to] = again ? [undone, done] : [done, undone], step = from.at(-1)
+    if (!step) return again ? undefined : onstuck(false)
+    const [gone, come, chosen] = again ? [step.was, step.is, step.to] : [step.is, step.was, step.from]
+    const next = value === gone ? come : merged(gone, come, value)
+    if (next === null) return onstuck(true)
+    to.push(from.pop()!)
+    kind = ''
+    const caret = field.selectionEnd
+    set(next)
+    field.setSelectionRange(placeIn(next, come, chosen[0]), placeIn(next, come, chosen[1]))
+    typed()
+    if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }
   /** The browser keeps the caret in sight only for what is typed. The line below it too, as an empty one is measured too high. */
   const keepUp = () => void tick().then(() => {
@@ -260,13 +292,6 @@
     const from = v.indexOf(text, s), insert = make(text), end = from + insert.length
     apply({ from, to: from + text.length, insert, select: [end, end] })
     return true
-  }
-  export function undo() {
-    field.focus({ preventScroll: true })
-    if (stale) return onstuck(foreign)
-    const caret = field.selectionEnd
-    document.execCommand('undo')
-    if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }
 
   /** Writes the result of this line into it. False if there is none. */
@@ -368,11 +393,15 @@
   // coming. Where that cannot be stopped, the change is made after it.
   let pending: Change | null = null
   function before(event: InputEvent) {
-    if (stale && event.inputType.startsWith(stale)) {
+    if (quiet) return
+    if (event.inputType.startsWith('history')) { // from the menu of the browser, or in Chrome from wherever the keys are
       event.preventDefault()
-      return onstuck(foreign)
+      if (document.activeElement === field) undo(event.inputType === 'historyRedo')
+      return
     }
     const [v, s, e] = at()
+    stood = [s, e]
+    if (s !== e && !event.isComposing) kind = '' // over chosen words, it is another step
     const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
     if ((enter || event.data === ' ') && inCode(s)) return
     const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked]) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
@@ -384,40 +413,32 @@
     }
     if (event.cancelable && !event.isComposing) {
       event.preventDefault()
-      apply(change)
-    } else pending = change
+      return apply(change)
+    }
+    pending = change
+    kind = '' // with this, it is one step
   }
 
   function input(event: Event) {
-    const { inputType = '', isComposing } = event as InputEvent, history = inputType.startsWith('history'), undo = inputType === 'historyUndo'
-    if (!history) { back = []; forth = [] }
-    else if (emptied) {
-      const [from, to] = undo ? [back, forth] : [forth, back], next = from.pop()
-      to.push(value)
-      if (next !== undefined && next !== field.value) field.value = next
-    }
-    emptied ||= !field.value
-    if (undo) passed -= Number(passed > 0 && value === floor)
-    else if (field.value === floor && !isComposing) {
-      passed++
-      field.setSelectionRange(field.selectionStart, field.selectionEnd) // the browser begins another step then, so Undo comes by here again
-    }
-    stale = undo && field.value === floor && !passed ? 'historyUndo' : ''
-    // Undo would select what the change replaced, and the next letter would take its place. While something else has the
-    // keys, such as the list, Chrome also leaves the caret behind the end of the text.
-    if (undo && value === undone[0] && field.value === undone[1]) field.setSelectionRange(undone[2], undone[3])
-    else if (history) field.selectionStart = Math.min(field.selectionEnd, field.value.length)
-    typed(!history) // it does not open the list again
+    if (quiet) return
+    const { inputType = '' } = event as InputEvent
+    changed(stood, inputType.includes('Composition') ? 'insertText' : inputType, true)
     if (!pending) return
     const change = pending
-    pending = null
     // The line break or the space is there already, just after where the caret was.
     if (change.from === change.to && change.insert.startsWith('\n')) apply({ from: field.selectionStart, to: field.selectionStart, insert: change.insert.slice(1), select: [change.select[0], change.select[0]] })
     else apply({ ...change, to: change.to + 1 })
+    pending = null
   }
 
   function keys(event: KeyboardEvent) {
-    if (event.isComposing || event.ctrlKey || event.metaKey) return
+    if (event.isComposing) return
+    const key = pressed(event)
+    if (/^mod\+(?:(?:shift\+)?z|y)$/.test(key)) {
+      event.preventDefault()
+      return undo(key !== 'mod+z')
+    }
+    if (event.ctrlKey || event.metaKey) return
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (by && event.altKey && event.shiftKey) {
       event.preventDefault()
@@ -499,23 +520,12 @@
     if (!part) return
     const place = placeOf(part)
     if (part.matches('.hint')) return insertAnswer(place)
-    const tick = toggleTask(field.value, place)
-    if (document.activeElement === field) return apply({ ...tick, select: [field.selectionStart, field.selectionEnd] }, false) // the caret can be far away
-    // Ticking a task while reading does not open the keyboard of a phone.
-    field.setRangeText(tick.insert, tick.from, tick.to)
-    typed()
+    apply({ ...toggleTask(field.value, place), select: [field.selectionStart, field.selectionEnd] }, false, false)
   }
 
-  /** Paints a block. Where only letters are new, they go into the old ones: when anything leaves the page, Chrome begins
-   *  another step for Undo, and one would take back a single letter. */
-  const draw = (part: Block) => (node: HTMLElement) => {
-    const next = document.createElement('div')
-    next.innerHTML = paint(part.text, part.inside)
-    node.querySelectorAll('.tight').forEach(hint => hint.classList.remove('tight')) // nobody has measured the new ones yet
-    const old = texts(node), now = texts(next)
-    if (old.length === now.length) old.forEach((one, i) => { if (one.data !== now[i].data) one.data = now[i].data })
-    if (!node.isEqualNode(next)) node.replaceChildren(...next.childNodes)
-    const check = () => { // hides the hints that have no room beside their line
+  /** Hides the hints that have no room beside their line. */
+  function fit(node: HTMLElement) {
+    const check = () => {
       const right = node.getBoundingClientRect().right
       for (const hint of node.querySelectorAll('.hint')) hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
     }
@@ -528,8 +538,8 @@
 <div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
-      {#each parts as part (part.first ?? part)}
-        <div {@attach draw(part)}></div>
+      {#each parts as part (part)}
+        <div {@attach fit}>{@html paint(part.text, part.inside)}</div>
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"

@@ -103,8 +103,7 @@
     const name = page.path.lastIndexOf('/') + 1
     return !wide.current && isTimed(page.path) ? ['', titleOf(page)] : [page.path.slice(0, name), page.path.slice(name)]
   })
-  // The text that is there says something else then. If it left the page, Undo would take back one letter of the first line at a time.
-  $effect(() => { (document.querySelector('title')!.firstChild as Text).data = title ? `${title} – Logbook` : 'Logbook' })
+  $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
 
   let matches = $state.raw<Hit[]>([])
   let current = $state(0)
@@ -399,7 +398,7 @@
   function stuck(foreign: boolean) {
     const path = app.page?.path
     if (app.toast?.label === 'Undo') act()
-    else if (foreign) app.say('Undo stops at the last change that was not typed here.', 'Open the history', app.quick || !path ? undefined : () => { if (app.visit(path)) app.past() })
+    else if (foreign) app.say('These lines have changed since, so Undo stops here.', 'Open the history', app.quick || !path ? undefined : () => { if (app.visit(path)) app.past() })
   }
 
   /** The keys go on in the note, if what had them is gone. On a touch screen that would open the keyboard. */
@@ -541,7 +540,6 @@
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>
         </button>
-        <!-- Nothing here leaves the page when somebody begins to write. That would be another step for Undo. -->
         <button class="path" title="Rename or move (F2)" disabled={!app.page || app.quick} onclick={rename}><span>{called[0]}</span><span>{called[1]}</span></button>
         <span class="matches" role="status">{count > 1 ? `${current + 1} of ${count}${matches.length > LIMIT ? '+' : ''}` : ''}</span>
         <div class="steps" hidden={count < 2}>

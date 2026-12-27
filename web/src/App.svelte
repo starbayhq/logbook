@@ -151,7 +151,7 @@
     { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
-    { key: 'd', name: 'Move to trash', run: () => app.trash() },
+    { key: 'd', name: 'Move to trash', run: () => app.trash(about) },
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
   ].filter(one => (!app.reading || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
@@ -207,8 +207,13 @@
     if (await app.leave()) close()
   }
 
+  /** The note that was open when the menu came. An agent can take it away meanwhile, and then another one is there. */
+  let about: Note | undefined
   /** In Quick Log the menu opens and nothing else. */
-  function show(what: NonNullable<typeof panel>) { if (what === 'menu' || !app.quick) panel = what }
+  function show(what: NonNullable<typeof panel>) {
+    about = app.page
+    if (what === 'menu' || !app.quick) panel = what
+  }
   /** The last button that was pressed behind a dialog, so the one that opened it. Safari does not give it the focus. */
   let opener: HTMLElement | null = null
   function clicked(event: MouseEvent) {

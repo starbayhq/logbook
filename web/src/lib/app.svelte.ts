@@ -914,7 +914,7 @@ export class App {
   async trash(page = this.page) {
     if (!page) return
     const { id, path } = page
-    if (!this.store.note(id)) return this.say(MISSING)
+    if (!this.store.note(id)) return this.say(this.store.missing.has(path) ? MISSING : why(new Refused(409, 'gone')))
     if (this.#listTimer) this.#refresh() // it may not have this note yet
     const at = this.list.findIndex(note => note.id === id)
     try {

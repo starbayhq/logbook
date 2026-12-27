@@ -45,6 +45,9 @@ test('the number of words follows the writing and the open note', async ({ harbo
   await page.setViewportSize({ width: 960, height: 600 })
   await page.keyboard.type('one')
   await expect(words).toHaveText('1 word')
+  await page.locator('.row', { hasText: 'Harbor' }).click()
+  await page.setViewportSize({ width: 560, height: 600 })
+  await expect(page.locator('article')).toBeInViewport()
 })
 
 test('keys', async ({ harbor }) => {

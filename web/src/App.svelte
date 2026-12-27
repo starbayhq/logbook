@@ -65,10 +65,10 @@
   let last: Element | undefined
   let broad = wide.current
   // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
-  // When the window gets another width, whoever writes in the search or in the note goes on there.
+  // When the window gets another width, whoever writes in the search goes on there, and else the note is in front.
   $effect(() => {
     const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
-    const behind = broad !== wide.current && (list ? !wide.current && last?.closest('main') : last === search)
+    const behind = broad !== wide.current && (list ? !wide.current && last !== search : last === search)
     broad = wide.current
     if (touch || untrack(() => app.shared)) return
     if (behind) {

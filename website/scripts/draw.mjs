@@ -396,8 +396,11 @@ function shores(){
   house()
   p(far,'104 106 183 104 153 110Z M154 113 222 106 257 111 196 115Z M242 125 319 112 398 117 299 119Z M362 137 394 131 467 136 420 139Z M301 149 346 143 393 147 373 152Z M445 154 493 146 548 160')
   p(firs,'148 120 241 113 268 118 205 124Z M201 139 304 124 360 133 287 132 305 138Z M294 170 370 160 454 172 385 172')
-  p(amber,'352 131 398 126 434 132 381 134Z M366 143 416 138 449 143 410 146Z M359 154 400 150 448 157 388 157Z M372 172 429 166 460 170 407 174')
-  p(peach,'367 131 401 128 422 132Z M389 143 416 140 434 142 405 144Z M392 154 410 151 428 155Z M396 170 419 168 427 171')
+  // In the wide drawing, leave water between the cabin’s reflection and the lid.
+  const ripples=phone?'359 154 400 150 448 157 388 157Z M372 172 429 166 460 170 407 174':'398 154 419 150 451 156 414 157'
+  const glints=phone?'392 154 410 151 428 155Z M396 170 419 168 427 171':'410 154 420 152 438 155'
+  p(amber,'352 131 398 126 434 132 381 134Z M366 143 416 138 449 143 410 146Z M'+ripples)
+  p(peach,'367 131 401 128 422 132Z M389 143 416 140 434 142 405 144Z M'+glints)
   end()
 }
 
@@ -497,7 +500,7 @@ let map
 function camera(cx,cy,f,yaw,px){
   const a=Math.sin(yaw),b=Math.cos(yaw)
   map=(x,y,z=0)=>{
-    if(phone){x*=.95; y*=.95; z*=.95}
+    x*=.95; y*=.95; z*=.95
     const k=f/(f+a*x-b*y)
     return [px+k*(cx-px+x*b+y*a),horizon()+k*(cy-horizon()-z)]
   }
@@ -657,7 +660,7 @@ function hinge(x){
 
 function clamshell(){
   if(phone)camera(850,1034,1375,.278,1030)
-  else camera(1498,985,1190,.249,1800)
+  else camera(1470,1020,1400,.249,1800)
   group('crew-notebook')
   const chassis=i=>roundRect(-374+i,-207+i,748-2*i,407-2*i,33-i)
   const base=chassis(-5).map(pt=>map(...pt))
@@ -682,8 +685,9 @@ function clamshell(){
   panel(rim,amber,264,11,29,8,4)
   panel(rim,paper,266,13,16,4,2)
 
-  const depth=phone?240:266,height=phone?228:201
-  const project=(x,y,d)=>map(x-373,-185-depth*(1-y/330)-height*d/330,32+height*(1-y/330)+depth*d/330)
+  // Lean the lid back from vertical, keeping its bottom edge on the hinge.
+  const tilt=28*Math.PI/180, back=Math.sin(tilt), up=Math.cos(tilt)
+  const project=(x,y,d)=>map(x-373,-185-(330-y)*back-d*up,32+(330-y)*up+d*back)
   casing(project,i=>roundRect(i,i,746-2*i,330-2*i,36-i),
     [[22,paper,4],[19,paper],[12,peach],[9,shadow],[3,cyan],[0,pale]])
   const lid=(c,pts)=>p(c,pts.map(([x,y])=>project(x,y,0)))
@@ -710,8 +714,8 @@ function handheld(cx,base,scale){
     [[-12,shadow,6],[-8,cyan],[-2,cyan],[0,pale],[0,shell]])
   p(shadow,'-164 -16 104 -47 137 -20 -128 6')
   const tilt=(x,y,d)=>{
-    const k=1/(1+(448-y)*.00029+(x-138)*.00012)
-    return [(x-138+(448-y)*.104+d)*k,(-400+y*.867-(x-137)*.10-d*.24)*k]
+    const rise=448-y, k=1/(1+rise*.0002+(x-138)*.00012)
+    return [(x-138+rise*.06+d)*k,(-12-rise*.91-(x-138)*.10-d*.24)*k]
   }
   const face=(c,pts)=>p(c,pts.map(([x,y])=>tilt(x,y,0)))
   casing(tilt,i=>roundRect(i,i,276-2*i,448-2*i,50-i),
@@ -756,7 +760,7 @@ function paint(){
   shores()
   end()
   const mug=phone?[130,906,.77]:[663,955,1.01]
-  const palm=phone?[318,1065,.74]:[915,1004,.68]
+  const palm=phone?[330,1065,.74]:[915,1004,.68]
   wharf(mug,palm)
   coffee(...mug)
   clamshell()

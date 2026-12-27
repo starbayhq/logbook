@@ -270,6 +270,7 @@
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
   function goTo({ part }: Heading) {
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
+    if (!wide.current && app.show === 'list') flushSync(() => app.toggleRail()) // the list was in front of it
     const range = document.createRange()
     range.selectNodeContents(part)
     if (app.reading) {

@@ -43,7 +43,7 @@
 <dialog bind:this={dialog} tabindex="-1" aria-label="Go to a heading" oncancel={event => { event.preventDefault(); close() }} onclick={event => { if (event.target === dialog) close() }}>
   <input bind:this={field} bind:value={typed} onkeydown={keys} placeholder="Go to a heading" aria-label="Heading" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
     role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="headings" aria-activedescendant={found.length ? 'heading-' + picked : undefined}>
-  <div class="options" id="headings" role="listbox" aria-label="Headings">
+  <div class="options" id="headings" role="listbox" tabindex="-1" aria-label="Headings">
     {#each found as one, i (one)}
       <button id={'heading-' + i} role="option" tabindex="-1" aria-selected={i === picked} style:--level={typed ? 0 : one.level - top} onclick={() => close(one)}><span>{one.name}</span></button>
     {:else}<p>No heading has “{typed.trim()}”.</p>{/each}

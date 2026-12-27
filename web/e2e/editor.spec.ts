@@ -711,6 +711,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect(small.locator('article h3')).not.toBeInViewport()
   await small.goBack() // to where the jump began, and not to the list
   await expect(small.locator('article h3')).toBeInViewport()
+  await expect(small.locator('article')).toBeFocused()
   await small.goBack()
   await expect(small.locator('article h1').first()).toBeInViewport()
   expect(laptop.problems).toEqual([])

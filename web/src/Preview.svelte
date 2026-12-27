@@ -19,7 +19,10 @@
   export function sheet() { return ready?.id === note.id ? page : undefined }
   export function match(hit?: Hit) { reveal(page, hit?.range) }
   untrack(() => app).depth = top => {
-    if (page && top !== undefined) page.scrollTop = top
+    if (page && top !== undefined) {
+      page.scrollTop = top
+      page.focus({ preventScroll: true }) // and not a heading further down
+    }
     return page?.scrollTop ?? 0
   }
   /** What the page shows now. */

@@ -531,7 +531,7 @@ export class App {
   fixed(path = this.page?.path): boolean { return this.quick && path !== undefined && folder(path) !== this.store.server.logs }
 
   #refuse() {
-    this.say('Quick Log is only for logs.', 'Open in a full window', () => this.enlarge())
+    this.say('You can only edit logs here.', 'Open in a full window', () => this.enlarge())
   }
 
   /** What this window shows, for another one. A log is open there to go on writing. */

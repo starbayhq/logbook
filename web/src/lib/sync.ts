@@ -4,9 +4,9 @@
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
-import { folders, moved, spelled } from './rename.ts'
+import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
-import { fileName, folder, freePath, isBlank, same, within } from './text.ts'
+import { folder, freePath, isBlank, same, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -527,7 +527,7 @@ export class Sync {
   /** A new note gets another name if its own is taken, or its folder as the server writes it. */
   async #rename(id: string) {
     const { notes, server } = this.#store
-    const paths = this.#store.paths()
+    const all = this.#store.all(), paths = this.#store.paths()
     const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path).concat((server.empty ?? []).map(path => path + '/')))
     let was = ''
     const note = await this.#one(id, now => {
@@ -539,7 +539,7 @@ export class Sync {
     })
     const from = note?.source && this.#store.note(note.source)
     if (!from) return
-    this.#store.edit(from.id, textOf(from).replaceAll(`[[${fileName(was)}]]`, () => `[[${fileName(note.path)}]]`))
+    this.#store.edit(from.id, relinker(all, was, note.path)(textOf(from), from.path))
     await this.#store.flush()
   }
 

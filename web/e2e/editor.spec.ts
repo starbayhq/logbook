@@ -942,15 +942,21 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await expect(field(page)).toHaveValue(/ten\.\n\n\[\[Fuel pump 2\]\]\n\nHome/)
 
   // A note in another folder has the name, and keeps the links to it. Then somebody else takes the next one while there
-  // is no connection. The link still leads to the words.
+  // is no connection, and links to it. Both links still lead where they led.
   harbor.cut()
   await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('Home'), node.value.length))
   await command(page, 'v')
   await expect(field(page)).toHaveValue(/\n\[\[Home by six-2\]\]$/)
+  await page.getByRole('button', { name: 'Open it' }).click()
+  await page.keyboard.press('Control+e')
+  await field(page).press('Control+End')
+  await page.keyboard.type('Rest.')
+  await expect(status(page)).toHaveText('Saved on device')
   harbor.write('Home by six-2.md', 'Another home.\n')
+  harbor.write(LOG, 'See [[Home by six-2]].\n' + harbor.read(LOG))
   harbor.wire = 'fine'
-  await expect.poll(() => harbor.read(LOG)).toMatch(/\n\[\[Home by six-2-2\]\]\n$/)
-  expect(harbor.read('Home by six-2-2.md')).toBe('Home by six.\n')
+  await expect.poll(() => harbor.read(LOG)).toMatch(/^See \[\[Home by six-2\]\]\.\n[^]*\n\[\[Home by six-2-2\]\]\n$/)
+  expect(harbor.read('Home by six-2-2.md')).toBe('Home by six.Rest.\n')
   expect(laptop.problems).toEqual([])
 })
 

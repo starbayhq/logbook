@@ -508,9 +508,9 @@ export class Store {
   /** A file that was not sent yet, by its name, so that it can be shown. */
   waitingFile(name: string): Blob | undefined { return this.files.get(name)?.data }
 
-  /** What to send now, oldest first, so that the files keep that order too. */
+  /** What to send now, oldest first, so that the files keep that order too. Words that were taken out of a note go before it. */
   due(now: number): Note[] {
-    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => a.modified - b.modified)
+    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => Number(!a.source) - Number(!b.source) || a.modified - b.modified)
   }
 
   async erase(): Promise<void> {

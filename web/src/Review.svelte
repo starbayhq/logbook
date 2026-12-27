@@ -9,6 +9,10 @@
 
   let { app, note }: { app: App; note: Note } = $props()
   let open = $state(false)
+  let compare = $state<HTMLButtonElement>()
+  /** What differs is below its button, also in a low window. */
+  const reveal = () => { if (open) compare?.scrollIntoView() }
+  $effect(reveal)
 
   /** The buttons are gone afterwards, and the owner goes on in the note. */
   async function choose(choice: Choice) {
@@ -19,12 +23,14 @@
   const other = $derived(note.conflict === 'gone' || !note.conflict ? null : note.conflict)
 </script>
 
+<svelte:window onresize={reveal} />
+
 <section aria-label="Needs review">
   {#if other}
     <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your version is below, and it is not synced until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>
-      {#if !app.quick}<button class="button" aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
+      {#if !app.quick}<button class="button" bind:this={compare} aria-expanded={open} onclick={() => open = !open}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
       <button class="button" onclick={() => choose('mine')}>Keep only mine</button>
       <button class="button" onclick={() => choose('theirs')}>Keep only the other</button>
     </div>
@@ -47,6 +53,7 @@
   /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
   section ~ :global(:is(.scroll, article)) { min-height: 6rem; }
   strong { color: var(--heading); font-weight: 600; }
+  .actions .button { padding-inline: min(0.875rem, 2.5cqi); } /* in one row, also in Quick Log */
   .date { margin-top: 0.75rem; color: var(--secondary); }
   section :global(.raw) { max-height: 35vh; background: var(--background); }
 </style>

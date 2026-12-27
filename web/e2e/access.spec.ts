@@ -76,6 +76,9 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
   await review(harbor, page)
   await page.getByRole('button', { name: 'Show what differs' }).press('Enter')
   const both = page.getByRole('region', { name: 'What differs' })
+  await page.setViewportSize({ width: 640, height: 380 })
+  await expect(both.locator('span').first()).toBeInViewport()
+  await page.setViewportSize({ width: 1000, height: 700 })
   if (safari) await both.focus() // there Tab may skip buttons
   else for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
   await expect(both).toBeFocused()

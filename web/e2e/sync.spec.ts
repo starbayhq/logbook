@@ -788,7 +788,11 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   harbor.wire = 'fine'
   await wake(page)
   await expect(review(page).getByRole('button')).toHaveText(moved ? ['Keep it', 'Remove it here too'] : ['Keep both', 'Keep only mine', 'Keep only the other'])
-  if (!moved) return
+  if (!moved) {
+    await page.setViewportSize({ width: 420, height: 300 })
+    await expect(review(page).getByRole('button', { name: 'Keep only the other' })).toBeInViewport({ ratio: 1 })
+    return
+  }
   await expect(page.locator('.scopes button', { hasText: 'Notes' })).toHaveText('Notes 2')
   // A full window can.
   const full = await laptop.context.newPage()

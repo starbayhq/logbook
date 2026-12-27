@@ -50,6 +50,8 @@
   let floor = '' // what it said then
   let passed = 0 // how often what was typed since then led back to that, up to now
   let stale = '' // how the events begin that would bring back words from before that, anywhere in the text
+  let emptied = false // since then, Chrome's Redo loses words
+  let back: string[] = [], forth: string[] = [] // so this is what the next Undo and Redo lead to, where it is known
   const places = new Map<string, { text: string; start: number; end: number; top: number }>()
 
   let names = $state.raw<Name[]>([])
@@ -102,6 +104,7 @@
     foreign = !other
     floor = next
     passed = 0
+    emptied = false
     stale = 'history'
     if (other) {
       const place = nextId ? places.get(nextId) : undefined
@@ -387,6 +390,13 @@
 
   function input(event: Event) {
     const { inputType = '', isComposing } = event as InputEvent, history = inputType.startsWith('history'), undo = inputType === 'historyUndo'
+    if (!history) { back = []; forth = [] }
+    else if (emptied) {
+      const [from, to] = undo ? [back, forth] : [forth, back], next = from.pop()
+      to.push(value)
+      if (next !== undefined && next !== field.value) field.value = next
+    }
+    emptied ||= !field.value
     if (undo) passed -= Number(passed > 0 && value === floor)
     else if (field.value === floor && !isComposing) {
       passed++

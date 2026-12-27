@@ -120,6 +120,9 @@ test('keys', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('sea!')
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
   await expect(field(page)).toHaveValue('') // and it ends where this note began
+  // Redo loses nothing after all of the text was deleted.
+  for (const key of ['s', 'Control+a', 'Delete', ...'one', 'Enter', ...'two', ...Array(6).fill('Control+z'), ...Array(6).fill('Control+Shift+z')]) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('one\ntwo')
 
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.type('brand new')
@@ -130,7 +133,7 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.press('d')
   await page.keyboard.press('Control+Shift+f')
   await page.keyboard.press('Escape')
-  await expect(page.locator('.row')).toHaveCount(2)
+  await expect(page.locator('.row')).toHaveCount(3)
   await page.keyboard.press('Control+\\')
   await expect(page.locator('aside')).toBeHidden()
   await page.keyboard.press('Control+Shift+f')

@@ -301,8 +301,9 @@ func (d *desk) place(p string) error {
 
 func version(n vault.Note) string { return n.Hash[:10] }
 
+// day has the weekday too: agents that work it out are often a day off.
 func (s *Server) day(n vault.Note) string {
-	return s.local(time.UnixMilli(n.Modified)).Format("2006-01-02 15:04 -07:00")
+	return s.local(time.UnixMilli(n.Modified)).Format("Mon 2006-01-02 15:04 -07:00")
 }
 
 // maxQuery is far more than 20 words need. To take one of some megabytes apart needs a hundred times that.

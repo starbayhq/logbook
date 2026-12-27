@@ -277,7 +277,9 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 		if exact[name] == "" {
 			exact[name] = note.Path
 		}
-		exact[note.Path] = note.Path // Map.png and map.png are two files
+		if bareName(name) == name {
+			exact[note.Path] = note.Path // Map.png and map.png are two files
+		}
 		for key, more := name, true; more; _, key, more = strings.Cut(key, "/") {
 			if old := short[key]; old == "" || earlier(note.Path, old) {
 				short[key] = note.Path

@@ -200,4 +200,7 @@ test('open tasks follow pins, then the latest notes, with each box in its own pl
   assert.deepEqual(all[0].rows.map(({ at, html }) => [all[0].text.slice(at).split('\n')[0], html]), [
     ['> 1. [ ] Call **Sam**', 'Call <strong>Sam</strong>'], ['- [ ] See [[Port|the pier]]', 'See <span>the pier</span>'],
   ])
+  const table = '|a|b|c|d|\n|-|-|-|-|\n' + '|1|2|3|4|\n'.repeat(18_000) // it is shown, with what comes after it
+  const [big, cut] = openTasks([newNote('b', 'B.md', table + '\n- [ ] Sort **it**', 2), newNote('c', 'C.md', '- [ ] a\n' + '- b\n'.repeat(120_000) + '- [x] no\n- [ ] Not <b>', 1)], [])
+  assert.deepEqual([big, cut].map(({ rows }) => rows.map(({ html }) => html)), [['Sort <strong>it</strong>'], ['a', 'Not &lt;b&gt;']])
 })

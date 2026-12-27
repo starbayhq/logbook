@@ -3,7 +3,7 @@
 import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
-import { decoded, ENDING, fileName, frontMatter, PDF, PICTURE, TAG } from './text.ts'
+import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
 export interface Around {
@@ -30,10 +30,14 @@ const MANY = 100_000
 let until = 0
 let latest = 0
 let parts = 0
+/** Whether that happened to the last note. */
+let cut = false
 const late = (level: 'block' | 'inline'): TokenizerExtension => ({
   name: 'late-' + level, level,
-  tokenizer: raw => ++parts > MANY || performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
+  tokenizer: raw => (cut ||= ++parts > MANY || performance.now() > Math.min(until, latest)) ? { type: 'text', raw, text: raw } : undefined,
 })
+/** How many of the first cells in the row of a table have words. */
+const cells = (row: string, wide?: number) => row.replace(/^\s*\|/, '').split(/(?<!\\)(?:\\\\)*\|/, wide).filter(cell => !isBlank(cell)).length
 
 /** marked goes through a whole list or quote again and again, so it gets a very long one in parts. */
 const part = (text: string) => text.length > 100_000 ? text.slice(0, text.lastIndexOf('\n', 100_000) + 1 || undefined) : text
@@ -167,8 +171,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       },
       blockquote(text) { return Tokenizer.prototype.blockquote.call(this, part(text)) },
       table(text) {
-        const [all, head] = this.rules.block.table.exec(text) ?? ['', '']
-        parts += head.split('|').length * all.split('\n').length // marked fills up every row, so 7 KB can have a million cells
+        const [all, , line] = this.rules.block.table.exec(text) ?? ['', '', ''], wide = cells(line)
+        for (const row of all.split('\n')) parts += wide - cells(row, wide) // marked fills up every row, so 7 KB can have a million cells
         return parts > MANY ? undefined : Tokenizer.prototype.table.call(this, text)
       },
     },
@@ -289,9 +293,11 @@ export function render(text: string, path: string, around: Around): string {
   until = performance.now() + 1000
   latest = until + 9000
   parts = added = 0
+  cut = false
   try {
     page = read(placed.slice(top), path, around)
   } catch { // thousands of quotes in each other are too deep
+    cut = true
     page = `<pre>${esc(text.slice(top))}</pre>`
   }
   return (front ? `<pre class="front">${esc(front)}</pre>` : '') +
@@ -310,10 +316,14 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
     if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
     const text = textOf(note)
     const page = render(text, note.path, around)
-    const rows = Array.from(page.matchAll(/<input type="checkbox" data-at="(\d+)" aria-label="[^"]*">([^]*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b)/g), ([, at, words]) => ({
-      at: Number(at), box: text.indexOf('[', Number(at)) + 1,
-      html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim() || 'Untitled task',
-    }))
+    const row = (at: number, html: string) => ({ at, box: text.indexOf('[', at) + 1, html: html.trim() || 'Untitled task' })
+    const rows = Array.from(page.matchAll(/<input type="checkbox" data-at="(\d+)" aria-label="[^"]*">([^]*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b)/g), ([, at, words]) =>
+      row(Number(at), words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '')))
+    const known = new Set(rows.map(one => one.at))
+    if (cut) for (const at of tasks(text)) { // the page has no boxes from there on, but the tasks are still open
+      const [line] = text.slice(text.indexOf('[', at)).split('\n', 1)
+      if (line.startsWith('[ ]') && !known.has(at)) rows.push(row(at, esc(line.slice(3))))
+    }
     yield { note, text, rows: rows.sort((a, b) => a.at - b.at) }
   }
 }

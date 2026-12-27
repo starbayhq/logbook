@@ -12,13 +12,17 @@
   let groups = $state<TaskGroup[]>([])
   let done = $state(false)
   let turn = $state(0)
+  const PAGE = 100
+  /** How many tasks of the last note are here, as an agent can write 250,000 of them. */
+  let limit = $state(PAGE)
   function more() {
     turn++
+    if (limit < (groups.at(-1)?.rows.length ?? 0)) return void (limit += PAGE)
     const end = performance.now() + 100 // then the app gets a turn, however long the notes of an agent take
     for (let n = 0; n < 16 && performance.now() < end;) {
       const next = all.next()
       if (next.done) { done = true; break }
-      if (next.value.rows.length) groups.push(next.value)
+      if (next.value.rows.length) { groups.push(next.value); limit = PAGE }
       n += next.value.rows.length
     }
   }
@@ -35,11 +39,11 @@
 <dialog class="sheet" {@attach dialog => dialog.showModal()} aria-labelledby="tasks" {onclose} onclick={event => { if (event.target === event.currentTarget) onclose() }}>
   <header><h1 id="tasks">Open tasks</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
   <div class="tasks">
-    {#each groups as group (group.note.id)}
+    {#each groups as group, i (group.note.id)}
       {const why = $derived(app.taskProblem(group))}
       <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{placeOf(group.note)}</span></h2>
       {#if why}<p class="flag" role="status">{why}</p>{/if}
-      {#each group.rows as { at, box, html } (at)}
+      {#each i < groups.length - 1 ? group.rows : group.rows.slice(0, limit) as { at, box, html } (at)}
         {const id = $derived(group.note.id + '-' + at)}
         <div class="item">
           <input type="checkbox" aria-labelledby={id} disabled={!!why} checked={group.text[box] !== ' '} onclick={event => { if (!app.tick(at, group)) event.preventDefault() }}>

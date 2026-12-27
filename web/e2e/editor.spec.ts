@@ -1316,6 +1316,7 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
 
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {
   const path = 'Home.md', text = '- [ ] Call Sam\r\n' + 'Paint the porch.\r\n'.repeat(80) + '\r\n- [ ] Order the lamps\r\n'
+  harbor.write('Boxes.md', '- [ ] Pack\n'.repeat(150))
   harbor.write(path, text)
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
   const laptop = await harbor.device()
@@ -1341,5 +1342,9 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
     await expect(box).toBeFocused()
     await open()
   }
+  const all = dialog.getByRole('checkbox')
+  await expect(all).toHaveCount(102) // of a long note only the first ones, until somebody goes there
+  await all.last().scrollIntoViewIfNeeded()
+  await expect(all).toHaveCount(152)
   expect(laptop.problems).toEqual([])
 })

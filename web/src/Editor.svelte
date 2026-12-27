@@ -95,7 +95,7 @@
     shown = nextId
     names = []
     field.setSelectionRange(...place ? chosenIn(next, place.text, place.start, place.end) : [end ? next.length : 0, end ? next.length : 0] as const, place?.way)
-    down = place?.top ?? (end ? Infinity : 0)
+    down = place?.top ?? (end && nextId ? Infinity : 0) // what somebody shared begins with its title
     settle = () => {
       settle = null
       scroller.scrollTop = Math.min(down, scroller.scrollHeight)

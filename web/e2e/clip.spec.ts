@@ -73,8 +73,11 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await page.waitForTimeout(1500)
   expect(harbor.files()).toHaveLength(1)
   await expect(page.locator('.row')).toHaveCount(1)
+  await page.setViewportSize({ width: 500, height: 200 })
   await page.reload()
   await expect(field(page)).toHaveValue(entry())
+  await page.waitForTimeout(100)
+  await expect(page.locator('.scroll')).toHaveJSProperty('scrollTop', 0) // its title is in sight
   await page.close() // nothing is left
   await first.reload()
   await expect(field(first)).toHaveValue('Still writing')

@@ -219,7 +219,7 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   return (text, path, before) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
     const lead = limited()
-    let room = (2 << 20) - size(text) // for new links. No note can have more, and thousands with a long path would take all the memory
+    let room = 2_000_000 - size(text) // for new links. A note can have a little more, but thousands with a long path would take all the memory
     return changeLinks(text, (target, plain, line) => {
       if (room < 0) return target
       const [said, part] = cut(target)

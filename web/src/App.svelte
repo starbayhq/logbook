@@ -417,6 +417,12 @@
     keepKeys() // in a narrow window the note can be behind the list
   }
 
+  /** What somebody shared becomes a note, and stays where it is on the screen. */
+  function save() {
+    const id = app.type(app.shared)
+    if (id) app.become(id)
+  }
+
   function run(event: KeyboardEvent, act: () => unknown) {
     event.preventDefault()
     act()
@@ -456,7 +462,7 @@
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
     else if (key === 'mod+a' && reader && (wide.current || app.show === 'page') && !at.closest('textarea, input:not([type=checkbox])')) run(event, reader.selectAll)
-    else if (key === 'mod+s') run(event, () => app.shared ? app.type(app.shared) : app.retry()) // all else is saved already, so it only hurries
+    else if (key === 'mod+s') run(event, () => app.shared ? save() : app.retry()) // all else is saved already, so it only hurries
     else if (/^alt\+arrow(up|down)$/.test(key)) run(event, move)
     else if (count && (key === 'f3' || key === 'mod+g')) run(event, () => step(1))
     else if (count && (key === 'shift+f3' || key === 'mod+shift+g')) run(event, () => step(-1))
@@ -611,7 +617,7 @@
       {/if}
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
-      {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => app.type(app.shared)}>Save</button></div>{/if}
+      {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={save}>Save</button></div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}

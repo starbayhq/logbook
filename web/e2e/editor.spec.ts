@@ -725,9 +725,10 @@ test('the words stay where they are while an agent writes above them', async ({ 
   await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '  red\n- [ ] Rope 20\n  blue\n', replace: '  blue\n- [ ] Rope 20\n  red\n' }] })
   await expect(page.locator('article')).toBeFocused() // and the other one has taken its place
   // The line at the top of the screen goes somewhere else, but the page does not go with it.
-  await page.locator('article').getByRole('heading', { name: 'Day 10' }).evaluate(node => node.scrollIntoView())
-  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Day 10\n', replace: '' }], append: '\n## Day 10\n' })
-  await expect(page.locator('article h2').last()).toHaveText('Day 10')
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '## Day 10\n', replace: '## Thunderstorm\n' }] })
+  await page.locator('article').getByRole('heading', { name: 'Thunderstorm' }).evaluate(node => node.scrollIntoView())
+  await harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '\n## Thunderstorm\n', replace: '' }], append: '\n## Thunderstorm\n' })
+  await expect(page.locator('article h2').last()).toHaveText('Thunderstorm')
   await expect(page.locator('article').getByRole('heading', { name: 'Day 11' })).toBeInViewport()
 
   await page.keyboard.press('Control+e')

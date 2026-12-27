@@ -906,7 +906,7 @@ func (d *desk) by(n vault.Note) string {
 	}
 }
 
-// is tells whether the agent knows what the note says now.
+// is tells whether this is the version of the note that the agent gave.
 func is(note *vault.Content, version string) bool {
 	return len(version) >= 10 && strings.HasPrefix(note.Hash, version)
 }

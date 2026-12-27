@@ -7,7 +7,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
-  import { bytesOf, freeName, textOf, type Note } from './lib/model.ts'
+  import { bytesOf, textOf, type Note } from './lib/model.ts'
   import { leadsTo, pathFor, spelled, suggested } from './lib/rename.ts'
   import { folder, within } from './lib/text.ts'
   import Icon from './Icon.svelte'
@@ -23,7 +23,7 @@
   const now = () => fresh ? '' : id && app.store.note(id)?.path || from
   let written = $state(untrack(() => {
     const others = app.store.paths().filter(path => path !== now())
-    return note ? suggested(copy ? freeName(from, others) : from, bytesOf(note), others) : from + (make && from ? '/' : '')
+    return note ? suggested(from, bytesOf(note), others, copy) : from + (make && from ? '/' : '')
   }))
   let links = $state(true)
   let problem = $state('')

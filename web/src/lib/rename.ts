@@ -4,6 +4,7 @@ import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
 import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
+import { freeName } from './model.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -23,12 +24,14 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
 }
 
 /** What to offer as the new name: the old one, or the title if the note is only named after
- *  the moment it was made, without what no link can say. Without .md. */
-export function suggested(path: string, raw: string, others: string[]): string {
+ *  the moment it was made, without what no link can say. Without .md. A new note gets a name
+ *  that none has in any folder, as it could get the links to that one. */
+export function suggested(path: string, raw: string, others: string[], fresh = false): string {
   const name = path.slice(path.lastIndexOf('/') + 1)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
   const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '') || fileName(path)) + '.md'
-  const next = timed ? freePath(path.slice(0, -name.length) + title, others) : path
+  const wish = timed ? path.slice(0, -name.length) + title : path
+  const next = fresh ? freeName(wish, others) : timed ? freePath(wish, others) : wish
   return next.slice(0, next.length - noteEnd(next).length)
 }
 

@@ -694,8 +694,7 @@ export class App {
   takeOut(text: string): string {
     const from = this.page?.path ?? this.#newPath(), now = entryName(new Date())
     const at = folder(from) === this.store.server.logs ? now : beside(from, now)
-    // With the name of a note in another folder, it could get the links to that one.
-    const path = suggested(at, text, this.store.paths().map(one => beside(at, last(one) + '.md'))) + '.md'
+    const path = suggested(at, text, this.store.paths(), true) + '.md'
     const id = this.store.create(path, text, this.page?.id)
     this.#sync.typed()
     this.say(`${fileName(path)} is a note of its own now.`, 'Open it', () => { const note = this.store.note(id); if (note) this.arrive(note) })
@@ -1313,13 +1312,13 @@ export class App {
     if (next && choice === 'both') this.say(`Yours is now a note of its own.`)
     // One press must not cost what somebody wrote.
     const lost = choice === 'theirs' ? textOf(page) : choice === 'mine' && page.conflict !== 'gone' ? toEditor(page.conflict.text) : ''
-    if (settled && !isBlank(lost)) this.say(choice === 'mine' ? 'The other version was dropped.' : page.conflict === 'gone' ? 'Removed here too.' : 'Your version was dropped.', 'Undo', () => this.#apart(page.path, lost))
+    if (settled && !isBlank(lost)) this.say(choice === 'mine' ? 'The other version was dropped.' : page.conflict === 'gone' ? 'Removed here too.' : 'Your version was dropped.', 'Undo', () => this.#apart(page.path, lost, page.place))
     this.#sync.soon(0)
   }
 
-  /** What was dropped comes back beside the note that was at this path. */
-  #apart(path: string, text: string) {
-    this.#visit(this.store.note(this.store.create(freeName(path, this.store.paths()), text))!)
+  /** What was dropped comes back beside the note that was at this path, or went to that place. */
+  #apart(path: string, text: string, place = '') {
+    this.#visit(this.store.note(this.store.create(freeName(path, [...this.store.paths(), place]), text))!)
     this.say('It is a note of its own now.')
     this.#sync.soon(0)
   }

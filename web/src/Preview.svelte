@@ -289,6 +289,31 @@
     return shownAt(unnamed(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
+  /** A mail gets the words with their form, and not the dark colors of this page, its buttons, or what leads only to this server. */
+  function copied(event: ClipboardEvent) {
+    const chosen = getSelection()!, box = document.createElement('div')
+    if (chosen.isCollapsed) return
+    const range = chosen.getRangeAt(0), around = range.commonAncestorContainer
+    box.append(range.cloneContents())
+    // Some items or cells alone are no list or table.
+    for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code'); up = up.parentElement!) {
+      const outer = up.cloneNode() as Element
+      outer.append(...box.childNodes)
+      box.append(outer)
+    }
+    for (const one of box.querySelectorAll('*')) {
+      if (one instanceof HTMLButtonElement) one.remove()
+      else if (one instanceof HTMLInputElement) one.replaceWith(one.checked ? '☑' : '☐')
+      else if (one instanceof HTMLImageElement) one.replaceWith(one.alt)
+      else if (one instanceof HTMLAnchorElement && one.origin === location.origin) one.replaceWith(...one.childNodes)
+      else for (const name of one.getAttributeNames()) if (!['href', 'align', 'start'].includes(name)) one.removeAttribute(name)
+      if (one instanceof HTMLTableElement) one.border = '1'
+    }
+    event.clipboardData!.setData('text/html', box.innerHTML)
+    event.clipboardData!.setData('text/plain', String(chosen))
+    event.preventDefault()
+  }
+
   async function copy(code: Element) {
     try {
       await navigator.clipboard.writeText(code.textContent.trimEnd())
@@ -334,7 +359,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} onerrorcapture={missing}>
+<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
   {#key round}{@html html}{/key}
   {#if from.length}
     <section class="from" aria-labelledby="from">

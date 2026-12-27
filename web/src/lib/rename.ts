@@ -179,10 +179,11 @@ export const FOR_AGENTS = 'For my agents.md'
 /** The note with a link to each note at the top of the list. */
 export const PINNED = 'Pinned.md'
 export const hasPins = ({ path }: Named) => path.length === PINNED.length && same(path) === same(PINNED)
+/** Links in these two have the whole path, or a new note with the same name could take the place of the right one. */
+const whole = (path: string) => path === FOR_AGENTS || hasPins({ path })
 
 /** The shortest [[name]] that leads from one note to the other, or name.md for a plain link.
- *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name.
- *  A pin has the whole path, or a new note with the same name could take its place. */
+ *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
 export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
   // [[Map.png]] opens a picture and [[Plan.md]] means Plan, so keep the ending in these names.
   const stem = bare(path)
@@ -192,7 +193,7 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
   const leads = (name: string) => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path
   const names = way.map((_, i) => way.slice(i).join('/'))
-  if (!hasPins({ path: from })) names.reverse()
+  if (!whole(from)) names.reverse()
   const short = ends.flatMap(end => names.map(name => name + end)).find(leads)
   if (short || !plain && end.toLowerCase() === '.md') return short
   // Even the whole path may lead to a nearer note. Start in the folder of the link.
@@ -230,8 +231,8 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       if (old && !old.has(line) && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
       // A link that every app can follow stays one.
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
-      const pin = goal !== now(goal) && hasPins({ path: now(path) }) // it gets the whole path, see shortest
-      if (!pin && (note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
+      const longer = goal !== now(goal) && whole(now(path))
+      if (!longer && (note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
       if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
       const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
       return short ? write(short) : target

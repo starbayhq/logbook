@@ -315,9 +315,10 @@ new ones go. Under **Settings > Agents**, **Write this note** begins it, and fro
 every agent is told to read it before it searches. This also goes for an agent that is
 limited to some folders, so leave out what it should not know. None of them can change, move
 or delete it, or one could give orders to all others. The notes it links to are not
-protected like that. Agents follow what is in there, so paste nothing that you have not
-read. It is an ordinary note called `For my agents`, outside all folders. With another name
-or in a folder, it is not the one that agents are told of.
+protected like that. A link there needs the whole path, as Logbook writes it after `[[`, or
+an agent could make a nearer note with the same name. Agents follow what is in there, so
+paste nothing that you have not read. It is an ordinary note called `For my agents`, outside
+all folders. With another name or in a folder, it is not the one that agents are told of.
 
 **Settings > Agents** adds one and asks for your access key to do so. You choose
 whether it gets all notes or only some folders. It can only read them, unless you

@@ -80,11 +80,9 @@ export function isDue(note: Note, now: number): boolean {
   return note.draft !== null && !isBlank(note.draft)
 }
 
-/** The path, or path-2, path-3 … if it is taken. No note in another folder has that name, as this one could get the links to it. */
-export function freeName(path: string, taken: Iterable<string>): string {
-  const paths = [...taken]
-  return freePath(path, paths) === path ? path : freePath(path, paths.map(one => beside(path, bare(one.slice(one.lastIndexOf('/') + 1)) + noteEnd(path))))
-}
+/** The path, or path-2, path-3 … if a note in any folder has its name already, as this one could get the links to that one. */
+export const freeName = (path: string, taken: Iterable<string>) =>
+  freePath(path, Array.from(taken, one => beside(path, bare(one.slice(one.lastIndexOf('/') + 1)) + noteEnd(path))))
 
 export function newNote(id: string, path: string, text: string, now: number): Note {
   return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now }

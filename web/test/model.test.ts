@@ -254,8 +254,8 @@ test('choosing a version', () => {
   assert.deepEqual([mine!.base, bytesOf(mine!), mine!.conflict], ['#b\r\n', 'mine\r\n', undefined])
   const [theirs, nothing] = resolved(note, 'theirs', id, none, 7)
   assert.deepEqual([theirs!.draft, theirs!.raw, nothing], [null, 'b\r\n', undefined])
-  const [left, right] = resolved(note, 'both', id, () => ['a.md'], 7)
-  assert.deepEqual([left!.raw, right!.path, textOf(right!)], ['b\r\n', 'a-2.md', 'mine'])
+  const [left, right] = resolved(note, 'both', id, () => ['Trips/A.markdown', 'Old/a-2.md'], 7) // these keep the links to them
+  assert.deepEqual([left!.raw, right!.path, textOf(right!)], ['b\r\n', 'a-3.md', 'mine'])
 })
 
 test('the trash waits a little and an emptied note is not sent', () => {

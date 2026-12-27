@@ -133,7 +133,7 @@ Notes are Markdown, and some things are quicker to write:
 - A web address that you paste over chosen words makes them a link.
 - <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>V</kbd> moves chosen words to a new note, called what
   their first line says. A link takes their place.
-- <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>C</kbd> makes a copy of the note and asks for its name.
+- <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>C</kbd> asks for a name and makes a copy of the note.
   So any note can be a template.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on

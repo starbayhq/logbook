@@ -703,8 +703,11 @@ export class App {
     return `[[${shortest(path, from, this.#all()) ?? fileName(path)}]]`
   }
 
-  /** The open note once more, to go on from, as from a template. */
-  copy() { if (this.page) this.#apart(this.page.path, textOf(this.page)) }
+  /** The note once more under this path, to go on from, as from a template. */
+  copy(note: Note, path: string) {
+    this.#visit(this.store.note(this.store.create(path, textOf(this.store.note(note.id) ?? note)))!)
+    this.#sync.soon(0)
+  }
 
   #visit(note: Note) {
     if (!this.#inScope(note)) this.setScope('all')

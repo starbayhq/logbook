@@ -966,6 +966,8 @@ test('a copy of a note, to go on from', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn('/note/Trips/Packing.md')
   await command(page, 'c')
+  await page.getByRole('button', { name: 'Cancel' }).click() // and there is none
+  await command(page, 'c')
   await expect(page.getByLabel('Folder and name')).toHaveValue('Trips/Packing-3')
   await page.keyboard.type('Island') // over the name, and the folder stays
   await page.keyboard.press('Enter')

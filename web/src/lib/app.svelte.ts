@@ -660,9 +660,10 @@ export class App {
   }
 
   /** Before another note, or another place in this one. Back leads here again. */
-  step(id = this.open) {
+  step(id = this.open, top = this.depth()): void {
+    if (this.#stays) return addEventListener('popstate', () => this.step(id, top), { once: true }) // the list of the logs has not gone yet
     const { state } = history
-    record('replaceState', { ...state, top: this.depth() })
+    record('replaceState', { ...state, top })
     record('pushState', { show: 'page', id, steps: state?.steps && state.steps + 1 })
   }
 
@@ -670,7 +671,8 @@ export class App {
   arrive(note: Note, goal: string | Sight | number = '', apart = false) {
     const part = typeof goal === 'string' ? goal.replace(/[^#]+/g, encodeURIComponent) : ''
     if (apart) return void window.open(address(note.path) + part, '_blank', 'noopener')
-    if (this.store.note(note.id) && (note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
+    const listed = narrow() && this.show === 'list' // from there the page is a step of its own
+    if (!listed && this.store.note(note.id) && (note.id !== this.open || goal !== '' && this.reading)) this.step(note.id)
     this.result = undefined
     this.#visit(note)
     if (this.open !== note.id) return // it is still to come

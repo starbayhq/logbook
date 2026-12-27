@@ -668,7 +668,7 @@ test('the words stay where they are while an agent writes above them', async ({ 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
   harbor.write('Long.md', `# Long\n\n${part('Lights')}#### lights!\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
-  harbor.write('Other.md', '# Other\n\nSee [[Long]]\n')
+  harbor.write('Other.md', '# Other\n\nSee [[Long]]\n\n- [ ] Splice\n')
   harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
   harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
   const HEADINGS = ['Long', 'Lights', 'lights!', '1. The old pier', 'Ropes', 'Crew']
@@ -715,6 +715,19 @@ test('going to a heading, while reading, while writing and with a finger', async
   await page.keyboard.press('Control+e')
   await page.locator('article a').click()
   await expect(page.locator('article h2').first()).toBeFocused()
+  await page.setViewportSize({ width: 560, height: 800 })
+  await page.keyboard.press('Control+\\') // the list is in front of the page now
+  await command(page, 'h')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article h2').first()).toBeInViewport()
+  await page.goBack()
+  await expect(page.locator('article')).toContainText('Fog')
+  await page.keyboard.press('Control+\\')
+  await command(page, 'x')
+  await page.getByRole('dialog').getByRole('button', { name: 'Splice' }).click()
+  await expect(page.locator('aside')).toBeHidden()
+  await page.goBack()
+  await expect(page.locator('aside')).toBeVisible()
 
   const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
   await small.getByRole('button', { name: 'Commands' }).tap()

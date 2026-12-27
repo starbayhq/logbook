@@ -145,7 +145,7 @@ func TestAgentDoesEverything(t *testing.T) {
 	c.refused(`Headings from the note: ["Harbor" "Next steps" "Notes"]`, "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
 
 	c.signIn()
-	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "840")
+	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "Pacific/Kiritimati")
 	entry := regexp.MustCompile(`Logs/\S+\.md`).FindString(c.do("write", m{"text": "A thought\n"}))
 	if at, err := time.ParseInLocation("Logs/2006-01-02-150405.md", entry, time.FixedZone("", 14*60*60)); err != nil || time.Since(at) > time.Minute {
 		t.Fatal(entry, err)
@@ -964,8 +964,8 @@ func TestSearchForADecision(t *testing.T) {
 	}
 	// Days and hours are those that the owner sees.
 	c.signIn()
-	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "-60")
-	for since, want := range map[string]string{"1969-12-31": "1 note.\n\n" + target + "  (Wed 1969-12-31 23:01 -01:00)\n", "1970-01-01": "No notes found."} {
+	c.fixture.do("GET", "/api/notes", nil, "X-Logbook-Zone", "America/Buenos_Aires")
+	for since, want := range map[string]string{"1969-12-31": "1 note.\n\n" + target + "  (Wed 1969-12-31 21:01 -03:00)\n", "1970-01-01": "No notes found."} {
 		if got := c.do("search", m{"query": "Borealis", "since": since}); !strings.HasPrefix(got, want) {
 			t.Error(got)
 		}

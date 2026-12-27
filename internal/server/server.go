@@ -15,12 +15,12 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // a phone can say Asia/Calcutta, and few servers know all names
 
 	"github.com/starbayhq/logbook/internal/vault"
 )
@@ -290,8 +290,10 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 		fail(w, http.StatusConflict, "vault")
 		return
 	}
-	if minutes, err := strconv.Atoi(r.Header.Get("X-Logbook-Zone")); err == nil {
-		s.zone.Store(time.FixedZone("", minutes*60))
+	if name := r.Header.Get("X-Logbook-Zone"); name != "" {
+		if zone, err := time.LoadLocation(name); err == nil {
+			s.zone.Store(zone)
+		}
 	}
 	next(w, r, id)
 }

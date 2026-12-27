@@ -53,7 +53,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   try {
     const { secret } = session()
     // With the zone, agents see the hours that the owner sees.
-    const headers = { ...request.headers, 'X-Logbook-Zone': `${-new Date().getTimezoneOffset()}`, ...secret && { Authorization: 'Bearer ' + secret } }
+    const headers = { ...request.headers, 'X-Logbook-Zone': new Intl.DateTimeFormat().resolvedOptions().timeZone, ...secret && { Authorization: 'Bearer ' + secret } }
     answer = await fetch(path, { ...request, headers, cache: 'no-store', redirect: 'error' })
   } catch (error) {
     throw new Unreachable(String(error))

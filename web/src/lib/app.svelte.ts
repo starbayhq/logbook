@@ -983,11 +983,12 @@ export class App {
     if (!list && this.store.paths().some(path => hasPins({ path }))) return this.say('The note Pinned cannot be changed right now. Try again in a moment.')
     const before = list && textOf(list) || START, next = toggled(before, note, all)
     if (typeof next === 'string') return this.say(next)
-    const id = list?.id ?? this.store.create(PINNED, START)
+    const id = list?.id ?? this.store.create(PINNED, START), { path } = note
     this.#put(id, next.text)
     this.say(next.pinned ? 'Pinned to the top of the list.' : 'Unpinned.', 'Undo', () => {
-      if (this.pinned.some(one => one.id === page.id) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
-      const now = this.store.note(id), both = now && merged(next.text, before, textOf(now))
+      const all = this.#all(), now = this.store.note(id)
+      if (pinned(all).some(one => one.id === page.id) !== next.pinned) return // somebody else did it meanwhile, or something else in that note
+      const both = now && hasPins(now) && this.store.note(page.id)?.path === path && merged(next.text, before, textOf(now)) // either can have another name by now
       if (both) this.#put(id, both)
       else this.pin(page)
     })

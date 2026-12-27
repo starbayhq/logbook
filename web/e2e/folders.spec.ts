@@ -220,6 +220,13 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await row(page, 'Pinned').click()
   await expect(page.locator('article li')).toHaveCount(4)
   await row(page, 'Crew').first().click()
+  await row(page, 'Beds').first().click({ button: 'right' })
+  await page.keyboard.press('u')
+  await expect.poll(() => harbor.read('Pinned.md')).not.toContain('Beds')
+  await harbor.use(harbor.agent('pilot'), 'move', { from: 'Garden/Beds.md', to: 'Garden/Rows.md' })
+  await expect(row(page, 'Rows')).toBeVisible()
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(pin).toHaveText(['Crew', 'Peas', 'Harbor', 'Rows']) // by the name it has now
 
   // Until Pinned is in the trash, there cannot be another one.
   await row(page, 'Pinned').press('Delete')

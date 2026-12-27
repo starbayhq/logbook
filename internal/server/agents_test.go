@@ -260,7 +260,7 @@ func TestTheRecordOfChanges(t *testing.T) {
 	c.do("edit", m{"path": "Projects/a.md", "append": "kraken"})
 	c.do("edit", m{"path": "Projects/a.md", "append": "squid"})
 	c.do("move", m{"from": "Projects/a.md", "to": "Private/a.md"})
-	c.do("trash", m{"path": "Private/a.md"})
+	c.trash("Private/a.md")
 	c.do("restore", m{"path": "trash/Private/a.md"})
 	want := []string{"pilot restored Private/a.md", "pilot trashed Private/a.md", "pilot moved Private/a.md", "pilot edited Projects/a.md", "pilot edited Projects/a.md", "pilot wrote Projects/new.md"}
 	if all := c.changed(); strings.Join(all, "|") != strings.Join(want, "|") {

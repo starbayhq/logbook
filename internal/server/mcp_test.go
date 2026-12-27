@@ -158,10 +158,15 @@ func TestAgentDoesEverything(t *testing.T) {
 	c.do("move", m{"from": entry, "to": "Ideas/Thought.md"})
 	c.file("Ideas/Thought.md", "A thought\n")
 	c.refused("has this name", "move", m{"from": "Ideas/Thought.md", "to": "Projects/Crew.md"})
-	c.do("trash", m{"path": "Ideas/Thought.md"})
+	version = c.version("Ideas/Thought.md")
+	c.do("edit", m{"path": "Ideas/Thought.md", "append": "and one more\n"})
+	for _, old := range []string{"", version} { // the owner can have been asked in between
+		c.refused("Nothing was moved. Ideas/Thought.md has 3 lines and is from "+time.Now().Format("2006-01-02"), "trash", m{"path": "Ideas/Thought.md", "version": old})
+	}
+	c.trash("Ideas/Thought.md")
 	c.refused("no note at", "read", m{"paths": []string{"Ideas/Thought.md"}})
 	c.do("restore", m{"path": "trash/Ideas/Thought.md"})
-	c.file("Ideas/Thought.md", "A thought\n")
+	c.file("Ideas/Thought.md", "A thought\n\nand one more\n")
 
 	c.refused("cannot be a note's path", "write", m{"path": "../out.md", "text": "x"})
 	c.refused("cannot be a note's path", "write", m{"path": "trash/x.md", "text": "x"})
@@ -182,10 +187,10 @@ func TestAgentCannotDestroyANote(t *testing.T) {
 	}
 	c.do("write", m{"path": "b.md", "text": diary})
 	c.do("move", m{"from": "b.md", "to": "c.md"})
-	c.do("trash", m{"path": "a.md"})
+	c.trash("a.md")
 	c.do("move", m{"from": "c.md", "to": "a.md"})
 	replace("a.md", "junk") // and what that takes away is the agent's
-	c.do("trash", m{"path": "a.md"})
+	c.trash("a.md")
 	c.do("restore", m{"path": "trash/a.md"})
 	c.do("move", m{"from": "a.md", "to": "b.md"})
 	replace("b.md", "more junk")
@@ -703,7 +708,7 @@ func TestANameThatIsUsedAgain(t *testing.T) {
 	f.signIn()
 	c, inner, gone := f.agent(Agent{Name: "c", Only: []string{"Work"}}), f.agent(Agent{Name: "inner", Only: []string{"Empty/In"}}), f.agent(Agent{Name: "gone", Only: []string{"Empty"}})
 	other := f.agent(Agent{Name: "other"})
-	other.do("trash", m{"path": "Private/b.md"})
+	other.trash("Private/b.md")
 	other.do("move", m{"from": "Private", "to": "Elsewhere"})
 	other.do("move", m{"from": "Work", "to": "Private"})
 	c.do("read", m{"paths": []string{"Private/a.md"}})
@@ -717,13 +722,13 @@ func TestANameThatIsUsedAgain(t *testing.T) {
 		c.refused("There is no note at", "restore", m{"path": p})
 	}
 	// What it moves there itself is its own, and the owner has the other one still.
-	c.do("trash", m{"path": "Private/a.md"})
+	c.trash("Private/a.md")
 	c.do("restore", m{"path": "trash/Private/a.md"})
 	if status, back, _ := f.do("POST", "/api/restore", m{"from": where, "to": "Elsewhere/b.md"}); status != 200 || back["text"] != "secret\n" {
 		t.Error(where, status, back)
 	}
 
-	gone.do("trash", m{"path": "Empty/a.md"})
+	gone.trash("Empty/a.md")
 	if text := gone.do("trash", m{"path": "Empty"}); !strings.HasPrefix(text, "Removed the empty folder") {
 		t.Fatal(text)
 	}
@@ -747,7 +752,7 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 	f := start(t, map[string]string{dir + "/a.md": "mine\n", "trash/" + dir + "/b.md": "secret\n"})
 	c := f.agent(Agent{Name: "c", Only: []string{dir}})
 	const mine = "trash/Work ((2026-05-04 09.30.00))/a.md"
-	if text := c.do("trash", m{"path": dir + "/a.md"}); !strings.Contains(text, mine) {
+	if text := c.trash(dir + "/a.md"); !strings.Contains(text, mine) {
 		t.Fatal(text)
 	}
 	if found := c.do("search", m{"folder": "trash"}); !strings.HasPrefix(found, "1 note.") || !strings.Contains(found, mine) {
@@ -826,12 +831,12 @@ func TestFolderNamesInInstructionsAreInQuotes(t *testing.T) {
 func TestAgentHearsThatANameIsTooLong(t *testing.T) {
 	name := strings.Repeat("n", 232) + " (2026-12-23 14.05.10)/a.md" // the trash writes the time in more letters
 	c := start(t, map[string]string{name: "words"}).agent(Agent{})
-	if got, failed := c.try("trash", m{"path": name}); !failed || !strings.Contains(got, "shorter") {
+	if got, failed := c.try("trash", m{"path": name, "version": c.version(name)}); !failed || !strings.Contains(got, "shorter") {
 		t.Fatal(got)
 	}
 	c.file(name, "words")
 	c.do("move", m{"from": name, "to": "n.md"})
-	c.do("trash", m{"path": "n.md"})
+	c.trash("n.md")
 }
 
 func TestAgentLooksAtPictures(t *testing.T) {

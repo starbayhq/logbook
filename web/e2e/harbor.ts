@@ -111,6 +111,11 @@ export class Harbor {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
     return answer.ok ? (await answer.json()).result.content[0].text : answer.status
   }
+  /** An agent moves a note to the trash. It hears first which version it has to give. */
+  async discard(key: string, path: string) {
+    const [, version] = /version as (\w+)/.exec(await this.use(key, 'trash', { path }) as string)!
+    return this.use(key, 'trash', { path, version })
+  }
   newKey() { this.key = execFileSync(BIN, ['key', '--state', this.state]).toString().trim() }
 
   write(path: string, text: string) {

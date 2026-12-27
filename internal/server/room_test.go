@@ -44,7 +44,7 @@ func TestWhatCountsForAnAgent(t *testing.T) {
 		{"a letter more in it", func() { c.do("edit", m{"path": "d.md", "append": "y"}) }, least + 100_000 + 4},
 		{"a folder", func() { c.do("folder", m{"path": "New/Er"}) }, 2 * least},
 		{"a move", func() { c.do("move", m{"from": "a.md", "to": "Far/Away/a.md"}) }, 3 * least},
-		{"the trash", func() { c.do("trash", m{"path": "Far/Away/a.md"}) }, 3 * least},
+		{"the trash", func() { c.trash("Far/Away/a.md") }, 3 * least},
 		{"coming back from there", func() { c.do("restore", m{"path": "trash/Far/Away/a.md"}) }, 3 * least},
 		{"looking", func() {
 			c.do("search", m{})
@@ -89,6 +89,12 @@ func (c *client) version(p string) string {
 		}
 		line = next[1]
 	}
+}
+
+// trash moves the note that the agent has just read.
+func (c *client) trash(p string) string {
+	c.t.Helper()
+	return c.do("trash", m{"path": p, "version": c.version(p)})
 }
 
 // refusedAll tries everything that changes something, and then what still has to work.
@@ -216,7 +222,7 @@ func TestNoLoopMakesFoldersForNothing(t *testing.T) {
 		"rename the top and trash one": func(c *client, i int) {
 			next := fmt.Sprint("a", i)
 			c.do("move", m{"from": "a", "to": next})
-			c.do("trash", m{"path": next + deep + "/n.md"})
+			c.trash(next + deep + "/n.md")
 			c.do("move", m{"from": next, "to": "a"})
 			c.do("write", m{"path": "a" + deep + "/n.md", "text": "x"})
 		},

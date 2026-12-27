@@ -234,13 +234,13 @@ test('a change that was undone before this device asked for it does not end the 
   const { asked, go } = hold(harbor, '/api/notes')
   await harbor.use(key, 'write', { path: 'Pier.md', text: 'x' })
   await asked
-  await harbor.use(key, 'trash', { path: 'Pier.md' })
+  await harbor.discard(key, 'Pier.md')
   go()
   await expect.poll(() => harbor.waits).toBe(1)
   // The list becomes what it was once more, and the next change is still seen at once.
   await harbor.use(key, 'write', { path: 'Crew.md', text: 'x' })
   await expect(names).toHaveText(['Crew'])
-  await harbor.use(key, 'trash', { path: 'Crew.md' })
+  await harbor.discard(key, 'Crew.md')
   await expect(names).toHaveCount(0)
   await harbor.use(key, 'write', { path: 'Oak.md', text: 'x' })
   await expect(names).toHaveText(['Oak'])

@@ -157,7 +157,7 @@ var tools = []tool{
 		[]string{"path"}, (*desk).folder),
 	define("trash", false,
 		`Move a note to the trash, or a folder with everything in it. An empty folder is removed at once.`,
-		`"path":{"type":"string"},"notes":{"type":"integer","description":"For a folder give its note count. Omit to ask how many"}`,
+		`"path":{"type":"string"},"version":{"type":"string","description":"For a note, from read. Omit to ask"},"notes":{"type":"integer","description":"For a folder give its note count. Omit to ask how many"}`,
 		[]string{"path"}, (*desk).trash),
 	define("restore", false,
 		`Take a note or a whole folder back from the trash. If its place is taken, it gets a free name next to it.`,
@@ -902,6 +902,11 @@ func (d *desk) by(n vault.Note) string {
 	}
 }
 
+// is tells whether the agent knows what the note says now.
+func is(note *vault.Content, version string) bool {
+	return len(version) >= 10 && strings.HasPrefix(note.Hash, version)
+}
+
 func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 	entry := in.Path == ""
 	if entry {
@@ -917,7 +922,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if len(in.Version) < 10 || !strings.HasPrefix(found.Hash, in.Version) {
+			if !is(found, in.Version) {
 				return "", advice("The note has another version now. Read it again before you replace it.")
 			}
 			base = found.Hash
@@ -1062,8 +1067,8 @@ func (d *desk) folder(in struct{ Path string }) (string, error) {
 }
 
 func (d *desk) trash(in struct {
-	Path  string
-	Notes *int
+	Path, Version string
+	Notes         *int
 }) (string, error) {
 	if _, err := d.charge(in.Path, 0); err != nil { // the trash gets the folders above a note too
 		return "", err
@@ -1088,6 +1093,10 @@ func (d *desk) trash(in struct {
 	if err != nil {
 		return "", err
 	}
+	if !is(note, in.Version) { // somebody can have changed it while the owner was asked
+		lines := count(1+strings.Count(strings.TrimSuffix(note.Text, "\n"), "\n"), "line")
+		return "", advice(fmt.Sprintf("Nothing was moved. %s has %s and is from %s%s. To move it to the trash, give version as %s.", in.Path, lines, day(note.Note), d.by(note.Note), version(note.Note)))
+	}
 	where, err := d.vault.Trash(in.Path, note.Hash)
 	if err != nil {
 		return "", err
@@ -1103,13 +1112,14 @@ func noFolder(err error) bool {
 
 // amount says 12 notes and 3 files.
 func amount(all vault.Folder) string {
-	count := func(n int, what string) string {
-		if n == 1 {
-			return "1 " + what
-		}
-		return fmt.Sprintf("%d %ss", n, what)
-	}
 	return count(all.Notes, "note") + " and " + count(all.Files, "other file")
+}
+
+func count(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
 
 func (d *desk) restore(in struct{ Path string }) (string, error) {

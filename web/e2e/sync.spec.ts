@@ -20,6 +20,7 @@ test('an entry becomes a file', async ({ harbor }) => {
   expect(file).toMatch(/^Logs\/\d{4}-\d\d-\d\d-\d{6}\.md$/)
   expect(harbor.read(file)).toBe('Harbor launch moved to Friday\nAsk Sam\n')
   await page.keyboard.type('!')
+  expect(await page.locator('.sync').textContent()).toBe('Saving') // and not Synced, as long as somebody types
   await expect.poll(() => harbor.read(file)).toBe('Harbor launch moved to Friday\nAsk Sam!\n')
   expect(harbor.files()).toHaveLength(1)
   expect(laptop.problems).toEqual([])

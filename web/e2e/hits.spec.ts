@@ -202,6 +202,7 @@ test('a phone steps through a log without opening the keyboard, even without hig
   await device.context.addInitScript(() => { Object.defineProperty(CSS, 'highlights', { value: undefined }) })
   const page = await device.signIn()
   await page.getByRole('button', { name: /show the list/i }).tap()
+  await expect(page.getByRole('searchbox')).toHaveCSS('font-size', '16px')
   await page.getByRole('searchbox').fill('first last')
   await page.locator('.row').tap()
   await nearTop(page, 'First')

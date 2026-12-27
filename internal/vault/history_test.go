@@ -255,8 +255,9 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 			t.Fatalf("%q", got)
 		}
 	}
-	// Or before it has.
-	if err := v.depart("R", "T"); err != nil {
+	// Or before it has, or while it has both names. Then it moves again.
+	os.MkdirAll(filepath.Join(dir, "trash/R/S"), 0o755)
+	if err := cmp.Or(v.depart("R", "T"), v.depart("R/S/b.md", "trash/R/S/b.md"), os.Link(filepath.Join(dir, "R/S/b.md"), filepath.Join(dir, "trash/R/S/b.md"))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := v.Trash("R/S/b.md", hashOf([]byte("other"))); err != nil {

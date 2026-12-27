@@ -179,7 +179,7 @@ func (v *Vault) depart(from, to string) error {
 		return err
 	}
 	none := func(p string) bool { _, err := v.past.root.Lstat(p); return errors.Is(err, fs.ErrNotExist) }
-	if none(from) && none(to) {
+	if none(from) && (none(to) || v.Same(from, to)) { // one file with both names: the server stopped in the middle, and the history is there already
 		return nil
 	}
 	// A note without a history must not get that of another one that had its new name.

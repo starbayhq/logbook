@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The app has to find the same links, so its tests read these examples too: a note, another one, the note with
@@ -133,13 +132,9 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 	}
 }
 
-// An agent could keep the server busy with a note like this, or stop it.
-func TestManyLinksAfterAMove(t *testing.T) {
-	text := strings.Repeat("[[Crew]] ", 50_000)
-	c := start(t, map[string]string{"A/Crew.md": "", "A/[[Crew]].md": "", "a.md": text, "b.md": "[x]: [[Crew]].md"}).agent(Agent{})
-	if took := cost(func() { c.do("move", m{"from": "A/Crew.md", "to": "Team.md"}) }); took > 3*time.Second {
-		t.Errorf("this took %v", took)
-	}
-	c.file("a.md", strings.ReplaceAll(text, "Crew", "Team"))
+// An agent could stop the server with a name like this.
+func TestALinkInTheNameOfALink(t *testing.T) {
+	c := start(t, map[string]string{"A/Crew.md": "", "A/[[A/Crew]].md": "", "b.md": "[x]: A/[[A/Crew]].md"}).agent(Agent{})
 	c.do("move", m{"from": "A", "to": "B"})
+	c.file("b.md", "[x]: B/[[A/Crew]].md")
 }

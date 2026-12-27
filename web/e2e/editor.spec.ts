@@ -762,6 +762,7 @@ test('going to a heading, while reading, while writing and with a finger', async
     await expect(page.getByRole('button', { name, pressed: true })).toBeVisible()
     await expect(page.locator('.row[aria-current]')).toBeFocused() // the log that was open is behind the list again
   }
+  await page.keyboard.press('?') // nobody reads what is behind the list
   await page.locator('.row', { hasText: 'Long' }).click()
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+End')

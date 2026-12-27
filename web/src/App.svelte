@@ -430,7 +430,7 @@
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (!at.closest('textarea, input, button:not(.row)')) {
       const writes = !app.reading && !app.shared // somebody who has clicked a log goes on in its text
-      if (event.key === '?' && !writes && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
+      if (event.key === '?' && !writes && (wide.current || app.show === 'page') && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
       else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)

@@ -1341,7 +1341,7 @@ async function slowly(harbor: Harbor) {
     utimesSync(join(harbor.notes, path), at, at)
   }
   for (let i = 0; i < 1200; i++) old(`Archive/note ${i}.md`, `text ${i}\n`, i + 10)
-  old('Archive/Old.md', 'the very last\n', 9000)
+  old('Archive/Old.md', 'the very last\n\n- [ ] Buy rope\n', 9000)
   old('Projects/Old.md', 'another one\n', 9001)
   old('Asked.md', '# Asked for\n\n![[Archive/Old]]\n', 9002)
   const asked: string[][] = []
@@ -1411,7 +1411,15 @@ test('on a new device, the note that is asked for comes first, then the newest',
   await newNote(page)
   await page.keyboard.type('a new one')
   await expect(status(page)).toHaveText('Saved on device')
+
+  // A task can be in what is still to come.
+  await command(page, 'x')
+  const tasks = page.getByRole('dialog', { name: 'Open tasks' })
+  await expect(tasks.locator('p')).toHaveText('Some notes are not here yet.')
   give(99)
+  await expect(tasks.getByRole('checkbox', { name: 'Buy rope' })).toBeVisible()
+  await expect(tasks.locator('p')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(footer(page)).toHaveText('Synced')
   await expect(field(page)).toHaveValue('a new one')
   expect(harbor.read('Projects/Old.md')).toBe('another one [[Archive/Old]]\n')

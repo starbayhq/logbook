@@ -606,7 +606,7 @@
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) (copy ? copyLink : goTo)(to) }} />
   {:else if panel === 'tasks'}
-    {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
+    {#key app.complete}{#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}{/key}
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />

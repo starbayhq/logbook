@@ -50,8 +50,9 @@
           <button {id} onclick={() => open(group, at)}>{@html html}</button>
         </div>
       {/each}
-    {:else}{#if done}<p>There are no open tasks.</p>{/if}{/each}
-    {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}{/if}
+    {:else}{#if done && app.complete}<p>There are no open tasks.</p>{/if}{/each}
+    {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}
+    {:else if !app.complete}<p>Some notes are not here yet.</p>{/if}
   </div>
   {@render children()}
 </dialog>

@@ -92,7 +92,7 @@ func (d *desk) first() string {
 		return ""
 	}
 	file.Close()
-	return ` Before you search, read "` + forAgents + `" and follow it. The owner wrote it for all agents, and no agent can change it.`
+	return ` Before you search, read "` + forAgents + `" unless you have its words already, and follow it. Only the owner can change it.`
 }
 
 // A pin starts a line, perhaps in a list. links sees [[ or ]( at this point.
@@ -206,6 +206,7 @@ type desk struct {
 	pictures int   // how many of them are one
 	room     int64 // for more of them
 	noPDF    bool  // its client cannot take one
+	anew     bool  // its client asks for the instructions in every conversation
 	address  string
 	lead     func(from string) func(name string) string // what leads gives
 	named    map[string]int                             // how many notes and files have this name
@@ -241,10 +242,15 @@ func (d *desk) instructions() string {
 		text += fmt.Sprintf(" You can use only: %q.", d.agent.Only) // in quotes, because another agent may have named them
 	}
 	text += " Search first, then read what you need."
-	if d.agent.ReadOnly {
-		return text
+	if !d.agent.ReadOnly {
+		text += " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions and link [[related notes]]."
 	}
-	return text + " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions and link [[related notes]]."
+	// Small models often forget to read it. Claude Code cuts this after 4096 letters. A client that asks
+	// only once would keep words that the owner has changed since.
+	if note, err := d.open(forAgents); d.anew && err == nil && len(note.Text) <= 3000 {
+		text += "\n\n" + forAgents + " says:\n\n" + note.Text
+	}
+	return text
 }
 
 // may says if the agent may use a path. A deleted note counts as being where

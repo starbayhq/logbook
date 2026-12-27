@@ -325,9 +325,10 @@ wants to replace or delete it and has an older version, Logbook says no.
 
 One note can tell all agents what they should know: who you are, where things are and where
 new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on
-every agent is told to read it before it searches. This also goes for an agent that is
-limited to some folders, so leave out what it should not know. None of them can change, move
-or delete it, or one could give orders to all others. The notes it links to are not
+every agent is told to read it before it searches. Claude Code and Codex have its words from
+the start of each conversation, if they are not over 3 KB. This also goes for an agent that
+is limited to some folders, so leave out what it should not know. None of them can change,
+move or delete it, or one could give orders to all others. The notes it links to are not
 protected like that. A link there needs the whole path, as Logbook writes it after `[[`, or
 an agent could make a nearer note with the same name. Agents follow what is in there, so
 paste nothing that you have not read. It is an ordinary note called `For my agents`, outside

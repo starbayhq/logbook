@@ -780,10 +780,10 @@ func TestAgentRestoresOnlyIntoItsFolders(t *testing.T) {
 func TestTheNoteForAllAgents(t *testing.T) {
 	f := start(t, map[string]string{"Projects/a.md": "a\n", "trash/For my agents.md": "old\n"})
 	both := []*client{f.agent(Agent{Name: "all"}), f.agent(Agent{Name: "some", Only: []string{"Projects"}})}
-	told := func(c *client) int {
+	told := func(c *client, program string) (times int, instructions string) {
 		_, list := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, nil)
-		_, hello := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, nil)
-		return strings.Count(fmt.Sprint(list, hello), `Before you search, read "For my agents.md" and follow it.`)
+		_, hello := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, map[string]string{"User-Agent": program + "/2.1.358 (cli)"})
+		return strings.Count(fmt.Sprint(list, hello), `Before you search, read "For my agents.md"`), hello["result"].(m)["instructions"].(string)
 	}
 	unchanged := func(tool string, in m) {
 		t.Helper()
@@ -795,8 +795,8 @@ func TestTheNoteForAllAgents(t *testing.T) {
 		}
 	}
 	for _, c := range both {
-		if n := told(c); n != 0 {
-			t.Error("told of a note that is not there", n, "times")
+		if n, text := told(c, "claude-code"); n != 0 || strings.Contains(text, "says") {
+			t.Error("told of a note that is not there", n, "times:", text)
 		}
 	}
 	for _, p := range []string{"For my agents.md", "for my AGENTS.md", "For\u200b my agents\ufe0f.md", "For my agents.md/x.md"} {
@@ -808,9 +808,12 @@ func TestTheNoteForAllAgents(t *testing.T) {
 
 	os.WriteFile(filepath.Join(f.dir, "For my agents.md"), []byte("Call me Ada.\n"), 0o644)
 	os.Link(filepath.Join(f.dir, "For my agents.md"), filepath.Join(f.dir, "FORMYA~1.md")) // as on a disk with short names
-	for _, c := range both {
-		if n := told(c); n != 2 {
-			t.Error("told", n, "times")
+	for i, c := range both {
+		if n, text := told(c, []string{"claude-code", "codex-mcp-client"}[i]); n != 2 || !strings.HasSuffix(text, "says:\n\nCall me Ada.\n") {
+			t.Error("told", n, "times:", text)
+		}
+		if n, text := told(c, "node"); n != 2 || strings.Contains(text, "Ada") {
+			t.Error("a program that may ask only once is told", n, "times:", text)
 		}
 		text := c.do("read", m{"paths": []string{"For my agents.md"}})
 		if !strings.Contains(text, "Call me Ada.") {
@@ -824,6 +827,11 @@ func TestTheNoteForAllAgents(t *testing.T) {
 		unchanged("trash", m{"path": p})
 	}
 	both[0].file("For my agents.md", "Call me Ada.\n")
+
+	os.WriteFile(filepath.Join(f.dir, "For my agents.md"), []byte(strings.Repeat("Ada. ", 601)), 0o644) // Claude Code would cut that
+	if n, text := told(both[0], "claude-code"); n != 2 || strings.Contains(text, "Ada.") {
+		t.Error("told", n, "times:", text)
+	}
 }
 
 // Some clients put the instructions beside those of the owner, and another agent can name the folder.

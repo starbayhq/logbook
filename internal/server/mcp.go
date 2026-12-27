@@ -148,6 +148,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	d := &desk{Server: s, agent: *agent, room: maxPictures, address: address(r)}
 	// Codex gives its model the letters of a PDF's base64, as many as fit.
 	d.noPDF = strings.HasPrefix(r.Header.Get("User-Agent"), "codex-mcp-client/")
+	d.anew = d.noPDF || strings.HasPrefix(r.Header.Get("User-Agent"), "claude-code/")
 	result, problem := s.answer(d, &req)
 	if stateless && problem == nil {
 		result["resultType"] = "complete"

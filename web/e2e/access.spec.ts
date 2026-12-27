@@ -80,7 +80,7 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
   await expect(both.locator('span').first()).toBeInViewport()
   await page.setViewportSize({ width: 1000, height: 700 })
   if (safari) await both.focus() // there Tab may skip buttons
-  else for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+  else await page.keyboard.press('Tab')
   await expect(both).toBeFocused()
   await page.keyboard.press('PageDown')
   await expect.poll(() => both.evaluate(node => node.scrollTop)).toBeGreaterThan(100)
@@ -99,8 +99,14 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await review(harbor, page)
-  const mine = page.getByRole('button', { name: 'Keep only mine' }), before = await mine.boundingBox()
-  await page.getByRole('button', { name: 'Show what differs' }).tap()
+  const mine = page.getByRole('button', { name: 'Keep only mine' }), show = page.getByRole('button', { name: 'Show what differs' })
+  await page.setViewportSize({ width: 760, height: 393 })
+  const { x, y } = (await show.boundingBox())!
+  for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + 9, y + 9) // and the second one drops nothing
+  await page.getByRole('button', { name: 'Hide what differs' }).tap()
+  await page.setViewportSize({ width: 393, height: 760 })
+  const before = await mine.boundingBox()
+  await show.tap()
   expect(await mine.boundingBox()).toEqual(before)
   await expect(page.locator('.tools')).toBeHidden() // it has all the room, until the owner goes on in the note
   await field(page).focus()

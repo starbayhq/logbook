@@ -30,9 +30,10 @@
     <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your changes do not sync until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
     <div class="actions">
       <button class="button main" onclick={() => choose('both')}>Keep both</button>
-      {#if !app.quick}<button class="button" bind:this={compare} aria-expanded={open} onclick={() => { open = !open; compare!.focus() }}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
       <button class="button" onclick={() => choose('mine')}>Keep only mine</button>
       <button class="button" onclick={() => choose('theirs')}>Keep only the other</button>
+      <!-- The last one, as what is below it can come under the finger that taps twice. -->
+      {#if !app.quick}<button class="button" bind:this={compare} aria-expanded={open} onclick={() => { open = !open; compare!.focus() }}>{open ? 'Hide' : 'Show'} what differs</button>{/if}
     </div>
     {#if open}
       <p class="date">Changed {fullDate(other.modified)}.<br>− Your version · + The other one</p>

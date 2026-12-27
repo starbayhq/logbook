@@ -1315,10 +1315,10 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
   const laptop = await harbor.device()
   const page = await laptop.signIn()
-  await command(page, 'x')
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })
   const task = dialog.getByRole('checkbox', { name: 'Call Sam' })
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+  const open = async () => { await command(page, 'x'); await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused() }
+  await open()
   await page.keyboard.press('Tab')
   await expect(task).toBeFocused()
   await page.keyboard.press('Space')
@@ -1334,7 +1334,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
     const box = page.locator('article').getByRole('checkbox', { name })
     await expect(box).toBeInViewport()
     await expect(box).toBeFocused()
-    await command(page, 'x')
+    await open()
   }
   expect(laptop.problems).toEqual([])
 })

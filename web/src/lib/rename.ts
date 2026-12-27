@@ -84,7 +84,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
     const target = angle ? url.slice(1, -1) : url
-    const next = NOTE_LINK.test(target) || FILE_LINK.test(target) ? change(target, true, now) : target
+    const next = target.length < 5000 && (NOTE_LINK.test(target) || FILE_LINK.test(target)) ? change(target, true, now) : target // or it can take minutes
     if (next === target) return all
     const [name, part] = cut(next)
     return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)

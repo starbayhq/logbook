@@ -155,6 +155,7 @@ export function compare(mine: string, other: string): Line[] {
   const left = { pairs: MOST }
   const steps = way(mine.split('\n'), other.split('\n'), left)
   const out: Line[] = []
+  let extra = SHOWN // bound the work even if none of the lines go together
   for (let i = 0; i < steps.length;) {
     const run = (kind: Kind) => {
       const from = i
@@ -175,7 +176,6 @@ export function compare(mine: string, other: string): Line[] {
     // side, skipping only as many lines on the other as there are extra.
     const more = gone.length > come.length
     const [few, many] = more ? [come, gone] : [gone, come]
-    let extra = SHOWN // bound the work even if none of the lines go together
     for (let a = 0, b = 0; a < Math.min(few.length, SHOWN); a++, b++) {
       const end = Math.min(a + many.length - few.length, SHOWN - 1)
       for (let at = b; at <= end && (at === b || extra-- > 0); at++) {

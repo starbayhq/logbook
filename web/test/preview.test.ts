@@ -182,7 +182,7 @@ test('a note cannot stop the app', () => {
   // Short texts for more work or a longer page than any browser can take.
   const long = 'https://a.example/' + 'b'.repeat(200_000)
   for (const text of ['`'.repeat(160_000) + ' a`', '|a'.repeat(1200) + '|\n' + '|-'.repeat(1200) + '|\n' + '|\n'.repeat(1200), '-\n'.repeat(400_000), '#a '.repeat(200_000),
-    'https://a.example/' + 'b/'.repeat(400_000), `[x]: ${long}\n\n` + '[x] ![x] '.repeat(5000), '![[Crew]]\n\n'.repeat(5000), Array.from({ length: 60_000 }, (_, i) => `^[${i}] `).join('')]) {
+    'https://a.example/' + 'b/'.repeat(400_000), `[x]: ${long}\n\n` + '[x] ![x] '.repeat(5000), '![[Crew]]\n\n'.repeat(5000), Array.from({ length: 60_000 }, (_, i) => `^[${i}] `).join(''), '> [!' + 'a'.repeat(100_000)]) {
     const start = process.cpuUsage()
     const html = show(text)
     assert.ok(process.cpuUsage(start).user < 5_000_000, text.slice(0, 9))
@@ -201,6 +201,6 @@ test('open tasks follow pins, then the latest notes, with each box in its own pl
     ['> 1. [ ] Call **Sam**', 'Call <strong>Sam</strong>'], ['- [ ] See [[Port|the pier]]', 'See <span>the pier</span>'],
   ])
   const table = '|a|b|c|d|\n|-|-|-|-|\n' + '|1|2|3|4|\n'.repeat(18_000) // it is shown, with what comes after it
-  const [big, cut] = openTasks([newNote('b', 'B.md', table + '\n- [ ] Sort **it**', 2), newNote('c', 'C.md', '%%\n- [ ] no\n%%\n\n    - [ ] no\n\n- [ ] a\n' + '- b\n'.repeat(120_000) + '- [x] no\n- [ ] Not <b>', 1)], [])
-  assert.deepEqual([big, cut].map(({ rows }) => rows.map(({ html }) => html)), [['Sort <strong>it</strong>'], ['a', 'Not &lt;b&gt;']])
+  const [big, cut] = openTasks([newNote('b', 'B.md', table + `\n- [ ] Sort **it**\n- [ ] ${'m'.repeat(20_000)}`, 2), newNote('c', 'C.md', '%%\n- [ ] no\n%%\n\n    - [ ] no\n\n- [ ] a\n' + '- b\n'.repeat(120_000) + '- [x] no\n- [ ] Not <b>', 1)], [])
+  assert.deepEqual([big, cut].map(({ rows }) => rows.map(({ html }) => html)), [['Sort <strong>it</strong>', 'm'.repeat(2000)], ['a', 'Not &lt;b&gt;']])
 })

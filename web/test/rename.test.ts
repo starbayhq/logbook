@@ -235,6 +235,7 @@ test('nobody can hold the app up with backticks, or with links to notes that hav
   assert.equal(changeLinks(line + lines + ' [[a]]', () => 'b'), line + lines + ' [[b]]')
   const same = Array.from({ length: 5000 }, (_, i) => ({ path: `F${i}/x/a.md` })), links = '[[x/a]]\n'.repeat(20_000)
   assert.equal(leadsTo('F1/x/a.md', same)(links, 'b.md'), false)
+  assert.equal(leadsTo('a.md', [{ path: 'a.md' }])(`[x](<${'a.md#'.repeat(80_000)}\u2028b>) [[a]]`, 'b.md'), true)
   assert.equal(relinker(same, 'F1/x/a.md', 'F1/c.md')(links, 'b.md'), links)
   const plans = Array.from({ length: 1000 }, (_, i) => ({ path: `F${i}/Work/Plan.md` })), index = plans.map(({ path }) => `[x](./${path})`).join('\n') // this is no attack
   assert.equal(leadsTo('F999/Work/Plan.md', plans)(index, 'b.md'), true)

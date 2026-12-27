@@ -61,7 +61,7 @@ const INLINE_FOOTNOTE = /^\^\[((?:\[+[^[\]]*\]+|[^[\]])+)\]/
 /** The text of a footnote goes on in the lines that are indented. */
 const FOOTNOTE_TEXT = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n(?:[ \t]*\n)*(?: {2,}|\t).*)*)(?:\n|$)/
 const BLOCK_MARK = /(?:^|\s)\^[\w-]+\s*$/
-const CALLOUT = /^\[!([^\]|\n]+)[^\]\n]*\]([-+]?)[ \t]*/
+const CALLOUT = /^\[!([^\]|\n]+)(?:\|[^\]\n]*)?\]([-+]?)[ \t]*/
 
 // Where the text before one of these ends. Both stop at the end of the line or
 // the paragraph, and in a long line at a space, so that a long note is not
@@ -81,10 +81,10 @@ const TONES: [string, RegExp][] = [
   ['danger', /^(?:danger|error|bug|failure|fail|missing)$/],
 ]
 
-const isHeading = (text: string, target: string) => letters(text) === letters(target.slice(target.lastIndexOf('#') + 1))
+const isHeading = (target: string, wanted = letters(target.slice(target.lastIndexOf('#') + 1))) => (text: string) => letters(text) === wanted
 
-export const heading = (page: Element, target: string) =>
-  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && isHeading(one.textContent, target))
+export const heading = (page: Element, target: string, is = isHeading(target)) =>
+  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && is(one.textContent))
 
 /** Something that marked does not know: how it looks, and what it becomes. */
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
@@ -187,7 +187,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         inLink = false
         if ((added += href.length) > MOST) return inner
         if (WEB.test(href)) return web(href, inner)
-        if (/^(?:[^:]+\.(?:md|markdown))?(?:#.+)?$/i.test(href)) return note(decoded(href), inner)
+        if (/^(?:[^:]+\.(?:md|markdown))?(?:#[^]+)?$/i.test(href)) return note(decoded(href), inner)
         const found = local(href)
         return found ? file(found[0], found[1], inner) : inner
       },
@@ -228,7 +228,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       extra('embed', 'block', EMBED, ([, target, label]) => {
         const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
         const inner = found ? around.text(found) : ''
-        added += inner.length + 10_000
+        added += 4 * inner.length + 10_000 // the browser has to lay it out too
         if (!found || added > MOST) return `<p>${wiki('!', target, label)}</p>`
         return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
           read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')).replace(PLACE, '\ufffd') + '</section>'
@@ -249,7 +249,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       }
     })
     if (section) {
-      const from = tokens.findIndex(one => one.type === 'heading' && isHeading(one.text, section))
+      const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && is(one.text))
       tokens = from < 0 ? [] : tokens.slice(from)
       const end = tokens.findIndex((one, i) => i > 0 && one.type === 'heading' && one.depth <= (tokens[0] as Tokens.Heading).depth)
       if (end > 0) tokens.length = end
@@ -313,7 +313,7 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
     if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
     const text = textOf(note), page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
     const rows = Array.from(page.matchAll(/(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm), ([, at, words]) => ({
-      at: Number(at), box: text.indexOf('[', Number(at)) + 1, html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim() || 'Untitled task',
+      at: Number(at), box: text.indexOf('[', Number(at)) + 1, html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim().slice(0, 2000) || 'Untitled task',
     }))
     yield { note, text, rows }
   }

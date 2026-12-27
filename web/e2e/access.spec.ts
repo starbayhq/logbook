@@ -434,6 +434,7 @@ const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new P
   new MutationObserver((_, seen) => {
     seen.disconnect()
     resolve(document.querySelector('article')!.textContent!)
+    document.querySelector<HTMLInputElement>('article input')!.click() // a box of the note before, too late for that one
     history.replaceState(state, '', pathname)
     dispatchEvent(new PopStateEvent('popstate', { state }))
   }).observe(document.querySelector('main > header')!, { subtree: true, childList: true, characterData: true })
@@ -477,6 +478,7 @@ test('Back before the next note is drawn shows the note that it leads to', async
   await page.waitForTimeout(300)
   expect(await article.evaluate(node => node.scrollTop)).toBe(top)
   await expect(last).toBeInViewport()
+  expect(harbor.read('Crew.md')).toBe('- [ ] Row\n- [ ] Sing\n')
   expect(laptop.problems).toEqual([])
 })
 

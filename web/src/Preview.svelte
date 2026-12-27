@@ -318,7 +318,7 @@
       void copy(target.nextElementSibling!)
     } else if (target instanceof HTMLInputElement) {
       // The box is ticked already, so the page stays as it is, with its open callouts and PDFs.
-      if (!app.tick(Number(target.dataset.at))) return event.preventDefault()
+      if (shown.id !== note.id || shown.text !== text /* the next one is not drawn yet */ || !app.tick(Number(target.dataset.at))) return event.preventDefault()
       shown.text = text
       if (event.detail) page.focus({ preventScroll: true }) // after a click the keys are for the page again
     }

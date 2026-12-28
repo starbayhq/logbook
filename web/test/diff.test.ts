@@ -98,7 +98,9 @@ test('two changes of one text', () => {
     // A new heading comes between, or new words above a list. Or an equal line comes as well.
     ['A:\n- a\nB:\n- a', 'A:\n- a\nB:\n- a\n- mine', '## B\n- a\n## A\n### Theirs\n- a', null], ['a\n- b\n- b', 'a\nmine\n- b\n- b', 'a\n- b\n- b\n- theirs', 'a\nmine\n- b\n- b\n- theirs'], ['# T\n- c\n## B\n- a', '# T\n- c\n## B\n- a\n- mine', '# T\n- c\n- d\n## B\n- a\n## C\n- a', null],
     ['# L\n## A x\na\n- b\n- b\n## B\na', '# L\n## A\na\n- b\n- b\n## B\na', '# L\na\n- b\n- b\n## A x\n## B\na', '# L\na\n- b\n- b\n## A\n## B\na'],
-    // A new name for a heading, with an empty line or a title of its own below it, is still the same one. But not if somebody else has or had it.
+    // A new name for a heading, with an empty line or a title of its own below it, is still the same one. But not if somebody else has or had it, or if the old
+    // name is somewhere else.
+    ...['- B\n  - y\n\n- A\n  - x', 'B:\n- y\n\nA D:\n- x'].map(theirs => ['A (May):\n- x\n\nB:\n- y', 'A (May):\n- x\n- mine\n\nB:\n- y', `# C\n\n${theirs}`, null] as const), ['## 1\n- a', '## 1\n- a\n- mine', '## 2\n- a', '## 2\n- a\n- mine'],
     ['## to buy\n- a', '## to buy\n- a\n- mine', '## To buy\n\n- a', '## To buy\n\n- a\n- mine'], ...['# First day', '# Mo\n## Theirs'].map(theirs => ['# Mo\n- [ ] a\n# Tu\n- [ ] a', '# Mo\n- [x] a\n# Tu\n- [ ] a', `${theirs}\n- [ ] a\n# Tu\n- [ ] a`, `${theirs}\n- [x] a\n# Tu\n- [ ] a`] as const),
     ...[['**A**', '## A (3 May)'], ['## A (3 May)', '**A**'], ['a', 'theirs']].map(([a, theirs]) => [`${a}\n- a`, `${a}\n- a\n- mine`, `${theirs}\n- a`, `${theirs}\n- a\n- mine`] as const),
     ...[['**A**', '**B**', '## A (3 May)', '## B (3 May)'], ['## A (3 May)', '## B (3 May)', '**A**', '**B**'], ['## A', '## A B', '### A', '### A B']].map(([a, b, x, y]) => [`${a}\n- a\n\n${b}\n- b`, `${a}\n- a\n- mine\n\n${b}\n- b`, `${x}\n- a\n\n${y}\n- b`, `${x}\n- a\n- mine\n\n${y}\n- b`] as const),

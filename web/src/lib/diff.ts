@@ -315,7 +315,8 @@ export function merged(old: string, mine: string, theirs: string): string | null
     } else all.push(one)
   }
   // Each line gets a number, a new one its own. A heading or other words in the same place are still the same line if they are called alike.
-  // With another name they are if it is the only new one. With two, or if another one is called alike too, these can have changed places as well.
+  // With another name they are if it is the only new one and nobody is called like the old one. If not, or if another one is called alike too, they can
+  // have changed places as well.
   const deep = depths(lines), olds = [...new Set([...a.values(), ...b.values()].flatMap(one => lines.slice(one.from, one.to)).map(called))], times = new Map<string, number>()
   /** How many of the lines that went or say something else now could be this one. */
   const was = (name: string) => times.get(name) ?? times.set(name, olds.length > 1000 ? 2 : olds.filter(one => alike(one, name)).length).get(name)!
@@ -333,7 +334,9 @@ export function merged(old: string, mine: string, theirs: string): string | null
         return number++
       })
     }
-    if (other && names === 1 && !was(called(other[0].lines[other[1]]))) other[0].numbers[other[1]] = other[2]
+    if (!other || names !== 1) continue
+    const [one, i, at] = other, split = (line: string) => (bare(line) ?? called(line)).split(' '), old = new Set(split(lines[at]))
+    if (!was(called(one.lines[i])) && ![...parts.values()].some(({ lines }) => lines.some(line => split(line).every(word => old.has(word))))) one.numbers[i] = at
   }
   /** The text with these changes, and where each line is: below which one, right after which one, and at which place. */
   const write = (parts: Iterable<Part>) => {

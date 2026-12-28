@@ -231,6 +231,8 @@ test('a picture is added without a connection, and the app is closed', async ({ 
   expect(second.problems).toEqual([])
 })
 
+/** How many pictures and PDFs are on this device. */
+const kept = (page: Page) => page.evaluate(async () => (await (await caches.open('logbook-files')).keys()).length)
 const loads = (page: Page, src: string) => page.evaluate(src => new Promise<boolean>(resolve => {
   const picture = new Image()
   picture.onload = () => resolve(true)
@@ -269,6 +271,22 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   await expect(picture).toHaveAttribute('src', /^\/api\/file/)
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(8)
   await expect.poll(() => loads(page, blob!)).toBe(false) // the memory is free again
+  // The picture and the drawing stay on this device, as the server would send them.
+  await expect.poll(() => kept(page)).toBeGreaterThan(1)
+  harbor.cut()
+  await page.reload()
+  await expect(field(page)).toHaveValue(/png/)
+  await page.keyboard.press('Control+e')
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(8)
+  const alone = await laptop.context.newPage()
+  await alone.goto((await page.locator('article img').nth(1).getAttribute('src'))!)
+  await expect(alone.locator('svg')).toHaveCount(1)
+  expect(await alone.title()).not.toBe('hacked')
+  await page.getByRole('button', { name: 'Settings' }).first().click()
+  await page.getByRole('button', { name: 'Sign out…' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(page.getByLabel('Access key')).toBeVisible()
+  expect(await kept(page)).toBe(0)
   expect(laptop.problems).toEqual([])
 })
 
@@ -332,12 +350,21 @@ test('a slow or refused file holds nothing up', async ({ harbor }) => {
 test('there is no room for a file', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   await page.keyboard.type('before')
-  await page.evaluate(() => { IDBObjectStore.prototype.add = () => { throw new DOMException('No room', 'QuotaExceededError') } })
+  await page.evaluate(() => {
+    const { add } = IDBObjectStore.prototype
+    let left = 2
+    IDBObjectStore.prototype.add = function (...all) { if (left-- > 0) throw new DOMException('No room', 'QuotaExceededError'); return add.apply(this, all) }
+  })
   await drop(page, { name: 'big.zip', type: '', text: 'x' })
   await expect(page.getByText('This device has no room for big.zip, so it was not added.')).toBeVisible()
   await expect(field(page)).toHaveValue('before')
   await expect(waiting(page)).toHaveText('Synced')
   expect(assets(harbor)).toEqual([])
+  // The pictures that stayed here go first. The server has them too.
+  await page.evaluate(async () => { await (await caches.open('logbook-files')).put('/x', new Response('x')) })
+  await drop(page, { name: 'small.zip', type: '', text: 'x' })
+  await expect(field(page)).toHaveValue(/^before\n\[\[small-\w{4}\.zip\]\]/)
+  expect(await kept(page)).toBe(0)
 })
 
 for (const words of ['newer\n', '']) test('another note is opened before the file ' + (words ? 'is stored' : 'on a blank page is stored'), async ({ harbor }) => {

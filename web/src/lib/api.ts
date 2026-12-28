@@ -27,8 +27,8 @@ function session(): { secret?: string; files?: string } {
   try { return JSON.parse(localStorage.getItem(SESSION)!) ?? {} } catch { return {} } // damaged: sign in again
 }
 
-/** Where the browser gets the file that the note at from names. */
-export const fileAddress = (name: string, from: string) => (session().files ?? '/api/file/none') + '?' + new URLSearchParams({ name, from })
+/** Where the browser gets the file that the note at from names. Only the folder of that note counts. */
+export const fileAddress = (name: string, from: string) => (session().files ?? '/api/file/none') + '?' + new URLSearchParams({ name, from: from.slice(0, from.lastIndexOf('/') + 1) })
 
 /** The address of a file that is only on this device. Just a picture that cannot run
  *  anything keeps its type. Everything else can only be downloaded. */

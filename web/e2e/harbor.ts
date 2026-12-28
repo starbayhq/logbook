@@ -56,8 +56,11 @@ export class Harbor {
           back.on('end', () => {
             if (lose) return void ask.socket.destroy()
             let data = Buffer.concat(parts)
-            if (/javascript|html/.test(back.headers['content-type'] ?? '')) data = Buffer.from(this.rewrite(ask.url!, data.toString()))
-            const { 'content-length': _length, 'transfer-encoding': _encoding, ...headers } = back.headers
+            const { 'transfer-encoding': _encoding, ...headers } = back.headers
+            if (/javascript|html/.test(headers['content-type'] ?? '')) {
+              data = Buffer.from(this.rewrite(ask.url!, data.toString()))
+              delete headers['content-length']
+            }
             // With this, WebKit sometimes never opens a page: https://bugs.webkit.org/show_bug.cgi?id=327297
             if (safari) delete headers['cross-origin-opener-policy']
             answer.writeHead(back.statusCode!, headers).end(data)

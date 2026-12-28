@@ -367,10 +367,11 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   the last words, **Not saved** is above the note. Keep the window open then, and save
   a copy with **Download**.
 
-Pictures, PDFs and other files stay on the server, so a device shows them only
-while it is connected. Signing out also clears the pictures that the browser kept.
+A picture or PDF that a device has shown or added stays on it as well, the newest 500 MB
+of them, so you see it without a connection too. On a full device they make room for your
+words. Other files need a connection. Signing out clears them all.
 
-**Settings > Files** lists them, the largest first, each with a note that uses it.
+**Settings > Files** lists all files, the largest first, each with a note that uses it.
 In a long list, type words from the file name or its folder to find a file.
 It can show only those that no note uses, and move a file to the trash. A file
 that a note links to counts as used, also in code or in a comment. One that only a
@@ -585,10 +586,10 @@ or JotDown.
 **Back up the notes and the state folder.** Sync is not a backup: a mistake
 reaches every device too.
 
-Notes on a device are not encrypted by Logbook. Use a screen lock and an
-encrypted disk. Sign out in Settings to remove them from a device.
-Without a connection, the session and the pictures that the browser kept end
-the next time Logbook reaches the server. The browser's own history still has
+Notes, pictures and PDFs on a device are not encrypted by Logbook. Use a screen lock and
+an encrypted disk. Sign out in Settings to remove them from a device.
+Without a connection, the session ends the next time Logbook reaches the server, and
+so do pictures that the browser kept by itself. The browser's own history still has
 the names of notes you opened, and downloads stay where they are.
 
 Logbook asks for the access key on its sign-in page and when you add an agent or a

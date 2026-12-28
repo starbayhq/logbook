@@ -9,7 +9,7 @@ Done and tested on made-up notes: the server, sign-in, the editor, preview, the
 calculator, all open tasks in one place, names to choose from after `[[`,
 going to a heading, the notes that a note is linked from, search, entries, folders,
 making, copying, renaming and moving notes, pinned notes, trash, the history of a note, the
-offline app, sync that asks only for what changed, changes from elsewhere that appear at once,
+offline app, also with pictures and PDFs, sync that asks only for what changed, changes from elsewhere that appear at once,
 putting two changes of one note together, or showing the words that differ and
 asking, pictures, PDFs and other files, a list of them that shows which
 ones no note uses, passkeys, saving pages from the browser and from Android's
@@ -31,7 +31,6 @@ Still to do:
 
 - Currency rates in the calculator. They need a request to another service, so
   they stay off until there is a good way to ask.
-- Keeping pictures and PDFs on the device, for when there is no connection.
 - Search on the server for very large folders.
 - Working together with the rest of Starbay.
 

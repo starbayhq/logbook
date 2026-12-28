@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
+import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
@@ -439,6 +439,7 @@ export class Sync {
           if (!file) break
           try {
             await sendFile(store.server.vault!, file.name, file.data)
+            navigator.serviceWorker?.controller?.postMessage({ added: fileAddress('assets/' + file.name, ''), data: file.data }) // it stays here for when there is no connection
             await store.forgetFile(file.name)
             this.#fileFailures = 0
           } catch (error) {

@@ -5,6 +5,17 @@ export const ask = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, rejec
   request.onerror = () => reject(request.error)
 })
 
+/** Lets go of the pictures and PDFs that sw.js keeps here, and says if there were any. The server has them too. One by
+ *  one, as Chrome frees the room of all together only once sw.js has let go of them too. */
+async function forgetPictures(): Promise<boolean> {
+  try {
+    const files = await caches.open('logbook-files'), all = await files.keys()
+    for (const one of all) await files.delete(one)
+    await caches.delete('logbook-files') // so one that is still on its way goes nowhere
+    return all.length > 0
+  } catch { return false } // without https there are none
+}
+
 export class Db {
   /** A newer Logbook in another window needs this one to let go. */
   onstale = () => {}
@@ -49,9 +60,18 @@ export class Db {
     return this.#run(['files'], mode, tx => work(tx.objectStore('files')))
   }
 
+  async #run<T>(...all: [tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>]): Promise<T> {
+    try {
+      return await this.#once(...all)
+    } catch (error) {
+      if ((error as Error).name !== 'QuotaExceededError' || !await forgetPictures()) throw error
+      return this.#once(...all) // what the owner writes and adds needs the room more
+    }
+  }
+
   /** Runs work in one transaction. Once this returns, a change is on the disk
    *  and not only on its way there. */
-  async #run<T>(tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  async #once<T>(tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     let tx: IDBTransaction
     const begin = async () => (await this.#connect()).transaction(tables, mode, { durability: mode === 'readwrite' ? 'strict' : 'default' })
     try {
@@ -82,8 +102,10 @@ export class Db {
     const empty = this.#run(['notes', 'device', 'files'], 'readwrite', async tx => { for (const name of tx.objectStoreNames) tx.objectStore(name).clear() })
     this.#erased = true
     await empty.catch(() => {})
+    await forgetPictures()
     if (this.#open) (await this.#open).close()
     this.#open = null
     await ask(indexedDB.deleteDatabase('logbook'))
+    await forgetPictures() // one can have come meanwhile
   }
 }

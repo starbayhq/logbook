@@ -1,8 +1,10 @@
-// Keeps the app itself on the device, so that it starts without a connection.
-// Notes are never in here. They are in the browser's database, which only the
-// app reads and writes.
+// Keeps the app itself on the device, so that it starts without a connection,
+// and pictures and PDFs. Notes are never in here. They are in the browser's
+// database, which only the app reads and writes.
 const CACHE = 'logbook-__VERSION__'
 const FILES = __FILES__
+/** Pictures and PDFs that this device has shown or added. Signing out removes it. */
+const SHOWN = 'logbook-files'
 
 // Safari's engine sometimes cannot read this for a moment. The server has the same files.
 const kept = name => caches.open(CACHE).then(cache => cache.match(name)).catch(() => undefined)
@@ -14,7 +16,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name.startsWith('logbook-') && name !== CACHE) await caches.delete(name)
+    for (const name of await caches.keys()) if (name.startsWith('logbook-') && name !== CACHE && name !== SHOWN) await caches.delete(name)
     await self.clients.claim()
   })())
 })
@@ -25,6 +27,7 @@ const sent = new Map()
 // A new version waits until the owner asks for it or every window is closed.
 self.addEventListener('message', event => {
   if (event.data === 'use-now') self.skipWaiting()
+  if (event.data.added) event.waitUntil(add(event.data))
   if (event.data !== 'files') return
   event.source.postMessage(sent.get(event.source.id) ?? [])
   sent.delete(event.source.id)
@@ -35,8 +38,9 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url)
   if (url.origin !== location.origin) return
   // Safari reloads a page that came by POST in the same way, also at the address it has since.
-  if (request.method !== 'GET' && request.mode !== 'navigate') return
+  if (request.method !== 'GET' && request.method !== 'HEAD' && request.mode !== 'navigate') return
   if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request, event.resultingClientId))
+  if (url.pathname.startsWith('/api/file/') && /\.(?:avif|gif|jpe?g|pdf|png|svg|webp)$/i.test(url.searchParams.get('name'))) return event.respondWith(file(event, url).catch(() => fetch(request)))
   if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
   const name = request.mode === 'navigate' && !FILES.includes(url.pathname) ? '/index.html' : url.pathname
   event.respondWith(kept(name).then(file => file ?? fetch(request)))
@@ -54,4 +58,58 @@ async function shared(request, id) {
   headers.delete('Content-Encoding')
   headers.delete('Content-Length')
   return new Response(`${await page.text()}<meta name="shared" content="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`, { headers })
+}
+
+/** Where a file is kept here: at the address that asked for it, and one that was added on this device by its name. */
+const places = ({ href, searchParams }) => [href, `${href.split('?')[0]}?added=${encodeURIComponent(searchParams.get('name').split('/').at(-1))}`]
+
+// The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
+// second, it is the one from this device. A new one that comes later than that is there the next time.
+async function file(event, url) {
+  const { method } = event.request, files = await caches.open(SHOWN), [asked, added] = places(url)
+  const own = await files.match(asked) ?? await files.match(added)
+  const answer = fetch(asked, { method, cache: 'no-store', headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
+    if (answer.ok && method === 'GET') {
+      const id = event.resultingClientId, copy = answer.clone()
+      event.waitUntil(keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy))
+    }
+    if (answer.status === 404) event.waitUntil(Promise.all([asked, added].map(one => files.delete(one))))
+    return own && (answer.status === 304 || answer.status >= 500) ? own : answer // a gateway can answer for a server that is down
+  }, () => own ?? Response.error())
+  event.waitUntil(answer)
+  return own ? Promise.race([answer, new Promise(resolve => setTimeout(resolve, 1000, own))]) : answer // a bad connection can take minutes to say no
+}
+
+/** As long as the frame or window that wants the file is there. A PDF that somebody left would hold up the next one. */
+function whileOpen(id) {
+  let seen
+  return new TransformStream({ async transform(part, to) {
+    const here = await clients.get(id)
+    seen ??= here
+    if (seen && !here) to.error()
+    else to.enqueue(part)
+  } })
+}
+
+/** What this device has just sent, with what the server says about it, such as that a drawing may run nothing. */
+async function add({ added, data }) {
+  const url = new URL(added, location), { ok, headers } = await fetch(url, { method: 'HEAD' })
+  if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(await caches.open(SHOWN), places(url)[1], new Response(data, { headers })) // another program can have put a new one there
+}
+
+let room = 0 // for how much, until the next look
+
+/** About the newest 500 MB of this session stay. This looks for the others when it starts, and after each 50 MB more. */
+async function keep(files, place, answer) {
+  try {
+    const size = Number(answer.headers.get('Content-Length'))
+    await files.put(place, answer)
+    if ((room -= size) > 0) return
+    room = 500e6
+    for (const one of (await files.keys()).reverse()) {
+      room -= (await files.match(one)).headers.get('Content-Length')
+      if (room < 0 || one.url.split('?')[0] !== place.split('?')[0]) await files.delete(one)
+    }
+    room = 50e6
+  } catch { /* the device is full, so it needs a connection the next time */ }
 }

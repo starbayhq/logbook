@@ -1,4 +1,4 @@
-import { utimesSync, writeFileSync } from 'node:fs'
+import { rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { command, expect, field, phone, test, wake } from './harbor.ts'
@@ -137,6 +137,22 @@ test('a picture that did not come is there once the connection is back', async (
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(page.locator('article img[data-name="pier.png"]')).toBeVisible()
   await expect(missing).toHaveText('never.png')
+  // What was shown once stays here, until it is gone on the server or the owner signs out.
+  const kept = () => page.evaluate(async () => (await (await caches.open('logbook-files')).keys()).length)
+  await expect.poll(kept).toBe(1)
+  harbor.before = path => path.startsWith('/api/file/') && new Promise(() => {}) // a bad line says nothing at all
+  await page.reload()
+  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  harbor.before = () => {}
+  harbor.cut()
+  await page.reload()
+  await expect(missing).toHaveText('never.png')
+  await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
+  harbor.wire = 'fine'
+  rmSync(join(harbor.notes, 'assets/pier.png'))
+  await page.reload()
+  await expect(missing).toHaveText(['pier.png', 'never.png'])
+  await expect.poll(kept).toBe(0)
   expect(laptop.problems).toEqual([])
 })
 

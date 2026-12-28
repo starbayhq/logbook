@@ -474,6 +474,11 @@ export class App {
   async #bring() {
     this.#brought = performance.now()
     await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
+    // A second window can then use what the first has just kept.
+    await navigator.locks.request('logbook.preload', () => this.#bringFiles())
+  }
+
+  async #bringFiles() {
     const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
     const metered = () => connection?.saveData || connection?.type === 'cellular'
     if (metered()) return

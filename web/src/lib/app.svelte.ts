@@ -461,7 +461,10 @@ export class App {
     this.#linked = undefined
     if (asked && !there) {
       if (!moved) this.goal = ''
-      const gone = () => { if (!this.toast?.act) this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`) } // Undo stays
+      const gone = () => {
+        const old = this.toast?.act && this.toast // its Undo stays
+        this.say(`${old ? old.text + ' ' : ''}There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`, old?.label, old?.act)
+      }
       if (isNote(asked)) gone()
       else void files().catch(() => []).then(all => {
         if (this.#blank || this.open !== (first?.id ?? null)) return // the owner went on meanwhile

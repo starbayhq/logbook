@@ -562,7 +562,7 @@
       <div class="scopes" role="group" aria-label="Which notes">
         <button aria-pressed={app.scope === 'log'} onclick={() => scope('log')}>Logs <span>{app.counts.log}</span></button>
         <button aria-pressed={app.scope === 'all'} onclick={() => scope('all')}>Notes <span>{app.counts.all}</span></button>
-        {#if app.query}<span class="found" role="status">{app.list.length} found{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)} {placeOf(app.result.note)}</span>{/if}</span>
+        {#if app.query}<span class="found" role="status">{app.elsewhere.length ? `${app.elsewhere.length} in Notes` : `${app.list.length} found`}{app.complete ? '' : ' so far'}{#if app.result}<span class="hidden">, {titleOf(app.result.note)} {placeOf(app.result.note)}</span>{/if}</span>
         {:else if app.scope === 'all'}
           {#if app.tree && !app.quick}<button class="icon" aria-label="New folder" title="New folder" onclick={() => name({ path: '', make: true })}><Icon name="folder" /></button>{/if}
           <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={order}><Icon name="clock" /></button>{/if}

@@ -381,7 +381,7 @@ export class App {
     this.rows = null
     const list = (this.scope === 'log' ? entries : all).sort((a, b) => b.modified - a.modified)
     this.list = isBlank(this.query) ? list : search(list, this.query)
-    if (!this.list.length && !this.elsewhere) this.close = closest(list, this.query)
+    if (!this.list.length && !this.elsewhere.length) this.close = closest(list, this.query)
   }
 
   #setFolders(open: string[]) {
@@ -852,12 +852,15 @@ export class App {
   }
 
   /** A miss in Logs may still have a match in Notes. */
-  elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) && search(this.#all(), this.query).length > 0)
+  elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) ? search(this.#all(), this.query) : [])
 
   /** Enter in the search: on to the note that was chosen with the arrow keys, or to the first
    *  one that was found. If there is none, or whoever asks wants it anew, the words become a new note. */
   found(anew = false) {
-    if (this.elsewhere) this.setScope('all')
+    if (this.elsewhere.length) {
+      this.setScope('all')
+      if (this.list.length !== 1) return // choose among the matches first
+    }
     const none = !this.list.length && (anew || !this.chosen)
     if (none && !this.complete) return
     if (none && !isBlank(this.query) && this.query.trim() !== '#') {

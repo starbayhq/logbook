@@ -82,8 +82,13 @@
       {:else if !app.complete}Getting your notes.
       {:else}<button class="link" onclick={() => app.create()}>Write your first {app.scope === 'log' ? 'entry' : 'note'}</button>. Logbook saves as you type.{/if}
     </p>
-    {#if searching && app.complete && !app.elsewhere && app.query.trim() !== '#'}<p class="empty">{app.chosen ? 'Enter to open, or ' : 'Press Enter to '}<button class="link" onclick={() => app.found(true)}>make it a new note</button>.</p>{/if}
-    {#if searching && app.scope === 'log'}<p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => app.setScope('all')}>Search all notes</button>{app.elsewhere ? ' or press Enter to open the first match.' : ''}</p>{/if}
+    {#if searching && app.complete && !app.elsewhere.length && app.query.trim() !== '#'}<p class="empty">{app.chosen ? 'Enter to open, or ' : 'Press Enter to '}<button class="link" onclick={() => app.found(true)}>make it a new note</button>.</p>{/if}
+    {#if searching && app.scope === 'log'}
+      {const matches = $derived(app.elsewhere.length)}
+      <p class="empty"><button class="link" onmousedown={event => event.preventDefault()} onclick={() => matches ? app.found() : app.setScope('all')}>
+        {matches === 1 ? `Open “${name(app.elsewhere[0]).title}”` : matches ? `Show ${matches} matches in all notes` : 'Search all notes'}
+      </button></p>
+    {/if}
   {/if}
   <ul class={{ excerpts: few }}>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}

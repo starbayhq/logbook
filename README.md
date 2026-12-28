@@ -27,8 +27,8 @@ with a key of its own.
   <img src="docs/pictures/note-day.webp" width="100%" alt="Logbook with a list of folders and notes on the left, and a note about a weekend on an island with tasks and a table.">
 </picture>
 
-Logbook is young and not finished, so keep a backup of your notes.
-[ROADMAP.md](ROADMAP.md) says what is missing, and the
+Keep a [backup](docs/server.md#back-up) of your notes. Nobody from outside has
+reviewed the security yet. [ROADMAP.md](ROADMAP.md) says what is missing, and the
 [releases](https://github.com/starbayhq/logbook/releases) say what is new.
 
 ## Try it

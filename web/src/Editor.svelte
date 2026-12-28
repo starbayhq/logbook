@@ -136,7 +136,8 @@
     // The letters around it, because the caret alone may have no height.
     range.setStart(...spot(Math.max(0, place - 1)))
     range.setEnd(...spot(Math.min(place + 1, field.value.length)))
-    return range.getBoundingClientRect().bottom - 12
+    const lines = range.getClientRects(), last = lines[lines.length - 1]
+    return last ? last.top + last.height / 2 : 0
   }
 
   /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of

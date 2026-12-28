@@ -127,11 +127,16 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   await expect(count(page)).toHaveText('1 of 2')
   await page.keyboard.press('F3')
   await nearTop(page, 'launch')
+  const middle = (selector: string) => page.locator(selector).evaluate(one => {
+    const box = one.getBoundingClientRect()
+    return box.top + box.height / 2
+  })
+  const y = await middle('article strong')
   const edit = page.getByRole('button', { name: 'Edit', exact: true })
   await edit.click()
   await expect(field(page)).toBeFocused()
   expect(await caret(page)).toBe(text.indexOf('** to Friday'))
-  await nearTop(page, 'launch')
+  expect(Math.abs(await middle('.paint .md-bold') - y)).toBeLessThan(1)
   await page.keyboard.press('Escape')
   await search.press('Enter')
   await expect(count(page)).toHaveText('1 of 2')

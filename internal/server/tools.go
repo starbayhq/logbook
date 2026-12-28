@@ -622,7 +622,7 @@ func (d *desk) search(in struct {
 		if top[one.Path] > 0 {
 			pin = ", pinned"
 		}
-		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.day(one.Note), pin)
+		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.when(one.Note, since), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
 				text = taskLines(text)
@@ -923,6 +923,14 @@ func (d *desk) read(in struct {
 		}
 	}
 	return out.String(), nil
+}
+
+// when also says by whom if a search is for what changed since then.
+func (d *desk) when(n vault.Note, since int64) string {
+	if since == math.MinInt64 {
+		return d.day(n)
+	}
+	return d.day(n) + d.by(n)
 }
 
 // by says who changed the note last, if anybody knows.

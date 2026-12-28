@@ -998,6 +998,25 @@ func TestSearchForADecision(t *testing.T) {
 	}
 }
 
+func TestSearchSaysWhoChangedARecentNote(t *testing.T) {
+	f := start(t, map[string]string{"Trip.md": "old"})
+	pilot, other := f.agent(Agent{}), f.agent(Agent{Name: "other"})
+	pilot.do("write", m{"path": "Plan.md", "text": "See [[Trip]]"})
+	if _, err := f.notes.Save("Trip.md", digest("old"), "new"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pilot.do("search", m{}); strings.Contains(got, "changed by") {
+		t.Fatal(got)
+	}
+	const since = "2000-01-01"
+	if got := pilot.do("search", m{"since": since}); !strings.Contains(got, ", last changed by you)\n1: See") || !strings.Contains(got, ", last changed by the owner)\n1: new") {
+		t.Fatal(got)
+	}
+	if got := other.do("search", m{"since": since, "linksTo": "Trip.md"}); !strings.Contains(got, ", last changed by agent pilot)") {
+		t.Fatal(got)
+	}
+}
+
 func TestPinnedNotesComeFirst(t *testing.T) {
 	f := start(t, map[string]string{
 		"pinned.md":          "# Pinned\n\nAsk [[Old]] about it.\n\n~~~\n[[Old]]\n~~~\n- [[Projects/Harbor|The pier]]\n1. [Crew](./People/Big%20crew.md#names)\n[[harbor]]: read this too\n- [[Projects/Harbor]]\n- [[Gone]]\n[[Twin.markdown]]\n[[Old\n",

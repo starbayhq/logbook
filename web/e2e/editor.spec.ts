@@ -593,7 +593,7 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
 })
 
 test('copy a quote with a link while reading or writing', async ({ harbor }) => {
-  harbor.write('Plan.md', '# Plan\n\nAll gates.\n\n![[Watch#South#Check]]\n')
+  harbor.write('Plan.md', '# Plan\n\nAll gates.\n\n![[Watch#South#Check]]\n\n## Plan\n\nBy dusk.\n')
   harbor.write('Watch.md', '# North\n## Check\nClose\n# South\n## Check\nOpen **both** gates.\nWait here.\n## Check\nAsk Sam.\n')
   const { page } = await harbor.signedIn('/note/Watch.md')
   if (!safari) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -619,7 +619,7 @@ test('copy a quote with a link while reading or writing', async ({ harbor }) => 
   await expect(page.locator('.toast')).toHaveText('Copied [[Watch]]') // a link to the third Check would lead to the second
   const small = await (await harbor.device('phone', phone)).signIn('/note/Plan.md')
   if (!safari) await small.context().grantPermissions(['clipboard-write'])
-  for (const [where, link] of [['.embed p', '[[Watch#South#Check]]'], ['article > p', '[[Plan]]']]) { // what is below the title comes from the note
+  for (const [where, link] of [['.embed p', '[[Watch#South#Check]]'], ['article > h1 + p', '[[Plan]]'], ['article > h2 + p', '[[Plan#Plan#Plan]]']]) { // what is below the title comes from the note
     await small.locator(where).evaluate(node => getSelection()!.selectAllChildren(node))
     await small.getByRole('button', { name: 'Commands' }).tap()
     await small.getByRole('button', { name: 'Copy a quote with a link' }).tap()

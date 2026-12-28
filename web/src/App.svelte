@@ -324,7 +324,7 @@
     const source = embed ? app.store.all().find(one => one.path === embed.dataset.from) : about
     if (!source) return
     const all = outline(embed ?? sheet), heading = all.findLast(({ part }) => part === start || part.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
-    const part = embed?.firstElementChild?.getAttribute('data-note')?.match(/#.*/)?.[0] ?? (heading && heading.name !== titleOf(source) && sectionLink(all, heading))
+    const part = embed?.firstElementChild?.getAttribute('data-note')?.match(/#.*/)?.[0] ?? (heading && (heading !== all[0] || heading.name !== titleOf(source)) && sectionLink(all, heading))
     return { key: '>', name: 'Copy a quote with a link', quick: true, run: () => copyLink(source, part, text) }
   }
 

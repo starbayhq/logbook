@@ -7,10 +7,20 @@ also in a home folder.
 
 ## Start it
 
-Get the code and the tools on your computer, as the first two steps of
-[Try it](../README.md#try-it) do. With `git checkout v0.1.0` you get that
-[release](https://github.com/starbayhq/logbook/releases). Then build the app, and the
-program that has it inside for the server. Use `arm64` if it has an ARM processor.
+On the server, get the program and the unit of the latest
+[release](https://github.com/starbayhq/logbook/releases). Use `arm64` if it has an ARM
+processor.
+
+```sh
+curl -fLo logbook https://github.com/starbayhq/logbook/releases/latest/download/logbook-linux-amd64
+curl -fLO https://github.com/starbayhq/logbook/releases/latest/download/logbook.service
+```
+
+`SHA256SUMS` on the page of the release has their checksums.
+
+Or build it yourself. Get the code and the tools on your computer, as the first two steps
+of [Build it yourself](../README.md#build-it-yourself) do. With `git checkout v0.1.0` you
+get that release. Then build the app, and the program that has it inside:
 
 ```sh
 (cd web && mise exec -- pnpm install && mise exec -- pnpm build)
@@ -18,7 +28,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o bin/lin
 scp bin/linux/logbook deploy/logbook.service you@server:
 ```
 
-On the server, put both in place:
+Put both in place on the server:
 
 ```sh
 sudo install -m 755 logbook /usr/local/bin/logbook
@@ -41,7 +51,7 @@ for that disk. Then close the notes to other users of the server, and start it:
 sudo chmod 700 /srv/notes
 sudo systemctl daemon-reload
 sudo systemctl enable --now logbook
-curl http://127.0.0.1:1248/healthz     # says ok
+curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
 ```
 
 It starts again by itself after a failure and after a restart of the server. It
@@ -137,7 +147,8 @@ can change nothing because the disk has only about 1 GB left.
 ## Update, and go back
 
 Each [release](https://github.com/starbayhq/logbook/releases) says what is new, and what to
-do before you update. In the folder with the code, get the one you want:
+do before you update. Get the new program as above. If you build it yourself, get the
+release you want first, in the folder with the code:
 
 ```sh
 git fetch --tags
@@ -145,13 +156,13 @@ git checkout v0.1.0
 mise install
 ```
 
-Build and copy the new program as above. Then keep the old one and swap them:
+Then keep the old program and swap them:
 
 ```sh
 sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
-curl http://127.0.0.1:1248/healthz     # says ok
+curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
 logbook version                        # says which one it is, as Settings > General does
 ```
 
@@ -191,7 +202,7 @@ sudo mv /srv/notes /srv/notes.old       # if there is one
 sudo mv /var/lib/logbook /var/lib/logbook.old   # the same
 sudo tar -C / -xpzf logbook-2027-01-31-0900.tar.gz
 sudo systemctl enable --now logbook
-curl http://127.0.0.1:1248/healthz     # says ok
+curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
 ```
 
 An old state also knows old keys and passkeys. If you made a new key, took one

@@ -1,0 +1,93 @@
+name: Release
+
+# A tag such as v0.2.0 gets a draft of its page, with the program ready to run. The owner adds the text and publishes it.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # only builds
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for Linux and Mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Go reads the version from the tag
+          persist-credentials: false
+
+      # Go, Node.js and pnpm in the versions of mise.toml.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: web
+
+      - name: Build, and check the version
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/arm64; do
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -ldflags "-s -w" -o "bin/release/logbook-${target%/*}-${target#*/}" .
+          done
+          cp deploy/logbook.service bin/release/
+          cd bin/release && sha256sum * | tee SHA256SUMS
+          ./logbook-linux-amd64 version | tee /dev/stderr | grep -Fxq "logbook $GITHUB_REF_NAME" || [ "$GITHUB_REF_TYPE" != tag ]
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs
+          path: bin/release/
+
+  try:
+    name: Start it on ${{ matrix.on }}
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - { on: ubuntu-latest, file: logbook-linux-amd64 }
+          - { on: ubuntu-24.04-arm, file: logbook-linux-arm64 }
+          - { on: macos-latest, file: logbook-darwin-arm64 }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+
+      - run: |
+          chmod +x "$FILE" && mkdir notes
+          ./"$FILE" serve --vault notes --state state > log 2>&1 &
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:1248/healthz | grep -Fx ok
+          curl -fsS http://127.0.0.1:1248/ | grep -F '<title>Logbook</title>'
+        env:
+          FILE: ${{ matrix.file }}
+
+  # Only this part may write, and nothing is built in it.
+  draft:
+    name: Draft of the page
+    needs: [build, try]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: programs
+          path: programs
+
+      # Says which commit and workflow they come from: gh attestation verify FILE --repo starbayhq/logbook
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: programs/SHA256SUMS
+
+      - run: gh release create "$GITHUB_REF_NAME" programs/* --draft --verify-tag --title "Logbook ${GITHUB_REF_NAME#v}" --notes "The text comes here."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

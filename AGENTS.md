@@ -24,3 +24,4 @@ Make a release only when the owner asks for it. It is a tag such as `v0.2.0` on 
 - **Number:** semantic versions. During `0.x`, fixes raise the last number. New features, and changes that need something from whoever runs a server, raise the middle one.
 - **Before:** `./check.sh` and CI pass on that commit. Try the update from the last release with notes in it, and the way back.
 - **Text:** what is new for a person, in plain words, then what to know before the update and how to do it. Check every sentence against the code.
+- **Page:** the tag builds a draft of the page with the program for Linux and Mac. Put the text in and publish it: `gh release edit v0.2.0 --notes-file FILE --draft=false`.

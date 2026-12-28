@@ -33,6 +33,32 @@ Logbook is young and not finished, so keep a backup of your notes.
 
 ## Try it
 
+Get the program from the
+[latest release](https://github.com/starbayhq/logbook/releases/latest). In place of
+`linux-amd64`, write `linux-arm64` for an ARM processor or `darwin-arm64` for a Mac
+with an Apple chip.
+
+```sh
+curl -fLo logbook https://github.com/starbayhq/logbook/releases/latest/download/logbook-linux-amd64
+chmod +x logbook && mkdir -p notes
+./logbook serve --vault notes --state state
+```
+
+Leave the last command running. In a terminal, the first start prints an access
+key, once. Keep it in your password manager. Open <http://127.0.0.1:1248> on the
+same computer and sign in. A phone needs [HTTPS](docs/server.md#https).
+<kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and the last command alone starts it
+again.
+
+If you lose the key, run `./logbook key --state state` in another terminal. It
+makes a new one, signs out every device and removes every passkey.
+
+That one file is the whole program. It has the app inside it and needs nothing
+else on the server. To connect Claude Code, Codex or another [agent](#ai-agents), open
+**Settings > Agents**.
+
+### Build it yourself
+
 You need Git and [mise](https://mise.jdx.dev), which gets the right versions of
 Go, Node.js and pnpm for this folder.
 
@@ -44,19 +70,6 @@ mise exec -- go build -o bin/logbook .
 mkdir -p tmp/notes
 bin/logbook serve --vault tmp/notes --state tmp/state
 ```
-
-Leave the last command running. In a terminal, the first start prints an access
-key, once. Keep it in your password manager. Open <http://127.0.0.1:1248> on the
-same computer and sign in. A phone needs [HTTPS](docs/server.md#https).
-<kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and the last command alone starts it
-again.
-
-If you lose the key, run `bin/logbook key --state tmp/state` in another terminal. It
-makes a new one, signs out every device and removes every passkey.
-
-`bin/logbook` is the whole program. It has the app inside it and needs nothing
-else on the server. To connect Claude Code, Codex or another [agent](#ai-agents), open
-**Settings > Agents**.
 
 To try it with eleven sample notes, run `mise exec -- node web/e2e/sample.ts tmp/notes`
 in another terminal. When the notes appear, open **Settings > Agents** and choose
@@ -397,7 +410,7 @@ logbook agent add claude --state DIR --only Projects   # only reads, in some fol
 logbook agent remove pilot --state DIR                 # works at once
 ```
 
-After [Try it](#try-it), that is `bin/logbook` and `--state tmp/state`, and
+After [Try it](#try-it), that is `./logbook` and `--state state`, and
 `https://ADDRESS` below is `http://127.0.0.1:1248`.
 
 For example, in Claude Code:

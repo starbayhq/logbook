@@ -158,7 +158,8 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=bi`av', NOTE = 'eumcyd' // what needs a page to write on, and what needs a note
+  const WRITING = 't=bi`av', NOTE = 'eumcydkz>' // what needs a page to write on, and what needs a note
+  const inFront = $derived(wide.current || app.show === 'page')
   let quote = $state.raw<Command>()
   const linkCommand = (note?: Note): Command => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
@@ -176,9 +177,9 @@
     { key: 'j', name: 'New log entry', run: () => app.create('log'), keys: logs ? newKeys : undefined, quick: true },
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
     { key: 'x', name: 'Open tasks', run: () => show('tasks') },
-    { key: 'h', name: 'Go to a heading', run: contents },
+    { key: 'h', name: 'Go to a heading', run: contents, hidden: !inFront },
     { key: '#', name: 'Find by tag', run: () => { app.findTag(''); app.focusSearch(); search?.setSelectionRange(1, 1) }, quick: true },
-    { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true },
+    { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true, hidden: !inFront },
     { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => scope(app.scope === 'log' ? 'all' : 'log'), quick: true },
     { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => order(), quick: true },
     { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
@@ -203,9 +204,10 @@
     { key: 'd', name: 'Move to trash', run: () => app.trash(about) },
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
-  ].filter(one => (!app.reading && (wide.current || app.show === 'page') || !WRITING.includes(one.key)) && (app.page || !NOTE.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
+  ].filter(one => (!app.reading && inFront || !WRITING.includes(one.key)) && (app.page && inFront || !NOTE.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
   function preview() {
+    front()
     const place = app.reading ? reader?.sight() : null
     app.sight = app.reading ? null : editor?.sight() ?? null
     app.read()
@@ -254,7 +256,7 @@
   /** In Quick Log the menu opens and nothing else. */
   function show(what: NonNullable<typeof panel>) {
     about = app.page
-    if (what === 'menu') quote = about && (wide.current || app.show === 'page') ? quoteCommand() : undefined
+    if (what === 'menu') quote = about && inFront ? quoteCommand() : undefined
     if (what === 'menu' || !app.quick) panel = what
   }
   /** The last button that was pressed behind a dialog, so the one that opened it. Safari does not give it the focus. */
@@ -354,7 +356,7 @@
   }
 
   /** In a narrow window the list can be in front of the page. */
-  const front = () => { if (!wide.current && app.show === 'list') flushSync(() => app.toggleRail()) }
+  const front = () => { if (!inFront) flushSync(() => app.toggleRail()) }
 
   /** Puts back what was in sight when nothing had moved for a moment. */
   let stay: (() => void) | undefined
@@ -558,7 +560,7 @@
     const command = key !== 'tab' && commands.find(one => one.keys === key) // the editor has its own Tab
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
-    else if (key === 'mod+a' && reader && (wide.current || app.show === 'page') && !at.closest('textarea, input:not([type=checkbox])')) run(event, reader.selectAll)
+    else if (key === 'mod+a' && reader && inFront && !at.closest('textarea, input:not([type=checkbox])')) run(event, reader.selectAll)
     else if (key === 'mod+s') run(event, () => app.shared ? save() : app.retry()) // all else is saved already, so it only hurries
     else if (/^alt\+arrow(up|down)$/.test(key)) run(event, move)
     else if (count && (key === 'f3' || key === 'mod+g')) run(event, () => step(1))
@@ -569,7 +571,7 @@
     else if (key === 'escape' && history.state?.entry && app.scope === 'log') run(event, () => history.back())
     else if (!at.closest('textarea, input, button:not(.row)')) {
       const writes = !app.reading && !app.shared // somebody who has clicked a log goes on in its text
-      if (event.key === '?' && !writes && (wide.current || app.show === 'page') && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
+      if (event.key === '?' && !writes && inFront && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
       else if (/^arrow(up|down)$/.test(key) && !at.closest('article, pre')) run(event, move)

@@ -316,7 +316,9 @@ their text to whoever runs its model.
 ## Folders
 
 Every note and folder in the list has a button with dots, also in Logs and in
-"Latest first". On a computer it shows up under the mouse, and a right click opens
+"Latest first". On a phone, use the dots beside the note you want to change.
+The dots below the list are for the whole notebook.
+On a computer the button shows up under the mouse, and a right click opens
 the same menu. <kbd>Tab</kbd> goes to one row and its dots. The arrow keys go
 from row to row and open and close folders. In the menu you rename and move,
 start a note in a folder, make a folder in it, and move it to the trash.

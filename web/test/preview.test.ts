@@ -76,8 +76,8 @@ test('embedded notes', () => {
   for (const name of ['Blue pier', 'Blue Harbor pier']) assert.equal(words(show(`![[Tides#${name}]]`)), `Tides &gt; ${name} Blue pier Noon`)
   notes.pop()
   // One block of a note, by the mark at its end or on the line below it.
-  notes.push(newNote('4', 'Watch.md', '# Fog\nAt **noon**\ntoday ^high-1\n\n1. Sam\n2. [ ] Ines ^crew\n   - Bo ^mate\n3. Al\n\n> [!tip] Fog\n> Wait. ^wait\n\nDock | Time\n--- | ---\nWest | 12\n\n^dock\n\n![[pier.png]] ^pier\n\n- Al\n  > Bye ^bye', 1))
-  for (const [id, text] of [['high-1', 'At noon today'], ['HIGH-1', 'At noon today'], ['mate', 'Bo'], ['wait', 'Fog Wait.'], ['dock', 'Dock Time West 12'], ['bye', 'Bye'], ['Fog', '']]) {
+  notes.push(newNote('4', 'Watch.md', '# Fog\nAt **noon**\ntoday ^high-1\n\n1. Sam\n2. [ ] Ines ^crew\n   - Bo ^mate\n3. Al\n\n> [!tip] Fog\n> Wait. ^wait\n\nDock | Time\n--- | ---\nWest | 12\n\n^dock\nThe tide is out. ^tide\n\n![[pier.png]] ^pier\n\n- Al\n  > Bye ^bye', 1))
+  for (const [id, text] of [['high-1', 'At noon today'], ['HIGH-1', 'At noon today'], ['mate', 'Bo'], ['wait', 'Fog Wait.'], ['dock', 'Dock Time West 12'], ['tide', 'The tide is out.'], ['bye', 'Bye'], ['Fog', '']]) {
     assert.equal(words(show(`![[Watch#^${id}]]`)), `Watch &gt; ^${id} ${text}`.trim())
   }
   assert.match(show('![[Watch#^crew]]'), /<ol start="2">\s*<li><input type="checkbox" disabled[^>]*> Ines<ul>\s*<li>Bo<\/li>\s*<\/ul>\s*<\/li>\s*<\/ol>/)

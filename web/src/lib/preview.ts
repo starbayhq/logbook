@@ -103,8 +103,9 @@ function marked(rows: Tokens.Generic[], id: string): Token | undefined {
       }
     } else if (one.type === 'blockquote') {
       if (marked(one.tokens!, id)) return one as Token
-    } else if (one.tokens?.some(mark => mark.type === 'mark' && mark.id.toLowerCase() === id)) {
-      return BLOCK_MARK.exec(one.text)?.index === 0 ? rows.slice(0, i).findLast(above => above.type !== 'space') : one
+    } else if (one.tokens) {
+      const mark = one.tokens.find(token => token.type === 'mark' && token.id.toLowerCase() === id)
+      if (mark) return mark === one.tokens[0] ? rows.slice(0, i).findLast(above => above.type !== 'space') : one
     }
   }
 }
@@ -271,7 +272,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
           const mark = one.type === 'text' && (all[i + 1]?.type ?? 'br') === 'br' && BLOCK_MARK.exec(one.text)
           if (!mark) return one
           one.text = one.text.slice(0, mark.index)
-          return [one, { type: 'mark', raw: '', id: mark[1] }]
+          const marker = { type: 'mark', raw: '', id: mark[1] }
+          return one.text ? [one, marker] : marker
         })
       }
     })

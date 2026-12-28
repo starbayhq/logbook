@@ -908,7 +908,10 @@ func (d *desk) read(in struct {
 					name, _, _ = strings.Cut(link[2:len(link)-2], "|")
 				}
 				name, part, _ = strings.Cut(name, "#")
-				if path := lead("")(name); path != "" {
+				if path := lead("")(name); kindOf(path) != "" {
+					file = true
+					seen, err = d.look(path)
+				} else if path != "" {
 					p = path
 					note, err = d.open(p)
 				}

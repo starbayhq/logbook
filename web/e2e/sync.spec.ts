@@ -1032,11 +1032,13 @@ test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const { laptop, page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('one')
+  const other = await laptop.window()
   for (const [file, why] of [['x'.repeat(2_100_000), 'over 2 MB'], [Buffer.from([0xe9, 0x74, 0xe9]), 'not in UTF-8']] as const) {
     writeFileSync(join(harbor.notes, ENTRY), file)
     await wake(page)
     await expect(status(page)).toHaveText('Not up to date')
     await expect(page.getByRole('alert').filter({ hasText: why })).toBeVisible()
+    await expect(other.getByRole('alert').filter({ hasText: why })).toBeVisible()
     await expect(field(page)).toHaveValue('one')
   }
   await page.reload()

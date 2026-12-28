@@ -121,9 +121,10 @@ export class Store {
       if (data.binned) return void this.binned.set(...data.binned)
       if (data.files) return void await this.loadFiles()
       const found = await this.#db.run('readonly', async (notes, device) => {
-        if (data.server) this.#know(await ask(device.get('server')) ?? this.server)
+        if (data.server && !this.#know(await ask(device.get('server')) ?? this.server) && !data.ids.length) return
         return Promise.all(data.ids.map(id => ask<Note | undefined>(notes.get(id))))
       })
+      if (!found) return
       data.ids.forEach((id, i) => found[i] ? this.#have(found[i]) : this.notes.delete(id))
       this.onchange(data.ids)
     }
@@ -149,9 +150,13 @@ export class Store {
     this.missing.delete(note.path)
   }
 
-  #know(server: Server) {
+  /** A new tag or time alone changes nothing on the screen. A move or a partial list may still need work. */
+  #know(server: Server): boolean {
+    const before = this.server
     this.server = server
     if (server.etag) this.missing.clear()
+    const shown = ({ vault, folder, logs, skipped, empty }: Server) => JSON.stringify([vault, folder, logs, skipped, empty])
+    return !before.etag || !server.etag || !!before.moving || !!server.moving || shown(before) !== shown(server)
   }
 
   /** Reads everything that is on this device, and tells what is new in this window. */
@@ -388,9 +393,9 @@ export class Store {
     return true
   }
 
-  #tell(ids: string[], server = false) {
-    this.#channel.postMessage({ ids, server })
-    this.onchange(ids)
+  #tell(ids: string[], server?: Server) {
+    this.#channel.postMessage({ ids, server: !!server })
+    if (!server || this.#know(server)) this.onchange(ids)
   }
 
   /** Changes notes in one transaction. work gets the notes as they are stored,
@@ -417,8 +422,7 @@ export class Store {
 
   async setServer(server: Server): Promise<void> {
     await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') })
-    this.#know(server)
-    this.#tell([], true)
+    this.#tell([], server)
   }
 
   /** A list that the server sent, so that the next one can build on it. It is not always the latest. If the device

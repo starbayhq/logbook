@@ -39,7 +39,7 @@ self.addEventListener('fetch', event => {
 async function shared(request) {
   const page = await kept('/index.html') ?? await fetch('/index.html')
   const form = await request.formData().catch(() => [])
-  const sent = JSON.stringify(Object.fromEntries([...form].filter(([, value]) => typeof value === 'string'))) // no files
+  const sent = JSON.stringify(Object.fromEntries([...form].filter(([, value]) => typeof value === 'string'))).slice(0, 3_000_001) // no files, and no more than clip.ts needs to say no
   const headers = new Headers(page.headers)
   headers.delete('Content-Encoding')
   headers.delete('Content-Length')

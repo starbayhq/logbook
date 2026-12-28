@@ -95,8 +95,12 @@ test('two changes of one text', () => {
       const both = (a: string, b: string, one = '- [ ] a\n') => `## ${a}\n${t}Today:\n${one}## ${b}\n${t}Tomorrow:\n- [ ] a`
       return [both('A', 'B'), both('A', 'B', mine), both('1. B', '2. A'), null] as const
     })),
-    ...[['Monday', 'Friday', null], ['Friday', 'Monday', '## 1. A\n- [x] Pay Friday\n## 2. B\n- [ ] Pay Monday']].map(([a, b, both]) =>
-      ['## A\n- [ ] Pay Friday\n## B\n- [ ] Pay Thursday', '## A\n- [x] Pay Friday\n## B\n- [ ] Pay Thursday', `## 1. A\n- [ ] Pay ${a}\n## 2. B\n- [ ] Pay ${b}`, both] as [string, string, string, string | null]),
+    ...['', '# May\n## A\nPaid\n## B\nPaid\n# June\n'].flatMap(top => [['', '', '1. ', '2. '], ['1. ', '2. ', '', '']].flatMap(([one, two, first, second]) =>
+      [['Friday', 'Monday', 'Friday'], ['Friday at ten', 'Monday', 'Friday at ten'], ['Friday', 'Friday', 'Monday']].map(([day, a, b]) => {
+        const both = (one: string, two: string, a: string, b: string, tick = ' ') => `${top}## ${one}A\n- [${tick}] Pay ${a}\n## ${two}B\n- [ ] Pay ${b}`
+        return [both(one, two, day, 'Thursday'), both(one, two, day, 'Thursday', 'x'), both(first, second, a, b), a === day ? both(first, second, a, b, 'x') : null] as const
+      }))),
+    ['## Mo\n- [ ] Call Jo at ten\n## Tu\n- b', '## Mo\n- [x] Call Jo at ten\n## Tu\n- b', '## Mo\n- [ ] Call Ben\n## Tu\n- b\n- [ ] Call Jo at ten', '## Mo\n- [ ] Call Ben\n## Tu\n- b\n- [x] Call Jo at ten'], // it only moved
     ['## A\n- [ ] Pay 5\n## A B\n- [ ] Pay 6', '## A\n- [x] Pay 5\n## A B\n- [ ] Pay 6', '## 1. A B\n- [ ] Pay 5\n## 2. A\n- [ ] Pay 6', null], ['## A\n- [ ] Pay 5\n## B\n- [ ] b', '## A\n- [x] Pay 5\n## B\n- [ ] b', '## A\n- [ ] Pay 6\n## B\n- [ ] b\n- [ ] Pay 5', null],
     ['## A X\n- [ ] Pay 5\n## A Y\n- [ ] Pay 6', '## A X\n- [x] Pay 5\n## A Y\n- [ ] Pay 6', '## X\n- [ ] Pay 8\n## A\n- [ ] Pay 5', null], // which of the two is A now?
     ['## A\n### T\n- [ ] a\n## B\n### T\n- [ ] a', '## A\n### T\n- [x] a\n## B\n### T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a'],

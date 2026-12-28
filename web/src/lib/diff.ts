@@ -250,16 +250,19 @@ const fits = (deep: number[], above: number[]) => !above.some(one => one < (begi
 
 /** Two prices went up, and one says now what the other one said. If a line is below another heading, item or name than before, this finds the
  *  lines that are new where it was and have half of its words. Then each of them can be that line, and what says the same can be another one.
- *  A price or a day has no words of its own, so any other one will do if this one also took the place of a line that is gone. */
+ *  If this one also took the place of a line that is gone, it is enough that both begin with the same word, as payments do, or have no words of
+ *  their own, as prices and days. */
 function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
   const numbers = new Map<string, number>(), number = (words: string, below: number) => { const name = `${below}\n${words}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
-  const said = [old, next].map(lines => lines.map(called)), names = said.map(all => new Set(all))
-  // Ada is 1. Ada now, if no other line like it went.
-  const [went, came] = [old, next].map((lines, n) => lines.flatMap((line, i) => { const name = bare(line); return name && !names[1 - n].has(said[n][i]) ? [{ i, name }] : [] }))
-  if (went.length * came.length < 1e5) for (const { i, name } of came) {
+  const all = [old, next].map(lines => lines.map(called)), times = new Map<string, number>(), is = new Map<string, string>()
+  all.forEach((lines, n) => lines.forEach(line => times.set(line, (times.get(line) ?? 0) + (n ? 1 : -1))))
+  // Ada is 1. Ada now, if no other name like it went. In the month before, she can still be Ada.
+  const [went, came] = [-1, 1].map(sign => [...times].flatMap(([line, n]) => { const name = bare(line); return name && n * sign > 0 ? [{ line, name }] : [] }))
+  if (went.length * came.length < 1e5) for (const { line, name } of came) {
     const like = went.filter(one => alike(one.name, name)), same = like.filter(one => one.name === name), [one, more] = same.length ? same : like
-    if (one && !more) names[1].add(said[1][i] = said[0][one.i])
+    if (one && !more) is.set(line, one.line)
   }
+  const said = all.map(lines => lines.map(line => is.get(line) ?? line)), names = said.map(lines => new Set(lines))
   const [had, has] = [old, next].map((lines, n) => above(depths(lines).map(apart), (i, below) => !isBlank(lines[i]) && names[1 - n].has(said[n][i]) && number(said[n][i], below)))
   const left = new Map<number, number>(), count = (one: number, by: number) => { const n = left.get(one) ?? 0; left.set(one, n + by); return n }
   const own = said[0].map((line, i) => number(line, had[i]))
@@ -272,7 +275,7 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
     const line = words(old[at])
     return (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
       const now = words(next[i]), known = new Set(now)
-      return line.filter(word => known.has(word)).length >= line.length / 2 || gone.has(has[to]) && [line, now].every(words => words.filter(word => word !== '0').length < 2)
+      return line.filter(word => known.has(word)).length >= line.length / 2 || gone.has(has[to]) && (line[0] === now[0] || [line, now].every(words => words.filter(word => word !== '0').length < 2))
     })
   }
 }

@@ -39,6 +39,7 @@ type rpcRequest struct {
 	Params  struct {
 		Meta struct {
 			Version string `json:"io.modelcontextprotocol/protocolVersion"`
+			Can     any    `json:"io.modelcontextprotocol/clientCapabilities"`
 		} `json:"_meta"`
 		Version   string          `json:"protocolVersion"`
 		Name      string          `json:"name"`
@@ -160,7 +161,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	reply(w, req.ID, result, problem)
 }
 
-// disagrees checks that the headers say what the body does.
+// disagrees checks that the headers say what the body does, and that it has what each request needs.
 func (req *rpcRequest) disagrees(h http.Header) *rpcError {
 	name := h.Get("Mcp-Name")
 	if strings.HasPrefix(name, "=?base64?") && name == "=?base64?"+base64.StdEncoding.EncodeToString([]byte(req.Params.Name))+"?=" {
@@ -168,11 +169,13 @@ func (req *rpcRequest) disagrees(h http.Header) *rpcError {
 	}
 	version := req.Params.Meta.Version
 	switch {
-	case h.Get("MCP-Protocol-Version") != version, h.Get("Mcp-Method") != req.Method,
+	case version != "" && h.Get("MCP-Protocol-Version") != version, h.Get("Mcp-Method") != req.Method,
 		req.Method == "tools/call" && (name == "" || name != req.Params.Name):
 		return &rpcError{Code: -32020, Message: "The headers do not match the request", status: http.StatusBadRequest}
-	case version != statelessVersion:
+	case version != "" && version != statelessVersion:
 		return unsupported(version)
+	case version == "" || req.Params.Meta.Can == nil:
+		return &rpcError{Code: -32602, Message: "The _meta of a request needs the protocol version and the capabilities of the client", status: http.StatusBadRequest}
 	}
 	return nil
 }

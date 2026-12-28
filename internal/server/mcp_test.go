@@ -1262,6 +1262,12 @@ func TestProtocolVersions(t *testing.T) {
 			t.Errorf("%s %v: %d %v", one.method, one.headers, status, answer)
 		}
 	}
+	for _, meta := range []string{``, `"io.modelcontextprotocol/clientCapabilities":{}`, `"io.modelcontextprotocol/protocolVersion":"` + now + `"`} {
+		status, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{`+meta+`}}}`, map[string]string{"MCP-Protocol-Version": now, "Mcp-Method": "tools/list"})
+		if problem, _ := answer["error"].(m); status != 400 || problem["code"] != -32602.0 {
+			t.Error(meta, status, answer)
+		}
+	}
 }
 
 // One agent has a few calls at work. More of them wait, and hold up nobody else.

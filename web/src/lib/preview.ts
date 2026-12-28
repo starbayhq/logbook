@@ -314,8 +314,8 @@ const wordsOf = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&lt;'
 export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
   const around = { find: () => undefined, address: () => '', text: () => '', frames: false }
   const order = new Map(pins.map(({ id }, i) => [id, i]))
+  notes = notes.filter(note => note.trashed === undefined && (note.draft ?? note.raw).includes('[ ]'))
   for (const note of notes.sort((a, b) => (order.get(a.id) ?? pins.length) - (order.get(b.id) ?? pins.length) || b.modified - a.modified)) {
-    if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
     const text = textOf(note), page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
     const rows: TaskGroup['rows'] = []
     let heading = ''

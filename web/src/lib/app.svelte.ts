@@ -361,6 +361,7 @@ export class App {
       this.typed = this.open !== null && this.store.isTyped(this.open)
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
     }
+    if (!this.loaded) return // start fills the list once the notes and files are here
     if (!this.typing) return this.#refresh()
     // The list waits for a rest.
     clearTimeout(this.#listTimer)

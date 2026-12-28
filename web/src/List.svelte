@@ -76,7 +76,7 @@
       {/each}
     </div>
   {/if}
-  {#if !app.list.length}
+  {#if app.loaded && !app.list.length}
     {#if !searching && !app.counts.all && app.hasFiles}
       <p class="empty">Logbook reads Markdown notes (.md or .markdown) and lists other files in <button class="link" onclick={onfiles}>Settings &gt; Files</button>.</p>
     {/if}

@@ -127,6 +127,7 @@ for (const hidden of [false, true]) test(`words typed before all notes were read
   await holdNotes(page)
   await page.reload()
   await expect(field(page)).toHaveValue('One')
+  await expect(page.getByRole('button', { name: 'Write your first entry' })).toHaveCount(0)
   await field(page).press('Control+End')
   await page.keyboard.type(' and two')
   if (hidden) {

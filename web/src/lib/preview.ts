@@ -35,6 +35,8 @@ let latest = 0
 let parts = 0
 const late = (level: 'block' | 'inline'): TokenizerExtension => ({
   name: 'late-' + level, level,
+  // marked runs every start function at this level. One search covers all our extensions.
+  start: level === 'block' ? blockStart : inlineStart,
   tokenizer: raw => ++parts > MANY || performance.now() > Math.min(until, latest) ? { type: 'text', raw, text: raw } : undefined,
 })
 /** How many of the first cells in the row of a table have words. */
@@ -73,8 +75,9 @@ const inlineStart = (text: string) => {
   return at < 0 && text.length > 300 ? text.slice(0, 290).lastIndexOf(' ') : at
 }
 const blockStart = (text: string) => {
-  const found = /\n(?:[ \t]*\n| {0,3}(?:!\[\[|\[\^[^\]\s]+\]:))/.exec(text)
-  return found && found[0].trim() ? found.index : undefined
+  // A heading ends the paragraph too. A log can have thousands of them without a blank line.
+  const found = /\n(?:[ \t]*\n| {0,3}(?:#{1,6}[ \t]|(!\[\[|\[\^[^\]\s]+\]:)))/.exec(text)
+  return found?.[1] ? found.index : undefined
 }
 
 const TONES: [string, RegExp][] = [
@@ -113,7 +116,6 @@ function marked(rows: Tokens.Generic[], id: string): Token | undefined {
 /** Something that marked does not know: how it looks, and what it becomes. */
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
   name, level,
-  start: level === 'block' ? blockStart : inlineStart,
   tokenizer(text) {
     const found = look.exec(level === 'inline' ? text.slice(0, 5000) : text) // or a long line takes minutes
     return found ? { type: name, raw: found[0], found } : undefined

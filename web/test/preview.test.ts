@@ -68,6 +68,7 @@ test('embedded notes', () => {
   assert.equal(whole.match(/<section/g)!.length, 1) // the note in it is only a link
   assert.match(whole, /<input type="checkbox" disabled/)
   assert.equal(words(show('![[Crew#names]]')), 'Crew &gt; names Names Ines More Bo')
+  assert.equal(words(show('Log\n## Today\nAt noon\n#sea\n![[Crew#Boats|Crew]]')), 'Log Today At noon #sea Crew Boats Three')
   assert.equal(words(show('![[Crew#Nothing]]')), 'Crew &gt; Nothing')
   assert.equal(words(show('![[Crew#Crew#More]]')), 'Crew &gt; Crew &gt; More More Bo')
   assert.equal(words(show('![[Crew#Names#Boats]]')), 'Crew &gt; Names &gt; Boats')

@@ -487,7 +487,7 @@ func TestADamagedStateGivesNothing(t *testing.T) {
 
 func TestFilesOfALimitedAgent(t *testing.T) {
 	f := start(t, map[string]string{"Projects/a.md": "a\n", "Private/me.pdf": "secret", "assets/plan.pdf": "secret", "Private/b.md": "b\n",
-		"Personal/me.csv": "secret", "Projects/.hidden.csv": "secret", "trash/Gone/old.csv": "secret", "Projects/port #1.csv": "Kiel\n"})
+		"Personal/me.csv": "secret", "Projects/.hidden.csv": "secret", "trash/Gone/old.csv": "secret", "Projects/port #1.csv": "Kiel\n", "trash/Projects/old.md": "a\x00quay\n"})
 	c := f.agent(Agent{Only: []string{"trash/Gone", "Projects", "Shared"}})
 	for _, name := range []string{"me.csv", "Personal/me.csv", ".hidden.csv", "old.csv", "none.csv"} {
 		c.refused("There is no note at "+name+".", "read", m{"paths": []string{name}})
@@ -537,6 +537,13 @@ func TestFilesOfALimitedAgent(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := c.do("search", m{"query": "secret"}); got != "No notes found." {
+		t.Fatal(got)
+	}
+	os.Chmod(filepath.Join(f.dir, "Projects/port #1.csv"), 0) // nobody can read it, and the others are found all the same
+	if got := c.do("search", m{"query": "koln port"}); !strings.HasPrefix(got, "1 file.") {
+		t.Fatal(got)
+	}
+	if got := c.do("search", m{"query": "quay", "folder": "trash"}); !strings.HasPrefix(got, "1 note.") {
 		t.Fatal(got)
 	}
 	if got := c.do("search", m{"limit": 1}); !strings.HasPrefix(got, "1 note and 3 files. This is number 1.\n\n\"Projects/a.md\"  (") {

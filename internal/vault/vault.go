@@ -962,7 +962,8 @@ const Unread = "-"
 
 // Scan calls look with the text of every note or other file, several at the same time. It
 // takes no lock, so a long search never holds up a save. The text is only good
-// during the call, because the next note is read into the same memory.
+// during the call, because the next note is read into the same memory. It is nil for a
+// file that has none, or that nobody can read.
 func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 	dir, _ := v.root.Open(".")
 	if dir != nil {
@@ -989,17 +990,15 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 					_, err = data.ReadFrom(io.LimitReader(file, MaxNote+1))
 					file.Close()
 				}
-				if err == nil && data.Len() > MaxNote {
-					continue // it grew since, and is no note any more
-				}
-				if err == nil {
-					text := data.Bytes()
-					if notes[i].Hash == "" && !IsText(text) {
-						text = nil
-					}
-					look(i, text)
-				} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrPath) {
+				note, large := isNote(notes[i].Path), err == nil && data.Len() > MaxNote
+				switch {
+				case errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) || note && large: // it grew since, and is no note any more
+				case note && err != nil:
 					problems[worker] = err
+				case !note && (err != nil || large || !IsText(data.Bytes())):
+					look(i, nil)
+				default:
+					look(i, data.Bytes())
 				}
 			}
 		})

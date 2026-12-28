@@ -16,7 +16,7 @@ import { closest, search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type Row } from './tree.ts'
-import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, same, toEditor, within, type Sight } from './text.ts'
+import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -444,11 +444,35 @@ export class App {
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
     if (!this.quick && !this.counts.all && this.sync === 'idle') void files().then(all => { this.hasFiles = all.length > 0 }, () => {})
+    if (!this.quick && this.sync === 'idle' && navigator.serviceWorker?.controller && performance.now() - this.#brought > 600_000) void this.#bring().catch(() => { this.#brought = -Infinity })
     const wish = this.#wish, note = wish && this.store.note(wish.id)
     if (note) wish.goal === undefined ? this.select(note.id, wish.pin ? 'pin' : undefined) : this.arrive(note, wish.goal)
     else if (wish && !this.progress) {
       this.#wants()
       this.say(MISSING)
+    }
+  }
+
+  #brought = -Infinity
+
+  /** The pictures and PDFs of pinned notes and of those from the last week are brought along, for when there is no
+   *  connection, up to 100 MB. sw.js keeps what comes. */
+  async #bring() {
+    this.#brought = performance.now()
+    await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
+    const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
+    const here = await caches.open('logbook-files'), week = Date.now() - 7 * 864e5
+    const recent = this.#all().filter(note => note.modified > week).sort((a, b) => b.modified - a.modified).slice(0, 1000) // after an import all of them are new
+    const wanted = new Set([...this.pinned, ...recent].flatMap(note => named(textOf(note))
+      .filter(name => !name.includes(':') && (PICTURE.test(name) || PDF.test(name))).map(name => fileAddress(name, note.path))))
+    let room = 100e6
+    for (const at of wanted) {
+      if (connection?.saveData || connection?.type === 'cellular' || (room -= 1e5) < 0) return // each costs something, so there is an end
+      const own = await here.match(at), { ok, headers } = own ?? await fetch(at, { method: 'HEAD' })
+      const size = Number(headers.get('Content-Length'))
+      if (!ok || size > room) continue
+      room -= size
+      if (!own) await (await fetch(at)).blob()
     }
   }
 

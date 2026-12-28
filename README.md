@@ -367,9 +367,11 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   the last words, **Not saved** is above the note. Keep the window open then, and save
   a copy with **Download**.
 
-A picture or PDF that a device has shown or added stays on it as well, the newest 500 MB
-of them, so you see it without a connection too. On a full device they make room for your
-words. Other files need a connection. Signing out clears them all.
+A picture or PDF that a device has shown or added stays on it as well, about the newest
+500 MB of them, so you see it without a connection too. Those in pinned notes and in notes
+from the last week come along by themselves while a full window is open, up to 100 MB. Chrome
+on a phone waits for Wi-Fi with that. On a full device they make room for your words. Other
+files need a connection. Signing out clears them all.
 
 **Settings > Files** lists all files, the largest first, each with a note that uses it.
 In a long list, type words from the file name or its folder to find a file.

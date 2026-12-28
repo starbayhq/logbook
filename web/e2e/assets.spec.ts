@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { command, expect, field, phone, test, wake } from './harbor.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const WIDER = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQAAAADcWUInAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==', 'base64') // two pixels
 const files = (page: Page) => page.getByRole('tabpanel', { name: 'Files' })
 const rows = (page: Page) => files(page).locator('.row .title')
 const sum = (page: Page) => files(page).getByRole('status')
@@ -123,6 +124,7 @@ test('a picture that did not come is there once the connection is back', async (
   harbor.write('Harbor.md', '![[pier.png]] and ![[never.png]]\n')
   harbor.write('assets/pier.png', '')
   writeFileSync(join(harbor.notes, 'assets/pier.png'), PIXEL)
+  utimesSync(join(harbor.notes, 'Harbor.md'), 1, 1) // or its picture would come along at once
   harbor.write('Logs/2026-12-01-080000.md', 'one\n')
   const { laptop, page } = await harbor.signedIn()
   harbor.wire = 'cut'
@@ -138,27 +140,42 @@ test('a picture that did not come is there once the connection is back', async (
   await expect(page.locator('article img[data-name="pier.png"]')).toBeVisible()
   await expect(missing).toHaveText('never.png')
   // What was shown once stays here, until it is gone on the server or the owner signs out.
-  const kept = () => page.evaluate(async () => (await (await caches.open('logbook-files')).keys()).length)
-  await expect.poll(kept).toBe(1)
+  const kept = () => page.evaluate(async () => (await (await caches.open('logbook-files')).matchAll()).map(one => Number(one.headers.get('Content-Length'))))
+  await expect.poll(kept).toEqual([PIXEL.length])
   harbor.before = path => path.startsWith('/api/file/') && new Promise(() => {}) // a bad line says nothing at all
   await page.reload()
   await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  harbor.before = path => path.startsWith('/api/file/') && page.waitForTimeout(1500) // a slow one says too late that there is a new one
+  writeFileSync(join(harbor.notes, 'assets/pier.png'), WIDER)
+  await page.reload()
+  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  await expect.poll(kept).toEqual([WIDER.length])
   harbor.before = () => {}
   harbor.cut()
   await page.reload()
   await expect(missing).toHaveText('never.png')
-  await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
+  await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 2)
   harbor.wire = 'fine'
   rmSync(join(harbor.notes, 'assets/pier.png'))
   await page.reload()
   await expect(missing).toHaveText(['pier.png', 'never.png'])
-  await expect.poll(kept).toBe(0)
+  await expect.poll(kept).toEqual([])
+  // What new notes show comes along, also if nobody opens them here, and once for all in one folder.
+  harbor.write('assets/bo.png', PIXEL)
+  harbor.write('Crew.md', '![[bo.png]]\n')
+  harbor.write('Boat.md', '![[bo.png]]\n')
+  await page.reload()
+  await expect.poll(kept).toEqual([PIXEL.length])
+  harbor.cut()
+  await page.locator('.row', { hasText: 'Crew' }).click()
+  await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
   expect(laptop.problems).toEqual([])
 })
 
 test('a picture and a PDF come after their note', async ({ harbor }) => {
   harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
   harbor.write('assets/here.png', PIXEL)
+  utimesSync(join(harbor.notes, 'Pier.md'), 1, 1)
   const laptop = await harbor.device(), { page } = laptop
   await page.clock.install()
   await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true }))

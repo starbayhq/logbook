@@ -26,7 +26,11 @@ const sent = new Map()
 
 // A new version waits until the owner asks for it or every window is closed.
 self.addEventListener('message', event => {
-  if (event.data === 'use-now') self.skipWaiting()
+  if (event.data === 'use-now') {
+    self.registration.active?.postMessage('stop')
+    self.skipWaiting()
+  }
+  if (event.data === 'stop') over.abort() // the next version would wait for the files that are on their way
   if (event.data.added) event.waitUntil(add(event.data))
   if (event.data !== 'files') return
   event.source.postMessage(sent.get(event.source.id) ?? [])
@@ -63,20 +67,33 @@ async function shared(request, id) {
 /** Where a file is kept here: at the address that asked for it, and one that was added on this device by its name. */
 const places = ({ href, searchParams }) => [href, `${href.split('?')[0]}?added=${encodeURIComponent(searchParams.get('name').split('/').at(-1))}`]
 
+/** What is on its way to this device, how to stop all of it, and how to stop the one that nobody waits for. */
+const coming = new Set(), over = new AbortController()
+let along
+
 // The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
 // second, it is the one from this device. A new one that comes later than that is there the next time.
 async function file(event, url) {
-  const { method } = event.request, files = await caches.open(SHOWN), [asked, added] = places(url)
-  const own = await files.match(asked) ?? await files.match(added)
-  const answer = fetch(asked, { method, cache: 'no-store', headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
+  const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
+  if (method === 'GET' && !destination) {
+    while (coming.size) await Promise.allSettled(coming) // it may be among them
+    along = stop
+  }
+  const files = await caches.open(SHOWN), own = await files.match(asked) ?? await files.match(added)
+  if (destination && !own) along?.abort() // what somebody looks at goes first
+  let after
+  const answer = fetch(asked, { method, cache: 'no-store', signal: AbortSignal.any([stop.signal, over.signal]), headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
     if (answer.ok && method === 'GET') {
       const id = event.resultingClientId, copy = answer.clone()
-      event.waitUntil(keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy))
+      after = keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy)
     }
-    if (answer.status === 404) event.waitUntil(Promise.all([asked, added].map(one => files.delete(one))))
+    if (answer.status === 404) after = Promise.all([asked, added].map(one => files.delete(one)))
     return own && (answer.status === 304 || answer.status >= 500) ? own : answer // a gateway can answer for a server that is down
   }, () => own ?? Response.error())
-  event.waitUntil(answer)
+  const all = answer.then(() => after)
+  event.waitUntil(all)
+  coming.add(all)
+  all.catch(() => {}).then(() => coming.delete(all))
   return own ? Promise.race([answer, new Promise(resolve => setTimeout(resolve, 1000, own))]) : answer // a bad connection can take minutes to say no
 }
 
@@ -93,8 +110,9 @@ function whileOpen(id) {
 
 /** What this device has just sent, with what the server says about it, such as that a drawing may run nothing. */
 async function add({ added, data }) {
-  const url = new URL(added, location), { ok, headers } = await fetch(url, { method: 'HEAD' })
-  if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(await caches.open(SHOWN), places(url)[1], new Response(data, { headers })) // another program can have put a new one there
+  const files = await caches.open(SHOWN) // the one from before, so that it goes nowhere if the owner signs out meanwhile
+  const url = new URL(added, location), { ok, headers } = await fetch(url, { method: 'HEAD', signal: over.signal })
+  if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(files, places(url)[1], new Response(data, { headers })) // another program can have put a new one there
 }
 
 let room = 0 // for how much, until the next look

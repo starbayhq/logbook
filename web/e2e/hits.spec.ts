@@ -121,6 +121,21 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   expect(device.problems).toEqual([])
 })
 
+test('a match at either end of a long line of code', async ({ harbor }) => {
+  harbor.write('Run.md', '# Run\n\n```\nport ' + 'west '.repeat(30) + 'port\n```\n')
+  const { page } = await harbor.signedIn('/')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await command(page, 'f')
+  await page.keyboard.type('port')
+  await page.keyboard.press('Enter')
+  await expect(count(page)).toHaveText('1 of 2')
+  const code = page.locator('article pre code')
+  await page.keyboard.press('F3')
+  await expect.poll(() => code.evaluate(one => one.scrollWidth - one.clientWidth - one.scrollLeft)).toBeLessThan(1)
+  await page.keyboard.press('F3')
+  await expect.poll(() => code.evaluate(one => one.scrollLeft)).toBe(0)
+})
+
 test('Edit starts after the current match until the reader moves on', async ({ harbor }) => {
   const text = '# Coast\n\n[Map](https://launch.example) for the launch.\n\n' + gap + 'Move the **launch** to Friday.\n\n' + gap
   harbor.write('Coast.md', text)

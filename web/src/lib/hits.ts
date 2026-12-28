@@ -70,7 +70,7 @@ export function reveal(page: HTMLElement, range?: Range) {
   for (let box = parent.closest('details'); box; box = box.parentElement?.closest('details') ?? null) box.open = true
   const { top, height, left, right } = range.getBoundingClientRect()
   page.scrollTop += top + height / 2 - page.getBoundingClientRect().top - page.clientHeight / 4
-  const wide = parent.closest('pre, table')
+  const wide = parent.closest('pre code, table')
   if (wide) {
     const box = wide.getBoundingClientRect()
     if (left < box.left || right > box.right) wide.scrollLeft += left - box.left - 16

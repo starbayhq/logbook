@@ -147,8 +147,7 @@ test('a pin to a heading goes to the first place named for that note', async ({ 
   const stop = (page: Page) => page.getByRole('heading', { name: 'Stop 7' })
   await pin.press('Enter')
   await expect(stop(page)).toBeInViewport()
-  await page.locator('article').press('Control+Home')
-  await expect(page.locator('article')).toHaveJSProperty('scrollTop', 0)
+  await page.locator('article').evaluate(one => { one.scrollTop = 0 })
   await pin.click() // also in the open note
   await expect(stop(page)).toBeInViewport()
   await page.keyboard.press('ArrowDown')

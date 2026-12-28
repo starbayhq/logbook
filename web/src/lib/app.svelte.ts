@@ -472,7 +472,7 @@ export class App {
       const size = Number(headers.get('Content-Length'))
       if (!ok || size > room) continue
       room -= size
-      if (!own) await (await fetch(at)).blob()
+      if (!own) await (await fetch(at, { headers: { 'X-Logbook-Preload': '1' } })).blob()
     }
   }
 

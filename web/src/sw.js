@@ -78,7 +78,7 @@ let along
 // second, it is the one from this device. A new one that comes later than that is there the next time.
 async function file(event, url) {
   const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
-  if (method === 'GET' && !destination) {
+  if (event.request.headers.has('X-Logbook-Preload')) {
     while (coming.size) await Promise.allSettled(coming) // it may be among them
     along = stop
   }

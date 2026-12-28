@@ -27,7 +27,7 @@ test.beforeAll(async () => {
     const policy = POLICIES[ask.url!]
     if (ask.url === '/whale.svg') return void answer.writeHead(200, { 'content-type': 'image/svg+xml' }).end('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>')
     answer.writeHead(200, { 'content-type': 'text/html; charset=windows-1252', ...policy ? { 'content-security-policy': policy } : {} })
-    answer.end(ask.url === '/article' ? ARTICLE : '<!doctype html><title>Whales [1] &amp; "ships" $&amp;</title><p>Blue whales &#8364; &#26972;</p><p>&lt;b&gt;&quot; $\' &amp;amp;</p>')
+    answer.end(ask.url === '/whales,_a_guide' ? ARTICLE : '<!doctype html><title>Whales [1] &amp; "ships" $&amp;</title><p>Blue whales &#8364; &#26972;</p><p>&lt;b&gt;&quot; $\' &amp;amp;</p>')
   })
   await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve))
   address = `http://localhost:${(site.address() as AddressInfo).port}` // another site than 127.0.0.1
@@ -57,7 +57,7 @@ async function bookmark(page: Page) {
 }
 
 /** Selects something on a page, or nothing, and presses the bookmark there. */
-async function clip(device: Device, code: string, path = '/page', from = path === '/article' ? '' : 'body', to = from) {
+async function clip(device: Device, code: string, path = '/page', from = path === '/whales,_a_guide' ? '' : 'body', to = from) {
   const other = await device.context.newPage()
   await other.goto(address + path)
   if (from) await other.evaluate(([from, to]) => getSelection()!.setBaseAndExtent(from!, 0, to!, to!.childNodes.length), await Promise.all([from, to].map(one => other.$(one))))
@@ -151,10 +151,10 @@ test('with nothing selected, the article becomes a note, or only a link to it an
   const laptop = await harbor.device()
   const first = await laptop.signIn()
   await laptop.readyOffline()
-  const code = await bookmark(first), page = await clip(laptop, code, '/article')
+  const code = await bookmark(first), page = await clip(laptop, code, '/whales,_a_guide')
   const day = await page.evaluate(() => new Date().toLocaleDateString('sv'))
   const text = `---
-source: ${address}/article
+source: ${address}/whales,_a_guide
 created: ${day}
 ---
 
@@ -186,22 +186,22 @@ From a part of its own
   await page.waitForTimeout(1050)
   await page.getByRole('button', { name: 'Save only the link' }).click()
   await expect(notice(page)).toHaveCount(0)
-  await expect(field(page)).toHaveValue(`[Whales: a guide](${address}/article)`)
+  await expect(field(page)).toHaveValue(`[Whales: a guide](${address}/whales,_a_guide)`)
   await expect(status(page)).toHaveText('Synced')
 
-  const whole = await clip(laptop, code, '/article')
+  const whole = await clip(laptop, code, '/whales,_a_guide')
   await save(whole)
   await expect(whole.getByRole('heading', { name: 'Whales: a guide' })).toBeVisible() // to read
-  await expect(whole.getByRole('link', { name: address + '/article' })).toHaveAttribute('href', address + '/article')
+  await expect(whole.getByRole('link', { name: address + '/whales,_a_guide' })).toHaveAttribute('href', address + '/whales,_a_guide')
   await expect(status(whole)).toHaveText('Synced')
   expect(new URL(whole.url()).pathname).toBe('/note/Clippings/Whales%20a%20guide.md')
   expect(harbor.read('Clippings/Whales a guide.md')).toBe(text + '\n')
-  expect(harbor.files().filter(file => file.startsWith('Logs/')).map(file => harbor.read(file))).toEqual([`[Whales: a guide](${address}/article)\n`])
+  expect(harbor.files().filter(file => file.startsWith('Logs/')).map(file => harbor.read(file))).toEqual([`[Whales: a guide](${address}/whales,_a_guide)\n`])
 
   // A part of a list, and one that begins in the middle of a table.
   for (const [from, to, want] of [['li + li', 'li + li', '> loud, **very**'], ['th + th', 'td + td', '> |  | Hz |\n> | --- | --- |\n> | Fin | 20 |']]) {
-    const part = await clip(laptop, code, '/article', from, to)
-    await expect(field(part)).toHaveValue(`[Whales: a guide](${address}/article)\n\n${want}`)
+    const part = await clip(laptop, code, '/whales,_a_guide', from, to)
+    await expect(field(part)).toHaveValue(`[Whales: a guide](${address}/whales,_a_guide)\n\n${want}`)
     await part.close()
   }
   expect(laptop.problems).toEqual([])

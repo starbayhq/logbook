@@ -278,7 +278,7 @@ same key brings an old answer up to date.
 - **In another browser,** drag **Save to Logbook** from there to the bookmarks bar, and
   press it on a page.
 - **On an Android phone,** install Logbook from the browser. Then it is in the
-  share menu of other apps.
+  share menu of other apps, also for photos, PDFs, recordings, videos and CSV files.
 
 On a computer, the article of the page opens as a note for the folder `Clippings`, with
 the address and the day at the top. Headings, links, lists, tables and code keep their

@@ -165,7 +165,7 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   expect(await page.evaluate(() => (window as { features?: string }).features)).toMatch(/popup,width=860,height=580,/)
   await expect(small.getByLabel('Access key')).toHaveCount(0) // the same sign-in
   await expect(field(small)).toBeFocused()
-  await expect(small.getByText('This page is not saved yet.')).toHaveCount(0)
+  await expect(small.getByText('This is not saved yet')).toHaveCount(0)
   await expect(small.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0) // it is Quick Log
   await expect(small.getByRole('region', { name: 'Quick Log' })).toHaveCount(0)
   if (!safari) expect(await small.evaluate(() => innerWidth)).toBe(await small.evaluate(() => outerWidth)) // no list of tabs beside it

@@ -3,23 +3,34 @@
 import { whole } from './paste.ts'
 import { entryName, plain } from './text.ts'
 
-interface Shared { title?: string; text?: string; url?: string; html?: string }
+interface Shared { title?: string; text?: string; url?: string; html?: string; files?: number }
 
 /** More letters than anybody wants in one entry. */
 const MOST = 500_000
 
-/** What this page was opened with, and what the owner should know about it. */
-export function received(): { text: string; problem?: string } {
+/** What this page was opened with, how many files came along, and what the owner should know about it. */
+export function received(): { text: string; files?: number; problem?: string } {
   const sent = document.querySelector<HTMLMetaElement>('meta[name="shared"]')?.content ?? '{}'
   const long = { text: '', problem: 'That was too long for one entry. Go back and select less.' }
   if (sent.length > 6 * MOST) return long // the HTML of a page is longer than its text
-  let text: string
-  try { text = fromForm(JSON.parse(sent)) } catch { return long } // it would take minutes
+  let text: string, files: number | undefined
+  try {
+    const form = JSON.parse(sent) as Shared
+    files = form.files
+    text = fromForm(form)
+  } catch { return long } // it would take minutes
   if (text.length + location.hash.length > MOST) return long
-  if (text) return { text }
+  if (text || files) return { text, files }
   if (!location.hash) return { text, problem: 'Nothing arrived. Go back to the page and save it once more.' }
   return { text: clipping(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))), problem: 'That site let only the title and the address through.' }
 }
+
+/** The files that came along. The service worker has them, as a page only gets text. */
+export const files = () => new Promise<File[]>(resolve => {
+  setTimeout(resolve, 4000, [])
+  navigator.serviceWorker.addEventListener('message', ({ data }) => resolve(data), { once: true })
+  navigator.serviceWorker.controller?.postMessage('files')
+})
 
 /** Hatchway sends the owner's own words. Only a posted draft skips the page formatting. */
 export function fromForm(form: Shared & { mode?: string }): string {

@@ -36,7 +36,7 @@ test.afterAll(() => { site.close() })
 
 const link = (path: string) => `[Whales \\[1\\] & "ships" $&](${address}${path})`
 const entry = (path = '/page') => link(path) + '\n\n> Blue whales € 楜\n>\n> <b>" $\' &amp;'
-const notice = (page: Page) => page.getByText('This page is not saved yet.')
+const notice = (page: Page) => page.getByText('This is not saved yet')
 const button = (page: Page) => page.getByRole('button', { name: 'Save', exact: true })
 /** Save does nothing in the first second. */
 const save = async (page: Page) => { await notice(page).waitFor(); await page.waitForTimeout(1050); await button(page).click() }
@@ -291,20 +291,40 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await field(page).focus()
   await page.keyboard.type('Half a tho')
   await expect(status(page)).toHaveText('Synced')
+  await page.addInitScript(() => { // the phone is slow
+    const { arrayBuffer } = Blob.prototype, { postMessage } = ServiceWorker.prototype
+    Blob.prototype.arrayBuffer = function () { return new Promise(done => setTimeout(() => done(arrayBuffer.call(this)), 300)) }
+    ServiceWorker.prototype.postMessage = function (what: unknown) { setTimeout(() => postMessage.call(this, what), 300) }
+  })
   await page.goto(address + '/page')
   await page.evaluate(to => { // as Android does, with the address in the text
-    const form = Object.assign(document.createElement('form'), { method: 'post', action: to })
+    const form = Object.assign(document.createElement('form'), { method: 'post', action: to, enctype: 'multipart/form-data' })
     for (const [name, value] of [['title', 'Whales'], ['text', 'https://example.com/whales'], ['url', '']]) {
       form.append(Object.assign(document.createElement('input'), { name, value }))
     }
+    const photos = new DataTransfer()
+    for (const [name, type, ...data] of [['whale 0', 'image/*', 'whale'], ['whale 1.csv', 'text/csv'], ['whale 2', 'application/pdf', 'whale']]) photos.items.add(new File(data, name, { type }))
+    form.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, name: 'files', files: photos.files }))
     document.body.append(form)
     form.submit()
   }, harbor.url + '/share')
-  await expect(notice(page)).toBeVisible()
+  while (!await notice(page).isVisible()) await page.keyboard.press('o') // meant for the other app
+  await expect(page.getByText('This is not saved yet: whale 0, whale 1.csv, whale 2.')).toBeVisible()
   await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')
   await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['Half a tho\n'])
+  harbor.cut()
   await save(page)
-  await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort()).toEqual(['Half a tho\n', '[Whales](https://example.com/whales)\n'])
+  await page.keyboard.press('Control+,') // to sign out now would lose them
+  await expect(page.locator('.toast')).toHaveText('Files are being saved. Try again in a moment.')
+  await expect(field(page)).toHaveValue(/whales\)\n\n\[\[whale 0-\w{4}\.jpeg\]\]$/) // at once, as the phone can close the app
+  await field(page).focus()
+  await page.keyboard.type(' with Ines', { delay: 150 }) // the others arrive in the middle of it
+  await expect(status(page)).toHaveText('Saved on device')
+  const text = await field(page).inputValue()
+  expect(text).toMatch(/^\[Whales\]\(https:\/\/example\.com\/whales\) with Ines\n\n\[\[whale 0-\w{4}\.jpeg\]\]\n\[\[whale 1-\w{4}\.csv\]\]\n\[\[whale 2-\w{4}\.pdf\]\]$/)
+  await page.reload() // all three are on the device by then
+  harbor.wire = 'fine'
+  await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort(), { timeout: 30_000 }).toEqual(['', 'Half a tho\n', text + '\n', 'whale', 'whale'])
 })
 
 test('without a connection, and a form with a file or too much text', async ({ harbor }) => {
@@ -328,6 +348,7 @@ test('without a connection, and a form with a file or too much text', async ({ h
       input.name = name
       if (fill) input.value = fill
       else {
+        form.append(Object.assign(document.createElement('input'), { name: 'text', value: 'Hump' }))
         input.type = 'file'
         const files = new DataTransfer()
         files.items.add(new File(['whale'], 'whale.txt'))
@@ -341,7 +362,17 @@ test('without a connection, and a form with a file or too much text', async ({ h
     return other
   }
   const quotes = '<blockquote>'.repeat(500) + '<p>whale</p>'.repeat(20_000) // small, but every line gets 500 marks
-  for (const [fill, says, name] of [['', 'Nothing arrived'], ['x'.repeat(600_000), 'too long'], [quotes, 'too long', 'html']]) {
+  const whale = await send('')
+  await expect(whale.getByText('This is not saved yet: whale.txt.')).toBeVisible()
+  await expect(field(whale)).toHaveValue('> Hump')
+  await whale.waitForTimeout(1050) // see save
+  await whale.locator('.row', { hasText: 'Whales' }).click()
+  await expect(field(whale)).toHaveValue(entry())
+  await whale.getByRole('button', { name: 'Save it' }).click()
+  await expect(field(whale)).toHaveValue(/^> Hump\n\n\[\[whale-\w{4}\.txt\]\]$/)
+  await expect(status(whale)).toHaveText('Saved on device')
+  const [, name] = /\[\[(.+)\]\]/.exec(await field(whale).inputValue())!
+  for (const [fill, says, name] of [['x'.repeat(600_000), 'too long'], [quotes, 'too long', 'html']]) {
     const other = await send(fill, name)
     await expect(other.getByRole('status').filter({ hasText: says })).toBeVisible()
     await expect(field(other)).toHaveValue('')
@@ -351,6 +382,8 @@ test('without a connection, and a form with a file or too much text', async ({ h
   const other = await laptop.window('/share#text=' + 'x'.repeat(600_000))
   await expect(other.getByRole('status').filter({ hasText: 'too long' })).toBeVisible()
   await expect(field(other)).toHaveValue('')
+  harbor.wire = 'fine'
+  await expect.poll(() => harbor.read('assets/' + name), { timeout: 30_000 }).toBe('whale')
 })
 
 test('signed out, and before the app is on the device', async ({ harbor }) => {

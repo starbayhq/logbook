@@ -1,7 +1,7 @@
 // What the screen shows, and what the keys and buttons do.
 import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
-import { ARTICLE, received } from './clip.ts'
+import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
@@ -16,7 +16,7 @@ import { closest, search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type Row } from './tree.ts'
-import { amount, assetName, beside, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, same, toEditor, within, type Sight } from './text.ts'
+import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -97,8 +97,8 @@ export class App {
   open = $state<string | null>(null)
   page = $state.raw<Note | undefined>()
   /** What another site or app shared. It is only on the blank page of this window
-   *  until the owner saves it or types in it. A reload keeps it there. */
-  shared = $state('')
+   *  until the owner saves it or types in it. A reload keeps the text there. */
+  shared = $state.raw<{ text: string; files: File[] }>()
   /** What a small screen shows. A large one has room for both. */
   show = $state<'list' | 'page'>('page')
   /** The page shows the note as it reads, not the text field. */
@@ -194,11 +194,11 @@ export class App {
   /** Agent: it wrote the note last, and the history shows what. */
   status = $derived.by((): { text: string; bad?: boolean; agent?: boolean } => {
     const note = this.page
-    if (!note || isBlank(textOf(note))) return { text: '' }
+    if (!note || isBlank(textOf(note))) return { text: this.keeping ? 'Saving' : '' }
     if (this.failed && this.typed) return { text: 'Not saved', bad: true }
     if (note.conflict) return { text: 'Needs review', bad: true }
     if (note.refused) return { text: note.refused === 'text' ? 'Too large to sync' : 'Cannot sync this name', bad: true }
-    if (this.typing || this.typed) return { text: 'Saving' }
+    if (this.typing || this.typed || this.keeping) return { text: 'Saving' }
     if (this.unreadable && !isWaiting(note)) return { text: 'Not up to date', bad: true }
     const waits = isWaiting(note) || this.counts.files && [...this.store.files.keys()].some(name => textOf(note).includes(name))
     if (!waits && note.agent && !this.quick) return { text: `by ${note.agent}`, agent: true }
@@ -241,44 +241,50 @@ export class App {
     }
   }
 
-  #share(text: string) {
-    this.shared = text
-    try { sessionStorage.setItem('logbook.shared', text) } catch { /* a reload loses it then */ }
+  #share(text = '', files: File[] = []) {
+    this.shared = text || files.length ? { text, files } : undefined
+    try {
+      sessionStorage.setItem('logbook.shared', text)
+      sessionStorage.setItem('logbook.files', String(files.length))
+    } catch { /* a reload loses it then */ }
   }
 
   async start() {
     const sent = location.pathname === '/share'
-    let shared: string | null = null, problem: string | undefined
-    if (sent) ({ text: shared, problem } = received())
-    else try { shared = sessionStorage.getItem('logbook.shared') } catch { /* then nothing was kept there */ }
-    if (problem) this.say(problem)
-    this.#read(sent || shared ? '/log' : location.pathname)
+    let shared: ReturnType<typeof received> = { text: '' }
+    if (sent) shared = received()
+    else try { shared = { text: sessionStorage.getItem('logbook.shared') ?? '', files: Number(sessionStorage.getItem('logbook.files')) } } catch { /* then nothing was kept there */ }
+    if (shared.problem) this.say(shared.problem)
+    const files = shared.files ? sentFiles() : [], came = shared.text || shared.files
+    this.#read(sent || came ? '/log' : location.pathname)
     const { id: again, show } = history.state ?? {} // after a reload
     if (again && show) this.show = show
     history.replaceState({ show: this.show, id: null }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
     this.store.onstale = () => { this.stale = true }
-    this.store.onerased = () => { this.#share(''); location.replace('/') }
+    this.store.onerased = () => { this.#share(); location.replace('/') }
     this.#sync.onchange = () => this.#synced()
     this.#sync.wanted = () => this.#wish?.path ?? (this.open || this.#blank ? undefined : this.#linked ?? this.#first()?.path)
-    addEventListener('beforeunload', event => { if (this.failed || !this.store.backup()) event.preventDefault() })
+    addEventListener('beforeunload', event => { if (this.failed || this.keeping || !this.store.backup()) event.preventDefault() })
 
     // Some texts are too much for a browser, and the app would stop at every start. What began just now is another window.
     const [, since, name] = /^(\d+) (.+)/.exec(recalled('opening') ?? '') ?? []
     const stuck = Date.now() - Number(since) > 5000 && (this.#linked ?? name) === name && name
     document.addEventListener('visibilitychange', () => remember('opening', '')) // a page that can say this did not stop
-    const fresh = sent || shared || stuck || location.pathname === '/log/new'
+    const fresh = sent || came || stuck || location.pathname === '/log/new'
     try {
       const last = await this.store.start(new URLSearchParams(location.search).get('open'))
       const [left, at] = recalled('place')?.split(' ') ?? []
       if (Number(at) && (this.#linked === undefined || left === again)) this.#places.set(left, { at: Number(at) }) // a link leads to the start
       this.complete = Boolean(this.store.server.etag)
+      const arrived = await files
       if (this.store.server.vault) this.phase = 'ready'
       else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
       if (fresh) {
         this.#fresh()
-        if (shared) this.#share(shared)
+        if (shared.files && !arrived.length) this.say('The files did not arrive. Share them once more.')
+        this.#share(shared.text, arrived)
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
       } else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) {
         this.#begin(last.id)
@@ -506,9 +512,9 @@ export class App {
     this.top = id ? this.#places.get(id) ?? 0 : 0
     this.sight = null
     if (this.shared) {
-      const text = this.shared
-      this.#share('')
-      this.say('The shared page was not saved.', 'Save it', () => { this.setScope('log'); this.create(); this.type(text) })
+      const { text, files } = this.shared
+      this.#share()
+      this.say('What was shared was not saved.', 'Save it', () => { this.setScope('log'); this.create(); this.#share(text, files); this.type(text) })
     }
     void this.store.setOpen(id)
     this.#mark()
@@ -952,7 +958,9 @@ export class App {
     this.#typingTimer = setTimeout(() => { this.typing = false }, 500)
     if (this.open) this.store.edit(this.open, text, this.page)
     else {
-      this.#share('')
+      const files = this.shared?.files
+      this.#share()
+      if (files?.length) void this.addFiles(files, true)
       if (isBlank(text)) return null
       const paths = this.store.paths(), article = this.scope === 'log' && !this.quick && ARTICLE.test(text)
       const path = article ? suggested(spelled('Clippings/' + entryName(new Date()), this.folders(), same), text, paths, true) + '.md' : freePath(this.#newPath(), paths)
@@ -965,36 +973,49 @@ export class App {
     return this.open
   }
 
+  /** Files are on their way to this device. */
+  keeping = $state(0)
+
   /** Keeps files on this device and returns the links to them. They are sent
-   *  after the note that gets the links. A file that could not be kept has none. */
-  async addFiles(files: File[]): Promise<string[]> {
+   *  after the note that gets the links. A file that could not be kept has none.
+   *  With below, each link goes below the text at once, as a phone can close the app before the next file is here. */
+  async addFiles(files: File[], below = false): Promise<string[]> {
     const sheet = this.#sheet, path = sheet.id ? '' : this.#newPath()
     const links: string[] = []
     let problem = ''
+    /** To the note that was open then. The one that is open now stays as it is. */
+    const put = (text: string, gap = '\n') => {
+      const note = sheet.id && this.store.note(sheet.id)
+      if (note && !this.fixed(note.path)) this.store.edit(note.id, textOf(note) + gap + text)
+      else sheet.id = this.store.create(freePath(path || this.#newPath(), this.store.paths()), text + '\n')
+      if (!this.open && sheet === this.#sheet) this.#show(sheet.id)
+      this.#sync.typed()
+    }
+    this.keeping++
     for (const file of files) {
-      if (isNote(file.name)) problem = `${file.name} is a note. Open it and copy its text here.`
+      const random = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => (byte % 36).toString(36)).join('')
+      let name = assetName(file.name, file.type.replace('*', 'jpeg'), new Date(), random) // some apps only say image/*
+      if (!isNote(name) && !ENDING.test(name)) name += '.' + (/\/([a-z]\w{1,7})$/.exec(file.type)?.[1] ?? 'bin') // or its link would be one to a note
+      if (isNote(name)) problem = `${file.name} is a note. Open it and copy its text here.`
       else if (file.size > MAX_FILE) problem = `${file.name} is over 50 MB, so it was not added.`
       else {
-        const random = Array.from(crypto.getRandomValues(new Uint8Array(4)), byte => (byte % 36).toString(36)).join('')
-        const name = assetName(file.name, file.type, new Date(), random)
         const data = await file.arrayBuffer().catch(() => null)
         if (!data) { problem = `${file.name} could not be read, so it was not added.`; continue }
         try {
           await this.store.addFile(name, new Blob([data], { type: file.type }))
           links.push(`[[${name}]]`)
+          if (below) put(links.at(-1)!, links.length > 1 ? '\n' : '\n\n')
         } catch (error) {
           console.error('Logbook could not keep a file on this device', error)
           problem = `This device has no room for ${file.name}, so it was not added.`
         }
       }
     }
-    if (problem) this.say(problem)
-    if (!links.length || sheet === this.#sheet || sheet.id && sheet.id === this.open) return links
-    // Leave the note that is open now alone.
-    const note = sheet.id && this.store.note(sheet.id)
-    if (note && !this.fixed(note.path)) this.store.edit(note.id, [textOf(note), ...links].join('\n'))
-    else sheet.id = this.store.create(freePath(path || this.#newPath(), this.store.paths()), links.join('\n') + '\n')
-    this.#sync.typed()
+    this.keeping--
+    const missing = files.length - links.length
+    if (problem) this.say(missing > 1 ? `${problem} In all, ${missing} files were not added.` : problem)
+    if (below || !links.length || sheet === this.#sheet || sheet.id && sheet.id === this.open) return links
+    put(links.join('\n'))
     return []
   }
 

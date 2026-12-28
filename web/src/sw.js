@@ -19,8 +19,16 @@ self.addEventListener('activate', event => {
   })())
 })
 
+/** The files that were shared into a window, until it asks for them. */
+const sent = new Map()
+
 // A new version waits until the owner asks for it or every window is closed.
-self.addEventListener('message', event => { if (event.data === 'use-now') self.skipWaiting() })
+self.addEventListener('message', event => {
+  if (event.data === 'use-now') self.skipWaiting()
+  if (event.data !== 'files') return
+  event.source.postMessage(sent.get(event.source.id) ?? [])
+  sent.delete(event.source.id)
+})
 
 self.addEventListener('fetch', event => {
   const { request } = event
@@ -28,7 +36,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== location.origin) return
   // Safari reloads a page that came by POST in the same way, also at the address it has since.
   if (request.method !== 'GET' && request.mode !== 'navigate') return
-  if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request))
+  if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request, event.resultingClientId))
   if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
   const name = request.mode === 'navigate' && !FILES.includes(url.pathname) ? '/index.html' : url.pathname
   event.respondWith(kept(name).then(file => file ?? fetch(request)))
@@ -36,12 +44,14 @@ self.addEventListener('fetch', event => {
 
 // Another site or app sends a page here. It stays in this window: the app finds
 // it at the end of its own page, and keeps nothing until the owner says so.
-async function shared(request) {
+async function shared(request, id) {
   const page = await kept('/index.html') ?? await fetch('/index.html')
-  const form = await request.formData().catch(() => [])
-  const sent = JSON.stringify(Object.fromEntries([...form].filter(([, value]) => typeof value === 'string'))).slice(0, 3_000_001) // no files, and no more than clip.ts needs to say no
+  const form = [...await request.formData().catch(() => [])], files = form.map(([, value]) => value).filter(value => value.name || value.size)
+  sent.set(id, files)
+  setTimeout(() => sent.delete(id), 30_000) // a frame that may not show Logbook never asks for its files
+  const text = JSON.stringify({ ...Object.fromEntries(form.filter(([, value]) => typeof value === 'string')), files: files.length }).slice(0, 3_000_001) // no more than clip.ts needs to say no
   const headers = new Headers(page.headers)
   headers.delete('Content-Encoding')
   headers.delete('Content-Length')
-  return new Response(`${await page.text()}<meta name="shared" content="${sent.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`, { headers })
+  return new Response(`${await page.text()}<meta name="shared" content="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">`, { headers })
 }

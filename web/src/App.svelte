@@ -270,6 +270,7 @@
   }
 
   function settings(at: Section = 'General') {
+    if (app.keeping) return app.say('Files are being saved. Try again in a moment.') // to sign out now would lose them
     section = at
     show('settings')
   }
@@ -496,13 +497,18 @@
   }
 
   /** What somebody shared becomes a note, and stays where it is on the screen. An article is there to read. */
-  function save(text = app.shared) {
+  function save(text = app.shared!.text) {
     const id = app.type(text)
     if (!id) return
     app.become(id)
     app.reading = app.reads
   }
-  const article = $derived(ARTICLE.exec(app.shared))
+  const article = $derived(ARTICLE.exec(app.shared?.text ?? ''))
+  /** The files that came along. A site can give one a very long name. */
+  const sent = $derived.by(() => {
+    const names = app.shared?.files.map(file => file.name.slice(0, 60)) ?? []
+    return names.length > 3 ? `${names.length} files` : names.join(', ')
+  })
 
   function run(event: KeyboardEvent, act: () => unknown) {
     event.preventDefault()
@@ -653,8 +659,8 @@
           : app.sync === 'offline' ? `No connection${app.counts.waiting ? `, ${app.counts.waiting} waiting` : app.complete ? '' : ', some notes are missing'}`
           : app.sync === 'signed-out' ? 'Signed out'
           : !app.complete ? 'Getting notes'
-          : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : app.typing || app.typed ? 'Saving' : app.loaded ? 'Synced' : ''}</span>
-        {#if app.update}<button class="link" onclick={() => app.update?.()}>Update</button>{/if}
+          : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : app.typing || app.typed || app.keeping ? 'Saving' : app.loaded ? 'Synced' : ''}</span>
+        {#if app.update && !app.shared && !app.keeping}<button class="link" onclick={() => app.update?.()}>Update</button>{/if}
         <button class="icon narrow" aria-label="Commands" onclick={() => show('menu')}><Icon name="more" /></button>
         <button class="icon main narrow" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </footer>
@@ -685,7 +691,7 @@
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onpointerdown={event => event.preventDefault()} onclick={() => show('menu')}><Icon name="more" /></button>
       </header>
 
-      {#if app.stale}
+      {#if app.stale && !app.shared && !app.keeping}
         <div class="notice" role="alert"><p>Logbook was updated in another window.</p><button class="button" onclick={() => location.reload()}>Reload</button></div>
       {:else if app.failed}
         <div class="notice bad" role="alert"><p>This device did not save the last change. Its storage may be full. Keep this window open.</p>
@@ -707,12 +713,12 @@
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if tooLong}<div class="notice" role="status"><p>Too long to give agents at the start of a conversation. The limit is 3,000 bytes.</p></div>{/if}
-      {#if app.shared}<div class="notice"><p>This page is not saved yet.{article ? ' Save keeps it as a note in Clippings.' : ''}</p><button class="button main" onclick={() => save()}>Save</button>
+      {#if app.shared}<div class="notice"><p>This is not saved yet{sent && `: ${sent}`}.{article ? ' Save keeps it as a note in Clippings.' : ''}</p><button class="button main" onclick={() => save()}>Save</button>
         {#if article}<button class="button" onclick={() => save(clipping({ url: article[1], title: article[2] }))}>Save only the link</button>{/if}</div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
-      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={wait => app.compose(wait)}
+      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared?.text ?? ''} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={wait => app.compose(wait)}
         onstuck={stuck} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}

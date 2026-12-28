@@ -17,6 +17,13 @@ Examples:
 - `fix(desktop): change only the Quick Log lines in the settings`
 - `docs(website): explain how to organize notes`
 
+## Documentation
+
+After a major rewrite or feature, check the README, guides and roadmap against the app.
+Update the parts that changed. Review the website copy, sample log, pictures and
+`llms.txt` too. Prepare any website changes separately and follow
+[the website instructions](website/AGENTS.md). A push under `website/` publishes it.
+
 ## Releases
 
 Make a release only when the owner asks for it. It is a tag such as `v0.2.0` on a commit of `main`, and a page on GitHub with the same text. Go writes the tag into the program, so there is no version number to change in a file.

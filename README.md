@@ -137,7 +137,8 @@ another. A note that is called what you searched for comes first, and one with y
 words side by side comes before those where they are apart. If only notes outside
 the logs match, <kbd>Enter</kbd> opens the one named in the list or shows all
 the matches if there are several. If no note has all the words, you see up to
-three that come close, and <kbd>Enter</kbd> makes a new note of the words. A result opens
+three that come close, and <kbd>Enter</kbd> makes a new note of the words. Results show
+the time for today and the weekday and date for the last two weeks. A result opens
 at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to the next match,
 with <kbd>Shift</kbd> to the one before.
 

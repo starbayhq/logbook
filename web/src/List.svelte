@@ -38,7 +38,7 @@
     let last = ''
     return pins.concat(app.list, close).slice(0, limit).map((note, i) => {
       const pin = i < pins.length
-      const { group, mark } = pin ? { group: 'Pinned' } : when(note.modified, now)
+      const { group, mark } = pin ? { group: 'Pinned', mark: shortDate(note.modified, now) } : when(note.modified, now, searching)
       const first = group !== last && !searching
       last = group
       const { title, preview } = name(note)
@@ -46,7 +46,7 @@
       const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
       return {
         note, title, group: close.length && !i ? 'Close matches' : first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
-        mark: searching || !mark ? shortDate(note.modified, now) : mark,
+        mark,
         found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
         beside: near(note, pin && app.scope === 'all' ? pins : undefined),
         place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too

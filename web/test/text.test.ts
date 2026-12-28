@@ -51,8 +51,15 @@ test('days and hours are those of where the device is now', () => {
   const at = Date.UTC(2026, 11, 27, 21, 30)
   for (const [zone, group, mark] of [['UTC', 'Yesterday', '21:30'], ['Asia/Kolkata', 'Today', '03:00'], ['America/St_Johns', 'Today', '18:00']]) {
     process.env.TZ = zone
-    assert.deepEqual(when(at, new Date(at + 4 * 3_600_000)), { group, mark }, zone)
+    const now = new Date(at + 4 * 3_600_000)
+    assert.deepEqual(when(at, now), { group, mark }, zone)
+    assert.equal(when(at, now, true).mark, group === 'Today' ? mark : 'Sun 27', zone)
   }
+  const before = Date.UTC(2027, 0, 1, 3, 29) // 23:59 in Newfoundland
+  assert.equal(when(before, new Date(before + 60_000), true).mark, 'Thu 31')
+  assert.equal(when(before, new Date(2027, 0, 13), true).mark, 'Thu 31')
+  const later = new Date(2027, 0, 14)
+  assert.equal(when(before, later, true).mark, when(before, later).mark)
 })
 
 test('names', () => {

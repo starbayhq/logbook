@@ -183,7 +183,7 @@
     { key: 'p', name: app.reading ? 'Edit' : 'Preview', run: preview, keys: 'mod+e', quick: true, hidden: !inFront },
     { key: 'o', name: app.scope === 'log' ? 'Show the notes' : 'Show the logs', run: () => scope(app.scope === 'log' ? 'all' : 'log'), quick: true },
     { key: 'l', name: app.tree ? 'Latest first' : 'Notes in folders', run: () => order(), quick: true },
-    { key: 's', name: 'Hide or show the list', run: () => app.toggleRail(), keys: 'mod+\\', quick: true },
+    { key: 's', name: 'Hide or show the list', run: toggleList, keys: 'mod+\\', quick: true },
     ...app.quick ? [{ key: 'w', name: 'Open in a full window', run: () => app.enlarge(), keys: 'mod+o', quick: true }] : [],
     { key: 't', name: 'Make or tick tasks', run: () => editor?.task(), keys: 'mod+enter', quick: true },
     { key: '=', name: 'Insert the result', run: () => editor?.insertAnswer(), keys: 'tab', quick: true },
@@ -206,6 +206,12 @@
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
   ].filter(one => (!app.reading && inFront || !WRITING.includes(one.key)) && (app.page && inFront || !NOTE.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
+
+  // A shortcut can arrive before the browser reports the new width and puts the search in front.
+  function toggleList() {
+    if (broad === wide.current) app.toggleRail()
+    else requestAnimationFrame(() => app.toggleRail())
+  }
 
   function preview() {
     front()
@@ -859,14 +865,15 @@
   }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }
-  @media (width < 40em) {
-    .wide, .words.words { display: none; }
+  /* Switch the panes and their buttons together when the width changes. */
+  .app[data-show] {
+    grid-template-columns: minmax(0, 1fr);
+    .wide, .words { display: none; }
     .narrow { display: inline-grid; }
-    .app { grid-template-columns: minmax(0, 1fr); }
-    .norail aside { visibility: visible; }
+    &[data-show="list"] aside { visibility: visible; }
     aside, main { grid-area: 1 / 1; }
     aside { border: 0; background: var(--background); }
-    [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }
+    &[data-show="page"] aside, &[data-show="list"] main { visibility: hidden; }
     .tools { display: flex; }
     .notice p:has(+ button + button) { flex-basis: 100%; }
   }

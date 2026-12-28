@@ -623,6 +623,7 @@ func (d *desk) search(in struct {
 	default:
 		out.WriteString(count(total, "note") + ".\n")
 	}
+	beside := len(words) > 0 && !tasks && (total <= 3 || in.Lines > 3)
 	for i, one := range hits {
 		if out.Len() >= maxAnswer {
 			fmt.Fprintf(&out, "\nThere was no room for %d more notes.\n", len(hits)-i)
@@ -638,7 +639,7 @@ func (d *desk) search(in struct {
 			if tasks {
 				text = taskLines(text, words, tags)
 			}
-			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len()))
+			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len(), beside))
 		})
 		if err != nil {
 			return "", err
@@ -650,12 +651,11 @@ func (d *desk) search(in struct {
 	return out.String(), nil
 }
 
-// excerpt shows the lines with the most of the words, in their order. Without
-// words it shows the first lines, and the first one if only the path has them.
-// It stops when there is no more room.
-func excerpt(text string, words []string, most, room int) string {
+// excerpt shows the lines with the most of the words, in their order. With
+// room to spare it can show what comes right after each match too.
+func excerpt(text string, words []string, most, room int, beside bool) string {
 	type match struct {
-		line              string
+		line, rest        string
 		number, words, at int
 	}
 	// It keeps only the best so far, because every line of a long note can match.
@@ -664,11 +664,13 @@ func excerpt(text string, words []string, most, room int) string {
 	if len(words) == 0 {
 		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
 	}
-	for line := range strings.SplitSeq(text, "\n") {
+	for rest := text; rest != ""; {
+		line, after, _ := strings.Cut(rest, "\n")
+		rest = after
 		if number++; number <= top {
 			continue
 		}
-		one := match{line: line, number: number, at: len(line)}
+		one := match{line: line, rest: rest, number: number, at: len(line)}
 		if len(words) > 0 {
 			lower := strings.ToLower(line)
 			at := len(lower)
@@ -706,15 +708,35 @@ func excerpt(text string, words []string, most, room int) string {
 			continue
 		}
 		best = slices.Insert(best[:min(len(best), most-1)], at, one)
+		if beside && len(words) == 0 {
+			break // only the path matched
+		}
 	}
 	if total == 0 && len(words) > 0 {
-		return excerpt(text, nil, 1, room)
+		if !beside {
+			most = 1
+		}
+		return excerpt(text, nil, most, room, beside)
 	}
 	// A running log has its latest word at the end. Only now do we know which score gets the last place.
 	if len(words) > 0 && total > most {
 		best[most-1] = last[best[most-1].words]
 	}
 	slices.SortFunc(best, func(a, b match) int { return cmp.Compare(a.number, b.number) })
+	// Later matches get the room first. The first one is often just the title.
+	for i := len(best) - 1; beside && i >= 0 && len(best) < most; i-- {
+		n := best[i].number
+		for line := range strings.SplitSeq(best[i].rest, "\n") {
+			n++
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			if (i+1 == len(best) || n != best[i+1].number) && !title.MatchString(line) {
+				best = slices.Insert(best, i+1, match{line: line, number: n})
+			}
+			break
+		}
+	}
 	var out strings.Builder
 	for i, one := range best {
 		if out.Len() >= room {

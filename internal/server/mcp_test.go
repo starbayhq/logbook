@@ -434,7 +434,7 @@ func TestANoteCannotLookLikeAnother(t *testing.T) {
 func TestAnExcerptShowsTheWordInALongLine(t *testing.T) {
 	for _, letter := range []string{"İ", "Ⱥ", "\u212a", "x"} {
 		line := strings.Repeat(letter, 400) + " harbor " + strings.Repeat("灯", 400)
-		if got := excerpt(line, []string{"harbor"}, 1, maxAnswer); !strings.Contains(got, "harbor") || !utf8.ValidString(got) {
+		if got := excerpt(line, []string{"harbor"}, 1, maxAnswer, true); !strings.Contains(got, "harbor") || !utf8.ValidString(got) {
 			t.Errorf("%s: %s", letter, got)
 		}
 	}
@@ -992,9 +992,16 @@ func TestSearchForADecision(t *testing.T) {
 			t.Error(got)
 		}
 	}
-	// The line with the most of the words is often only what the answer is about.
-	if got := c.do("search", m{"query": "What did Mei choose for Kestrel staging DNS?"}); !strings.Contains(got, "\n1: # Kestrel staging DNS\n2: Mei chose Borealis.\n") {
-		t.Error(got)
+	// A narrow search gets the answer below the title, even if only the title matched.
+	for _, query := range []string{"What did Mei choose for Kestrel staging DNS?", `"Kestrel staging"`} {
+		if got := c.do("search", m{"query": query}); !strings.Contains(got, "\n1: # Kestrel staging DNS\n2: Mei chose Borealis.\n") {
+			t.Error(got)
+		}
+	}
+	for lines, more := range map[int]bool{3: false, 4: true} {
+		if got := c.do("search", m{"query": "Kestrel staging DNS", "limit": 1, "lines": lines}); strings.Contains(got, "Borealis") != more {
+			t.Error(got)
+		}
 	}
 }
 
@@ -1071,11 +1078,15 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 
 func TestAnExcerptOfManyLines(t *testing.T) {
 	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 5) + "sea pier\n"
-	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer); got != "3: pier sea\n8: pier\n9: sea pier\n6 more lines match.\n" {
+	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer, true); got != "3: pier sea\n8: pier\n9: sea pier\n6 more lines match.\n" {
 		t.Error(got)
 	}
 	// If only the path or a tag has the words, it is what the note is about.
-	if got := excerpt("\ufeff---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer); got != "5: # Opening\n" {
+	if got := excerpt("\ufeff---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer, true); got != "5: # Opening\n6: in May\n" {
+		t.Error(got)
+	}
+	text = "# Pier\r\nOld dates\r\nPier\r\n\r\nFriday\r\nPier\r\n## Boats\r\nPier\r\nPier"
+	if got := excerpt(text, []string{"pier"}, 6, maxAnswer, true); got != "1: # Pier\n3: Pier\n5: Friday\n6: Pier\n8: Pier\n9: Pier\n" {
 		t.Error(got)
 	}
 }

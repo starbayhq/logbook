@@ -440,7 +440,9 @@ Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
 `2026-07-28`.
 
 A search shows an agent the notes first that have the words in their path or first
-line. Of equal ones, [pinned notes](#folders) come first and logs last. If no note has
+line. Of equal ones, [pinned notes](#folders) come first and logs last. When at most
+three notes match, or the agent asks for more than three lines per note, spare lines
+show what comes right after each match. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
 can also look for a phrase in quotes or in the trash, and `- [ ]` finds all open tasks.

@@ -145,12 +145,18 @@
     if (found && note.id === shown.id) from = found
   })
 
+  /** The title of an embed is a link in this note. The links below it are in the other note. */
+  function destination(link: HTMLAnchorElement): [string, string] {
+    const embed = link.closest<HTMLElement>('[data-from]')
+    return [link.dataset.note!, embed && link !== embed.firstElementChild ? embed.dataset.from! : note.path]
+  }
+
   // A link to a note that is not there yet looks like one, until somebody makes the note.
   $effect(() => {
     void app.counts
     void html
     const links = [...page.querySelectorAll<HTMLAnchorElement>('a[data-note]')]
-    app.unmade(links.map(link => [link.dataset.note!, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path])).forEach((none, i) => {
+    app.unmade(links.map(destination)).forEach((none, i) => {
       links[i].classList.toggle('unmade', none)
       links[i].title = none ? 'There is no such note yet' : ''
     })
@@ -393,7 +399,7 @@
     const href = link?.getAttribute('href')
     if (link?.dataset.note) {
       event.preventDefault()
-      app.follow(link.dataset.note, link.closest<HTMLElement>('[data-from]')?.dataset.from ?? note.path, held(event) || event.button === 1)
+      app.follow(...destination(link), held(event) || event.button === 1)
       arrive()
     } else if (link?.dataset.id) {
       event.preventDefault()

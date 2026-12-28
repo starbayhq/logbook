@@ -140,6 +140,18 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   expect(laptop.problems).toEqual([])
 })
 
+test('the title of an embed leads to the passage it shows, even with two notes of the same name', async ({ harbor }) => {
+  harbor.write('Plan.md', 'Go by ferry. ^transport\n')
+  harbor.write('Trip/Plan.md', 'Go by train. ^transport\n\n![[#^transport]]\n')
+  harbor.write('Trip/Notes/Log.md', '![[../Plan.md#^transport]]\n')
+  const { page } = await harbor.signedIn('/note/Trip/Notes/Log.md')
+  for (const name of ['../Plan.md > ^transport', 'Plan > ^transport']) {
+    await expect(page.locator('.embed')).toContainText('Go by train.')
+    await page.locator('.embed').getByRole('link', { name }).click()
+    await expect(page.locator('article > p', { hasText: 'Go by train.' })).toBeFocused()
+  }
+})
+
 test('the same note without a connection, and pictures after signing out', async ({ harbor }) => {
   vault(harbor)
   const asked: string[] = []

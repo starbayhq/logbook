@@ -256,7 +256,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         const inner = found ? around.text(found) : ''
         added += 4 * inner.length + 10_000 // the browser has to lay it out too
         if (!found || added > MOST) return `<p>${wiki('!', target, label)}</p>`
-        return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target.startsWith('#') ? fileName(path) + target : target, label)}` +
+        const title = target.startsWith('#') ? fileName(path) + target.replaceAll('#', ' > ') : undefined
+        return `<section class="embed" data-from="${esc(found.path)}">${wiki('', target, label ?? title)}` +
           read(inner.slice(frontMatter(inner)), found.path, around, ++embeds, target.split('#').slice(1).join('#')).replace(PLACE, '\ufffd') + '</section>'
       }),
       late('block'), late('inline'),

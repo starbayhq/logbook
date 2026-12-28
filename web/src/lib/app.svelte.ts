@@ -266,7 +266,7 @@ export class App {
 
     // Some texts are too much for a browser, and the app would stop at every start. What began just now is another window.
     const [, since, name] = /^(\d+) (.+)/.exec(recalled('opening') ?? '') ?? []
-    const stuck = Date.now() - Number(since) > 5000 && name
+    const stuck = Date.now() - Number(since) > 5000 && (this.#linked ?? name) === name && name
     document.addEventListener('visibilitychange', () => remember('opening', '')) // a page that can say this did not stop
     const fresh = sent || shared || stuck || location.pathname === '/log/new'
     try {

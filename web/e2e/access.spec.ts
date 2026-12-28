@@ -286,7 +286,9 @@ test('the browser does not promise to keep the notes', async ({ harbor }) => {
 
 test('a note that was too much for the browser does not open by itself again', async ({ harbor }) => {
   harbor.write('Harbor.md', 'words\n')
+  harbor.write('Crew.md', 'Sam\n')
   const { page } = await harbor.signedIn('/note/Harbor.md')
+  const later = () => page.addInitScript(() => { const now = Date.now; Date.now = () => now() + 6000 }) // before that, it can be another window that is still at it
   // The page stops before the note is laid out, and cannot say that it goes.
   await page.addInitScript(() => {
     Object.defineProperty(HTMLBodyElement.prototype, 'offsetHeight', { value: 0 })
@@ -294,12 +296,15 @@ test('a note that was too much for the browser does not open by itself again', a
   })
   await page.reload()
   await expect(page.locator('article')).toHaveText('words')
-  await page.addInitScript(() => { const now = Date.now; Date.now = () => now() + 6000 }) // before that, it can be another window that is still at it
+  await later()
   await page.reload()
   await expect(page.locator('.toast')).toHaveText('Harbor.md took too long to open, so no note is open now.')
   await expect(field(page)).toHaveValue('')
   await page.getByRole('button', { name: 'Harbor', exact: true }).click()
   await expect(page.locator('article')).toHaveText('words')
+  await later()
+  await page.goto('/note/Crew.md') // it is not the one that was too much
+  await expect(page.locator('article')).toHaveText('Sam')
 })
 
 test('an empty notebook leads straight to the first note', async ({ harbor }) => {

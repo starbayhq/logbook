@@ -43,7 +43,7 @@ func TestLinkedFromOnlyHere(t *testing.T) {
 		}
 		c := start(t, files).agent(Agent{Only: []string{"Work"}, ReadOnly: true})
 		got := c.do("read", m{"paths": []string{"Crew", "[[Crew]]", "Project/Crew", "[[Project/Crew.md#Names|team]]", target}})
-		if strings.Count(got, "=== Work/Other/Crew.md  (") != 2 || strings.Count(got, "=== "+target+"  (") != 3 {
+		if strings.Count(got, `=== "Work/Other/Crew.md"  (`) != 2 || strings.Count(got, `=== "`+target+`"  (`) != 3 {
 			t.Error(got)
 		}
 		for to, from := range map[string]string{target: "Work/c.md", "Work/Other/Crew.md": "Work/a.md"} {

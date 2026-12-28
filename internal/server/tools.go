@@ -698,7 +698,7 @@ func (d *desk) search(in struct {
 		if top[one.Path] > 0 {
 			pin = ", pinned"
 		}
-		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.when(one.Note, since), pin)
+		fmt.Fprintf(&out, "\n%s  (%s%s)\n", strconv.QuoteToGraphic(one.Path), d.when(one.Note, since), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
 				text = taskLines(text, string(low([]byte(one.Path))), words, tags, false)
@@ -909,10 +909,10 @@ func (d *desk) look(name string) (*vault.Content, string, error) {
 	if what == "file" {
 		room = vault.MaxNote
 		if info.Size() > room {
-			return nil, fmt.Sprintf("%s has %d bytes. Use download to get the whole file.", p, info.Size()), nil
+			return nil, fmt.Sprintf("%s has %d bytes. Use download to get the whole file.", inQuotes(p), info.Size()), nil
 		}
 	} else if what == "PDF" && d.noPDF || info.Size() > maxPictures {
-		return nil, fmt.Sprintf("%s is a %s with %d KB that cannot be shown here. Use download to get it on your computer, where you can open it. If you cannot run commands, tell the owner.", name, what, info.Size()>>10), nil
+		return nil, fmt.Sprintf("%s is a %s with %d KB that cannot be shown here. Use download to get it on your computer, where you can open it. If you cannot run commands, tell the owner.", inQuotes(name), what, info.Size()>>10), nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, room+1))
 	if err != nil {
@@ -920,7 +920,7 @@ func (d *desk) look(name string) (*vault.Content, string, error) {
 	}
 	if what == "file" {
 		if len(data) > vault.MaxNote || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-			return nil, fmt.Sprintf("%s is not text (%s). Use download to get it.", p, count(len(data), "byte")), nil
+			return nil, fmt.Sprintf("%s is not text (%s). Use download to get it.", inQuotes(p), count(len(data), "byte")), nil
 		}
 		return &vault.Content{Note: vault.Note{Path: p, Modified: info.ModTime().UnixMilli()}, Text: string(data)}, "", nil
 	}
@@ -931,11 +931,11 @@ func (d *desk) look(name string) (*vault.Content, string, error) {
 	if what == "PDF" {
 		where := url.URL{Scheme: "logbook", Path: "/" + p}
 		d.attached = append(d.attached, map[string]any{"type": "resource", "resource": map[string]any{"uri": where.String(), "mimeType": kindOf(name), "blob": data}})
-		return nil, fmt.Sprintf("%s is PDF %d below. If it was saved to a file, open that. If you got nothing of it, tell the owner that your program does not pass PDFs on.", name, len(d.attached)-d.pictures), nil
+		return nil, fmt.Sprintf("%s is PDF %d below. If it was saved to a file, open that. If you got nothing of it, tell the owner that your program does not pass PDFs on.", inQuotes(name), len(d.attached)-d.pictures), nil
 	}
 	d.attached = append(d.attached, map[string]any{"type": "image", "mimeType": kindOf(name), "data": data})
 	d.pictures++
-	return nil, fmt.Sprintf("%s is picture %d below.", name, d.pictures), nil
+	return nil, fmt.Sprintf("%s is picture %d below.", inQuotes(name), d.pictures), nil
 }
 
 // maxAnswer keeps one answer within what clients pass on to a model whole.
@@ -1053,7 +1053,7 @@ func (d *desk) read(in struct {
 				break
 			}
 			if file {
-				fmt.Fprintf(&out, "%s %s has %d bytes. Use download to get the whole file.\n", mark, note.Path, len(note.Text))
+				fmt.Fprintf(&out, "%s %s has %d bytes. Use download to get the whole file.\n", mark, inQuotes(note.Path), len(note.Text))
 				continue
 			}
 			// One line that is longer than an answer.
@@ -1061,7 +1061,7 @@ func (d *desk) read(in struct {
 			end++
 			whole = false
 		}
-		fmt.Fprintf(&out, "%s %s  (", mark, note.Path)
+		fmt.Fprintf(&out, "%s %s  (", mark, strconv.QuoteToGraphic(note.Path)) // or the name could say who changed it last
 		if file {
 			fmt.Fprintf(&out, "%s, %s, ", d.day(note.Note), count(len(note.Text), "byte"))
 		} else {

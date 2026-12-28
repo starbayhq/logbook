@@ -329,6 +329,7 @@
       if (isBlank(String(before))) range.setStartBefore(tick)
     }
     box.append(range.cloneContents())
+    if (!event) for (const shut of box.querySelectorAll('details:not([open])')) shut.replaceChildren(...shut.querySelectorAll(':scope > summary')) // a quote has only what was in sight
     // Some items or cells alone are no list or table.
     for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code'); up = up.parentElement!) {
       const outer = up.cloneNode() as Element

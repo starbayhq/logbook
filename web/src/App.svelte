@@ -65,10 +65,12 @@
   let last: Element | undefined
   let broad = wide.current
   // What had the keys may be gone with the list, or behind the one of the two that is in front in a narrow window.
-  // When the window gets another width, whoever writes in the search goes on there, and else the note is in front.
+  // When a phone folds, the list stays in front unless a note was chosen or is being written.
+  // Only set data-show in a narrow window, or Chrome blurs the field before it tells us of the change.
   $effect(() => {
     const list = wide.current ? app.rail : app.show === 'list', at = document.activeElement
-    const seeks = search && last === search, behind = broad !== wide.current && (list ? !touch && !wide.current && !seeks : seeks)
+    const seeks = search && last === search, page = !touch || at !== document.body && last?.closest('article, textarea, .row[aria-current]')
+    const behind = broad !== wide.current && (list ? !wide.current && !seeks && page : seeks)
     broad = wide.current
     if (untrack(() => app.shared)) return
     if (behind) {
@@ -641,7 +643,7 @@
     <button class="button main" onclick={() => location.reload()}>Try again</button>
   </main>
 {:else if app.phase === 'ready'}
-  <div class={['app', { norail: !app.rail, told: app.toast }]} data-show={app.show}>
+  <div class={['app', { norail: !app.rail, told: app.toast }]} data-show={wide.current ? undefined : app.show}>
     <aside aria-label="Notes" inert={finding}>
       <div class="find">
         <div class="field dawn">

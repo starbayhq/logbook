@@ -852,6 +852,14 @@ test('unfolding in the middle of a sentence', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('Half a sentence and the rest')
   expect(await field(page).evaluate(node => (node as HTMLElement & { same: boolean }).same)).toBe(true)
   await expect(page.locator('aside')).toBeHidden()
+
+  // Unfold at the list, then write in the note beside it and fold again.
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await page.setViewportSize({ width: 755, height: 850 })
+  await field(page).tap()
+  await page.setViewportSize({ width: 412, height: 915 })
+  await expect(page.locator('aside')).toBeHidden()
+  await expect(field(page)).toBeFocused()
 })
 
 test('the same words stay in sight between writing and reading', async ({ harbor }) => {

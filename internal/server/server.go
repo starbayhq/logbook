@@ -795,6 +795,7 @@ func (a *assets) extension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "no-store") // a proxy could keep one with the address that somebody else asked for
 	out := zip.NewWriter(w)
 	defer out.Close()
 	for name, one := range a.files {

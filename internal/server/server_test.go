@@ -585,7 +585,7 @@ func TestAppFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := fs.ReadFile(files, "send.js"); string(got) != f.url+"/share" {
+	if got, _ := fs.ReadFile(files, "send.js"); string(got) != f.url+"/share" || answer.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("the extension sends to %s", got)
 	}
 }

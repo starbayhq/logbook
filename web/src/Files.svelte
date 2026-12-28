@@ -108,7 +108,7 @@
       {/each}
     </ul>
     {#if limit < rows.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
-    {#if !rows.length}<p>{terms.length ? 'No matching files.' : all.length ? 'Every file is used in a note.' : 'There are no files yet.'}</p>{/if}
+    {#if !rows.length}<p>{terms.length ? 'No matching files.' : all.length ? 'Every file is used in a note.' : 'There are no files yet. What you add to a note is kept here.'}</p>{/if}
   {:else if work.busy}<p>Getting the files.</p>
   {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
 </div>

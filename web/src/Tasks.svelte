@@ -137,7 +137,7 @@
         </div>
       {/each}
     {/each}
-    <div role="status">{#if !groups.length && done && app.complete}<p>{typed.trim() ? 'No matching tasks.' : 'There are no open tasks.'}</p>{/if}</div>
+    <div role="status">{#if !groups.length && done && app.complete}<p>{typed.trim() ? 'No matching tasks.' : 'There are no open tasks. A line that starts with - [ ] is one.'}</p>{/if}</div>
     {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}
     {:else if !app.complete}<p>Some notes are not here yet.</p>{/if}
   </div>

@@ -214,11 +214,15 @@ test('what a window left and nobody can read does not keep Logbook from starting
 test('a proxy that changes every tag does not keep a device asking', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   const laptop = await harbor.device()
+  await laptop.page.clock.install()
   let asked = 0
   await laptop.page.route('**/api/wait', route => route.fulfill({ status: 204, headers: { etag: `"${asked++}"` } }))
+  const checked = laptop.page.waitForResponse(r => asked === 2 && r.url().endsWith('/api/notes'), { timeout: 10_000 })
   const page = await laptop.signIn()
-  await page.waitForTimeout(4000)
-  expect(asked).toBeLessThan(4)
+  await checked // the first change might have been undone
+  await page.clock.fastForward(4000)
+  await page.evaluate(() => navigator.locks.request('logbook.wait', () => {})) // any third request has finished
+  expect(asked).toBe(2)
 })
 
 test('a change that was undone before this device asked for it does not end the waiting', async ({ harbor }) => {

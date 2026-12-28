@@ -292,8 +292,7 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await page.keyboard.type('Half a tho')
   await expect(status(page)).toHaveText('Synced')
   await page.addInitScript(() => { // the phone is slow
-    const { arrayBuffer } = Blob.prototype, { postMessage } = ServiceWorker.prototype
-    Blob.prototype.arrayBuffer = function () { return new Promise(done => setTimeout(() => done(arrayBuffer.call(this)), 300)) }
+    const { postMessage } = ServiceWorker.prototype
     ServiceWorker.prototype.postMessage = function (what: unknown) { setTimeout(() => postMessage.call(this, what), 300) }
   })
   await page.goto(address + '/page')
@@ -313,6 +312,18 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')
   await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['Half a tho\n'])
   harbor.cut()
+  await page.evaluate(() => { // The second file waits until the owner starts typing.
+    const typing = new Promise(resolve => addEventListener('input', resolve, { once: true }))
+    const { add } = IDBObjectStore.prototype
+    let added = 0
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name === 'files' && ++added === 2) {
+        const tx = this.transaction, done = tx.oncomplete!
+        tx.oncomplete = event => typing.then(() => done.call(tx, event))
+      }
+      return add.apply(this, args)
+    }
+  })
   await save(page)
   await page.keyboard.press('Control+,') // to sign out now would lose them
   await expect(page.locator('.toast')).toHaveText('Files are being saved. Try again in a moment.')

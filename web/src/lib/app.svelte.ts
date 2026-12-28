@@ -1002,8 +1002,8 @@ export class App {
 
   /** Keeps files on this device and returns the links to them. They are sent
    *  after the note that gets the links. A file that could not be kept has none.
-   *  With below, each link goes below the text at once, as a phone can close the app before the next file is here. */
-  async addFiles(files: File[], below = false): Promise<string[]> {
+   *  Each shared file gets its link below the text at once, as a phone can close the app before the next file is here. */
+  async addFiles(files: File[], shared = false): Promise<string[]> {
     const sheet = this.#sheet, path = sheet.id ? '' : this.#newPath()
     const links: string[] = []
     let problem = ''
@@ -1023,12 +1023,13 @@ export class App {
       if (isNote(name)) problem = `${file.name} is a note. Open it and copy its text here.`
       else if (file.size > MAX_FILE) problem = `${file.name} is over 50 MB, so it was not added.`
       else {
-        const data = await file.arrayBuffer().catch(() => null)
+        // The service worker already read shared files from the form. A picked file can still disappear.
+        const data = shared ? file : await file.arrayBuffer().catch(() => null)
         if (!data) { problem = `${file.name} could not be read, so it was not added.`; continue }
         try {
           await this.store.addFile(name, new Blob([data], { type: file.type }))
           links.push(`[[${name}]]`)
-          if (below) put(links.at(-1)!, links.length > 1 ? '\n' : '\n\n')
+          if (shared) put(links.at(-1)!, links.length > 1 ? '\n' : '\n\n')
         } catch (error) {
           console.error('Logbook could not keep a file on this device', error)
           problem = `This device has no room for ${file.name}, so it was not added.`
@@ -1038,7 +1039,7 @@ export class App {
     this.keeping--
     const missing = files.length - links.length
     if (problem) this.say(missing > 1 ? `${problem} In all, ${missing} files were not added.` : problem)
-    if (below || !links.length || sheet === this.#sheet || sheet.id && sheet.id === this.open) return links
+    if (shared || !links.length || sheet === this.#sheet || sheet.id && sheet.id === this.open) return links
     put(links.join('\n'))
     return []
   }

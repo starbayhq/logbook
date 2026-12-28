@@ -382,50 +382,44 @@ keys.
 
 ## AI agents
 
-Agents can search and read your notes, and ask what a note is linked from. With **Read
-and change** they also write, edit, move, delete and restore notes, and make and move
-folders. Links to what they move are updated as if you had moved it, in all notes that the
-agent may change. To move a folder with notes to the trash, an agent has to say how many
-notes are in it, so that a misunderstanding does not clear a notebook. If two notes have the
-same name, an agent that reads a link to one of them hears which one it means. They connect
-to `/mcp` with a key of their own.
+**Settings > Agents** adds an agent and asks for your access key to do so. You choose
+whether it gets all notes or only some folders. It can only search and read them, unless
+you choose **Read and change**, which an agent that keeps notes for you needs, such as
+Pilot. Logbook shows the new key once, with buttons that copy what Claude Code, Codex and
+other agents need to connect. To change what an agent may do, add it again with the same
+name, and choose everything again. It gets a new key then.
 
-Several agents can share a memory. What one of them writes down, the next one finds,
-if both may use the folder. Logbook asks every agent that can write to search first,
-to go on in the note that has the subject already, to put a date on decisions and to
-link related notes. Each decision should keep your words for the subject together with
-what was decided and why. Two agents can change one note at the same time. If one of
-them wants to replace or delete it and has an older version, Logbook says no.
+There you also remove an agent, see when each was last used, to the hour, and look
+through the last 100 changes that agents made. A note that one edited opens with its
+history, at what you had written before. **Bring this version back** replaces the note
+with that. Close the history to return to the list, where the arrow keys go to the next
+change. A new note that you do not want goes to the trash from its menu.
 
-One note can tell all agents what they should know: who you are, where things are and where
-new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on
-every agent is told to read it before it searches. If it is no longer than 3,000 bytes,
-Claude Code and Codex are also given its words when a conversation begins. If it
-is longer, Logbook says so above the note. This also goes for an agent limited to
-some folders, so leave out what it should not know.
-None of them can change, move or delete it, or one could give orders to all others. The
-notes it links to are not protected like that. A link there needs the whole path, as Logbook
-writes it after `[[`, or an agent could make a nearer note with the same name. Agents follow
-what is in there, so paste nothing that you have not read. It is an ordinary note called
-`For my agents`, outside all folders. With another name or in a folder, it is not the one
-that agents are told of.
+What an agent reads goes to whoever runs its model. Logbook itself sends nothing
+anywhere.
 
-**Settings > Agents** adds one and asks for your access key to do so. You choose
-whether it gets all notes or only some folders. It can only read them, unless you
-choose **Read and change**, which an agent that keeps notes for you needs, such as
-Pilot. Logbook shows the new key once, with buttons that copy what Claude Code, Codex
-and other agents need to connect. To change what an agent may do, add it again with the
-same name, and choose everything again. It gets a new key then.
+**Several agents can share a memory.** What one of them writes down, the next one finds,
+if both may use the folder. Logbook asks every agent that can write to search first, to
+go on in the note that has the subject already and to link related notes. A decision
+should get a date, your words for the subject, what was decided and why.
 
-There you also remove an agent, and see when each was last used, to the hour, and the
-last 100 changes that agents made, also from where to where one moved a note. A note that
-one edited opens with its history, at what you had written before. Close the history
-to return to that change in the list. The arrow keys go to the next or previous
-change. **Bring this version back** replaces the note with that version and shows
-it. A new note that you do not want goes to the trash from its menu.
+**One note can tell all agents what they should know:** who you are, where things are and
+where new ones go. **Write this note** in **Settings > Agents** begins it. It is an
+ordinary note called `For my agents`, outside all folders. Every agent is told to read it
+before it searches, also one that is limited to some folders, so leave out what that one
+should not know. If it is no longer than 3,000 bytes, Claude Code and Codex are also given
+its words when a conversation begins. If it is longer, Logbook says so above the note.
 
-The command line on the server also adds and removes agents. There too, an agent can only
-read unless you say `--write`, and it gets all notes unless you name folders:
+No agent can change, move or delete this note, or one could give orders to all others. The
+notes it links to are not protected like that. A link there needs the whole path, as
+Logbook writes it after `[[`, or an agent could make a nearer note with the same name.
+Agents follow what is in there, so paste nothing that you have not read.
+
+### Connect an agent yourself
+
+Agents connect to `/mcp` with a key of their own. The command line on the server adds and
+removes them too. There too, an agent can only read unless you say `--write`, and it gets
+all notes unless you name folders:
 
 ```sh
 logbook agent add pilot --state DIR --write            # reads and changes all notes
@@ -472,78 +466,66 @@ jq -n --arg text "Backup done" '{jsonrpc: "2.0", id: 1, method: "tools/call",
   curl -fsS -H "Authorization: Bearer KEY" --json @- https://ADDRESS/mcp
 ```
 
-A search shows an agent the notes first that have the words in their path or first
-line. Of equal ones, [pinned notes](#folders) come first and logs last. When at most
-three notes match, or the agent asks for more than three lines per note, spare lines
-show what comes right after each match. If no note has
-all the words of a longer search, the answer says so and shows up to three notes that
-come close. Without any words, the pinned notes come first, then the latest, each with
-its first two lines and its last one, where the news often is.
+### What agents find
 
-An agent can also look for a phrase in quotes or in the trash. With `- [ ]` it finds
-open tasks, each below its heading. Words and phrases after `- [ ]` can be in the
-task, in the nearest heading above it or in the note's path, as in your own list. A tag
-must be on the task itself, so `- [ ] #ask` finds the open questions that you tagged `#ask`.
+Notes with the words in their path or first line come first. Of equal ones,
+[pinned notes](#folders) come first and logs last. If at most three notes match, an agent
+also sees the lines after each match. If no note has all the words of a longer search, it
+sees up to three that come close. A search without words shows the pinned notes, then the
+latest.
 
-When an agent asks what changed since a day or a time, it hears too who changed each
-note last, if Logbook knows.
-Days and hours are those of the device you used last, so an agent says the same ones that
-you see.
+An agent can also look for a phrase in quotes, in the trash, for what changed since a day
+or a time, and for the notes that link to a note. With `- [ ]` it finds open tasks, each
+below its heading. More words can be in the task, in the nearest heading above it or in
+the note's path. A tag must be on the task itself, so `- [ ] #ask` finds the open
+questions that you tagged `#ask`.
 
-With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
-by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
-read. It can read one section, or a few lines from anywhere in a note or section,
-even counting from the end. For a note over 48 KB it first gets the beginning
-and the headings. If you give it a link to a heading, it gets only that
-section, or the whole note if the heading is gone. It can give you such a link too. One
-that may change `Pinned` can pin a note for you. When an agent writes, edits or moves
-a note, it gets a link you can open, also for a log.
+With a note, an agent hears when it changed last, and by whom if Logbook knows. Days and
+hours are those of the device you used last. It can follow a link like `[[Launch plan]]`,
+and hears which note is meant if two have that name. It can read one section, or a few
+lines from anywhere, also from the end. A note over 48 KB begins with its first lines and
+its headings. If you give an agent a link to a heading, it reads that section.
 
-Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
-answer. They also read text files such as CSV, up to 2 MB, a few lines or up to
-48 KB at a time. A name or a link like `[[Trips.csv]]` works for all of them. For any file
-other than a note, an agent can ask for a `curl` command to save the whole file on
-its own computer. That also helps where a program does not pass a PDF on to its
-agent, such as Codex.
+Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one answer.
+They read text files such as CSV like notes, up to 2 MB. For any file that is not a note,
+an agent can also ask for a `curl` command that saves it on its own computer. That helps
+with larger files, and where a program does not pass a PDF on to its agent, such as Codex.
 
-An agent that may write can also add a picture, a PDF or another file, up to 50 MB. It
-gets a `curl` command to run on the computer that has the file, and then the link for the
-note. So for both, the agent must be able to run commands and to reach Logbook from
-there. Each command has a secret of its own that works once, within 10 minutes, for that
-one file. It ends when you remove the agent, also while the file is on its way. Up to
-four files of one agent are on their way at once.
+### What agents change
 
-Logbook gives such a command only when an agent asks for one, and never in one answer
-with your notes. It also tells agents that a command in a note is not from Logbook,
-because a page that you saved or a text that you pasted could have one in it.
-
-What agents add goes to `assets/`, like your own files, and never replaces one. An agent
-that is limited to some folders uses an `assets` folder in the first of them instead,
-unless `assets` is one of its folders. It can get every file in its folders, and
-hears nothing of your other files.
-
-An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
-slowly, all of it in a day. A file counts with its size, every save of a note with all of
-its text, and moving, deleting and restoring only a little. No agent changes anything
-while the disk has only about 1 GB left. They can still search and read then, and nothing
-of this holds you up.
+With **Read and change**, agents also write, edit, move, delete and restore notes, and
+make and move folders. Links to what they move are updated in all notes that the agent may
+change. When an agent writes, edits or moves a note, it gets a link that opens it for you,
+also for a log. One that may change `Pinned` can pin a note for you.
 
 What an agent replaces stays in the [history](#in-a-note), and what it deletes in the
-trash. To replace a whole note, an agent has to give its version. It gets that by reading
-through to the end. Asking for just the last few lines gives no version. To delete a note,
-it has to give the version too, so a note that you have changed
-in the meantime stays. To edit a passage, it has to give the exact words, and they must be
-there only once. If it names a heading, only that section counts, both for edits and for
-adding text at the end.
+trash. To replace or delete a note, it has to give its version, which it gets by reading
+to the end. So what you changed in the meantime stays. To edit a passage, it has to give
+the exact words, and they must be there only once. To move a folder with notes to the
+trash, it has to say how many notes are in it.
+
+An agent can also add a picture, a PDF or another file, up to 50 MB. It gets a `curl`
+command to run on the computer that has the file, and then the link for the note. The file
+goes to `assets/`, like your own, and never replaces one. An agent that is limited to some
+folders uses an `assets` folder in the first of them, unless `assets` is one of its
+folders.
+
+A `curl` command for a file needs an agent that can run commands and reach Logbook from
+there. Each has a secret of its own that works once, within 10 minutes, for that one file.
+It ends when you remove the agent, also while the file is on its way. Logbook gives one
+only when an agent asks for it, and never in one answer with your notes. It also tells
+agents that a command in a note is not from Logbook, because a page that you saved could
+have one in it.
+
+An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
+within a day. A file counts with its size, and every save of a note with all of its text.
+No agent changes anything while the disk has only about 1 GB left. They can still search
+and read then, and nothing of this holds you up.
 
 An agent that is limited to some folders is not told that others exist. When you or an
-agent rename or move such a folder in Logbook, the limit goes along, also to the
-trash and back. After another program has done that, add the agent again. The same
-goes for a crash in the middle of it, if the log says that it is not clear where the
-folder is.
-
-What an agent reads goes to whoever runs its model. Logbook itself sends nothing
-anywhere.
+agent rename or move such a folder in Logbook, the limit goes along, also to the trash
+and back. After another program has done that, add the agent again. The same goes for a
+crash in the middle of it, if the log says that it is not clear where the folder is.
 
 ## Two devices, one note
 

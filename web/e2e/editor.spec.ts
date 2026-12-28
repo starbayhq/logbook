@@ -122,6 +122,7 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.press('End')
   await page.keyboard.type(' thought')
   await page.setViewportSize({ width: 560, height: 800 })
+  await expect(page.locator('aside')).toBeHidden() // it has noticed that
   for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command
   await expect(page.locator('article')).toHaveText('My second thought')
   await page.keyboard.press('Control+e')

@@ -993,9 +993,9 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 				note, large := isNote(notes[i].Path), err == nil && data.Len() > MaxNote
 				switch {
 				case errors.Is(err, fs.ErrNotExist) || errors.Is(err, ErrPath) || note && large: // it grew since, and is no note any more
-				case note && err != nil:
+				case note && err != nil && !errors.Is(err, fs.ErrPermission):
 					problems[worker] = err
-				case !note && (err != nil || large || !IsText(data.Bytes())):
+				case err != nil || !note && (large || !IsText(data.Bytes())):
 					look(i, nil)
 				default:
 					look(i, data.Bytes())

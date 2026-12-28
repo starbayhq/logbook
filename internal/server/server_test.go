@@ -616,7 +616,7 @@ func TestFilesFromTheNotes(t *testing.T) {
 	for name, kind := range map[string]string{"pier.png": "image/png", "map.svg": "image/svg+xml"} {
 		status, body, h := get(name)
 		policy := h.Get("Content-Security-Policy")
-		if status != 200 || body == "" || h.Get("Content-Type") != kind || h.Get("Content-Disposition") != "" ||
+		if status != 200 || body == "" || h.Get("Content-Type") != kind || h.Get("Content-Disposition") != "inline; filename="+name ||
 			!strings.HasPrefix(policy, "default-src 'none'") || !strings.HasSuffix(policy, "sandbox") || strings.Contains(policy, "script-src") {
 			t.Errorf("%s: %d %q %v", name, status, body, h)
 		}

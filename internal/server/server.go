@@ -682,7 +682,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, _ string) {
 	defer file.Close()
 	h := w.Header()
 	h.Set("Content-Security-Policy", picturePolicy)
-	kind := kindOf(info.Name())
+	kind, how := kindOf(info.Name()), "inline"
 	if kind == "application/pdf" {
 		h.Set("Content-Security-Policy", pdfPolicy)
 	}
@@ -691,10 +691,10 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, _ string) {
 		h.Set("Cache-Control", "private, no-cache")
 		h.Set("ETag", `"`+vault.Tag(info)+`"`)
 	} else {
-		kind = "application/octet-stream"
-		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}))
+		kind, how = "application/octet-stream", "attachment"
 	}
 	h.Set("Content-Type", kind)
+	h.Set("Content-Disposition", mime.FormatMediaType(how, map[string]string{"filename": info.Name()})) // for "Save as"
 	// A film takes longer than the other answers.
 	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Hour))
 	http.ServeContent(w, r, "", info.ModTime(), file)

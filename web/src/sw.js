@@ -9,7 +9,7 @@ const kept = name => caches.open(CACHE).then(cache => cache.match(name)).catch((
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache =>
-    cache.addAll(FILES.map(file => new Request(file, { cache: 'reload', redirect: 'error' })))))
+    cache.addAll(FILES.map(file => new Request(file, { cache: file.startsWith('/assets/') ? 'default' : 'reload', redirect: 'error' })))))
 })
 
 self.addEventListener('activate', event => {

@@ -39,9 +39,6 @@
   }
   let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, onstuck, suggest, known, answer = $bindable(null) }: Props = $props()
 
-  /** The marks that make a line a task, a heading or a quote. */
-  const MARKS = /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/
-
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
   let paper: HTMLDivElement
@@ -250,34 +247,36 @@
     const end = by < 0 ? to : (v + '\n').indexOf('\n', middle), moved = by < 0 ? start - middle : end + 1 - middle
     apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] }, true)
   }
-  /** A task or an item takes the place of the mark that made this line a heading. */
-  function instead({ from, to, insert, select }: Change): Change {
-    const more = insert.startsWith('- ') ? /^(?:#{1,6}\s+)?/.exec(field.value.slice(to))![0].length : 0, end = Math.max(from + insert.length, select[0] - more)
-    return { from, to: to + more, insert, select: [end, end] }
-  }
-  /** Makes this line a task, or ticks it. Of several, those that are none become tasks first, and then all are ticked together. */
-  export function task() {
-    const [v, s] = at(), [from, to] = whole()
-    const lines = v.slice(from, to).split('\n')
-    if (lines.length === 1) return apply(instead(toggleTask(v, s)))
-    const changes = lines.map(line => line.trim() ? toggleTask(line, 0) : undefined)
-    const make = changes.some(one => one && one.from === one.to), tick = changes.some(one => one?.insert === 'x') ? 'x' : ' '
+  /** Does this with every chosen line. Of several, those that are none become one first, and then all change together. */
+  function each(change: typeof toggleTask) {
+    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+    /** It takes the place of the mark that made a line a heading. */
+    const instead = (text: string, caret: number): Change => {
+      const one = change(text, caret), mark = one.insert.startsWith('- ') && /^#{1,6}[ \t]+/.exec(text.slice(one.to))
+      if (!mark) return one
+      const end = Math.max(one.from + one.insert.length, one.select[0] - mark[0].length)
+      return { ...one, to: one.to + mark[0].length, select: [end, end] }
+    }
+    if (lines.length === 1) return apply(instead(v, s))
+    const all = lines.map(line => isBlank(line) ? undefined : instead(line, 0)), makes = (one?: Change) => one && one.insert.length > 1
+    const make = all.some(makes), tick = !make && all.some(one => one?.insert === 'x')
     const insert = lines.map((line, i) => {
-      const one = changes[i]
-      return !one || make && one.from !== one.to ? line : line.slice(0, one.from) + (make ? one.insert : tick) + line.slice(one.to)
+      const one = all[i]
+      return !one || make && !makes(one) ? line : line.slice(0, one.from) + (tick ? 'x' : one.insert) + line.slice(one.to)
     }).join('\n')
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
-  export const bullet = () => { const [v, s] = at(); apply(instead(toggleBullet(v, s))) }
-  /** Makes these lines a heading. Each press makes it a smaller one, and after the third it is none again. */
+  /** Makes this line a task, or ticks it. */
+  export const task = () => each(toggleTask)
+  /** Makes this line an item of a list, or an ordinary one again. */
+  export const bullet = () => each(toggleBullet)
+  /** Makes these lines a heading. Each press makes it a smaller one, and after the third it is none again. A number stays. */
   export function heading() {
-    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n'), marks = lines.map(line => MARKS.exec(line)![0])
-    const level = (marks[Math.max(0, lines.findIndex(line => !isBlank(line)))].match(/#/g)?.length ?? 0) + 1
-    const insert = lines.map((line, i) => {
-      const quote = /^(?:\s*>)*/.exec(line)![0]
-      return isBlank(line) && lines.length > 1 ? line : `${quote && quote + ' '}${level > 3 ? '' : '#'.repeat(level) + ' '}${line.slice(marks[i].length)}`
-    }).join('\n')
-    const end = from + insert.length, caret = end - Math.min(to - s, lines[0].length - marks[0].length)
+    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+    const marks = lines.map(line => /^((?:\s*>)*)\s*(?:[-*+]\s+(?:\[[ xX]\](?:\s+|$))?)?(?:(#{1,6})(?:\s+|$))?/.exec(line)!)
+    const level = (marks[Math.max(0, lines.findIndex(line => !isBlank(line)))][2]?.length ?? 0) + 1, sign = level > 3 ? '' : '#'.repeat(level) + ' '
+    const insert = lines.map((line, i) => isBlank(line) && lines.length > 1 ? line : (marks[i][1] && marks[i][1] + ' ') + sign + line.slice(marks[i][0].length)).join('\n')
+    const end = from + insert.length, caret = end - Math.min(to - s, lines[0].length - marks[0][0].length)
     apply({ from, to, insert, select: lines.length > 1 ? [from, end] : [caret, caret] })
   }
   export const indent = (less: boolean) => apply(shiftLines(...at(), less))
@@ -286,7 +285,7 @@
     const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
     let next = from
     const all = lines.flatMap(line => {
-      const start = Math.max(s, next + MARKS.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
+      const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
       next += line.length + 1
       return s < e && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
     })
@@ -303,7 +302,7 @@
   export function code() {
     const [from, to] = whole(), lines = field.value.slice(from, to)
     if (!lines.includes('\n')) return mark('`')
-    const insert = /^```.*\n[^]*```$/.test(lines) ? lines.slice(lines.indexOf('\n') + 1, -4) : '```\n' + lines + '\n```'
+    const insert = /^```.*\n(?:[^]*\n)?```$/.test(lines) ? lines.slice(lines.indexOf('\n') + 1, -4) : '```\n' + lines + '\n```'
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
   /** Begins a link to a note. What is chosen are its first letters. */

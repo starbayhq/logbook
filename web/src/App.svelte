@@ -160,7 +160,7 @@
   const TOOLS: [name: string, icon: ComponentProps<typeof Icon>['name'], run: () => void][] = [
     ['Add a file', 'clip', () => picker?.click()], ['Bold', 'bold', () => editor?.mark('**')], ['Italic', 'italic', () => editor?.mark('*')], ['List item', 'bullet', () => editor?.bullet()],
     ['Task', 'task', () => editor?.task()], ['Heading', 'heading', () => editor?.heading()], ['Link to a note', 'link', () => editor?.linkNote()], ['Outdent', 'outdent', () => editor?.indent(true)],
-    ['Indent', 'indent', () => editor?.indent(false)], ['Move up', 'raise', () => editor?.moveLines(-1)], ['Move down', 'lower', () => editor?.moveLines(1)], ['Code', 'code', () => editor?.code()],
+    ['Indent', 'indent', () => editor?.indent(false)], ['Move line up', 'raise', () => editor?.moveLines(-1)], ['Move line down', 'lower', () => editor?.moveLines(1)], ['Code', 'code', () => editor?.code()],
   ]
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself

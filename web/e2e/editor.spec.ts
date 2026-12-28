@@ -592,8 +592,8 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   for (const [name, text] of [['List item', '- '], ['Indent', '  - '], ['Outdent', '- '], ['Heading', '# '], ['Heading', '## '], ['Heading', '### '], ['Heading', ''], ['Heading', '# '], ['Task', '- [ ] '],
     ['List item', ''], ['Italic', '**'], ['Undo', ''], ['Redo', '**'], ['Undo', ''], ['Code', '``'], ['Undo', '']]) await tap(name, text)
   await page.keyboard.type('> one\n\ntwo') // the second Enter ends the quote
-  await tap('Move up', 'two\n> one')
-  await tap('Move down', '> one\ntwo')
+  await tap('Move line up', 'two\n> one')
+  await tap('Move line down', '> one\ntwo')
   await page.keyboard.press('Control+a')
   await tap('Heading', '> # one\n# two')
   await tap('Code', '```\n> # one\n# two\n```')
@@ -601,6 +601,12 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await page.keyboard.press('End')
   await page.keyboard.press('Shift+Home')
   await tap('Link to a note', '> # one\n[[# two]]')
+  await field(page).fill('1. one\n# two')
+  await page.keyboard.press('Control+a')
+  for (const [name, text] of [['Heading', '# 1. one\n# two'], ['List item', '- 1. one\n- two'], ['Task', '- [ ] 1. one\n- [ ] two'], ['Task', '- [x] 1. one\n- [x] two'], ['List item', '1. one\ntwo']]) await tap(name, text)
+  await field(page).fill('# \n  three')
+  await page.keyboard.press('ArrowUp')
+  await tap('Task', '- [ ] \n  three')
   await field(page).fill('')
   await page.keyboard.type('67 miles to km')
   await page.getByRole('button', { name: 'Insert 107.83 km' }).tap()

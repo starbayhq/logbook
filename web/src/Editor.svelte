@@ -122,11 +122,11 @@
     down = scroller.scrollTop
   }
 
-  /** Also with the caret at this place of the text, and that at this height of the screen. */
-  export function focus(at?: number, y?: number) {
+  /** Also with the caret at this place of the text, and that at this height of the screen, or with all up to another place selected. */
+  export function focus(at?: number, y?: number, to = at) {
     field.focus({ preventScroll: true })
     if (at === undefined) return
-    field.setSelectionRange(at, at)
+    field.setSelectionRange(at, to!)
     if (y !== undefined) scroller.scrollTop += height(at) - y
   }
 

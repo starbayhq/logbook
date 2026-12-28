@@ -190,10 +190,12 @@ to the heading they are under.
 
 In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes
-there. This works while you read and while you write. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies
-a link to it instead, such as `[[Projects/Harbor#Next steps]]`, for another note or for an
-agent. When a heading before it has the same name, the link also names the one above,
-as in `[[Runbook#South#Check]]`. An agent can ask for `South#Check` too.
+there. This works while you read and while you write. While you write,
+<kbd>Shift</kbd>+<kbd>Enter</kbd> selects the whole section, to cut or move it.
+<kbd>Ctrl</kbd>+<kbd>C</kbd> copies a link to it instead, such as
+`[[Projects/Harbor#Next steps]]`, for another note or for an agent. When a heading before
+it has the same name, the link also names the one above, as in `[[Runbook#South#Check]]`.
+An agent can ask for `South#Check` too.
 
 Notes are Markdown, and some things are quicker to write:
 

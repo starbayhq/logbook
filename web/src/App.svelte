@@ -387,8 +387,9 @@
     remember('place', `${app.open} ${at}`)
   }
 
-  /** The heading comes to the top. While writing, the caret goes to the end of it. */
-  function goTo({ part }: Heading) {
+  /** The heading comes to the top. While writing, the caret goes to the end of it, or its whole section is selected. */
+  function goTo(to: Heading, whole = false) {
+    const { part, level } = to
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
     front()
     if (app.reading) {
@@ -398,7 +399,10 @@
       reader?.match({ range, at: 0 })
       return reader?.go(part)
     }
-    editor?.focus(editor.placeOf(part) + part.textContent.length)
+    if (whole) {
+      const all = outline(editor!.sheet()), next = all.slice(all.findIndex(one => one.part === part) + 1).find(one => one.level <= level)?.part
+      editor!.focus(editor!.placeOf(part), undefined, next ? editor!.placeOf(next) : 1e9)
+    } else editor?.focus(editor.placeOf(part) + part.textContent.length)
     part.scrollIntoView()
   }
 
@@ -729,7 +733,7 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} onclose={one => { if (one) change = one; else closed() }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
-  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, sectionLink(headings.all, to)) : goTo(to) }} />
+  {:else if panel === 'headings'}<Headings {...headings} writing={!app.reading} onclose={(to, how) => { closed(); if (to) how === 'copy' ? copyLink(about, sectionLink(headings.all, to)) : goTo(to, how === 'select') }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />

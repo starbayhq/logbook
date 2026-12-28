@@ -52,6 +52,9 @@ same computer and sign in. Any Chrome, Edge, Brave, Safari or Firefox from the
 middle of 2024 or later will do. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and
 the last command alone starts it again.
 
+In Chrome you can install Logbook from the browser menu. Open it from its icon
+to use it in a window of its own.
+
 If you lose the key, run `./logbook key --state state` in another terminal. It
 makes a new one, signs out every device and removes every passkey.
 
@@ -66,7 +69,8 @@ about that one.
 ### On a phone
 
 Logbook needs an [HTTPS address](docs/server.md#https) that the phone can reach. Open it
-in the browser of the phone, add it to the home screen, open it from there and sign in.
+in your phone’s browser. On Android, use Chrome’s menu to install Logbook as an app.
+On an iPhone, add it to the home screen from Safari. Open it from its icon and sign in.
 Then choose **Settings > General** under the three dots above a note, and wait until
 **This device** says **Ready offline**. You can now read and write notes without a
 connection. [Pictures and PDFs](#where-things-are-kept) can still be on their way.
@@ -295,6 +299,10 @@ same key brings an old answer up to date.
   Logbook there, you can send photos, PDFs, recordings, videos and CSV files,
   up to 50 MB each. Check the names or the number of files, then press **Save**
   or start writing. Wait for **Saving** to finish before you close the entry.
+  If a share is interrupted, check the caption and share any missing files again.
+
+When you share a link from Android, Logbook keeps the address, the title if the app
+sends one and any extra text as a quote. It does not download the page.
 
 On a computer, the article of the page opens as a note for the folder `Clippings`, with
 the address and the day at the top. Headings, links, lists, tables and code keep their

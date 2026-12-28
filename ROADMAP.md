@@ -5,7 +5,7 @@ must not make an earlier one slower.
 
 ## Now
 
-What the [README](README.md) describes is done, and tested on made-up notes.
+The [README](README.md) describes what works today. We test Logbook with made-up notes.
 
 Still to do:
 

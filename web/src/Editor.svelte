@@ -91,7 +91,7 @@
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
     const place = other ? places.get(nextId!) : here(old)
-    set(next)
+    set(next, other)
     value = next
     if (other) [done, undone] = [[], []]
     shown = nextId
@@ -180,17 +180,21 @@
   }
 
   /** Makes this of the text. Chrome can take seconds to set a long one again, so a few lines go in as if they were typed. */
-  function set(next: string) {
+  function set(next: string, other = false) {
     const old = field.value
-    const [from, end] = ends(old, next)
-    const insert = next.slice(from, next.length - end)
-    if (document.activeElement === field && next !== old && insert.split('\n').length < 50) {
-      quiet = true
-      field.setSelectionRange(from, old.length - end)
-      document.execCommand(insert ? 'insertText' : 'delete', false, insert)
-      quiet = false
+    if (next === old) return
+    // Opening another note this way would keep its lines in Chrome's Undo history.
+    if (!other && document.activeElement === field) {
+      const [from, end] = ends(old, next)
+      const insert = next.slice(from, next.length - end)
+      if (insert.split('\n', 50).length < 50) {
+        quiet = true
+        field.setSelectionRange(from, old.length - end)
+        document.execCommand(insert ? 'insertText' : 'delete', false, insert)
+        quiet = false
+        if (field.value === next) return
+      }
     }
-    if (field.value === next) return
     // For each line break Chrome goes through the styles of all before it, also of texts that are gone. With another variable it begins anew.
     field.style.setProperty('--set', String(performance.now()))
     field.value = next

@@ -46,6 +46,38 @@ const contrast = (page: Page, selector: string, what: 'color' | 'outlineColor') 
   return (both[0] + 0.05) / (both[1] + 0.05)
 }, what)
 
+test('a phone at an HTTP address says how to open Logbook', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const { page } = device
+  await page.route('http://logbook.test/**', async route => {
+    const response = await route.fetch({ url: harbor.url + new URL(route.request().url()).pathname })
+    await route.fulfill({ response })
+  })
+  await page.goto('http://logbook.test/log')
+  await expect(page.getByRole('link', { name: 'How to set up HTTPS' })).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/blob/main/docs/server.md#https')
+  await expect(page.locator('main')).toContainText('localhost')
+  await device.signIn()
+  expect(device.problems).toEqual([])
+})
+
+test('a browser that cannot save the app may have an earlier copy', async ({ harbor }) => {
+  const device = await harbor.device()
+  const { page } = device
+  await page.addInitScript(() => {
+    if (!location.search) navigator.serviceWorker.register = async () => { throw new Error('Certificate not trusted') }
+  })
+  await device.signIn()
+  await page.keyboard.press('Control+,')
+  await expect(page.getByText(/could not save Logbook for offline use/)).toBeVisible()
+  await page.goto('/log?install')
+  await device.readyOffline()
+  await page.goto('/log')
+  await page.locator('main').waitFor()
+  await page.keyboard.press('Control+,')
+  await expect(page.getByText('Ready offline.')).toBeVisible()
+  expect(device.problems).toEqual([])
+})
+
 test('an open note says when there is no connection, also while writing', async ({ harbor }) => {
   harbor.write(ENTRY, 'At sea\n')
   const device = await harbor.device('phone', phone)

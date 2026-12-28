@@ -3,13 +3,13 @@
   import type { App } from './lib/app.svelte.ts'
   import { possible } from './lib/passkeys.ts'
 
-  let { app }: { app: App } = $props()
+  let { app }: { app?: App } = $props()
   let key = $state('')
   let problem = $state('')
   let busy = $state(false)
 
   let passkeys = $state(false)
-  $effect(() => { if (possible() && app.sync !== 'offline') void askPasskey().then(some => { passkeys = Boolean(some) }, () => {}) })
+  $effect(() => { if (app && possible() && app.sync !== 'offline') void askPasskey().then(some => { passkeys = Boolean(some) }, () => {}) })
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -17,7 +17,7 @@
   }
 
   async function signIn(key?: string) {
-    if (busy) return
+    if (!app || busy) return
     busy = true
     problem = ''
     problem = await app.signIn(key) ?? ''
@@ -29,17 +29,22 @@
   <form onsubmit={submit}>
     <img src="/icons/icon-192.png" alt="" width="56" height="56">
     <h1><span>Starbay</span> Logbook</h1>
-    {#if app.sync === 'offline' && !problem}<p>There is no connection to the server. Signing in needs one.</p>
-    {:else}<p>Enter the access key once on each device. If you lost it, <code>logbook key --state DIR</code> on the server makes a new one, signs out all devices and removes all passkeys.</p>{/if}
-    <label for="key">Access key</label>
-    <input class="hidden" type="text" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true" readonly>
-    <!-- svelte-ignore a11y_autofocus -->
-    <input id="key" type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autofocus bind:value={key}
-      aria-invalid={problem ? 'true' : undefined} aria-describedby="problem">
-    <p id="problem" class="problem" role="alert">{problem}</p>
-    <button class="button main" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button>
-    {#if passkeys}<button type="button" class="button" disabled={busy} onclick={() => signIn()}>Sign in with a passkey</button>{/if}
-    {#if app.store.server.vault}<button type="button" class="button" onclick={() => { app.phase = 'ready' }}>Back to your notes</button>{/if}
+    {#if !app}
+      <p>Open Logbook at an address that starts with <code>https://</code>. On the computer running Logbook, you can also use <code>localhost</code>.</p>
+      <a class="link" href="https://github.com/starbayhq/logbook/blob/main/docs/server.md#https">How to set up HTTPS</a>
+    {:else}
+      {#if app.sync === 'offline' && !problem}<p>There is no connection to the server. Signing in needs one.</p>
+      {:else}<p>Enter the access key once on each device. If you lost it, <code>logbook key --state DIR</code> on the server makes a new one, signs out all devices and removes all passkeys.</p>{/if}
+      <label for="key">Access key</label>
+      <input class="hidden" type="text" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true" readonly>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input id="key" type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autofocus bind:value={key}
+        aria-invalid={problem ? 'true' : undefined} aria-describedby="problem">
+      <p id="problem" class="problem" role="alert">{problem}</p>
+      <button class="button main" disabled={busy}>{busy ? 'Signing in' : 'Sign in'}</button>
+      {#if passkeys}<button type="button" class="button" disabled={busy} onclick={() => signIn()}>Sign in with a passkey</button>{/if}
+      {#if app.store.server.vault}<button type="button" class="button" onclick={() => { app.phase = 'ready' }}>Back to your notes</button>{/if}
+    {/if}
   </form>
 </main>
 

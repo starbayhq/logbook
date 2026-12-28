@@ -147,8 +147,8 @@ export class App {
   stale = $state(false)
   /** Applies a new version of the app. */
   update = $state.raw<(() => void) | null>(null)
-  /** The app itself is on this device. */
-  shell = $state(false)
+  /** Whether the browser could save the app itself. Undefined until it knows. */
+  shell = $state<boolean>()
 
   /** A tab of the browser, and not a window of its own. */
   readonly tab = matchMedia('(display-mode: browser)').matches
@@ -215,9 +215,6 @@ export class App {
 
   /** The notes that the server did not take, by path. All others are synced. */
   stuck = $state.raw<string[]>([])
-
-  /** Whether Logbook would start and show every note without a connection. */
-  offlineReady = $derived(this.shell && this.complete)
 
   constructor() {
     // Never in a tab: the browser suggests this address there too, and can make a tab of the small window.
@@ -1488,7 +1485,7 @@ function save(name: string, data: string | Blob) {
 
 /** Installs the app on this device and notices new versions of it. */
 export async function serviceWorker(app: App) {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) { app.shell = false; return }
   let had = Boolean(navigator.serviceWorker.controller)
   let asked = false
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
@@ -1498,7 +1495,8 @@ export async function serviceWorker(app: App) {
     location.reload()
   })
   void navigator.serviceWorker.ready.then(() => { app.shell = true })
-  const installed = await navigator.serviceWorker.register('/sw.js')
+  const installed = await navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+  if (!installed) { app.shell ??= had; return } // an earlier version may still work
   const offer = () => {
     const { waiting } = installed, { controller } = navigator.serviceWorker
     // On the first visit, Safari can say for a moment that one version is both.

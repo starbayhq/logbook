@@ -68,9 +68,11 @@ and agents keep their keys.
 
 ## HTTPS
 
-Logbook listens only on the server itself. Browsers allow offline apps only
-over HTTPS, so something with a certificate must stand in front of it. It needs
-an address of its own, not a folder of another site.
+Logbook listens only on the server itself. On that computer you can use
+`http://localhost:1248`. On other devices Logbook needs an HTTPS address of its
+own, not a folder of another site. Use a certificate the browser trusts. If you
+click past a warning, you may be able to sign in but the browser cannot save the
+app for offline use. Check **Settings > General > This device**.
 
 With [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve),
 only devices in your tailnet can reach it, as far as its access rules let them.

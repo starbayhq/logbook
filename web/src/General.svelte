@@ -75,7 +75,10 @@
   <h2>This device</h2>
   {#if !app.out}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => app.askOut(true)}>Sign out…</button>{/if}
   <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
-    {app.offlineReady ? 'Ready offline' : app.complete ? 'Getting the app ready for offline' : 'Not ready offline yet'}.</p>
+    {#if app.shell === false}The browser could not save Logbook for offline use. Check that it trusts the server’s certificate.
+    {:else if !app.complete}Not ready offline yet.
+    {:else if app.shell}Ready offline.
+    {:else}Getting the app ready for offline.{/if}</p>
   {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
     <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
   {#if app.out}

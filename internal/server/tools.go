@@ -126,7 +126,7 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 
 var tools = []tool{
 	define("search", true,
-		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. "- [ ]" lists open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
+		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. Start with - [ ] for open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
@@ -425,19 +425,25 @@ func fenced(text []byte) (rest []byte, found bool) {
 	}
 }
 
+var taskQuery = linkPattern(`^[\s]*(?:"- \[ \]"|- \[ \])`)
 var openTask = linkPattern(`^(?:[\s]*>)*[\s]*(?:[-*+]|\d{1,9}[.)])[\s]+\[ \](?:[\s]|$)`)
 
 // taskLines gives a text with only its open tasks, each still in its line.
-func taskLines(text []byte) (tasks []byte) {
+func taskLines(text []byte, words, tags []string) (tasks []byte) {
 	if !bytes.Contains(text, []byte("[ ]")) {
 		return nil
 	}
 	last := 0
 	for start, line := range prose(string(text)) {
-		if openTask.MatchString(line) {
-			tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
-			last = start
+		if !openTask.MatchString(line) {
+			continue
 		}
+		lower := strings.ToLower(line)
+		if slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(lower, word) }) || !tagged([]byte(lower), tags) {
+			continue
+		}
+		tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
+		last = start
 	}
 	return tasks
 }
@@ -446,9 +452,14 @@ func (d *desk) search(in struct {
 	Query, Folder, LinksTo, Since string
 	Limit, Lines, Offset          int
 }) (string, error) {
-	tasks := strings.Trim(in.Query, `" `) == "- [ ]"
+	if len(in.Query) > maxQuery {
+		return "", advice("This search is too long. Give at most 20 different words.")
+	}
+	marker := taskQuery.FindString(in.Query)
+	tasks := marker != ""
 	if tasks { // as many as there is room for
-		in.Query, in.Limit, in.Lines = `"[ ]"`, cmp.Or(in.Limit, 100), cmp.Or(in.Lines, 100)
+		in.Query = cmp.Or(strings.TrimFunc(in.Query[len(marker):], linkSpace), `"[ ]"`)
+		in.Limit, in.Lines = cmp.Or(in.Limit, 100), cmp.Or(in.Lines, 100)
 	}
 	if in.Limit <= 0 {
 		in.Limit = 20
@@ -475,11 +486,8 @@ func (d *desk) search(in struct {
 		in.Lines = 3
 	}
 	in.Lines = min(in.Lines, 1000) // more would hardly fit, and each one takes its place among all the others
-	if len(in.Query) > maxQuery {
-		return "", advice("This search is too long. Give at most 20 different words.")
-	}
 	var words, tags []string
-	near := !strings.Contains(in.Query, `"`) // part of the words will do, if there are enough of them
+	near := !tasks && !strings.Contains(in.Query, `"`) // part of the words will do, if there are enough of them
 	for _, found := range quoted.FindAllStringSubmatch(strings.ToLower(in.Query), -1) {
 		// Models ask in sentences. Only what is in quotes keeps the marks at its end.
 		if word := cmp.Or(found[1], strings.TrimRight(found[0], ",;:.!?"), found[0]); !slices.Contains(words, word) {
@@ -534,10 +542,13 @@ func (d *desk) search(in struct {
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
 		if tasks {
-			text = taskLines(text)
+			text = taskLines(text, words, tags)
+			if len(text) == 0 {
+				return
+			}
 		}
 		name, lower := strings.ToLower(notes[i].Path), bytes.ToLower(text)
-		if !tagged(lower, tags) {
+		if !tasks && !tagged(lower, tags) {
 			return
 		}
 		first, _, _ := bytes.Cut(bytes.TrimSpace(lower[len(atTop.Find(lower)):]), []byte("\n"))
@@ -599,7 +610,7 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "No note has all the words. With %d of them: ", best)
 	}
 	switch {
-	case total == 0 && len(words) > 1:
+	case total == 0 && len(words) > 1 && !tasks:
 		return "No notes found. Try fewer words, or only a part of one.", nil
 	case len(hits) == 0:
 		return out.String() + "No notes found.", nil
@@ -625,7 +636,7 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.when(one.Note, since), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
-				text = taskLines(text)
+				text = taskLines(text, words, tags)
 			}
 			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len()))
 		})

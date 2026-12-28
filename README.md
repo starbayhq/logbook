@@ -444,8 +444,9 @@ line. Of equal ones, [pinned notes](#folders) come first and logs last. If no no
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest. An agent
 can also look for a phrase in quotes or in the trash, and `- [ ]` finds all open tasks.
-When it asks what changed since a day or a time, it hears too who changed each note last,
-if Logbook knows.
+Words, phrases and tags after it must be on the same task line, so `- [ ] #ask` finds the
+open questions that you tagged `#ask`. When it asks what changed since a day or a time, it
+hears too who changed each note last, if Logbook knows.
 Days and hours are those of the device you used last, so an agent says the same ones that
 you see.
 

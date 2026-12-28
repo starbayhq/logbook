@@ -1080,6 +1080,28 @@ func TestAnExcerptOfManyLines(t *testing.T) {
 	}
 }
 
+func TestAgentSearchesOpenTasks(t *testing.T) {
+	c := start(t, map[string]string{
+		"yard.md": "#ask\r\n- [ ] check the boat club\r\n- [x] call the boat club #ask\r\n1. [ ] Call the boat club #Ask/fees\r\n" +
+			"- [ ] call the boat club ` #ask`\r\n~~~\r\n- [ ] call the boat club #ask\r\n~~~\r\n- [ ] call the club about the boat #ask",
+		"call.md": "- [ ] boat club #ask\n",
+	}).agent(Agent{})
+	for query, want := range map[string]string{
+		`- [ ] call #ask`:               "4: 1. [ ] Call the boat club #Ask/fees\n9: - [ ] call the club about the boat #ask\n",
+		`"- [ ]" call "boat club" #ask`: "4: 1. [ ] Call the boat club #Ask/fees\n",
+		`- [ ] yard call`:               "No notes found.",
+		`- [ ] check #ask`:              "No notes found.",
+	} {
+		got := c.do("search", m{"query": query})
+		if _, lines, ok := strings.Cut(got, ")\n"); ok {
+			got = lines
+		}
+		if got != want {
+			t.Errorf("%s: %s", query, got)
+		}
+	}
+}
+
 func TestAgentSearchesForTags(t *testing.T) {
 	c := start(t, map[string]string{
 		"a.md": "Fuel #Sea/Fish, and #sea-\n", "b.md": "---\r\ntitle: x\r\ntags:\r\n  - land\r\n  - Sea\r\n---\r\ntext", "c.md": "---\ntags: [seaside, air]\n---\n#seaside https://a.example/#sea [[x#sea]] a#sea #12 (#A7C489)",

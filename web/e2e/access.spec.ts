@@ -753,13 +753,13 @@ test('the whole result can be read on a small phone', async ({ harbor }) => {
   await field(page).fill('2 + 3 =')
   await expect(answer).toHaveText('= 5')
   const low = (await page.locator('.tools').boundingBox())!.height
-  await field(page).fill('1250000 * 1.19 + 300000 =')
-  await expect(answer).toHaveText('= 1787500')
+  await field(page).fill('125000000 * 1.19 + 0.25 =')
+  await expect(answer).toHaveText('= 148750000.25')
   expect(await cut()).toBe(false)
   expect(await at()).toEqual(before)
   expect((await page.locator('.tools').boundingBox())!.height).toBeGreaterThan(low)
   await answer.tap()
-  await expect(field(page)).toHaveValue(/= ?1787500$/)
+  await expect(field(page)).toHaveValue(/= ?148750000\.25$/)
   expect(device.problems).toEqual([])
 })
 

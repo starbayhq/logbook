@@ -39,6 +39,9 @@
   }
   let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, onstuck, suggest, known, answer = $bindable(null) }: Props = $props()
 
+  /** The marks that make a line a task, a heading or a quote. */
+  const MARKS = /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/
+
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
   let paper: HTMLDivElement
@@ -49,7 +52,8 @@
   /** One change that was made here: the text before and after it, and what was chosen. The browser's own Undo would lose words
    *  where a script or somebody else wrote too. */
   interface Step { was: string; from: [number, number]; is: string; to: [number, number] }
-  let done: Step[] = [], undone: Step[] = []
+  let done: Step[] = [], undone = $state<Step[]>([])
+  export const redoes = () => undone.length > 0
   let kind = '', since = 0 // how the last of them was typed, and when
   let stood: [number, number] = [0, 0] // what was chosen before the next one
   let quiet = false // what comes now is not typed
@@ -187,7 +191,7 @@
   function changed(from: [number, number], how = '', offer = false) {
     const [is, ...to] = at(), last = done.at(-1), now = performance.now()
     if (is === value) return
-    undone = []
+    if (undone.length) undone = []
     const more = !how ? pending : how === kind ? /^(insertText|deleteContent)/.test(how) && now - since < 1000 && last?.to[1] === from[1] : kind === 'deleteByDrag' && how === 'insertFromDrop'
     if (more && last?.is === value) Object.assign(last, { is, to })
     else done.push({ was: value, from, is, to })
@@ -239,18 +243,23 @@
     return [s && v.lastIndexOf('\n', s - 1) + 1, (v + '\n').indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e)]
   }
   /** These lines change places with the one above or below. */
-  function moveLines(by: number) {
+  export function moveLines(by: number) {
     const [v, s, e] = at(), [from, to] = whole()
     if (by < 0 ? !from : to === v.length) return
     const start = by < 0 ? v.slice(0, from - 1).lastIndexOf('\n') + 1 : from, middle = by < 0 ? from : to + 1
     const end = by < 0 ? to : (v + '\n').indexOf('\n', middle), moved = by < 0 ? start - middle : end + 1 - middle
     apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] }, true)
   }
+  /** A task or an item takes the place of the mark that made this line a heading. */
+  function instead({ from, to, insert, select }: Change): Change {
+    const more = insert.startsWith('- ') ? /^(?:#{1,6}\s+)?/.exec(field.value.slice(to))![0].length : 0, end = Math.max(from + insert.length, select[0] - more)
+    return { from, to: to + more, insert, select: [end, end] }
+  }
   /** Makes this line a task, or ticks it. Of several, those that are none become tasks first, and then all are ticked together. */
   export function task() {
     const [v, s] = at(), [from, to] = whole()
     const lines = v.slice(from, to).split('\n')
-    if (lines.length === 1) return apply(toggleTask(v, s))
+    if (lines.length === 1) return apply(instead(toggleTask(v, s)))
     const changes = lines.map(line => line.trim() ? toggleTask(line, 0) : undefined)
     const make = changes.some(one => one && one.from === one.to), tick = changes.some(one => one?.insert === 'x') ? 'x' : ' '
     const insert = lines.map((line, i) => {
@@ -259,14 +268,25 @@
     }).join('\n')
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
-  export const bullet = () => { const [v, s] = at(); apply(toggleBullet(v, s)) }
+  export const bullet = () => { const [v, s] = at(); apply(instead(toggleBullet(v, s))) }
+  /** Makes these lines a heading. Each press makes it a smaller one, and after the third it is none again. */
+  export function heading() {
+    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n'), marks = lines.map(line => MARKS.exec(line)![0])
+    const level = (marks[Math.max(0, lines.findIndex(line => !isBlank(line)))].match(/#/g)?.length ?? 0) + 1
+    const insert = lines.map((line, i) => {
+      const quote = /^(?:\s*>)*/.exec(line)![0]
+      return isBlank(line) && lines.length > 1 ? line : `${quote && quote + ' '}${level > 3 ? '' : '#'.repeat(level) + ' '}${line.slice(marks[i].length)}`
+    }).join('\n')
+    const end = from + insert.length, caret = end - Math.min(to - s, lines[0].length - marks[0].length)
+    apply({ from, to, insert, select: lines.length > 1 ? [from, end] : [caret, caret] })
+  }
   export const indent = (less: boolean) => apply(shiftLines(...at(), less))
   /** Around what is chosen in each line, but not around the marks that make the line a task, a heading or a quote. */
   export const mark = (marker: string) => {
     const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
     let next = from
     const all = lines.flatMap(line => {
-      const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
+      const start = Math.max(s, next + MARKS.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
       next += line.length + 1
       return s < e && isBlank(v.slice(start, end)) ? [] : toggleMarker(v, start, end, marker)
     })
@@ -278,6 +298,19 @@
       end = one.to
     }
     apply({ from: start, to: end, insert, select: [start, start + insert.length] }, true)
+  }
+  /** Code in a line, or a block of whole lines. */
+  export function code() {
+    const [from, to] = whole(), lines = field.value.slice(from, to)
+    if (!lines.includes('\n')) return mark('`')
+    const insert = /^```.*\n[^]*```$/.test(lines) ? lines.slice(lines.indexOf('\n') + 1, -4) : '```\n' + lines + '\n```'
+    apply({ from, to, insert, select: [from, from + insert.length] })
+  }
+  /** Begins a link to a note. What is chosen are its first letters. */
+  export function linkNote() {
+    const [v, s, e] = at(), words = v.slice(s, e), from = /[[\]|\n]/.test(words) ? e : s
+    apply({ from, to: e, insert: `[[${v.slice(from, e)}]]`, select: [e + 2, e + 2] })
+    look(true)
   }
   export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */

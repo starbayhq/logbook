@@ -74,7 +74,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> | The note above or below in the list |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make the line, or all chosen lines, a task. Again ticks and unticks it |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
-| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out. On a touch screen, the menu has **Indent** and **Outdent** |
+| <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
 | <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |
@@ -150,6 +150,11 @@ Notes are Markdown, and some things are quicker to write:
   their first line says. A link takes their place.
 - <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>C</kbd> asks for a name and makes a copy of the note.
   So any note can be a template.
+
+On a touch screen, the buttons above the keyboard add a file, make words bold or italic,
+and make a list item, a task, a heading, a link to a note or code. Press the one for
+headings again for a smaller one, and after the third for none. The arrows move lines in
+or out of a list, and up or down. Swipe the buttons sideways where they do not all fit.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on
 this device, even offline. Pinned notes come first, then the latest ones. Tick a

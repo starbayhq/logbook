@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, tick, untrack } from 'svelte'
+  import { flushSync, tick, untrack, type ComponentProps } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { App, serviceWorker, type Scope } from './lib/app.svelte.ts'
   import { addresses } from './lib/files.ts'
@@ -156,6 +156,12 @@
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
   const WRITING = 't=biav<>'
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
+  /** What is above the keyboard. A narrow phone shows the first six or seven. */
+  const TOOLS: [name: string, icon: ComponentProps<typeof Icon>['name'], run: () => void][] = [
+    ['Add a file', 'clip', () => picker?.click()], ['Bold', 'bold', () => editor?.mark('**')], ['Italic', 'italic', () => editor?.mark('*')], ['List item', 'bullet', () => editor?.bullet()],
+    ['Task', 'task', () => editor?.task()], ['Heading', 'heading', () => editor?.heading()], ['Link to a note', 'link', () => editor?.linkNote()], ['Outdent', 'outdent', () => editor?.indent(true)],
+    ['Indent', 'indent', () => editor?.indent(false)], ['Move up', 'raise', () => editor?.moveLines(-1)], ['Move down', 'lower', () => editor?.moveLines(1)], ['Code', 'code', () => editor?.code()],
+  ]
   const commands: Command[] = $derived([
     { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
@@ -172,7 +178,6 @@
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
-    ...touch ? [{ key: '>', name: 'Indent', run: () => editor?.indent(false), quick: true }, { key: '<', name: 'Outdent', run: () => editor?.indent(true), quick: true }] : [], // there is no Tab
     { key: 'v', name: 'Move words to a new note', run: () => { if (!editor?.swap(text => app.takeOut(text))) app.say('Choose the words first.') } },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
     { key: 'u', name: pinName(app.page), run: () => pin(about) },
@@ -627,12 +632,14 @@
       {#if !app.reading}
       <!-- Above the keyboard on a touch screen. The buttons must not take the focus, or the keyboard would close. -->
       <div class="tools" role="toolbar" aria-label="Editing" tabindex="-1" onpointerdown={event => event.preventDefault()}>
-        <button class="icon" aria-label="Task" onclick={() => editor?.task()}><Icon name="task" /></button>
-        <button class="icon" aria-label="List item" onclick={() => editor?.bullet()}><Icon name="bullet" /></button>
-        <button class="icon" aria-label="Bold" onclick={() => editor?.mark('**')}><Icon name="bold" /></button>
-        <button class="icon" aria-label="Add a file" onclick={() => picker?.click()}><Icon name="clip" /></button>
+        <div class="most">
+          <div class="strip">
+            {#each TOOLS as [name, icon, run] (name)}<button class="icon" aria-label={name} onclick={run}><Icon name={icon} /></button>{/each}
+          </div>
+          {#if answer}<button class="answer" aria-label={`Insert ${answer}`} onclick={() => editor?.insertAnswer()}>= {answer}</button>{/if}
+        </div>
+        {#if editor?.redoes()}<button class="icon" aria-label="Redo" onclick={() => editor?.undo(true)}><Icon name="redo" /></button>{/if}
         <button class="icon" aria-label="Undo" onclick={() => editor?.undo()}><Icon name="undo" /></button>
-        <span class="gap">{#if answer}<button class="answer" aria-label={`Insert ${answer}`} onclick={() => editor?.insertAnswer()}>= {answer}</button>{/if}</span>
         <button class="icon main" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </div>
       {/if}
@@ -646,7 +653,7 @@
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvci<>'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}
@@ -708,12 +715,14 @@
   .notice p { flex: 1 1 16rem; overflow-wrap: anywhere; }
   .notice.bad p { color: var(--red); }
 
-  /* A long answer has a row of its own. The last button does not move for it. */
-  .tools { display: none; position: relative; flex-wrap: wrap; align-items: center; padding: 0.125rem calc(var(--control) + 0.25rem) 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
-  .tools .icon.main { position: absolute; inset-inline-end: 0.25rem; top: 0.125rem; }
-  .gap { flex: 1 1 auto; min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; padding-inline: 0.5rem; }
-  .answer { min-height: 2.25rem; max-width: 100%; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
+  /* A finger moves the buttons sideways where they do not all fit. A long answer has a row of its own. The last buttons do not move for it. */
+  .tools { display: none; padding: 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
+  .most { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .strip { flex: 1 1 0; min-width: calc(3 * var(--control)); display: flex; padding-inline-end: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 1.25rem); }
+  .strip .icon:focus-visible { outline-offset: -2px; }
+  .answer { min-height: 2.25rem; max-width: calc(100% - 1rem); margin-inline: 0.5rem; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   .icon.main { background: var(--accent); color: var(--background); }
+  .tools .main { margin-inline-start: 0.5rem; } /* Undo is pressed many times */
   @media (pointer: coarse) { .tools { display: flex; } .words.idle { display: none; } }
   .told :global(.scroll) { scroll-padding-bottom: 7.75rem; } /* a message does not lie over what is being written */
 

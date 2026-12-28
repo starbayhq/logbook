@@ -585,11 +585,23 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   const page = await device.signIn()
   await page.getByRole('button', { name: 'New note' }).last().tap()
   await expect(field(page)).toBeFocused()
-  for (const [name, text] of [['List item', '- '], ['Indent', '  - '], ['Outdent', '- '], ['List item', '']]) {
-    if (name !== 'List item') await page.getByRole('button', { name: 'Commands' }).tap()
+  const tap = async (name: string, text: string) => {
     await page.getByRole('button', { name, exact: true }).tap()
     await expect(field(page)).toHaveValue(text)
   }
+  for (const [name, text] of [['List item', '- '], ['Indent', '  - '], ['Outdent', '- '], ['Heading', '# '], ['Heading', '## '], ['Heading', '### '], ['Heading', ''], ['Heading', '# '], ['Task', '- [ ] '],
+    ['List item', ''], ['Italic', '**'], ['Undo', ''], ['Redo', '**'], ['Undo', ''], ['Code', '``'], ['Undo', '']]) await tap(name, text)
+  await page.keyboard.type('> one\n\ntwo') // the second Enter ends the quote
+  await tap('Move up', 'two\n> one')
+  await tap('Move down', '> one\ntwo')
+  await page.keyboard.press('Control+a')
+  await tap('Heading', '> # one\n# two')
+  await tap('Code', '```\n> # one\n# two\n```')
+  await tap('Code', '> # one\n# two')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+Home')
+  await tap('Link to a note', '> # one\n[[# two]]')
+  await field(page).fill('')
   await page.keyboard.type('67 miles to km')
   await page.getByRole('button', { name: 'Insert 107.83 km' }).tap()
   await expect(field(page)).toHaveValue('67 miles to km = 107.83 km')

@@ -5,20 +5,14 @@ import Terminal from './Terminal.astro';
 <section id="setup" class="wrap pair" aria-labelledby="setup-title">
   <div>
     <h2 id="setup-title">Set it up</h2>
-    <p>Try it on your own computer first. You need Git and <a href="https://mise.jdx.dev">mise</a>, which installs the other tools.</p>
-    <p>The last command prints an access key, once. Open <code>{site.address}</code> and sign in.</p>
-    <p>For your phone, put it on a server with HTTPS. The <a href={site.guide}>server guide</a> has every step.</p>
+    <p>Try it on your own computer first. It is one program, and this is the one for Linux. In place of <code>linux-amd64</code>, write <code>darwin-arm64</code> for a Mac with an Apple chip, or <code>linux-arm64</code> for Linux on ARM.</p>
+    <p>Leave the last command running. The first time, it prints an access key in the terminal. Open <code>{site.address}</code> on this computer and sign in.</p>
+    <p>For your phone, put it on a server with HTTPS. The <a href={site.guide}>server guide</a> has every step, also the backups.</p>
   </div>
   <Terminal title="On your computer" commands={setup} />
-  <div class="young pair">
-    <h3>Version 0.1 is young</h3>
-    <div>
-      <p>Nobody from outside has reviewed its security yet. Keep a backup, and see <a href={site.roadmap}>what is missing</a>.</p>
-      <p>Logbook is free under the <a href={site.license}>MIT License</a>, and its <a href={site.repository}>source is on GitHub</a>.</p>
-    </div>
-  </div>
+  <p class="more">Logbook is free under the <a href={site.license}>MIT License</a>. See its <a href={site.repository}>source</a>, <a href={site.releases}>what is new</a> and <a href={site.roadmap}>what is missing</a>.</p>
 </section>
 <style>
   section { row-gap: 2.5rem; align-items: center; }
-  .young { row-gap: 0.75rem; grid-column: 1 / -1; padding-block-start: 1.75rem; border-block-start: var(--line); }
+  .more { grid-column: 1 / -1; margin: 0; max-width: none; }
 </style>

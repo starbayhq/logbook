@@ -3,7 +3,7 @@ import { readers } from '../data/site';
 ---
 <section id="readers" class="wrap" aria-labelledby="readers-title">
   <h2 id="readers-title">Who can read your notes</h2>
-  <p>You need no account with us, and Logbook itself sends your notes to nobody. These four can read them.</p>
+  <p>You need no account with us, and Logbook itself sends your notes to nobody. Its security has had no review from outside yet. These four can read your notes.</p>
   <dl>
     {readers.map(({ who, reads }) => <div class="pair"><dt>{who}</dt><dd>{reads}</dd></div>)}
   </dl>

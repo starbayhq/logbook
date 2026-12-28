@@ -142,7 +142,7 @@ try {
       await phone.getByRole('main').getByRole('button', { name: 'New note' }).click();
       await phone.getByRole('textbox', { name: 'Note', exact: true }).fill(text);
     }
-    await phone.locator('main .status', { hasText: 'Saved on device' }).waitFor();
+    await phone.locator('main .status:not([hidden])', { hasText: 'Saved on device' }).waitFor();
     await phone.getByRole('button', { name: 'Show the list' }).click();
     await phone.locator('.sync', { hasText: 'No connection, 2 waiting' }).waitFor();
     await shoot(phone, `phone-${theme}`);

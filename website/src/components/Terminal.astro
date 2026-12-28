@@ -34,7 +34,6 @@ const { title, commands } = Astro.props;
   button:hover { color: var(--starbay-accent); }
   button[hidden] { display: none; }
   @media (pointer: coarse) { button { min-height: var(--control); } }
-  pre { margin: 0; padding: 1.25rem; overflow-x: auto; font-size: 0.875rem; line-height: 1.7; }
-  @media (width < 40rem) { pre { white-space: pre-wrap; } }
+  pre { margin: 0; padding: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.7; }
   pre:focus-visible { outline-offset: -4px; }
 </style>

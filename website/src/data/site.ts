@@ -28,6 +28,7 @@ export const site = {
   guide: `${repository}/blob/main/docs/server.md`,
   quickLog: `${repository}/blob/main/docs/entry-window.md`,
   roadmap: `${repository}/blob/main/ROADMAP.md`,
+  releases: `${repository}/releases`,
   license: `${repository}/blob/main/LICENSE`,
   address: 'http://127.0.0.1:1248',
   maker: { name: 'Arpit Jalan', website: 'https://www.arpitjalan.com/', github: 'https://github.com/arpitjalan', x: '@arpitjalan' }
@@ -49,15 +50,10 @@ export const starbay = {
 } as const;
 
 /** From “Try it” in Logbook's README, with other line breaks. */
-export const setup = `git clone ${repository}.git &&
-  cd logbook
-mise trust && mise install
-(cd web && mise exec -- pnpm install &&
-  mise exec -- pnpm build)
-mise exec -- go build -o bin/logbook .
-mkdir -p tmp/notes
-bin/logbook serve \\
-  --vault tmp/notes --state tmp/state`;
+export const setup = `curl -fLo logbook \\
+${repository}/releases/latest/download/logbook-linux-amd64
+chmod +x logbook && mkdir -p notes
+./logbook serve --vault notes --state state`;
 
 /** From “AI agents” in Logbook's README, with other line breaks. */
 export const connect = `claude mcp add --transport http \\
@@ -74,8 +70,8 @@ export const asks = [
 export const limits = [
   { what: 'A key of its own.', how: 'Remove the agent, and its key stops.' },
   { what: 'Only what you choose.', how: 'All notes, or some folders. It can only read them, until you let it change them too.' },
-  { what: 'Your version stays.', how: 'What you wrote goes to the trash before an agent changes or deletes it.' },
-  { what: 'You see what it did.', how: 'The app lists the last 100 changes. Open one to see what differs from your version, or to take yours back.' }
+  { what: 'Your version stays.', how: 'What you wrote stays in the history when an agent changes it, and in the trash when it deletes it. You can both write in one note at the same time.' },
+  { what: 'You see what it did.', how: 'A note says when an agent wrote last. Press there to see what differs from your version, or to take yours back. The app also lists the last 100 changes.' }
 ] as const;
 
 export const readers = [

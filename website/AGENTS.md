@@ -2,7 +2,7 @@
 
 - Work from `website/`. The notebook app lives in [../web/](../web/). Keep the setup and agent commands in sync with [Logbook’s README](../README.md).
 - Keep one homepage that people read in about two minutes. No handbook and no blog.
-- Claim only what Logbook does today, and check it in its source. Be exact about who can read the notes. Say that version 0.1 is young until that changes.
+- Claim only what Logbook does today, and check it in its source. Be exact about who can read the notes. Say that nobody from outside has reviewed its security until that changes.
 - Follow Starbay's brand guides. Short sentences, curly quotes, sentence case, no em dashes and no praise.
 - Never change the logos, colors, fonts, `src/styles/base.css` or the files in `src/logbook/` here. Copy them again with the scripts below.
 - The log on the page must feel like Logbook, by keyboard and by touch. Without JavaScript the page shows a finished example.

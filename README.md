@@ -446,7 +446,8 @@ line. Of equal ones, [pinned notes](#folders) come first and logs last. When at 
 three notes match, or the agent asks for more than three lines per note, spare lines
 show what comes right after each match. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
-come close. Without any words, the pinned notes come first, then the latest. An agent
+come close. Without any words, the pinned notes come first, then the latest, each with
+its first two lines and its last one, where the news often is. An agent
 can also look for a phrase in quotes or in the trash, and `- [ ]` finds all open tasks.
 Words, phrases and tags after it must be on the same task line, so `- [ ] #ask` finds the
 open questions that you tagged `#ask`. When it asks what changed since a day or a time, it

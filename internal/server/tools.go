@@ -651,8 +651,11 @@ func (d *desk) search(in struct {
 	return out.String(), nil
 }
 
+var wholeLink = regexp.MustCompile(`\[\[[^\[\]]+\]\]|\[[^\[\]]*\]\([^()]*\)`)
+
 // excerpt shows the lines with the most of the words, in their order. With
-// room to spare it can show what comes right after each match too.
+// room to spare it can show what comes right after each match too. Without
+// words it shows how a note begins, and its end, where the latest often is.
 func excerpt(text string, words []string, most, room int, beside bool) string {
 	type match struct {
 		line, rest        string
@@ -660,6 +663,7 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 	}
 	// It keeps only the best so far, because every line of a long note can match.
 	best, total, number, top := make([]match, 0, min(most, 100)), 0, 0, 0
+	var links []match
 	last := make([]match, len(words)+1)
 	if len(words) == 0 {
 		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
@@ -694,6 +698,13 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 			}
 		} else if strings.TrimSpace(line) == "" {
 			continue
+		} else if !beside && strings.Contains(line, "[") {
+			if rest := wholeLink.ReplaceAllString(line, ""); len(rest) < min(16, len(line)) { // "Related:" and links say little
+				if len(links) < most {
+					links = append(links, one)
+				}
+				continue
+			}
 		}
 		total++
 		last[one.words] = one
@@ -702,14 +713,14 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 			at--
 		}
 		if at == most {
-			if len(words) == 0 {
-				break
+			if first := (most + 1) / 2; len(words) == 0 && most > 1 {
+				best[first+(total-first-1)%(most-first)] = one
 			}
 			continue
 		}
 		best = slices.Insert(best[:min(len(best), most-1)], at, one)
-		if beside && len(words) == 0 {
-			break // only the path matched
+		if len(words) == 0 && (beside || most == 1) {
+			break // only the path matched, or nobody wants more
 		}
 	}
 	if total == 0 && len(words) > 0 {
@@ -722,6 +733,7 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 	if len(words) > 0 && total > most {
 		best[most-1] = last[best[most-1].words]
 	}
+	best = append(best, links[:min(len(links), most-len(best))]...)
 	slices.SortFunc(best, func(a, b match) int { return cmp.Compare(a.number, b.number) })
 	// Later matches get the room first. The first one is often just the title.
 	for i := len(best) - 1; beside && i >= 0 && len(best) < most; i-- {

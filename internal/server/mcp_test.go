@@ -1006,18 +1006,27 @@ func TestSearchForADecision(t *testing.T) {
 }
 
 func TestSearchSaysWhoChangedARecentNote(t *testing.T) {
-	f := start(t, map[string]string{"Trip.md": "old"})
+	f := start(t, map[string]string{"Trip.md": "old", "Logs/Links.md": "[[Pier]]\r\n\r\nSee [[Trip]]\r\n"})
 	pilot, other := f.agent(Agent{}), f.agent(Agent{Name: "other"})
-	pilot.do("write", m{"path": "Plan.md", "text": "See [[Trip]]"})
+	pilot.do("write", m{"path": "Plan.md", "text": "---\ntags: [sea]\n---\n\n# Print\nTell the printer.\nProof sent.\n- [ ] New proof\nHOLD printing.\n\n- [[Trip]]\nRelated: [Map](Map.md)\n"})
 	if _, err := f.notes.Save("Trip.md", digest("old"), "new"); err != nil {
 		t.Fatal(err)
 	}
-	if got := pilot.do("search", m{}); strings.Contains(got, "changed by") {
+	const plan = "5: # Print\n6: Tell the printer.\n9: HOLD printing.\n"
+	if got := pilot.do("search", m{}); strings.Contains(got, "changed by") || !strings.Contains(got, plan) {
 		t.Fatal(got)
 	}
 	const since = "2000-01-01"
-	if got := pilot.do("search", m{"since": since}); !strings.Contains(got, ", last changed by you)\n1: See") || !strings.Contains(got, ", last changed by the owner)\n1: new") {
+	if got := pilot.do("search", m{"since": since}); !strings.Contains(got, ", last changed by you)\n"+plan) || !strings.Contains(got, ", last changed by the owner)\n1: new") {
 		t.Fatal(got)
+	}
+	for n, more := range map[int]string{1: "", 2: "9: HOLD printing.\n", 4: "6: Tell the printer.\n8: - [ ] New proof\n9: HOLD printing.\n"} {
+		if got := pilot.do("search", m{"folder": "Plan.md", "since": since, "lines": n}); !strings.HasSuffix(got, ")\n5: # Print\n"+more) {
+			t.Error(got)
+		}
+	}
+	if got := pilot.do("search", m{"folder": "Logs"}); !strings.HasSuffix(got, ")\n1: [[Pier]]\n3: See [[Trip]]\n") {
+		t.Error(got)
 	}
 	if got := other.do("search", m{"since": since, "linksTo": "Trip.md"}); !strings.Contains(got, ", last changed by agent pilot)") {
 		t.Fatal(got)

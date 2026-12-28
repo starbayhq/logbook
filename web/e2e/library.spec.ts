@@ -677,6 +677,9 @@ test('there is always a note to show', async ({ harbor }) => {
   await page.goto('/note/Projects/Dues.csv')
   expect((await download).suggestedFilename()).toBe('Dues.csv')
   await expect(open).toHaveText(/^Logs\//)
+  const latest = (await open.textContent())!
+  await harbor.discard(harbor.agent('codex'), latest)
+  await expect(page.locator('.toast')).toHaveText(`There is no note at ${latest}.`)
   expect(laptop.problems).toEqual([])
 })
 

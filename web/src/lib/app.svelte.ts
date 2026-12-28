@@ -328,6 +328,7 @@ export class App {
         // Another device removed it, and nothing was being written in it. If somebody goes on
         // writing, that does not go into the note that would be shown next.
         if (!this.reading) this.#blank = true
+        else this.#linked = this.page?.path // to say so, or to find it by its name
         this.#sheet = { id: null }
         this.open = null
         this.page = undefined
@@ -453,15 +454,19 @@ export class App {
 
   /** Shows the note in the address, or the latest one, unless it is still to come. */
   #showFirst() {
-    const asked = this.#linked, there = asked && this.#all().find(note => note.path === asked)
-    const moved = asked && !there && (this.linked(asked, '') ?? this.linked(last(asked), '')), first = there || moved || this.#first()
+    const asked = this.#linked, all = this.#all().filter(note => this.#inScope(note)), there = asked && all.find(note => note.path === asked)
+    const called = asked && !there ? all.filter(note => same(fileName(note.path)) === same(fileName(asked))) : []
+    const moved = [called.filter(note => note.path.endsWith('/' + asked)), called].find(some => some.length === 1)?.[0], first = there || moved || this.#first()
     if (first && this.store.missing.has(first.path)) return
     this.#linked = undefined
     if (asked && !there) {
       if (!moved) this.goal = ''
-      void files().catch(() => []).then(all => {
-        if (all.some(file => file.path === asked)) location.assign(fileAddress(asked, ''))
-        else this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`)
+      const gone = () => this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`)
+      if (isNote(asked)) gone()
+      else void files().catch(() => []).then(all => {
+        if (this.#blank || this.open !== (first?.id ?? null)) return // the owner went on meanwhile
+        if (all.some(file => file.path === asked)) location.replace(fileAddress(asked, ''))
+        else gone()
       })
     }
     if (first) this.#begin(first.id)

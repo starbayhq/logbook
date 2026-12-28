@@ -31,6 +31,8 @@ test('the calculator beside the text', async ({ harbor }) => {
   await newNote(page)
   await page.keyboard.type(' '.repeat(15) + '67 miles to km\nShip')
   await expect(page.locator('.hint')).toBeHidden() // it has no room
+  await page.setViewportSize({ width: 1200, height: 700 })
+  await expect(page.locator('.hint')).toBeVisible()
 })
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {

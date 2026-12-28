@@ -587,9 +587,11 @@
 
   /** Hides the hints that have no room beside their line. */
   function fit(node: HTMLElement) {
+    const hints = node.querySelectorAll('.hint')
+    if (!hints.length) return
     const check = () => {
       const right = node.getBoundingClientRect().right
-      for (const hint of node.querySelectorAll('.hint')) hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
+      for (const hint of hints) hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
     }
     const watch = new ResizeObserver(check)
     watch.observe(node)

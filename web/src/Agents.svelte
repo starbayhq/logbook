@@ -15,7 +15,8 @@
 
   let { app, onclose, ontrash }: { app: App; onclose: (change?: Edit) => void; ontrash: () => void } = $props()
   const DID = { wrote: 'Written', edited: 'Edited', added: 'File added', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
-  const every = untrack(() => app.folders())
+  /** The folders to choose from, also the one with the files that the owner added. */
+  const every = untrack(() => [...new Set([...app.folders(), 'assets'])])
   let all = $state.raw<Agents | null>(null)
   let view = $state<'list' | 'add' | 'key'>('list')
   let leaving = $state<string | null>(null)
@@ -155,8 +156,9 @@
       <div class="folders" role="group" aria-label="Folders">
         {#each every.filter(one => !only.some(top => within(one, top))) as one (one)}
           <button type="button" aria-pressed={only.includes(one)} onclick={() => choose(one)}>{one}</button>
-        {:else}<p>There are no folders yet.</p>{/each}
+        {/each}
       </div>
+      <p>Pictures and files that you add to any note are in assets.</p>
     {/if}
     <label for="agent-access">Your access key</label>
     <input class="hidden" type="text" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true" readonly>

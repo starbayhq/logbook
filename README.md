@@ -538,7 +538,7 @@ An agent can also add a picture, a PDF or another file, up to 50 MB. It gets a `
 command to run on the computer that has the file, and then the link for the note. The file
 goes to `assets/`, like your own, and never replaces one. An agent that is limited to some
 folders uses an `assets` folder in the first of them, unless `assets` is one of its
-folders.
+folders. It needs that one to see the pictures and files that you added to its notes.
 
 A `curl` command for a file needs an agent that can run commands and reach Logbook from
 there. Each has a secret of its own that works once, within 10 minutes, for that one file.

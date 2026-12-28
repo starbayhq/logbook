@@ -338,7 +338,7 @@ export function merged(old: string, mine: string, theirs: string): string | null
     const [one, i, at] = other, split = (line: string) => (bare(line) ?? called(line)).split(' '), old = new Set(split(lines[at]))
     if (!was(called(one.lines[i])) && ![...parts.values()].some(({ lines }) => lines.some(line => split(line).every(word => old.has(word))))) one.numbers[i] = at
   }
-  /** The text with these changes, and where each line is: below which one, right after which one, and at which place. */
+  /** The text with these changes, what its lines are called, and where each one is: below which one, right after which one, and at which place. */
   const write = (parts: Iterable<Part>) => {
     const text: string[] = [], own: number[] = [], where = new Map<number, [head: number, last: number, place: number, old: number]>()
     let at = 0, last = -1
@@ -355,28 +355,26 @@ export function merged(old: string, mine: string, theirs: string): string | null
       where.set(number, [own[heads[i] - 1] ?? -1, last, i, own[olds[i] - 1] ?? -1])
       last = number
     }
-    return { text, where }
+    return { text, names: text.map(called), where }
   }
-  const both = write(all), [left, right] = [a, b].map(parts => write(parts.values()))
-  const before = write([]).where, names = [lines, left.text, right.text].map(text => places(text.map(called)))
+  const both = write(all), [before, left, right] = [[], a.values(), b.values()].map(write), spots = [before, left, right].map(({ names }) => places(names))
   /** What a line is below in one of the texts. What is new there does not count, unless it was somewhere else before. */
-  const below = ({ text, where }: typeof both, at: number) => {
-    for (let up = where.get(at)![0]; up >= lines.length; up = where.get(up)![0]) if (was(called(text[where.get(up)![2]]))) return up
+  const below = ({ names, where }: typeof both, at: number) => {
+    for (let up = where.get(at)![0]; up >= lines.length; up = where.get(up)![0]) if (was(names[where.get(up)![2]])) return up
     return where.get(at)![3]
   }
-  for (const [side, parts, other, others, said] of [[left, a, right, more, names[2]], [right, b, left, own, names[1]]] as const) {
+  for (const [side, parts, other, others, said] of [[left, a, right, more, spots[2]], [right, b, left, own, spots[1]]] as const) {
     let could: ReturnType<typeof reworded> | undefined
-    const seen = new Set<number>()
     /** An equal line beside what came or went could be meant as well. */
     const unsure = (at: number) => others.some(({ from, to, low, high }) => low <= at && at < from || to <= at && at < high)
-    /** Whether an old line could be another one now: others say the same or almost the same, and it is below something else, or what it is below
-     *  could be another one. */
+    /** Whether an old line could be another one now: others say the same or almost the same, and it is below something else. If others do say the same,
+     *  what it is below has to be there too, and below the same as before. */
     const strays = (at: number) => {
-      for (; at >= 0 && at < lines.length && !seen.has(at); at = before.get(at)![0]) {
-        seen.add(at)
-        const moved = other.where.get(at), several = [names[0], said].some(all => all.get(called(lines[at])) === -1)
-        if (moved && below(other, at) !== before.get(at)![0] && (several || (could ??= reworded(lines, other.text))(at, moved[2]).length)) return true
+      for (let twin = false; at >= 0 && at < lines.length; at = before.where.get(at)![0]) {
+        const moved = other.where.get(at), several = [spots[0], said].some(all => all.get(before.names[at]) === -1)
+        if (moved ? below(other, at) !== before.where.get(at)![0] && (twin || several || (could ??= reworded(lines, other.text))(at, moved[2]).length) : twin) return true
         if (!several) break
+        twin = true
       }
       return false
     }

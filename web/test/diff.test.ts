@@ -90,7 +90,10 @@ test('two changes of one text', () => {
     ['## A\n### T\n#### U\n- [ ] a\n## B\n### T\n#### U\n- [ ] a', '## A\n### T\n#### U\n- [x] a\n## B\n### T\n#### U\n- [ ] a', '## 1. B\n### T\n#### U\n- [ ] a\n## 2. A\n### T\n#### U\n- [ ] a', null],
     ['## A\n- [ ] Pay 30\n## B\n- [ ] Pay 20', '## A\n- [x] Pay 30\n## B\n- [ ] Pay 20', '### A\n- [ ] Pay 40\n### B\n- [ ] Pay 30', null],
     ['# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [x] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a\n- theirs', '# A\n## T\n- [x] a\n# B\n## T\n- [x] a\n- theirs'], // each day has the same titles
-    // One of two equal tasks goes, or both sides tick one. The other one may not get that. So it is if only one person had a title, or one is called like the other.
+    // One of two equal tasks goes, or both sides tick one. The other one may not get that. So it is if only one person had a title, or one is called like the
+    // other, or if the title went to somebody else, or the person is not there any more.
+    ['## A\n### T\n- [ ] a\n## B\n### U\n- [ ] a', '## A\n### T\n- [x] a\n## B\n### U\n- [ ] a', '## 1. B\n### T\n- [ ] a\n## 2. A\n### U\n- [ ] a', null], ['## A\n\n- [ ] a\n\n## B\n\n- [ ] a', '## A\n\n- [x] a\n\n## B\n\n- [ ] a', '## 1. B\n\n- [x] a\n\n## 2. A\n\n- [ ] a', null],
+    ['## A\n- [ ] a\n## B\n- [ ] b', '## A\n- [x] a\n## B\n- [ ] b', '## 1. B\n- [ ] a\n- [ ] b\n## 2. A\n- [ ] a', null], ['- a\n- b\n\nc', '- b\n\nc', '- b\n\ntheirs', '- b\n\ntheirs'],
     ['A:\n- a\nB:\n- a', 'A:\n- a\nB:', '## B\n- a\n## A\n- a', null], ['## A\n- a\n## B\n- a', '## A\n- a\n## B', '## A\n- a\n- theirs\n## B\n- a', '## A\n- a\n- theirs\n## B'], ['## B\n- p\n- a\n## A\n- a', '## B\n- p\n- a\n## A', '## A\n- [x] a\n### B\n- p\n- a', null],
     ['## A\n### T\n- [ ] a\n\n## B\n### T\n- [ ] a', '## A\n### T\n- [x] a\n\n## B\n### T\n- [ ] a', '## 1. B\n### T\n- [x] a\n\n## 2. A\n### T\n- [ ] a', null], ['## A\n### T\n- [ ] a\n## B\n- [ ] a', '## A\n### T\n- [x] a\n## B\n- [ ] a', '## 1. B\n### T\n- [ ] a\n## 2. A\n### T\n- [ ] a', null],
     ['## A\n- [ ] a\n## A B\n- [ ] a', '## A\n- [x] a\n## A B\n- [ ] a', '## 1. A B\n- [ ] a\n## 2. A\n- [ ] a', null], ['**B**\n\n- a', '**B**\n\n- mine\n- a', '# C\n\nB:\n- a', null],
@@ -188,6 +191,8 @@ test('nothing gets lost, and it is quick', () => {
   }
   const same = 'a\n'.repeat(40_000), start = process.cpuUsage()
   chosenIn(same + same, same, 0, same.length)
+  const long = some(2000, 1e9).join(' ') // other words for a long paragraph, and a long list below it
+  merged(`${long}\n\nend`, `${long}\n\nend\nmine`, `New\n${'- a\n'.repeat(10_000)}\nend`)
   assert.ok(process.cpuUsage(start).user < 1_000_000)
 })
 

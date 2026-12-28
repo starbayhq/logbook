@@ -13,7 +13,11 @@ export function markdown(body: Element): string | null {
   if (!body.querySelector(FORM) && !all.some(one => one.startsWith('| '))) return null
   if (all.length > 1 || one.includes('\n') && code === undefined) return all.join('\n\n')
   // One line goes on in the line where it is put. If all of it has the same mark, somebody wants just the words.
-  return code ?? one.replace(/^(?:#+|>|- (?:\[.\])?|\d+\.) */, '').replace(/^(\*{1,3}|~~|==|`)([^*~=`]+)\1$/, '$2')
+  // Only strip markers we added. A line may start with a decimal, a tag or a label such as [x].
+  let line = one
+  if (body.querySelector(HEADINGS + ', blockquote, ul, ol')) line = line.replace(/^(?:#+|>|-|-?\d+\.) +/, '')
+  if (body.querySelector('li[aria-checked], li input[type=checkbox]')) line = line.replace(/^\[[ x]\] +/, '')
+  return code ?? line.replace(/^(\*{1,3}|~~|==|`)([^*~=`]+)\1$/, '$2')
 }
 
 /** The same for a whole page, with every paragraph. Any site can send one, also one that would take minutes, so this throws after some seconds. */

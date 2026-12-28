@@ -434,8 +434,8 @@ export class App {
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
     if (!this.quick && !this.counts.all && this.sync === 'idle') void files().then(all => { this.hasFiles = all.length > 0 }, () => {})
-    const wish = this.#wish
-    if (wish && this.store.note(wish.id)) this.select(wish.id, wish.pin ? 'pin' : undefined)
+    const wish = this.#wish, note = wish && this.store.note(wish.id)
+    if (note) wish.goal === undefined ? this.select(note.id, wish.pin ? 'pin' : undefined) : this.arrive(note, wish.goal)
     else if (wish && !this.progress) {
       this.#wants()
       this.say(MISSING)
@@ -460,7 +460,7 @@ export class App {
   #blank = false
 
   /** The note to open as soon as it is here, unless the owner goes on with something else. */
-  #wish: Note & { pin?: boolean } | undefined
+  #wish: Note & { pin?: boolean; /** Where a link leads in it. */ goal?: App['goal'] } | undefined
 
   #wants(note?: Note & { pin?: boolean }) {
     this.#wish = note
@@ -722,7 +722,7 @@ export class App {
     if (this.store.note(note.id) && (listed || note.id !== this.open || goal !== '')) this.step(note.id)
     this.result = undefined
     this.#visit(note)
-    if (this.open !== note.id) return // it is still to come
+    if (this.open !== note.id) return void (this.#wish && (this.#wish.goal = goal)) // it is still to come
     if (goal !== '') this.reading = true // also in a log, as only the preview finds the place
     this.goal = goal
     this.top = 0 // a link leads to the start, or to its own place

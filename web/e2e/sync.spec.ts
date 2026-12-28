@@ -1426,15 +1426,22 @@ test('what a note embeds is always what its link leads to', async ({ harbor }) =
   expect(laptop.problems).toEqual([])
 })
 
-test('what a note embeds appears when it arrives', async ({ harbor }) => {
+test('what a note embeds appears when it arrives, and a link leads into it', async ({ harbor }) => {
   const { give } = await slowly(harbor)
+  harbor.write('Asked.md', '# Asked for\n\n![[Archive/Old]]\n\nSee [[Archive/Old#Night]].\n')
+  harbor.write('Archive/Old.md', 'the very last\n\n' + 'Rope\n\n'.repeat(60) + '# Night\n')
   const { page } = await harbor.device()
   await enter(harbor, page, '/note/Asked.md')
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(page.locator('article')).not.toContainText('the very last')
+  await page.locator('article p a').last().click()
+  await expect(page.getByText('Getting this note.')).toBeVisible()
   give(99)
-  await expect(page.locator('article')).toContainText('the very last')
+  await expect(page.locator('article h1')).toHaveText('Night')
+  await expect(page.locator('article h1')).toBeFocused()
+  await page.goBack()
+  await expect(page.locator('article .embed')).toContainText('the very last')
 })
 
 test('typing keeps a note that is on its way from taking the place', async ({ harbor }) => {

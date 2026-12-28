@@ -74,7 +74,15 @@ test('two changes of one text', () => {
     ['- a\n- b', '- a\n\n  - b', '- a\n- b\n  - theirs', null], ['- a\n  - b', '- a\n- b', '- a\n  - b\n  - theirs', null], ['- go a\n- b\n  b\n- go c', '- go a\n  mine\n- b\n  b\n- go c', '- go c\n- b\n  b\n- go a', null],
     ['## A\n- a', '## A\n- a\n## Mine\n- b', '## A\n- a\n- theirs', '## A\n- a\n- theirs\n## Mine\n- b'], // the same goes for a section
     ['## A\n- a\n## B\n- b', '## B\n- b\n## A\n- a', '## A\n- a\n- theirs\n## B\n- b', null], ['## A\n- a\n## B\n- b', '## A\n- a\n- mine', '## A\n- a\n## C\n## B\n- b', null],
-    ['- a\n  b', '- a\n  b\n- mine', '- a at ten\n  b\n## Theirs\n- c\n  b', null], // also if an equal line hides it
+    ['- a\n  b', '- a\n  b\n- mine', '- a at ten\n  b\n## Theirs\n- c\n  b', '- a at ten\n  b\n- mine\n## Theirs\n- c\n  b'], // also if an equal line hides it
+    // Something new stays with its person when two of them change places, or the app asks. A new title or group above it does no harm.
+    ['## A\na\n\n## B\nb\n\n## C\nc', '## A\na\n\n## B\nb\n\nmine\n\n## C\nc', '## B\nb\n\n## A\na\n\n## C\nc', '## B\nb\n\nmine\n\n## A\na\n\n## C\nc'],
+    ...[['A:\n', '\nB:\n'], ['A: \n', 'B: \n'], ['A\n\n', '\nB\n\n'], ['**A**\n\n', '\n**B**\n\n']].map(([a, b]) => [`${a}- a\n- c\n${b}- b\n`, `${a}- a\n- c\n${b}- b\n- mine\n`, `${b}- b\n${a}- a\n- c\n`, null] as const), ['**A**\n\na\n\nc\n\n**B**\n\nb', '**A**\n\na\n\nc\n\n**B**\n\nb\n\nmine', '**B**\n\nb\n\n**A**\n\na\n\nc', null],
+    ['- a\n- b', '- a\n- b\n- mine', '# Theirs\n\n- a\n\n## More\n\n- b', '# Theirs\n\n- a\n\n## More\n\n- b\n- mine'], ['## A\n- a', '## A\n- a\n- mine', '## Theirs\n- a', '## Theirs\n- a\n- mine'],
+    ...[['- a', '- b'], ['- a\n- c', '- b\n- d']].map(([a, b]) => [`## A\n${a}\n## B\n${b}`, `## A\n${a}\n## B\n${b}\n- mine`, `## B\n${a}\n## A\n${b}`, null] as const), // only their names do
+    ['- a', '# A\n- a\n- mine', '# A\n- a', '# A\n- a\n- mine'], // both have the same title
+    // A detail stays with its item, which could be another one now.
+    ['- M\n- r\n- S\n- r\n- M\n- r', '- M\n- r\n- S\n- r\n- M\n  mine\n- r', '- T\n- r\n- M\n- r\n- T\n- r', null], ['- A\n  - 5\n- B\n  - 3\n- C\n  - 9', '- A\n  - 5\n- B\n  - 3\n- C\n  - 9\n    mine', '- A\n  - 7\n- B\n  - 9\n- C\n  - 5', null],
     ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- Call Ada\n  b\n\n    c', '- Call Ada\n  b\n\n    c\n  mine', '- Call Ben\n  b\n\n    c', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['- a\n- b\n  c', '- a\n- b\n  c\n  mine', '- theirs\n- b\n  c', '- theirs\n- b\n  c\n  mine'], ['- a\nb', '- a\nb\nmine', '- theirs\nb', '- theirs\nb\nmine'], ['- a\n  b\n  c', '- a\n  b\n  mine', '- theirs\n  b\n  c', '- theirs\n  b\n  mine'], ['## A\n- a', '## A\n- a\n- mine', '## Theirs\n- a', '## Theirs\n- a\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
     ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
@@ -108,7 +116,7 @@ test('two changes of one text', () => {
     // Two amounts went up, and one says now what the other one said, or what the one above it says.
     ['## A\n- [ ] Pay 9\n- [ ] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [x] Pay 8\n## B\n- [ ] Pay 7', '## A\n- [ ] Pay 9\n- [ ] Pay 9\n## B\n- [ ] Pay 8', null],
     ...[['## A', '## B'], ['A:', 'B:']].map(([a, b]) => ['[ ] Pay 125 50', '[x] Pay 125 50', '[ ] Pay 200 125'].map(way => way.replace(/^(...) Pay (\d+) (\d+)/, `${a}\n- $1 Pay $2\n${b}\n- [ ] Pay $3`)).concat(null!) as [string, string, string, null]),
-    ...[['$1,000', '$1,025', '$975'], ['Dec 31', 'Dec 24', 'Jan 7'], ['Due Friday', 'Due Thursday', 'Due Monday'], ['Jo pays in May', 'Kim pays in June', 'Max pays in July']].map(([a, b, c]) => [`## A\n- [ ] ${a}\n## B\n- [ ] ${b}`, `## A\n- [x] ${a}\n## B\n- [ ] ${b}`, `## A\n- [ ] ${c}\n## B\n- [ ] ${a}`, null] as const),
+    ...[['$1,000', '$1,025', '$975'], ['Dec 31', 'Dec 24', 'Jan 7'], ['Due Friday', 'Due Thursday', 'due Monday'], ['Jo pays in May', 'Kim pays in June', 'Max pays in July']].map(([a, b, c]) => [`## A\n- [ ] ${a}\n## B\n- [ ] ${b}`, `## A\n- [x] ${a}\n## B\n- [ ] ${b}`, `## A\n- [ ] ${c}\n## B\n- [ ] ${a}`, null] as const),
     ['## A\n- [ ] Due Friday\n## B\n- [ ] Buy milk', '## A\n- [x] Due Friday\n## B\n- [ ] Buy milk', '## A\n- [ ] Due Monday\n## B\n- [ ] Buy milk\n- [ ] Due Friday', null],
     ['## A\n- [ ] Call Ada\n## B\n- [ ] Buy milk', '## A\n- [x] Call Ada\n## B\n- [ ] Buy milk', '## A\n- [ ] Buy milk\n## B\n- [ ] Call Ada', '## A\n- [ ] Buy milk\n## B\n- [x] Call Ada'], // and here the words tell
     // So nobody is asked in the middle of a word, or in a new task, when something comes below it.

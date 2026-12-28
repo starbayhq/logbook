@@ -33,9 +33,8 @@
   --display: "Fraunces", Georgia, serif;
   --control: 2rem;
   /* The space beside a note. Reading and writing start at the same place. */
-  --side: max(1.5rem, calc((100cqi - 41rem) / 2));
+  --side: max(1rem, min(1.5rem, 4cqi), calc((100cqi - 41rem) / 2)); /* less in a narrow window, as on a phone */
 }
-@media (width < 40em) { :root { --side: 1rem; } }
 :root[data-theme="day"] { color-scheme: light; }
 :root[data-theme="dawn"] { color-scheme: dark; }
 @media (pointer: coarse) { :root { --control: 2.75rem; } }

@@ -380,7 +380,7 @@ test('a search that finds nothing says what Enter does', async ({ harbor }) => {
 })
 
 test('Back leads to the note with the link that was followed', async ({ harbor }) => {
-  harbor.write('Projects/Harbor.md', 'Line\n\n'.repeat(80) + 'Ask [[Crew]] about it.\n')
+  harbor.write('Projects/Harbor.md', 'A full morning tide carried us swiftly down the river to the harbor.\n\n'.repeat(80) + 'Ask [[Crew]] about it.\n')
   harbor.write('Projects/Crew.md', 'They know [[Pier]].\n')
   harbor.write('Projects/Pier.md', 'The end.\n')
   harbor.write(ENTRY, 'See [[Harbor]]\n')
@@ -393,6 +393,7 @@ test('Back leads to the note with the link that was followed', async ({ harbor }
   await expect(path(page)).toHaveText('Projects/Pier.md')
   await page.goBack()
   await expect(path(page)).toHaveText('Projects/Crew.md')
+  await page.setViewportSize({ width: 755, height: 850 }) // every line in Harbor wraps now
   await page.goBack()
   await expect(path(page)).toHaveText('Projects/Harbor.md')
   await expect(page.locator('article a', { hasText: 'Crew' })).toBeInViewport() // where it was left

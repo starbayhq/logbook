@@ -42,6 +42,7 @@
     else editor?.focus(at)
   }
   app.become = id => editor?.become(id)
+  app.firstLine = () => reader?.first()?.[0]
   app.focusSearch = () => {
     app.showList()
     flushSync() // the next letter already belongs in the search
@@ -394,7 +395,7 @@
   function left() {
     const listed = !wide.current && app.show === 'list'
     if (!document.hidden || !app.open || app.scope !== 'all' || app.reading && !listed && !reader?.sheet()) return
-    const at = listed ? '' : app.reading ? app.depth() && reader?.first()?.[0] || 0
+    const at = listed ? '' : app.reading ? app.depth() && app.firstLine?.() || 0
       : Math.max(0, (editor?.sight(true)?.at ?? 0) - 16) // the caret can be at the very end
     remember('place', `${app.open} ${at}`)
   }

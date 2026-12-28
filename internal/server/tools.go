@@ -759,13 +759,18 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 			if one.words == 0 && !tasks { // a task can match by its heading or path alone
 				continue
 			}
-			one.at = at
-			if len(lower) != len(line) { // a small letter can be longer or shorter than its capital
+			if len(lower) == len(line) {
+				one.at = at
+			} else if one.words > 0 { // letters have become shorter, and some accents are gone
 				letters := utf8.RuneCountInString(lower[:at])
-				for one.at = range line {
-					if letters--; letters < 0 {
+				for i, letter := range line {
+					if 0x300 <= letter && letter < 0x370 {
+						continue
+					}
+					if one.at = i; letters == 0 {
 						break
 					}
+					letters--
 				}
 			}
 		} else if !beside && len(line) < 1000 && strings.Contains(line, "[") {
@@ -850,9 +855,12 @@ func clip(line string, at int) string {
 	if at >= len(line) {
 		from = 0
 	}
-	cut := strings.ToValidUTF8(line[from:from+most], "") + "…"
+	cut := strings.ToValidUTF8(line[from:from+most], "")
 	if from > 0 {
 		cut = "…" + cut
+	}
+	if from+most < len(line) {
+		cut += "…"
 	}
 	return oneLine.Replace(cut)
 }

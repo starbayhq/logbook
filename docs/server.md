@@ -276,6 +276,10 @@ If two notes have the same name, say the folder in the link too, as in
 `[[…]]`, a `#` begins a heading, so a picture with one in its name needs a Markdown link,
 such as `![Bay](Images/Bay%20%232.png)`. No link leads to a note with a `#` in its name.
 
+A Mac can save the é of a name as an e and a separate accent. It looks the same, but a
+link does not find that note. On a Linux server, install `convmv` and give the copy
+the usual names with `convmv -r -f utf8 -t utf8 --nfc --notest ~/notes-trial`.
+
 When you are happy, sign out of the trial and stop it. What you wrote in it is in the copy,
 so take over what you want to keep. Then give the real folder to `--vault` and a new one to
 `--state`, because the old one knows only the copy.

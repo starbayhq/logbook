@@ -108,10 +108,10 @@ test('tags', () => {
   assert.equal(show('#sea, **#Sea/fish** (#नमस्ते) &amp; <b>\n#12 a#no it\'s'), `<p>${tag('sea')}, <strong>${tag('Sea/fish')}</strong> (${tag('नमस्ते')}) &amp; &lt;b&gt;\n<br>#12 a#no it&#39;s</p>`)
   assert.doesNotMatch(show('`#a` [x #b](https://a.example/#c) [[Crew#d]] https://a.example/#e #A7C489\n\n    #f'), /data-tag/)
   assert.match(show('- [ ] #sea'), /data-at="0".*data-tag="sea"/)
-  // At the top there are links only in quotes, and nothing looks other than it is written.
-  const top = show('---\nTags: [sea, "Sea/fish"]\ncrew: "[[Crew#Names|Who <comes>]]" [[Crew]]\ncover: "[[pier.png]]"\n---\n#a')
+  // At the top there are links to notes only in quotes, and nothing looks other than it is written.
+  const top = show('---\nTags: [sea, "Sea/fish"]\ncrew: "[[Crew#Names|Who <comes>]]" [[Crew]]\ncover: "[[pier.png]]"\nsource: "https://a.example/?b&c"\n---\n#a')
   assert.deepEqual([...top.matchAll(/data-(?:tag|note)="[^"]*"/g)].join(), 'data-tag="sea",data-tag="Sea/fish",data-note="Crew#Names",data-tag="a"')
-  assert.match(top, /^<pre class="front">Tags: \[<a [^>]*>sea<\/a>, &quot;.*crew: &quot;\[\[<a [^>]*>Crew#Names\|Who &lt;comes&gt;<\/a>\]\]&quot; \[\[Crew\]\]\ncover: &quot;\[\[pier\.png\]\]&quot;<\/pre>/s)
+  assert.match(top, /^<pre class="front">Tags: \[<a [^>]*>sea<\/a>, &quot;.*crew: &quot;\[\[<a [^>]*>Crew#Names\|Who &lt;comes&gt;<\/a>\]\]&quot; \[\[Crew\]\]\ncover: &quot;\[\[pier\.png\]\]&quot;\nsource: &quot;<a href="https:\/\/a\.example\/\?b&amp;c" target="_blank"[^>]*>https:\/\/a\.example\/\?b&amp;c<\/a>&quot;<\/pre>/s)
 })
 
 test('footnotes', () => {

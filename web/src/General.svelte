@@ -4,6 +4,7 @@
   import { bookmark } from './lib/clip.ts'
   import { focus, Left } from './lib/focus.ts'
   import { tryIt } from './lib/quick.ts'
+  import page from '../extension/page.js?raw'
   import Setup from './Setup.svelte'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
@@ -66,8 +67,8 @@
 
   <section>
     <h2>Save web pages</h2>
-    <a class="button" href={bookmark()} onclick={event => event.preventDefault()}>Save to Logbook</a>
-    <p>Drag this button to your bookmarks bar. There it opens a new entry with the title and the address of a page, and the text you selected in it. Press Save to keep it.</p>
+    <a class="button" href={bookmark(page)} onclick={event => event.preventDefault()}>Save to Logbook</a>
+    <p>Drag this button to your bookmarks bar and press it on a page. The article becomes a note in Clippings. If you select something in it first, only that is saved, as a log.</p>
   </section>
 {/if}
 

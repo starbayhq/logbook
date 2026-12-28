@@ -272,12 +272,13 @@ function read(text: string, path: string, around: Around, number = 0, section = 
 
 const PLACE = /[\ufdd0\ufdd1]/g
 
-/** The properties at the top, to the letter. Their tags lead somewhere, and links to notes in quotes, as Obsidian has them. */
+/** The properties at the top, to the letter. Their tags and addresses lead somewhere, and links to notes in quotes, as Obsidian has them. */
 function properties(text: string): string {
   if (text.length > 10_000) return esc(text)
+  const plain = (part: string) => part.split(/(https?:\/\/[^\s"'<>,\]]+)/).map((one, i) => i % 2 ? `<a href="${esc(one)}" target="_blank" rel="noopener noreferrer">${esc(one)}</a>` : esc(one)).join('')
   const links = (part: string, each: RegExp, kind: string) => part.split(each).map((one, i) => {
     const [to] = one.split('|')
-    return i % 2 && !ENDING.test(to) ? `<a href="/" data-${kind}="${esc(to)}">${esc(one)}</a>` : esc(one)
+    return i % 2 && !ENDING.test(to) ? `<a href="/" data-${kind}="${esc(to)}">${esc(one)}</a>` : plain(one)
   }).join('')
   return text.split(LISTED).map((part, i) => i % 2 ? links(part, EACH, 'tag') : links(part, /(?<="\[\[)([^[\]"\n]+)(?=\]\]")/, 'note')).join('')
 }

@@ -16,8 +16,17 @@ export function markdown(body: Element): string | null {
   return code ?? one.replace(/^(?:#+|>|- (?:\[.\])?|\d+\.) */, '').replace(/^(\*{1,3}|~~|==|`)([^*~=`]+)\1$/, '$2')
 }
 
+/** The same for a whole page, with every paragraph. Any site can send one, also one that would take minutes, so this throws after some seconds. */
+export function whole(body: Element): string {
+  until = performance.now() + 3000
+  try { return blocks(body).join('\n\n') } finally { until = Infinity }
+}
+let until = Infinity
+const inTime = () => { if (performance.now() > until) throw new Error('This page takes too long') }
+
 /** What is in it, one string for each block. */
 function blocks(node: Node): string[] {
+  inTime()
   const all: string[] = []
   let line = ''
   const end = () => {
@@ -33,6 +42,7 @@ function blocks(node: Node): string[] {
     } else line += words(child)
   }
   end()
+  inTime() // quotes in quotes get longer on the way back
   return all.filter(Boolean)
 }
 
@@ -72,13 +82,14 @@ function list(node: Element, ordered: boolean): string {
 /** Words that lead somewhere, unless they are the address itself. */
 function linked(words: string, node: Element): string {
   const to = node.getAttribute('href') ?? ''
-  if (!/^(?:https?|mailto):/i.test(to) || to.replace(/\/$/, '') === words.replace(/\/$/, '')) return words
+  if (!/^(?:https?|mailto):/i.test(to) || words.startsWith('![') || to.replace(/\/$/, '') === words.replace(/\/$/, '')) return words
   const name = words.replace(/\s+/g, ' ').replace(/`[^`]*`|[\\[\]<`]/g, one => one[1] ? one : '\\' + one) // code stays as it is
   return `[${name}](${clipping({ url: to })})`
 }
 
 /** Text in a line, with its marks. */
 function words(node: Node): string {
+  inTime()
   if (node instanceof Text) {
     // In many chats the ends of lines are letters of the text.
     const style = node.parentElement?.closest('[style*="white-space"]')?.getAttribute('style') ?? ''
@@ -89,7 +100,7 @@ function words(node: Node): string {
   if (name === 'br') return '\n'
   if (node.matches(LINES)) return `\v${text}\v`
   if (node instanceof HTMLInputElement) return node.type !== 'checkbox' ? '' : node.checked ? '[x] ' : '[ ] '
-  if (node instanceof HTMLImageElement) return node.dataset.name ? `![[${node.dataset.name}]]` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
+  if (node instanceof HTMLImageElement) return node.dataset.name ? `![[${node.dataset.name}]]` : /^https?:/.test(node.dataset.picture ?? '') ? `![${node.alt.replace(/[[\]\s]+/g, ' ').trim() || 'Picture'}](${clipping({ url: node.dataset.picture })})` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
   const inner = text.trim(), start = text.indexOf(inner), before = text.slice(0, start), after = text.slice(start + inner.length)
   if (!inner) return text
   if (node.matches(`:is(${HEADINGS}) a[href*="#"]:not([target])`)) return /[\p{L}\p{N}]/u.test(inner) ? text : '' // a heading that leads to itself

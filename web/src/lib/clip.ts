@@ -1,7 +1,9 @@
 // A page from another site or app that becomes an entry. sw.js takes it from a
 // form that was sent to /share, and puts it into the app's own page.
+import { whole } from './paste.ts'
+import { entryName, plain } from './text.ts'
 
-interface Shared { title?: string; text?: string; url?: string }
+interface Shared { title?: string; text?: string; url?: string; html?: string }
 
 /** More letters than anybody wants in one entry. */
 const MOST = 500_000
@@ -9,8 +11,11 @@ const MOST = 500_000
 /** What this page was opened with, and what the owner should know about it. */
 export function received(): { text: string; problem?: string } {
   const sent = document.querySelector<HTMLMetaElement>('meta[name="shared"]')?.content ?? '{}'
-  if (sent.length + location.hash.length > MOST) return { text: '', problem: 'That was too long for one entry. Go back and select less.' }
-  const text = fromForm(JSON.parse(sent))
+  const long = { text: '', problem: 'That was too long for one entry. Go back and select less.' }
+  if (sent.length > 6 * MOST) return long // the HTML of a page is longer than its text
+  let text: string
+  try { text = fromForm(JSON.parse(sent)) } catch { return long } // it would take minutes
+  if (text.length + location.hash.length > MOST) return long
   if (text) return { text }
   if (!location.hash) return { text, problem: 'Nothing arrived. Go back to the page and save it once more.' }
   return { text: clipping(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))), problem: 'That site let only the title and the address through.' }
@@ -18,9 +23,19 @@ export function received(): { text: string; problem?: string } {
 
 /** Hatchway sends the owner's own words. Only a posted draft skips the page formatting. */
 export function fromForm(form: Shared & { mode?: string }): string {
-  if (form.mode !== 'draft') return clipping(form)
-  return form.text?.trim() ? form.text.replace(/\r\n?/g, '\n') : ''
+  if (form.mode === 'draft') return form.text?.trim() ? form.text.replace(/\r\n?/g, '\n') : ''
+  const page = form.html && whole(new DOMParser().parseFromString(form.html, 'text/html').body)
+  if (!page || !form.url || form.text) return clipping({ ...form, text: page || form.text })
+  // Nothing was selected, so this is the article.
+  const title = form.title?.trim().replace(/\s+/g, ' ') || 'A page'
+  return `---\nsource: ${address(form.url)}\ncreated: ${entryName(new Date()).slice(0, 10)}\n---\n\n# ${title}\n\n` + page.replace(/^# (.+)\n*/m, (all, name) => title.includes(plain(name)) ? '' : all)
 }
+
+/** A whole article, which becomes a note. Anything less is an entry. */
+export const ARTICLE = /^---\nsource: (\S+)\ncreated: \S+\n---\n\n# (.+)\n/
+
+/** An address without what ends a link. */
+const address = (url = '') => url.trim().replace(/[\0- ()<>\\]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0'))
 
 /** The entry: a link to the page, and what was selected there as a quote. */
 export function clipping({ title = '', text = '', url = '' }: Shared): string {
@@ -33,35 +48,12 @@ export function clipping({ title = '', text = '', url = '' }: Shared): string {
     text = text.slice(0, end.index).trim()
   }
   if (text === title) text = ''
-  const link = url.trim().replace(/[\0- ()<>\\]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0'))
+  const link = address(url)
   const name = title.replace(/[\\[\]`<]/g, '\\$&')
   const first = name && link ? `[${name}](${link})` : name || link
   const quote = text && text.split('\n').map(line => `> ${line}`.trimEnd()).join('\n')
   return [first, quote].filter(Boolean).join('\n\n')
 }
 
-/** The bookmark that sends the page it is pressed on to Logbook. */
-export const bookmark = () => 'javascript:' + encodeURIComponent(`(${send})(${JSON.stringify(location.origin + '/share')})`)
-
-/** Runs on that page, so it can use nothing from here. */
-function send(share: string) {
-  const page = { title: document.title, url: location.href }
-  const form = document.createElement('form')
-  form.method = 'post'
-  form.action = share
-  form.target = '_blank'
-  form.acceptCharset = 'utf-8'
-  for (const [name, value] of Object.entries({ ...page, text: String(getSelection()) })) {
-    const field = document.createElement('textarea')
-    field.name = name
-    field.value = value
-    form.append(field)
-  }
-  // Some sites let no form out. What was selected never goes into an address.
-  document.addEventListener('securitypolicyviolation', event => {
-    if (event.effectiveDirective === 'form-action') open(share + '#' + new URLSearchParams(page), '_blank', 'noopener')
-  }, { signal: AbortSignal.timeout(2000) })
-  document.documentElement.append(form)
-  form.submit()
-  form.remove()
-}
+/** The bookmark that sends the page it is pressed on to Logbook. The code is extension/page.js, which then runs on that page. */
+export const bookmark = (code: string) => 'javascript:' + encodeURIComponent(`(() => {${code}\nsend(read(), ${JSON.stringify(location.origin + '/share')}, '_blank')})()`)

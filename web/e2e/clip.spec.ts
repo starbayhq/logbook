@@ -13,11 +13,21 @@ const POLICIES: Record<string, string> = {
   '/strict': "default-src 'none'; form-action 'self'; require-trusted-types-for 'script'",
   '/sandbox': 'sandbox allow-scripts',
 }
+const LONG = 'Nobody knows for sure why they sing, but it can be heard on the other side of an ocean. '.repeat(5).trim()
+const ARTICLE = `<!doctype html><title>Whales: a guide - The Sea</title><header><h1>The Sea</h1></header>
+  <nav><a href="/">${'All the animals of the sea '.repeat(40)}</a></nav>
+  <div><div><h1>Whales: a guide</h1><button>Share</button><p>They eat <a href="krill">krill</a>, and <b>a lot</b> of it.</p>
+  <h2>Songs</h2><p>${LONG}</p><p hidden>Not here</p><ul><li>low<ul><li>slow</li></ul></li><li>loud</li></ul>
+  <pre><code class="language-js">sing(20)\n  .wait()</code></pre><table><tr><th>Whale</th><th>Hz</th></tr><tr><td>Fin</td><td>20</td></tr></table>
+  <div id="more"></div><img src="/whale.svg" width="1"><a href="/whale.svg"><img src="/whale.svg" alt="A whale" width="300"></a></div>
+  <aside>Read this next</aside></div><footer>Write to us</footer>
+  <script>document.getElementById('more').attachShadow({ mode: 'open' }).innerHTML = '<style>p { margin: 0 }</style><p>From a part of its own</p>'</script>`
 test.beforeAll(async () => {
   site = createServer((ask, answer) => {
     const policy = POLICIES[ask.url!]
+    if (ask.url === '/whale.svg') return void answer.writeHead(200, { 'content-type': 'image/svg+xml' }).end('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>')
     answer.writeHead(200, { 'content-type': 'text/html; charset=windows-1252', ...policy ? { 'content-security-policy': policy } : {} })
-    answer.end('<!doctype html><title>Whales [1] &amp; "ships" $&amp;</title><p>Blue whales &#8364; &#26972;</p><p>&lt;b&gt;&quot; $\' &amp;amp;</p>')
+    answer.end(ask.url === '/article' ? ARTICLE : '<!doctype html><title>Whales [1] &amp; "ships" $&amp;</title><p>Blue whales &#8364; &#26972;</p><p>&lt;b&gt;&quot; $\' &amp;amp;</p>')
   })
   await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve))
   address = `http://localhost:${(site.address() as AddressInfo).port}` // another site than 127.0.0.1
@@ -40,11 +50,11 @@ async function bookmark(page: Page) {
   return decodeURIComponent(href!.slice(11))
 }
 
-/** Selects all of a page and presses the bookmark there. */
+/** Selects all of a page, but not of the article, and presses the bookmark there. */
 async function clip(device: Device, code: string, path = '/page') {
   const other = await device.context.newPage()
   await other.goto(address + path)
-  await other.evaluate(() => getSelection()!.selectAllChildren(document.body))
+  if (path !== '/article') await other.evaluate(() => getSelection()!.selectAllChildren(document.body))
   const opened = device.context.waitForEvent('page')
   await other.evaluate(code)
   const page = await opened
@@ -129,6 +139,59 @@ test('a Hatchway draft waits for review and saves as a new log with the original
   await expect(field(quick)).toHaveValue('Still writing')
   const logs = harbor.files().filter(file => file.startsWith('Logs/'))
   expect(logs.map(file => harbor.read(file)).sort()).toEqual([text + '\n', 'Still writing\n'])
+})
+
+test('with nothing selected, the article becomes a note, or only a link to it an entry', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const first = await laptop.signIn()
+  await laptop.readyOffline()
+  const code = await bookmark(first), page = await clip(laptop, code, '/article')
+  const day = await page.evaluate(() => new Date().toLocaleDateString('sv'))
+  const text = `---
+source: ${address}/article
+created: ${day}
+---
+
+# Whales: a guide
+
+They eat [krill](${address}/krill), and **a lot** of it.
+
+## Songs
+
+${LONG}
+
+- low
+  - slow
+- loud
+
+\`\`\`js
+sing(20)
+  .wait()
+\`\`\`
+
+| Whale | Hz |
+| --- | --- |
+| Fin | 20 |
+
+From a part of its own
+
+![A whale](${address}/whale.svg)`
+  await expect(field(page)).toHaveValue(text)
+  await page.waitForTimeout(1050)
+  await page.getByRole('button', { name: 'Save only the link' }).click()
+  await expect(notice(page)).toHaveCount(0)
+  await expect(field(page)).toHaveValue(`[Whales: a guide](${address}/article)`)
+  await expect(status(page)).toHaveText('Synced')
+
+  const whole = await clip(laptop, code, '/article')
+  await save(whole)
+  await expect(whole.getByRole('heading', { name: 'Whales: a guide' })).toBeVisible() // to read
+  await expect(whole.getByRole('link', { name: address + '/article' })).toHaveAttribute('href', address + '/article')
+  await expect(status(whole)).toHaveText('Synced')
+  expect(new URL(whole.url()).pathname).toBe('/note/Clippings/Whales%20a%20guide.md')
+  expect(harbor.read('Clippings/Whales a guide.md')).toBe(text + '\n')
+  expect(harbor.files().filter(file => file.startsWith('Logs/')).map(file => harbor.read(file))).toEqual([`[Whales: a guide](${address}/article)\n`])
+  expect(laptop.problems).toEqual([])
 })
 
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
@@ -242,13 +305,13 @@ test('without a connection, and a form with a file or too much text', async ({ h
   await page.reload()
   await expect(field(page)).toHaveValue(entry())
 
-  const send = async (fill: string) => {
+  const send = async (fill: string, name = 'text') => {
     const other = await laptop.context.newPage()
     await other.goto(address + '/page')
-    await other.evaluate(([to, fill]) => {
+    await other.evaluate(([to, fill, name]) => {
       const form = Object.assign(document.createElement('form'), { method: 'post', action: to, enctype: 'multipart/form-data' })
       const input = document.createElement('input')
-      input.name = 'text'
+      input.name = name
       if (fill) input.value = fill
       else {
         input.type = 'file'
@@ -259,12 +322,13 @@ test('without a connection, and a form with a file or too much text', async ({ h
       form.append(input)
       document.body.append(form)
       form.submit()
-    }, [harbor.url + '/share', fill])
+    }, [harbor.url + '/share', fill, name])
     await other.locator('main').waitFor()
     return other
   }
-  for (const [fill, says] of [['', 'Nothing arrived'], ['x'.repeat(600_000), 'too long']]) {
-    const other = await send(fill)
+  const quotes = '<blockquote>'.repeat(500) + '<p>whale</p>'.repeat(20_000) // small, but every line gets 500 marks
+  for (const [fill, says, name] of [['', 'Nothing arrived'], ['x'.repeat(600_000), 'too long'], [quotes, 'too long', 'html']]) {
+    const other = await send(fill, name)
     await expect(other.getByRole('status').filter({ hasText: says })).toBeVisible()
     await expect(field(other)).toHaveValue('')
     await expect(notice(other)).toHaveCount(0)

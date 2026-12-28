@@ -1,7 +1,7 @@
 // What the screen shows, and what the keys and buttons do.
 import { addAgent, agents, exported, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
-import { received } from './clip.ts'
+import { ARTICLE, received } from './clip.ts'
 import { merged } from './diff.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
@@ -935,7 +935,10 @@ export class App {
     else {
       this.#share('')
       if (isBlank(text)) return null
-      this.#sheet.id = this.store.create(freePath(this.#newPath(), this.store.paths()), text)
+      const paths = this.store.paths(), article = this.scope === 'log' && !this.quick && ARTICLE.test(text)
+      const path = article ? suggested(spelled('Clippings/' + entryName(new Date()), this.folders(), same), text, paths, true) + '.md' : freePath(this.#newPath(), paths)
+      this.#sheet.id = this.store.create(path, text)
+      if (article) this.setScope('all')
       this.#show(this.#sheet.id)
     }
     this.#wants()

@@ -2,6 +2,7 @@
   import { flushSync, tick, untrack, type ComponentProps } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { App, remember, serviceWorker, type Scope } from './lib/app.svelte.ts'
+  import { ARTICLE, clipping } from './lib/clip.ts'
   import { addresses } from './lib/files.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
@@ -484,11 +485,14 @@
     keepKeys() // in a narrow window the note can be behind the list
   }
 
-  /** What somebody shared becomes a note, and stays where it is on the screen. */
-  function save() {
-    const id = app.type(app.shared)
-    if (id) app.become(id)
+  /** What somebody shared becomes a note, and stays where it is on the screen. An article is there to read. */
+  function save(text = app.shared) {
+    const id = app.type(text)
+    if (!id) return
+    app.become(id)
+    app.reading = app.reads
   }
+  const article = $derived(ARTICLE.exec(app.shared))
 
   function run(event: KeyboardEvent, act: () => unknown) {
     event.preventDefault()
@@ -688,7 +692,8 @@
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if tooLong}<div class="notice" role="status"><p>Too long to give agents at the start of a conversation. The limit is 3,000 bytes.</p></div>{/if}
-      {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={save}>Save</button></div>{/if}
+      {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => save()}>Save</button>
+        {#if article}<button class="button" onclick={() => save(clipping({ url: article[1], title: article[2] }))}>Save only the link</button>{/if}</div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}

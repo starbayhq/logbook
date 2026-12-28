@@ -33,7 +33,6 @@
   let answer = $state<string | null>(null)
   let panel = $state<'menu' | 'row' | 'settings' | 'rename' | 'headings' | 'tasks' | 'history' | null>(null)
   let section = $state<Section>('General')
-  let part = $state<string>()
   const touch = matchMedia('(pointer: coarse)').matches
   const wide = new MediaQuery('width >= 40em') // the list is beside the note
 
@@ -269,14 +268,13 @@
     if (wide.current && !app.reading && !app.shared && document.activeElement?.closest('nav')) app.focusEditor() // the log that was chosen is being written
   }
 
-  function settings(at: Section = 'General', to?: string) {
+  function settings(at: Section = 'General') {
     section = at
-    part = to
     show('settings')
   }
   function quickLog() {
     app.hinted()
-    settings('General', 'quick-log')
+    settings('Capture')
   }
 
   /** What is being renamed or made, also if it changes meanwhile. */
@@ -716,7 +714,7 @@
       {/if}
     </main>
   </div>
-  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={one => { if (one) change = one; else closed() }} />
+  {#if panel === 'settings'}<Settings {app} {section} onclose={one => { if (one) change = one; else closed() }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, sectionLink(headings.all, to)) : goTo(to) }} />
   {:else if panel === 'tasks'}

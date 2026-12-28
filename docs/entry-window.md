@@ -23,11 +23,11 @@ address opens all of Logbook.
 
 ## Start in Settings
 
-Open **Settings > General > Quick Log**, or press Ctrl+K and then Q.
+Open **Settings > Capture**, or press Ctrl+K and then Q.
 
-- **Try Quick Log** opens it now, in the browser you are in. The window you were in
+- **Try it** opens it now, in the browser you are in. The window you were in
   stays as it is.
-- **Set up keyboard shortcut** has the steps for your desktop, with the address of
+- **Set up shortcut** has the steps for your desktop, with the address of
   your Logbook already in every command.
 
 A browser cannot put anything on a key by itself, or see whether you did. So

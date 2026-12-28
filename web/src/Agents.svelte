@@ -168,7 +168,10 @@
     </div>
   </form>
 {:else}
-  <p>Each has its own key. What an agent reads goes to whoever runs its model.</p>
+  <section>
+    <p>Each has its own key. What an agent reads goes to whoever runs its model.</p>
+    <button class="button" {@attach was.back(ADD)} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button>
+  </section>
   {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
   <div class="list" bind:this={list}>
     {#if all}
@@ -185,12 +188,15 @@
           </li>
         {:else}<li class="may">No agent can use your notes yet.</li>{/each}
       </ul>
-      <div class="actions"><button class="button" {@attach was.back(ADD)} onclick={() => { view = 'add'; leaving = null; work.problem = '' }}>Add an agent…</button></div>
-      <h2>A note for all agents</h2>
-      <p>What each of them should know, such as who you are, where things are and where new ones go. Every agent is told to read it first, also one that gets only some folders. No agent can change it.</p>
-      <div class="actions"><button class="button" onclick={tell}>{app.store.paths().includes(FOR_AGENTS) ? 'Open this note' : 'Write this note'}</button></div>
-      <h2>What agents changed</h2>
-      {#if all.changes.some(one => one.did === 'edited')}<p>Open an edited note to see what differs, and to bring an earlier version back.</p>{/if}
+      <section>
+        <h2>A note for all agents</h2>
+        <button class="button" onclick={tell}>{app.store.paths().includes(FOR_AGENTS) ? 'Open this note' : 'Write this note'}</button>
+        <p>Who you are, where things are and where new ones go. Every agent is told to read it first, also one that gets only some folders. None can change it.</p>
+      </section>
+      <section>
+        <h2>What agents changed</h2>
+        <p>{#if !all.changes.length}Nothing yet.{:else if all.changes.some(one => one.did === 'edited')}Open an edited note to see what differs, and to bring an earlier version back.{/if}</p>
+      </section>
       {#each all.changes as one}
         <button class="row" title={one.path} onclick={event => visit(one, event.currentTarget)} onkeydown={move}>
           <span class="title">{title(one.path)}</span>
@@ -199,7 +205,7 @@
             {DID[one.did]} by {one.agent}{one.from ? ` from ${one.from} to ${one.path}${one.links ? '.' + updated(one.links) : ''}` : folder(one.path) && `, ${folder(one.path)}`}
           </span>
         </button>
-      {:else}<p>Nothing yet.</p>{/each}
+      {/each}
     {:else if work.busy}<p>Getting the agents.</p>
     {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
   </div>
@@ -208,9 +214,6 @@
 <style>
   .row:focus { background: var(--tint); border-inline-start-color: var(--accent); }
   .place.move { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
-  .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
-  .list h2 + p { padding-block: 0 0.375rem; }
-
   .key { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--line); background: var(--surface); font: 0.875rem/1.65 var(--mono); overflow-wrap: anywhere; user-select: all; }
   .after { margin-top: 0.75rem; }
 </style>

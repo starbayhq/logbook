@@ -1,19 +1,12 @@
 <script lang="ts">
   import { running } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
-  import { bookmark } from './lib/clip.ts'
   import { focus, Left } from './lib/focus.ts'
-  import { label } from './lib/keys.ts'
-  import { tryIt } from './lib/quick.ts'
-  import page from '../extension/page.js?raw'
-  import Setup from './Setup.svelte'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
   let theme = $state(window.logbookTheme())
   let kept = $state<boolean | null>(null)
   let refused = $state(false)
-  let quick = $state(false)
-  let clipper = $state(false)
   const was = new Left()
   $effect(() => () => app.askOut(false))
 
@@ -49,35 +42,11 @@
 <section>
   <h2>Your notes</h2>
   <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
-  <p>Export saves all notes and files that the server has as one ZIP file, without the trash, the history and hidden files.</p>
-  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}</p>
+  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}. Export saves what the server has as one ZIP file, without the trash, the history and hidden files.</p>
   {#if skipped.length}
     <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>
   {/if}
 </section>
-
-{#if !matchMedia('(pointer: coarse)').matches}
-  <section id="quick-log" tabindex="-1" aria-labelledby="quick-name">
-    <h2 id="quick-name">Quick Log</h2>
-    <p>A small window to write down a thought, whatever else you are doing. A keyboard shortcut can open it from anywhere on this computer.</p>
-    <div class="actions">
-      <button class="button" onclick={() => { app.hinted(); tryIt() }}>Try Quick Log</button>
-      <button class="button" aria-expanded={quick} onclick={() => { app.hinted(); quick = !quick }}>Set up keyboard shortcut</button>
-    </div>
-    {#if quick}<Setup />{/if}
-  </section>
-
-  <section>
-    <h2>Save web pages</h2>
-    <button class="button" aria-expanded={clipper} onclick={() => { clipper = !clipper }}>Add to browser</button>
-    <p>The article of a page becomes a note in Clippings. If you select something in it first, only that is saved, as a log.</p>
-    {#if clipper}
-      <div class="actions"><a class="button" href="/desktop/extension.zip" download="save-to-logbook.zip">Download for Chrome</a></div>
-      <p>Also for Edge and Brave. Open <code>chrome://extensions</code>, turn on <b>Developer mode</b> and drop the file there. The button is then behind the puzzle icon beside the address. Or press {label('alt+shift+l')} on a page.</p>
-      <p>In another browser, drag <a class="link" href={bookmark(page)} onclick={event => event.preventDefault()}>Save to Logbook</a> to the bookmarks bar and press it there. Some sites, such as GitHub, give it only the title and the address.</p>
-    {/if}
-  </section>
-{/if}
 
 <section>
   <h2>This device</h2>
@@ -103,25 +72,13 @@
 
 <section>
   <h2>About</h2>
-  {#if running}<p>Version {running.replace(/^v/, '')}, see <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer">what is new</a></p>{/if}
-  <p><a class="link" href="https://logbook.starbayhq.com" target="_blank" rel="noopener noreferrer">logbook.starbayhq.com</a> and the <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">source code</a></p>
+  <p>{#if running}Version {running.replace(/^v/, '')} ·{/if} <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer">What is new</a> · <a class="link" href="https://logbook.starbayhq.com" target="_blank" rel="noopener noreferrer">Website</a> · <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">Source code</a></p>
 </section>
 
 <style>
-  section { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 1.5rem; padding-block: 0.875rem; }
-  section:first-of-type { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 0.5rem; padding-top: 0.25rem; }
-  section + section { border-top: 1px solid var(--line); }
-  section > :is(h2, p) { grid-column: 1; }
-  section > :is(.button, .choices) { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
-  section > :is(.warn, .actions) { grid-column: 1 / -1; }
-  h2 { font-size: inherit; }
-  /* As wide as the panel, like a row in a list. */
-  section:focus-visible { outline: 0; background: var(--tint); box-shadow: -1.25rem 0 var(--tint), 1.25rem 0 var(--tint); }
-  section:focus-visible h2 { color: var(--accent); }
-  section > .choices { grid-row: 1; width: 14rem; }
-  .warn { margin-top: 0.5rem; }
-  a.button { text-decoration: none; }
-  a[href^='javascript:'] { cursor: grab; }
+  section:first-of-type { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 0.5rem; }
+  .choices { width: 14rem; }
+  .warn { grid-column: 1 / -1; margin-top: 0.5rem; }
   code { font: 0.8125rem/1.5 var(--mono); }
-  @media (width < 40em) { section > .choices { width: 12.5rem; } }
+  @media (width < 40em) { .choices { width: 12.5rem; } }
 </style>

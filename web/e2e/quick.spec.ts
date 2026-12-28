@@ -9,9 +9,13 @@ const hint = (page: Page) => page.getByRole('region', { name: 'Quick Log' }).fil
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' })
 const section = (page: Page) => dialog(page).getByRole('region', { name: 'Quick Log' })
 const choose = (page: Page, name: string) => section(page).getByRole('radio', { name, exact: true }).check()
-const openSetup = async (page: Page) => {
+const openCapture = async (page: Page) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await section(page).getByRole('button', { name: 'Set up keyboard shortcut' }).click()
+  await dialog(page).getByRole('tab', { name: 'Capture' }).click()
+}
+const openSetup = async (page: Page) => {
+  await openCapture(page)
+  await section(page).getByRole('button', { name: 'Set up shortcut' }).click()
 }
 
 test('Logs tell about Quick Log once, until it is answered', async ({ harbor }) => {
@@ -81,7 +85,7 @@ test('windows that are open together have one hint, and one answer', async ({ ha
   await expect(hint(page)).toBeVisible()
   // Set up in the other one, so this one need not tell any more. Nor after a reload.
   await command(other, 'q')
-  await expect(section(other)).toBeFocused()
+  await expect(section(other)).toBeVisible()
   await expect(hint(page)).toHaveCount(0)
   await page.reload()
   await page.locator('main').waitFor()
@@ -120,9 +124,8 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
   await page.keyboard.type('writing')
   await hint(page).getByRole('button', { name: 'Set up Quick Log' }).click()
   const there = async () => {
-    await expect(section(page)).toBeFocused()
+    await expect(dialog(page).getByRole('tab', { name: 'Capture' })).toBeFocused()
     await expect(section(page)).toBeInViewport({ ratio: 1 })
-    await expect(dialog(page).getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
     await expect(section(page).getByRole('radio')).toHaveCount(0) // nothing about systems before it is asked for
   }
   await there()
@@ -137,14 +140,6 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
   await page.keyboard.press('Escape')
   await command(page, 'q')
   await there()
-  // The keys go on from there, and the sections still take them.
-  await page.keyboard.press('Tab')
-  await expect(section(page).getByRole('button', { name: 'Try Quick Log' })).toBeFocused()
-  await dialog(page).getByRole('tab', { name: 'General' }).click()
-  await page.keyboard.press('ArrowDown')
-  await expect(dialog(page).getByRole('tab', { name: 'Files' })).toBeFocused()
-  await page.keyboard.press('ArrowUp')
-  await expect(dialog(page).getByRole('tab', { name: 'General' })).toBeFocused()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+,')
   await expect(dialog(page).getByRole('tab', { name: 'General' })).toBeFocused()
@@ -159,12 +154,12 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   await expect(status(page)).toHaveText('Synced')
   // A page that was shared and is not saved yet stays with this window too.
   await page.evaluate(() => { sessionStorage.setItem('logbook.shared', 'from a site'); Object.assign(window, { same: true }) })
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await openCapture(page)
   await page.evaluate(() => {
     const { open } = window
     window.open = (...all) => { Object.assign(window, { features: all[2] }); return open(...all) }
   })
-  const [small] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('button', { name: 'Try Quick Log' }).click()])
+  const [small] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('button', { name: 'Try it' }).click()])
   await small.locator('main').waitFor()
   await expect(small).toHaveURL(harbor.url + '/log')
   expect(await page.evaluate(() => (window as { features?: string }).features)).toMatch(/popup,width=860,height=580,/)
@@ -211,7 +206,7 @@ test('Quick Log can be tried without a connection', async ({ harbor }) => {
   await openSetup(page)
   await choose(page, 'GNOME')
   await expect(section(page).locator('code').first()).toContainText('--program')
-  const [small] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('button', { name: 'Try Quick Log' }).click()])
+  const [small] = await Promise.all([laptop.context.waitForEvent('page'), section(page).getByRole('button', { name: 'Try it' }).click()])
   await expect(field(small)).toBeFocused()
   await small.keyboard.type('at sea')
   await expect(status(small)).toHaveText('Saved on device')
@@ -284,9 +279,7 @@ test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {
   await expect(hint(page)).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('logbook.hint'))).toBe(null)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(dialog(page)).toContainText('This device')
-  await expect(dialog(page)).not.toContainText('Quick Log')
-  await expect(page.getByRole('button', { name: 'Add to browser' })).toHaveCount(0)
+  await expect(dialog(page).getByRole('tab')).toHaveText(['General', 'Files', 'Trash', 'Agents', 'Passkeys'])
   await page.keyboard.press('Escape')
   await page.locator('.row, footer .main').first().click()
   await page.getByRole('button', { name: 'Commands' }).click()

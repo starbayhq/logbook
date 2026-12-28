@@ -1,35 +1,33 @@
 <!-- One window for the settings and for all that belongs to the notes, with a section for each. -->
 <script lang="ts" module>
-  const SECTIONS = ['General', 'Files', 'Trash', 'Agents', 'Passkeys'] as const
+  const SECTIONS = ['General', 'Capture', 'Files', 'Trash', 'Agents', 'Passkeys'] as const
   export type Section = typeof SECTIONS[number]
   export interface Edit { at: number; row: HTMLButtonElement }
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import Agents from './Agents.svelte'
+  import Capture from './Capture.svelte'
   import Files from './Files.svelte'
   import General from './General.svelte'
   import Icon from './Icon.svelte'
   import Passkeys from './Passkeys.svelte'
   import Trash from './Trash.svelte'
 
-  /** At is the part of the section to show first, by its id. */
-  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: (change?: Edit) => void } = $props()
+  let { app, section, onclose }: { app: App; section: Section; onclose: (change?: Edit) => void } = $props()
   let dialog: HTMLDialogElement
   let open = $derived(section)
+  /** What catches a thought or a page from elsewhere does not work on a phone. */
+  const sections = SECTIONS.filter(one => one !== 'Capture' || !matchMedia('(pointer: coarse)').matches)
   /** A section with more than one view goes one back, or tells that it is at its first. */
   let inner = $state<{ back: () => boolean }>()
 
   $effect(() => { dialog.showModal() })
-  let part = untrack(() => at)
   $effect(() => {
-    const tab = 'section-' + open
-    const to = document.getElementById(part ?? tab)!
-    to.focus({ preventScroll: true })
-    to.scrollIntoView({ block: part ? 'start' : 'nearest', inline: 'nearest' })
-    part = undefined
+    const tab = document.getElementById('section-' + open)!
+    tab.focus({ preventScroll: true })
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
 
   /** One step back, or out. */
@@ -44,7 +42,7 @@
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
     if (!by) return
     event.preventDefault()
-    open = SECTIONS[(SECTIONS.indexOf(open) + by + SECTIONS.length) % SECTIONS.length]
+    open = sections[(sections.indexOf(open) + by + sections.length) % sections.length]
   }
 </script>
 
@@ -54,12 +52,13 @@
   onclick={event => { if (event.target === dialog) onclose() }} aria-labelledby="settings">
   <header><h1 id="settings">Settings</h1><button class="icon" aria-label="Close" onclick={() => onclose()}><Icon name="close" /></button></header>
   <div class="sections" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
-    {#each SECTIONS as one (one)}
+    {#each sections as one (one)}
       <button id="section-{one}" role="tab" aria-selected={one === open} aria-controls="section" tabindex={one === open ? 0 : -1} onclick={() => open = one}>{one}</button>
     {/each}
   </div>
   <div class="panel" id="section" role="tabpanel" aria-labelledby="section-{open}">
     {#if open === 'General'}<General {app} {onclose} />
+    {:else if open === 'Capture'}<Capture {app} />
     {:else if open === 'Files'}<Files {app} {onclose} bind:this={inner} />
     {:else if open === 'Trash'}<Trash {app} {onclose} bind:this={inner} />
     {:else if open === 'Agents'}<Agents {app} {onclose} ontrash={() => open = 'Trash'} bind:this={inner} />

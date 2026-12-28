@@ -230,7 +230,7 @@ test('the sections of the settings do one thing at a time, and nothing once they
   await page.keyboard.press('Enter')
   await expect.poll(adding.count).toBe(1)
   await open('General')
-  await expect(panel.getByText(/^Version .+, see what is new$/)).toBeVisible()
+  await expect(panel.getByText(/^Version .+ · What is new · Website · Source code$/)).toBeVisible()
   adding.go()
   const { key } = await (await answer).json()
   await open('Agents')

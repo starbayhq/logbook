@@ -41,11 +41,16 @@ const button = (page: Page) => page.getByRole('button', { name: 'Save', exact: t
 /** Save does nothing in the first second. */
 const save = async (page: Page) => { await notice(page).waitFor(); await page.waitForTimeout(1050); await button(page).click() }
 
+async function openBookmark(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Capture' }).click()
+  await page.getByRole('button', { name: 'Add to browser' }).click()
+  return page.getByRole('link', { name: 'Save to Logbook' })
+}
+
 /** What the bookmark in Settings runs. */
 async function bookmark(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'Add to browser' }).click()
-  const href = await page.getByRole('link', { name: 'Save to Logbook' }).getAttribute('href')
+  const href = await (await openBookmark(page)).getAttribute('href')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   expect(href).toMatch(/^javascript:/)
   return decodeURIComponent(href!.slice(11))
@@ -388,9 +393,7 @@ test('sites that let no form out', async ({ harbor }) => {
 
 test('the bookmark does nothing inside Logbook', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'Add to browser' }).click()
-  const link = page.getByRole('link', { name: 'Save to Logbook' })
+  const link = await openBookmark(page)
   await link.click()
   await link.click({ button: 'middle' })
   await link.press('Enter')

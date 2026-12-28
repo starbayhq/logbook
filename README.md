@@ -119,7 +119,7 @@ that the server does not have the last change yet.
 ## Quick Log
 
 Quick Log is a small window for a thought that comes while you do something else.
-Under **Settings > General > Quick Log** you can try it at once, and put it on a
+Under **Settings > Capture** you can try it at once, and put it on a
 key such as <kbd>Alt</kbd>+<kbd>A</kbd> that works from anywhere on the computer.
 <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Q</kbd> goes there too.
 
@@ -247,11 +247,11 @@ same key brings an old answer up to date.
 
 ## Save a page
 
-- **In Chrome, Edge or Brave,** get the small extension from Settings, which says how
-  to add it. Press its button on a page, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>.
+- **In Chrome, Edge or Brave,** get the small extension from **Settings > Capture**,
+  which says how to add it. Press its button on a page, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>.
   A right click on a page or a link has it too.
-- **In another browser,** drag **Save to Logbook** from Settings to the bookmarks bar,
-  and press it on a page.
+- **In another browser,** drag **Save to Logbook** from there to the bookmarks bar, and
+  press it on a page.
 - **On an Android phone,** install Logbook from the browser. Then it is in the
   share menu of other apps.
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts Quick Log, the small window of Logbook, on a key of Omarchy or Hyprland, and takes it off again.
-# It says what it will change, asks first, and needs no sudo. Settings > General has the command:
+# It says what it will change, asks first, and needs no sudo. Settings > Capture has the command:
 #
 #   curl -fsS https://ADDRESS/desktop/quick-log.sh | sh -s -- https://ADDRESS
 #   curl -fsS https://ADDRESS/desktop/quick-log.sh | sh -s -- --remove
@@ -483,7 +483,7 @@ start() {
   trap 'exit 1' HUP INT TERM
   open_terminal
   helper >"$tmp/logbook-entry" || stop 'The program could not be unpacked. Nothing was changed.'
-  is_program "$tmp/logbook-entry" || stop 'This copy of the script has no program in it. Take it from your Logbook: Settings > General > Quick Log.'
+  is_program "$tmp/logbook-entry" || stop 'This copy of the script has no program in it. Take it from your Logbook: Settings > Capture.'
   case $1 in
     --remove) remove ;;
     --program) only_program ;;

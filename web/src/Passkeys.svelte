@@ -57,7 +57,10 @@
     <h2>Add a passkey</h2>
   </header>
 {/if}
-<p>Sign in with your fingerprint, face or PIN. A passkey works only at the address where you add it, so keep your access key.</p>
+<section>
+  <p>Sign in with your fingerprint, face or PIN. A passkey works only at the address where you add it, so keep your access key.</p>
+  {#if !adding && possible()}<button class="button" disabled={!all || work.busy} {@attach was.back('add')} onclick={() => { adding = true; leaving = null; work.problem = '' }}>Add a passkey…</button>{/if}
+</section>
 {#if adding}
   <form onsubmit={add}>
     <label for="passkey-name">Name</label>
@@ -89,8 +92,7 @@
           </li>
         {:else}<li class="may">There is no passkey yet.</li>{/each}
       </ul>
-      {#if possible()}<div class="actions"><button class="button" disabled={work.busy} {@attach was.back('add')} onclick={() => { adding = true; leaving = null; work.problem = '' }}>Add a passkey…</button></div>
-      {:else}<p>You cannot add one here. That needs a current browser, and an address with https and a name instead of numbers.</p>{/if}
+      {#if !possible()}<p>You cannot add one here. That needs a current browser, and an address with https and a name instead of numbers.</p>{/if}
     {:else if work.busy}<p>Getting the passkeys.</p>
     {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
   </div>

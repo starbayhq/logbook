@@ -194,12 +194,13 @@ test('a note cannot stop the app', () => {
 })
 
 test('open tasks follow pins, then the latest notes, with each box in its own place', () => {
-  const pinned = newNote('p', 'Home.md', '---\n- [ ] no\n---\n- [x] done\n> 1. [ ] Call **Sam**\n\n~~~\n- [ ] code\n~~~\n\n    - [ ] code\n\n- [ ] See [[Port|the pier]]', 1)
+  const pinned = newNote('p', 'Home.md', '---\n- [ ] no\n---\n- [x] done\n> 1. [ ] Call **Sam**\n\n## **Boats** & nets\n\n~~~\n# Hidden\n- [ ] code\n~~~\n\n    - [ ] code\n\n- [ ] See [[Port|the pier]]', 1)
   const recent = newNote('r', 'Port.md', '- [ ] Paint', 3)
   const old = newNote('o', 'Deck.md', '- [ ] Sand', 2)
   const gone = { ...old, id: 'g', trashed: 4 }
   const all = [...openTasks([old, recent, gone, pinned], [{ ...pinned, draft: '- [ ] before the edit' }])]
   assert.deepEqual(all.map(({ note }) => note.id), ['p', 'r', 'o'])
+  assert.deepEqual(all[0].rows.map(row => [row.heading, row.words]), [['', 'call sam'], ['Boats & nets', 'see the pier']])
   assert.deepEqual(all[0].rows.map(({ at, html }) => [all[0].text.slice(at).split('\n')[0], html]), [
     ['> 1. [ ] Call **Sam**', 'Call <strong>Sam</strong>'], ['- [ ] See [[Port|the pier]]', 'See <span>the pier</span>'],
   ])

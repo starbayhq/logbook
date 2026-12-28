@@ -303,7 +303,10 @@ function drawn(text: string, path: string, around: Around): string {
 export const render = (text: string, path: string, around: Around) => drawn(text, path, around)
   .replace(/disabled aria-label="([^"]*)"> \ufdd0(\d+)\ufdd1/g, 'data-at="$2" aria-label="$1">').replace(/ ?\ufdd0\d+\ufdd1/g, '')
 
-export interface TaskGroup { note: Note; text: string; rows: { at: number; box: number; html: string }[] }
+export interface TaskGroup { note: Note; text: string; rows: { at: number; box: number; html: string; heading: string; words: string }[] }
+
+/** The words on the page, without e.g. the address behind a link. */
+const wordsOf = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
 
 /** Only boxes the reader can tick, or could if the page did not end before them. An embedded note has its own place in the list.
  *  They come one note at a time, so even a large notebook opens at once. A note can take a
@@ -314,9 +317,13 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
   for (const note of notes.sort((a, b) => (order.get(a.id) ?? pins.length) - (order.get(b.id) ?? pins.length) || b.modified - a.modified)) {
     if (note.trashed !== undefined || !(note.draft ?? note.raw).includes('[ ]')) continue
     const text = textOf(note), page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
-    const rows = Array.from(page.matchAll(/(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm), ([, at, words]) => ({
-      at: Number(at), box: text.indexOf('[', Number(at)) + 1, html: words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim().slice(0, 2000) || 'Untitled task',
-    }))
+    const rows: TaskGroup['rows'] = []
+    let heading = ''
+    for (const [, name, at, words] of page.matchAll(/<h\d>(.*?)<\/h\d>|(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm)) {
+      if (name !== undefined) { heading = wordsOf(name).slice(0, 500); continue }
+      const html = words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim().slice(0, 2000) || 'Untitled task'
+      rows.push({ at: Number(at), box: text.indexOf('[', Number(at)) + 1, html, heading, words: wordsOf(html).toLowerCase() })
+    }
     yield { note, text, rows }
   }
 }

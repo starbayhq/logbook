@@ -175,9 +175,11 @@ headings again for a smaller one, and after the third for none. The arrows move 
 or out of a list, and up or down. Swipe the buttons sideways where they do not all fit.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on
-this device, even offline. Pinned notes come first, then the latest ones. Tick a
-box here or press the words to go to that line in the note. A task you tick
-stays crossed out until you close the list.
+this device, even offline. Pinned notes come first, then the latest ones. Type
+words from the task, its note’s name or the heading above it. <kbd>Enter</kbd>
+opens the first match, the arrow keys choose another, and <kbd>Esc</kbd> clears
+the search. Press the words to go to that line in the note, or tick a box here.
+A task you tick stays crossed out until you close the list.
 
 Under a note is what it is **linked from**: every other note with a link to it, the
 latest first, with the line that has the link. A click leads to that line. Pins do not

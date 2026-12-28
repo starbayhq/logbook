@@ -5,11 +5,20 @@
   import { atEnd } from './lib/atEnd.ts'
   import { placeOf, textOf, titleOf } from './lib/model.ts'
   import { openTasks, type TaskGroup } from './lib/preview.ts'
+  import { words } from './lib/search.ts'
   import Icon from './Icon.svelte'
 
   let { app, onclose, children }: { app: App; onclose: () => void; children: Snippet } = $props()
+  let dialog: HTMLDialogElement
+  let field: HTMLInputElement
+  let list: HTMLElement
+  let typed = $state('')
+  let picked = $state(0)
   const all = untrack(() => openTasks(app.store.all(), app.pinned))
-  let groups = $state<TaskGroup[]>([])
+  const seen: { group: TaskGroup; rows: TaskGroup['rows']; name: string }[] = []
+  let next = 0
+  let enter = false
+  let groups = $state<{ group: TaskGroup; rows: TaskGroup['rows']; start: number }[]>([])
   let done = $state(false)
   let turn = $state(0)
   const PAGE = 100
@@ -17,16 +26,64 @@
   let limit = $state(PAGE)
   function more() {
     turn++
-    if (limit < (groups.at(-1)?.rows.length ?? 0)) return void (limit += PAGE)
-    const end = performance.now() + 100 // then the app gets a turn, however long the notes of an agent take
+    const last = groups.at(-1)
+    if (last && limit < last.rows.length) return void (limit += PAGE)
+    const terms = words(typed), end = performance.now() + 32
+    let start = last ? last.start + last.rows.length : 0
     for (let n = 0; n < 16 && performance.now() < end;) {
-      const next = all.next()
-      if (next.done) { done = true; break }
-      if (next.value.rows.length) { groups.push(next.value); limit = PAGE }
-      n += next.value.rows.length
+      if (next === seen.length) {
+        const one = all.next()
+        if (one.done) { done = true; break }
+        const { note, rows } = one.value
+        const group = $state(one.value) // a tick belongs to this note, whichever search shows it
+        seen.push({ group, rows, name: (titleOf(note) + '\n' + note.path).toLowerCase() })
+      }
+      const { group, name, rows: tasks } = seen[next++]
+      const need = terms.filter(word => !name.includes(word))
+      const rows = need.length ? tasks.filter(row => need.every(word => row.words.includes(word) || row.heading.toLowerCase().includes(word))) : tasks
+      if (!rows.length) continue
+      groups.push({ group, rows, start })
+      limit = PAGE
+      start += rows.length
+      n += rows.length
+      if (enter) {
+        enter = false
+        if (document.activeElement === field) return open(group, rows[0].at)
+      }
     }
   }
   more()
+
+  $effect(() => {
+    dialog.showModal()
+    if (!matchMedia('(pointer: coarse)').matches) field.focus()
+  })
+
+  function find(text: string) {
+    typed = text
+    groups = []
+    enter = false
+    done = false
+    list.scrollTop = picked = next = 0
+    more()
+  }
+
+  function keys(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape' && typed) {
+      event.preventDefault()
+      find('')
+      return field.focus()
+    }
+    const by = { ArrowDown: 1, ArrowUp: -1, Enter: 0 }[event.key]
+    if (event.target !== field || by === undefined) return
+    event.preventDefault()
+    const rows = list.querySelectorAll('button')
+    if (!rows.length) { enter = !by && !done; return } // the first match may be in a note still to come
+    if (!by) return rows[picked].click()
+    picked = (picked + by + rows.length) % rows.length
+    rows[picked].scrollIntoView({ block: 'nearest' })
+  }
 
   function open(group: TaskGroup, at: number) {
     const note = app.store.note(group.note.id)
@@ -36,21 +93,25 @@
   }
 </script>
 
-<dialog class="sheet" {@attach dialog => dialog.showModal()} aria-labelledby="tasks" {onclose} onclick={event => { if (event.target === event.currentTarget) onclose() }}>
+<dialog class="sheet" bind:this={dialog} aria-labelledby="tasks" {onclose} onkeydown={keys} onclick={event => { if (event.target === dialog) onclose() }}>
   <header><h1 id="tasks">Open tasks</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
-  <div class="tasks">
-    {#each groups as group, i (group.note.id)}
+  <div class="field dawn">
+    <input bind:this={field} type="search" value={typed} oninput={event => find(event.currentTarget.value)} placeholder="Find a task, note or heading" aria-label="Find a task"
+      enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="task-list" aria-activedescendant={groups.length ? 'task-' + picked : undefined}>
+  </div>
+  <div class="tasks" id="task-list" bind:this={list}>
+    {#each groups as { group, rows, start }, i (group.note.id)}
       {const why = $derived(app.taskProblem(group))}
       <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{placeOf(group.note)}</span></h2>
       {#if why}<p class="flag" role="status">{why}</p>{/if}
-      {#each i < groups.length - 1 ? group.rows : group.rows.slice(0, limit) as { at, box, html } (at)}
-        {const id = $derived(group.note.id + '-' + at)}
-        <div class="item">
+      {#each i < groups.length - 1 ? rows : rows.slice(0, limit) as { at, box, html, heading }, j (at)}
+        {const id = $derived('task-' + (start + j))}
+        <div class={['item', { picked: start + j === picked }]}>
           <input type="checkbox" aria-labelledby={id} disabled={!!why} checked={group.text[box] !== ' '} onclick={event => { if (!app.tick(at, group)) event.preventDefault() }}>
-          <button {id} onclick={() => open(group, at)}>{@html html}</button>
+          <button {id} onclick={() => open(group, at)}>{@html html}{#if heading && heading !== titleOf(group.note) && heading !== rows[j - 1]?.heading}{' '}<small class="near">{heading}</small>{/if}</button>
         </div>
       {/each}
-    {:else}{#if done && app.complete}<p>There are no open tasks.</p>{/if}{/each}
+    {:else}{#if done && app.complete}<p>{typed.trim() ? 'No matching tasks.' : 'There are no open tasks.'}</p>{/if}{/each}
     {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}
     {:else if !app.complete}<p>Some notes are not here yet.</p>{/if}
   </div>
@@ -60,14 +121,17 @@
 <style>
   dialog[open] { display: flex; flex-direction: column; }
   @media (width >= 40em) { dialog { max-width: 38rem; } }
+  .field { margin: 0.75rem 1.25rem 0; }
+  .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   .tasks { flex: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 0 1.25rem 1rem; }
   dialog > :global(.says) { position: static; } dialog :global(.toast) { margin-block: 0.5rem; } /* a message lies over no task */
   h2 { margin: 1rem 0 0.25rem; overflow-wrap: anywhere; font-size: 0.9375rem; }
   p { color: var(--secondary); margin: 1rem 0; }
   .flag { color: var(--red); margin: 0; }
   h2:not(:first-child) { padding-top: 1rem; border-top: 1px solid var(--line); }
-  .near { font-weight: 400; letter-spacing: 0; white-space: normal; }
-  .item { display: flex; align-items: baseline; padding-inline-start: 1.75em; font: 1rem/1.5 var(--reading); }
+  .near { font-family: var(--sans); font-weight: 400; letter-spacing: 0; white-space: normal; }
+  .item { display: flex; align-items: baseline; margin-inline-start: -0.5em; padding-inline-start: 2.25em; font: 1rem/1.5 var(--reading); }
+  .field:focus-within + .tasks .picked { background: var(--tint); box-shadow: -2px 0 var(--accent); }
   .item input { flex: none; margin-inline-end: 0.875em; }
   .item input::after { inset: calc((1em - var(--control)) / 2); }
   .item button { flex: 1; min-height: var(--control); overflow-wrap: anywhere; }

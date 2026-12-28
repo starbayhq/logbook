@@ -122,12 +122,19 @@
     down = scroller.scrollTop
   }
 
-  /** Also with the caret at this place of the text, and that at this height of the screen, or with all up to another place selected. */
-  export function focus(at?: number, y?: number, to = at) {
+  /** Also with the caret at this place of the text, and that at this height of the screen. */
+  export function focus(at?: number, y?: number) {
     field.focus({ preventScroll: true })
     if (at === undefined) return
-    field.setSelectionRange(at, to!)
+    field.setSelectionRange(at, at)
     if (y !== undefined) scroller.scrollTop += height(at) - y
+  }
+
+  /** Each heading keeps its own indent when the section is cut. */
+  export function selectSection(part: Element, next?: Element) {
+    const start = (one: Element) => value.lastIndexOf('\n', placeOf(one)) + 1
+    focus()
+    field.setSelectionRange(start(part), next ? start(next) : value.length)
   }
 
   /** Where the middle of the line with this place is on the screen. */

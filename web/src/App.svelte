@@ -408,7 +408,7 @@
     }
     if (whole) {
       const all = outline(editor!.sheet()), next = all.slice(all.findIndex(one => one.part === part) + 1).find(one => one.level <= level)?.part
-      editor!.focus(editor!.placeOf(part), undefined, next ? editor!.placeOf(next) : 1e9)
+      editor!.selectSection(part, next)
     } else editor?.focus(editor.placeOf(part) + part.textContent.length)
     part.scrollIntoView()
   }

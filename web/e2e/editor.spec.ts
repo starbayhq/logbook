@@ -1025,7 +1025,7 @@ test('the words stay where they are while an agent writes above them', async ({ 
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
-  harbor.write('Long.md', `# Long\n\n${part('Lights')}#### lights!\n\n#### Lights\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
+  harbor.write('Long.md', `  # Long\n\n${part('Lights')}#### lights!\n\n#### Lights\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
   harbor.write('Other.md', '# Other\n\nSee [[Long]]\n\n- [ ] Splice\n')
   harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
   harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
@@ -1078,10 +1078,10 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect(status(page)).toHaveText('Synced')
   await command(page, 'h')
   await page.keyboard.type('long')
-  await harbor.use(harbor.agent('pilot'), 'edit', { path: 'Long.md', append: '# Late' })
+  await harbor.use(harbor.agent('pilot'), 'edit', { path: 'Long.md', append: '  # Late' })
   await expect(field(page)).toHaveValue(/# Late$/)
   await page.keyboard.press('Shift+Enter') // what is below it goes along, but not what came meanwhile
-  expect(await field(page).evaluate((node: HTMLTextAreaElement) => node.value.slice(node.selectionStart, node.selectionEnd))).toMatch(/^# Long\n[^]*\n### Ropes\n[^]*\n## Crew!\n\n(?:It rained for days\.\n\n)+$/)
+  expect(await field(page).evaluate((node: HTMLTextAreaElement) => node.value.slice(node.selectionStart, node.selectionEnd))).toMatch(/^  # Long\n[^]*\n### Ropes\n[^]*\n## Crew!\n\n(?:It rained for days\.\n\n)+$/)
   await newNote(page)
   await command(page, 'h')
   await expect(page.locator('.toast')).toHaveText('This note has no headings.')

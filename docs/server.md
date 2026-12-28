@@ -8,8 +8,9 @@ also in a home folder.
 ## Start it
 
 Get the code and the tools on your computer, as the first two steps of
-[Try it](../README.md#try-it) do. Then build the app, and the program that has it
-inside for the server. Use `arm64` if it has an ARM processor.
+[Try it](../README.md#try-it) do. With `git checkout v0.1.0` you get that
+[release](https://github.com/starbayhq/logbook/releases). Then build the app, and the
+program that has it inside for the server. Use `arm64` if it has an ARM processor.
 
 ```sh
 (cd web && mise exec -- pnpm install && mise exec -- pnpm build)
@@ -133,14 +134,23 @@ can change nothing because the disk has only about 1 GB left.
 
 ## Update, and go back
 
-Run `git pull` and `mise install` in the folder with the code. Build and copy the new
-program as above. Then keep the old one and swap them:
+Each [release](https://github.com/starbayhq/logbook/releases) says what is new, and what to
+do before you update. In the folder with the code, get the one you want:
+
+```sh
+git fetch --tags
+git checkout v0.1.0
+mise install
+```
+
+Build and copy the new program as above. Then keep the old one and swap them:
 
 ```sh
 sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
 curl http://127.0.0.1:1248/healthz     # says ok
+logbook version                        # says which one it is
 ```
 
 What you write during the restart waits on your device. To go back:

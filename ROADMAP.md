@@ -3,7 +3,7 @@
 Writing comes first. Everything here has to earn its place, and a later version
 must not make an earlier one slower.
 
-## 0.1, now
+## Now
 
 Done and tested on made-up notes: the server, sign-in, the editor, preview, the
 calculator, all open tasks in one place, names to choose from after `[[`,
@@ -22,7 +22,7 @@ Still to do:
 
 - A security review of everything by somebody who did not write it.
 
-## 0.2, a longer memory
+## Next, a longer memory
 
 - Agents that only suggest, for notes where you want the last word.
 - Daily notes and templates.

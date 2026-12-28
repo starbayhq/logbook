@@ -16,3 +16,11 @@ Examples:
 - `feat(server): let agents delete only the version they know`
 - `fix(desktop): change only the Quick Log lines in the settings`
 - `docs(website): explain how to organize notes`
+
+## Releases
+
+Make a release only when the owner asks for it. It is a tag such as `v0.2.0` on a commit of `main`, and a page on GitHub with the same text. Go writes the tag into the program, so there is no version number to change in a file.
+
+- **Number:** semantic versions. During `0.x`, fixes raise the last number. New features, and changes that need something from whoever runs a server, raise the middle one.
+- **Before:** `./check.sh` and CI pass on that commit. Try the update from the last release with notes in it, and the way back.
+- **Text:** what is new for a person, in plain words, then what to know before the update and how to do it. Check every sentence against the code.

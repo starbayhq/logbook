@@ -750,7 +750,7 @@
 {/snippet}
 
 <style>
-  .app { display: grid; grid-template-columns: min(17.5rem, 50vw) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .app { display: grid; grid-template-columns: clamp(14rem, 34vw, 17.5rem) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   /* With larger text, icons that share a line would push each other out of the window. */
   .app { --tool: min(var(--control), 48px); }
   .scopes, main > header, .tools { --control: var(--tool); }

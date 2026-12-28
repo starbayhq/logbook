@@ -441,7 +441,7 @@ func taskLines(text []byte, name string, words, tags []string, first bool) (task
 		last = start
 	}
 	for start, line := range prose(string(text)) {
-		if strings.Contains(line, "#") && title.MatchString(line) {
+		if strings.Contains(line, "#") && isTitle(line) {
 			at, heading = start, line
 			lower := strings.ToLower(line)
 			need = slices.DeleteFunc(slices.Clone(words), func(word string) bool { return strings.Contains(lower, word) })
@@ -695,10 +695,10 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 	for rest := text; rest != ""; {
 		line, after, _ := strings.Cut(rest, "\n")
 		rest = after
-		if number++; number <= top || line == "" {
+		if number++; number <= top || strings.TrimSpace(line) == "" {
 			continue
 		}
-		if tasks && title.MatchString(line) {
+		if tasks && isTitle(line) {
 			heading = fmt.Sprintf("%d: %s\n", number, clip(line, 0))
 			continue
 		}
@@ -724,9 +724,7 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 					}
 				}
 			}
-		} else if strings.TrimSpace(line) == "" {
-			continue
-		} else if !beside && strings.Contains(line, "[") {
+		} else if !beside && len(line) < 1000 && strings.Contains(line, "[") {
 			if rest := wholeLink.ReplaceAllString(line, ""); rest != line && besideLinks.MatchString(rest) {
 				if len(links) < most {
 					links = append(links, one)
@@ -771,7 +769,7 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 			if strings.TrimSpace(line) == "" {
 				continue
 			}
-			if (i+1 == len(best) || n != best[i+1].number) && !title.MatchString(line) {
+			if (i+1 == len(best) || n != best[i+1].number) && !isTitle(line) {
 				best = slices.Insert(best, i+1, match{line: line, number: n})
 			}
 			break
@@ -1338,6 +1336,9 @@ var (
 	// Where a link in a heading goes, if the page shows something else.
 	unshown = regexp.MustCompile(`\[\[[^\[\]|]*\||\]\([^)]*\)`)
 )
+
+// isTitle looks only at the start, as the pattern takes a second for a line of 2 MB.
+func isTitle(line string) bool { return title.MatchString(line[:min(len(line), 20)]) }
 
 // letters is what a link has to say of a heading: only what the page shows, without signs. The app does
 // the same in web/src/lib/names.ts.

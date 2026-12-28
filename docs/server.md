@@ -7,16 +7,24 @@ also in a home folder.
 
 ## Start it
 
-On the server, get the program and the unit of the latest
-[release](https://github.com/starbayhq/logbook/releases). Use `arm64` if it has an ARM
-processor.
+On the server, start in an empty folder. Get the program, the unit and the checksums
+of the latest [release](https://github.com/starbayhq/logbook/releases).
+For an ARM processor, replace `amd64` with `arm64` in both steps.
 
 ```sh
-curl -fLo logbook https://github.com/starbayhq/logbook/releases/latest/download/logbook-linux-amd64
-curl -fLO https://github.com/starbayhq/logbook/releases/latest/download/logbook.service
+release=https://github.com/starbayhq/logbook/releases/latest/download
+curl -fLO "$release/logbook-linux-amd64"
+curl -fLO "$release/logbook.service"
+curl -fLO "$release/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`SHA256SUMS` on the page of the release has their checksums.
+Check that **both** the program and `logbook.service` say `OK`. The command skips
+the program for the other processor. Only then rename the one you downloaded.
+
+```sh
+mv logbook-linux-amd64 logbook
+```
 
 Or build it yourself. Get the code and the tools on your computer, as the first two steps
 of [Build it yourself](../README.md#build-it-yourself) do. For a release, run `git checkout`

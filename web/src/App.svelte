@@ -156,7 +156,7 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=bi`av'
+  const WRITING = 't=bi`av', NOTE = 'eumcyd' // what needs a page to write on, and what needs a note
   let quote = $state.raw<Command>()
   const linkCommand = (note?: Note): Command => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
@@ -199,7 +199,7 @@
     { key: 'd', name: 'Move to trash', run: () => app.trash(about) },
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
-  ].filter(one => (!app.reading && (wide.current || app.show === 'page') || !WRITING.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
+  ].filter(one => (!app.reading && (wide.current || app.show === 'page') || !WRITING.includes(one.key)) && (app.page || !NOTE.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
   function preview() {
     const place = app.reading ? reader?.sight() : null

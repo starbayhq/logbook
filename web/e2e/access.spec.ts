@@ -316,6 +316,10 @@ test('an empty notebook leads straight to the first note', async ({ harbor }) =>
   await page.getByRole('button', { name: 'Close' }).tap()
   await start.tap()
   await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog')).toContainText('Search')
+  await expect(page.getByRole('dialog')).not.toContainText('Move to trash') // there is no note yet
+  await page.keyboard.press('Escape')
   await page.keyboard.type('At sea')
   await page.getByRole('button', { name: /the list/ }).tap()
   await expect(start).toHaveCount(0)

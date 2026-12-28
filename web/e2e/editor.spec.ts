@@ -839,18 +839,19 @@ test('a phone: names of notes, with a keyboard that composes', async ({ harbor }
 })
 
 test('ticking a task with a finger or a mouse', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', '2 + 2 =\n- [ ] one\n- [x] two\n')
+  const above = '2 + 2 =\n' + 'Sail south. ⛵\n'.repeat(60) + '67 miles to km\n'
+  harbor.write('Logs/2026-12-01-080000.md', above + '- [ ] one\n- [x] two\n')
   const [handheld, laptop] = await Promise.all([harbor.device('phone', phone), harbor.device('laptop')])
   const [page, other] = await Promise.all([handheld.signIn(), laptop.signIn()])
   await page.locator('.md-box').first().tap()
-  await expect(field(page)).toHaveValue('2 + 2 =\n- [x] one\n- [x] two')
+  await expect(field(page)).toHaveValue(above + '- [x] one\n- [x] two')
   await expect(field(page)).not.toBeFocused() // no keyboard
   await expect(status(page)).toHaveText('Synced')
   await other.evaluate(() => dispatchEvent(new Event('focus')))
-  await expect(field(other)).toHaveValue('2 + 2 =\n- [x] one\n- [x] two')
+  await expect(field(other)).toHaveValue(above + '- [x] one\n- [x] two')
   await other.locator('.md-box').nth(1).click()
   await other.keyboard.type('!') // the caret did not move
-  await expect(field(other)).toHaveValue('2 + 2 =\n- [x] one\n- [ ] two!')
+  await expect(field(other)).toHaveValue(above + '- [x] one\n- [ ] two!')
 })
 
 test('unfolding in the middle of a sentence', async ({ harbor }) => {

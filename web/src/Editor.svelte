@@ -553,13 +553,16 @@
 
   /** Where a part of the painted copy begins in the text. */
   export function placeOf(part: Element): number {
+    // Only the block with the target needs a copy. The lengths of the earlier ones are known.
+    let i = 0, before = 0
+    while (!paper.children[i].contains(part)) before += painted[i++].text.length
     const range = document.createRange()
-    range.selectNodeContents(paper)
+    range.selectNodeContents(paper.children[i])
     range.setEndBefore(part)
     // Results before this one are not part of the text.
     const copy = range.cloneContents()
     copy.querySelectorAll('.hint').forEach(one => one.remove())
-    return copy.textContent!.length
+    return before + copy.textContent!.length
   }
 
   /** With Ctrl, a click on a link follows it. The field lies over the painted copy, which knows what is a link. */

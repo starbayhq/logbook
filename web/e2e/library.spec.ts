@@ -916,6 +916,7 @@ test('folders on a phone', async ({ harbor }) => {
   await last.tap()
   await expect(field(page)).toHaveValue('x')
   await expect(page.locator('aside')).toBeHidden()
+  await expect(last).toBeHidden()
   await page.goBack()
   await expect(last).toBeInViewport()
   expect(device.problems).toEqual([])

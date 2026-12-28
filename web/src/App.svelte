@@ -874,6 +874,11 @@
     aside, main { grid-area: 1 / 1; }
     aside { border: 0; background: var(--background); }
     [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }
+    /* Hide the contents together, so Chrome need not change the visibility of every row. */
+    @supports (content-visibility: hidden) {
+      [data-show="page"] aside { content-visibility: hidden; }
+      [data-show="page"] aside > :global(nav) { visibility: visible; }
+    }
     .tools { display: flex; }
     .notice p:has(+ button + button) { flex-basis: 100%; }
   }

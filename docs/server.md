@@ -287,7 +287,10 @@ The same file can still have both names.
 notices what they change. If you changed the note too, it puts both together, or
 asks you if it cannot tell what goes where. Close a note there before you write in it
 here, because the other editor may not look before it saves. A folder sync such as
-Syncthing may too. Its conflict copies show up as notes.
+Syncthing may too. Its conflict copies show up as notes. A script that waits for changes
+has to watch the folder and not one file, because each save puts a new file in the place
+of the old one. It should leave out names that begin with a dot. Logbook uses them for a
+moment while it saves.
 
 When only links change in a note after a move, its file gets the time from before and one
 second. So the note keeps its place in the list, and a backup sees that it changed.

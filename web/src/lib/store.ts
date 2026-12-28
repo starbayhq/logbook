@@ -2,7 +2,7 @@
 // disk within a moment. Other windows hear about every change.
 import type { Asset } from './api.ts'
 import { ask, Db } from './db.ts'
-import { after, discarded, edited, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note } from './model.ts'
+import { after, discarded, edited, editTime, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note } from './model.ts'
 import { isBlank } from './text.ts'
 
 export interface Skipped { path: string; reason: string }
@@ -47,7 +47,7 @@ const HAND_OVER = 3000
 const LEFT = 'logbook.left.'
 const left = () => Object.keys(localStorage).filter(key => key.startsWith(LEFT))
 
-/** Moved: this is one of the notes whose links were updated after a move. */
+/** Moved stays set even if the owner types after the links change. */
 interface Typed extends Edit { view?: Note; over?: Note; moved?: boolean }
 /** Before is the edit that was being written at that moment. */
 interface Left extends Edit { id: string; before?: Omit<Edit, 'from'>; moved?: boolean }
@@ -194,7 +194,7 @@ export class Store {
     const over = note ?? typed.from
     if (!typed.view || typed.over !== over) {
       typed.over = over
-      typed.view = { ...over, draft: typed.text, modified: typed.at }
+      typed.view = { ...over, draft: typed.text, ...editTime(over, typed) }
     }
     return typed.view
   }
@@ -228,7 +228,7 @@ export class Store {
       const typed = this.#typed.get(id)
       const from = typed?.from ?? shown ?? this.notes.get(id)
       if (!from || (!typed && textOf(from) === text)) continue
-      this.#typed.set(id, { text, from, at: moment(), moved: moved || typed?.moved })
+      this.#typed.set(id, { text, from, at: moment(), links: moved ? !typed || typed.links : undefined, moved: moved || typed?.moved })
       ids.push(id)
     }
     if (!ids.length) return
@@ -277,9 +277,9 @@ export class Store {
 
   #leaves(): Left[] {
     const batch = new Map(this.#writing ? this.#batch : [])
-    return [...this.#typed].map(([id, { text, at, from, moved }]) => {
+    return [...this.#typed].map(([id, { text, at, from, moved, links }]) => {
       const before = batch.get(id)
-      return { id, text, at, from, moved, before: before && { text: before.text, at: before.at } }
+      return { id, text, at, from, moved, links, before: before && { text: before.text, at: before.at } }
     })
   }
 
@@ -380,7 +380,7 @@ export class Store {
       const now = next[next.length - 1]
       const latest = this.#typed.get(id)!
       this.#typed.delete(id)
-      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: after(now, typed), moved: latest.moved })
+      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: after(now, typed), moved: latest.moved, links: latest.links })
       if (now.id !== id) this.onsplit(id, now.id)
     }
     this.#tell(ids)

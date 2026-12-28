@@ -43,6 +43,7 @@ var most = 500
 type Writer struct {
 	Owner bool   `json:"owner,omitempty"`
 	Agent string `json:"agent,omitempty"`
+	Links bool   `json:"links,omitempty"` // after a move, and nothing else changed
 }
 
 // Version is what a note said until another text took its place.
@@ -66,6 +67,15 @@ func (one Version) writer(hash string) Writer {
 		return one.NextBy
 	}
 	return Writer{} // another program changed it
+}
+
+// current is what the note says now, if this is its last version. A file keeps its time when only links change.
+func (one Version) current(now *Content) Version {
+	by, at := one.writer(now.Hash), now.Modified
+	if by.Links {
+		at = max(at, one.Until)
+	}
+	return Version{Writer: by, Modified: at, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash}
 }
 
 // versions are the names of the files, the oldest first.
@@ -145,7 +155,9 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 		now.Hash == last.Hash && hash == last.Next && by == last.NextBy { // it is kept already, and then the note could not be written
 		return nil
 	}
-	head, err := json.Marshal(Version{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash, Next: hash, NextBy: by})
+	one := last.current(now)
+	one.Next, one.NextBy = hash, by
+	head, err := json.Marshal(one)
 	if err != nil {
 		return err
 	}
@@ -159,7 +171,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 		at = before.Add(time.Millisecond) // two at once, or the clock went back
 	}
 	v.past.root.Remove(path.Join(p, orphan)) // the note is back
-	return cmp.Or(v.past.folders(p), v.past.write(path.Join(p, at.Format(versionName)), data.Bytes(), nil))
+	return cmp.Or(v.past.folders(p), v.past.write(path.Join(p, at.Format(versionName)), data.Bytes(), nil, false))
 }
 
 // gone is how many bytes of the old text are not in the new one, if it changed in one place.
@@ -187,7 +199,7 @@ func (v *Vault) depart(from, to string) error {
 	if err := cmp.Or(err, v.past.folders(from)); err != nil {
 		return err
 	}
-	return v.past.write(onItsWay, fmt.Appendf(nil, "%s\n%s\n%d", from, to, numberOf(info)), nil)
+	return v.past.write(onItsWay, fmt.Appendf(nil, "%s\n%s\n%d", from, to, numberOf(info)), nil, false)
 }
 
 // shelve puts the history aside that another note with this name had, see Sweep.
@@ -245,7 +257,7 @@ func (v *Vault) History(p string) ([]Version, error) {
 	if err := cmp.Or(err, behind, bad); err != nil {
 		return nil, err
 	}
-	all := []Version{{Writer: last.writer(now.Hash), Modified: now.Modified, Lines: strings.Count(now.Text, "\n"), Hash: now.Hash}}
+	all := []Version{last.current(now)}
 	agents := map[string]bool{all[0].Agent: true} // those with a row since anybody else wrote
 	for _, id := range slices.Backward(ids) {
 		one, err := v.version(p, id, nil)
@@ -334,7 +346,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 	if _, err := v.root.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
 		v.past.root.Remove(mark)
 	} else if info, err := v.past.root.Lstat(mark); err != nil {
-		return v.past.write(mark, nil, nil)
+		return v.past.write(mark, nil, nil, false)
 	} else if now.Sub(info.ModTime()) > 30*day {
 		return v.past.root.RemoveAll(p)
 	}
@@ -348,7 +360,7 @@ func (v *Vault) sweep(p string, now time.Time) error {
 		if now.Sub(at) > 30*day {
 			span = "2006-01"
 		}
-		span = at.Format(span) + fmt.Sprint(one.Writer)
+		span = at.Format(span) + fmt.Sprint(one.Owner, one.Agent)
 		if last[span] != "" && now.Sub(time.UnixMilli(one.Until)) > 7*day && (one.Agent != "" || one.NextBy.Agent == "") {
 			if !whole[last[span]] {
 				_, bad = v.version(p, last[span], new(string))

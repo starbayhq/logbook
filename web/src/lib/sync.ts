@@ -480,8 +480,8 @@ export class Sync {
           const hash = await hashOf(text)
           const asked = await this.#one(id, now => sending(now, hash))
           if (!asked) return
-          const saved = await save(vault, asked.path, note.base ?? '', text)
-          note = await this.#one(id, now => accepted(now, saved.hash, text)) ?? undefined
+          const saved = await save(vault, asked.path, note.base ?? '', text, note.links)
+          note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified)) ?? undefined
           const { server } = this.#store
           if (!saved.step) await this.#past() // it was there already
           else if (server.etag) await this.#store.setServer({ ...server, etag: stepped(server.etag, saved.step) })

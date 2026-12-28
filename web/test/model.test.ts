@@ -25,6 +25,19 @@ test('typing, saving and typing more', () => {
   assert.equal(note.draft, null)
 })
 
+test('only links changed until the owner writes, in either order', () => {
+  const note = synced('Plan.md', '[[Crew]]\n')
+  const change = (from: Note, text: string, at: number, links?: boolean) => edited(from, { from, text, at, links }, id, none)[0]
+  const moved = change(note, '[[Team]]', 2, true)
+  assert.deepEqual([moved.modified, moved.typed, moved.links], [1, 2, true])
+  const more = change(moved, '[[Team]] at dawn', 3)
+  const again = change(more, '[[Crew]] at dawn', 4, true)
+  assert.deepEqual([more.links, more.modified, again.links, again.modified], [undefined, 3, undefined, 4])
+  const saved = (note: Note) => accepted(note, '#team', '[[Team]]\n', 1.5) // the server has its own time for new links
+  const undo = change(saved(moved), '[[Crew]]', 5, true)
+  assert.deepEqual([saved(more).modified, undo.modified, undo.links], [3, 1.5, true])
+})
+
 test('only one note is a file', () => {
   const [quiet, same, mine, more] = [synced('a.md', 'a\n'), synced('a.md', 'a\n'), synced('a.md', 'b\n', { draft: 'mine' }), synced('a.md', 'c\n', { draft: 'more' })]
   assert.deepEqual(doubles([quiet, synced('b.md', 'a\n'), newNote(id(), 'a.md', 'new', 1)]), [])

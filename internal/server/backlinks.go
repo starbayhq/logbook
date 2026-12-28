@@ -165,7 +165,7 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 		for try := 1; wrong[i]; try++ {
 			note, bad := d.open(one.Path)
 			if bad == nil {
-				_, bad = d.save(one.Path, note.Hash, correct(i, note.Text))
+				_, bad = d.save(one.Path, note.Hash, correct(i, note.Text), true)
 			}
 			_, again := errors.AsType[*vault.Conflict](bad) // someone saved in between
 			wrong[i] = again && try < 5

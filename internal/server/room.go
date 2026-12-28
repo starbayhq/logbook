@@ -69,12 +69,12 @@ func (d *desk) charge(p string, size int64) (back func(error), err error) {
 }
 
 // save counts all of the text, also if only a word is new.
-func (d *desk) save(p, base, text string) (vault.Note, error) {
+func (d *desk) save(p, base, text string, links bool) (vault.Note, error) {
 	back, err := d.charge(p, int64(len(text)))
 	if err != nil {
 		return vault.Note{}, err
 	}
-	saved, err := d.vault.SaveByAgent(d.agent.Name, p, base, text)
+	saved, err := d.vault.SaveBy(vault.Writer{Agent: d.agent.Name, Links: links}, p, base, text)
 	if saved.Step == "" { // it was refused, or is like this already
 		back(err)
 	}

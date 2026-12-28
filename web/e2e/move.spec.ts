@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs'
+import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { command, ENTRY, expect, field, hold, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
@@ -390,6 +390,43 @@ test('another name for a note or a folder that has moved after all', async ({ ha
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Route]] and [[Plan]]\n')
   expect(harbor.files()).toEqual(['Home.md', 'New/Plan.md', 'Route.md'])
   expect(laptop.problems).toEqual([])
+})
+
+test('a new link leaves a note in its place in Latest first on both devices', async ({ harbor }) => {
+  harbor.write('Crew.md', 'Sam\n')
+  harbor.write('Plan.md', 'See [[Crew]]\n')
+  harbor.write('Home.md', 'Ask [[Crew]]\n')
+  harbor.write('Tides.md', 'High at noon\n')
+  utimesSync(join(harbor.notes, 'Crew.md'), 0, 1000)
+  utimesSync(join(harbor.notes, 'Plan.md'), 0, 2000)
+  utimesSync(join(harbor.notes, 'Home.md'), 0, 3000)
+  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
+  const other = await (await harbor.device('other')).signIn('/note/Plan.md')
+  const titles = (page: Page) => page.locator('.row .title')
+  for (const one of [page, other]) await one.getByRole('button', { name: 'Latest first' }).click()
+  const save = hold(harbor, '/api/save')
+  await rename(page, 'Team')
+  await save.asked
+  const order = ['Tides', 'Home', 'Plan', 'Team']
+  await expect(titles(page)).toHaveText(order)
+  harbor.cut()
+  save.go()
+  await page.close()
+  harbor.wire = 'fine'
+  const next = await laptop.window('/note/Team.md')
+  await wake(other)
+  for (const one of [next, other]) {
+    await expect(one.locator('.row .preview', { hasText: '[[Team]]' })).toHaveCount(2)
+    await expect(one.locator('.sync')).toHaveText('Synced')
+    await expect(titles(one)).toHaveText(order)
+  }
+  await titles(next).filter({ hasText: 'Plan' }).click()
+  await next.keyboard.press('Control+e')
+  await expect(field(next)).toBeVisible()
+  await field(next).press('End')
+  await next.keyboard.type(' at dawn')
+  await expect(next.locator('.sync')).toHaveText('Synced')
+  for (const one of [next, other]) await expect(titles(one)).toHaveText(['Plan', 'Tides', 'Home', 'Team'])
 })
 
 test('two moves right after each other, and both have their links', async ({ harbor }) => {

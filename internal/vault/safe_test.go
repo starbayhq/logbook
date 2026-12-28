@@ -88,7 +88,10 @@ func TestASaveNeverReplacesOneOfAnEditor(t *testing.T) {
 	base := hashOf([]byte("base"))
 	for name, save := range map[string]func(v *Vault) error{
 		"owner": func(v *Vault) error { _, err := v.Save("P/a.md", base, "browser"); return err },
-		"agent": func(v *Vault) error { _, err := v.SaveByAgent("pilot", "P/a.md", base, "browser"); return err },
+		"agent": func(v *Vault) error {
+			_, err := v.SaveBy(Writer{Agent: "pilot"}, "P/a.md", base, "browser")
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			v, dir := open(t, map[string]string{"P/a.md": "base"})
@@ -285,7 +288,7 @@ func TestTheTrashTakesOnlyWhatCanComeBack(t *testing.T) {
 					t.Fatalf("%q", got)
 				}
 				// The history has room for what an agent replaces.
-				if _, err := v.SaveByAgent("pilot", c.p, saved.Hash, "more"); err != nil {
+				if _, err := v.SaveBy(Writer{Agent: "pilot"}, c.p, saved.Hash, "more"); err != nil {
 					t.Fatal(err)
 				}
 				return

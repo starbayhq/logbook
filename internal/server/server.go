@@ -441,8 +441,11 @@ func (s *Server) sign(note *vault.Content) {
 	note.Agent = s.vault.WrittenBy(note.Path, note.Hash).Agent
 }
 
-func (s *Server) save(body struct{ Path, Base, Text string }) (vault.Note, error) {
-	return s.vault.Save(body.Path, body.Base, body.Text)
+func (s *Server) save(body struct {
+	Path, Base, Text string
+	Links            bool
+}) (vault.Note, error) {
+	return s.vault.SaveBy(vault.Writer{Owner: true, Links: body.Links}, body.Path, body.Base, body.Text)
 }
 
 // history answers with the versions of a note, or with the text of the one with this ID. With a base,

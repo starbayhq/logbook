@@ -37,7 +37,8 @@
   void work.ask(() => app.versions(note.id), async found => {
     all = found
     then = now
-    const older = at ? found.filter(one => one.until! <= at) : found.slice(1)
+    // A move can change links long after the time in the list.
+    const older = at && at !== note.modified ? found.filter(one => one.until! <= at) : found.slice(1)
     const first = at && older.find(one => !one.agent) || older[0] // what the agent took away, and not only its last step
     if (first && (at || wide.current)) {
       chosen = first.id!

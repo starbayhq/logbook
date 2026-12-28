@@ -58,7 +58,7 @@ func TestHistory(t *testing.T) {
 		if by == "owner" {
 			_, err = v.Save("P/a.md", hashOf([]byte(text)), next)
 		} else {
-			_, err = v.SaveByAgent(by, "P/a.md", hashOf([]byte(text)), next)
+			_, err = v.SaveBy(Writer{Agent: by}, "P/a.md", hashOf([]byte(text)), next)
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -219,7 +219,7 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	long := strings.Repeat("long ", 20)
 	put(t, dir, "P/long.md", long)
 	for i := range 3 {
-		_, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("mine")), "other")
+		_, err := v.SaveBy(Writer{Agent: "pilot"}, "P/a.md", hashOf([]byte("mine")), "other")
 		_, bad := v.Save("P/long.md", hashOf([]byte(long)), fmt.Sprint(i)) // the owner goes on typing
 		if !errors.Is(err, syscall.ENOSPC) || !errors.Is(bad, syscall.ENOSPC) {
 			t.Fatal(err, bad)
@@ -274,7 +274,7 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	}
 	// Or it goes on, and the history could not follow yet.
 	put(t, dir, "P/a.md", "one")
-	if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("one")), "two"); err != nil {
+	if _, err := v.SaveBy(Writer{Agent: "pilot"}, "P/a.md", hashOf([]byte("one")), "two"); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.depart("P/a.md", "P/b.md"); err != nil {
@@ -284,7 +284,7 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, "P/a.md", "another one, by an editor")
-	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("two")), "three"); err != nil {
+	if _, err := v.SaveBy(Writer{Agent: "pilot"}, "P/b.md", hashOf([]byte("two")), "three"); err != nil {
 		t.Fatal(err)
 	}
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"pilot: now", "pilot: two", ": one"}) {
@@ -299,7 +299,7 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{": now"}) {
 		t.Fatalf("%q", got)
 	}
-	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("new")), "newer"); err != nil {
+	if _, err := v.SaveBy(Writer{Agent: "pilot"}, "P/b.md", hashOf([]byte("new")), "newer"); err != nil {
 		t.Fatal(err)
 	}
 	os.Remove(filepath.Join(dir, "P/b.md"))
@@ -310,7 +310,7 @@ func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	// One with the same words has the old name now. What the other one said does not come back there.
-	if _, err := v.SaveByAgent("pilot", "P/b.md", hashOf([]byte("a new one")), "newer"); err != nil {
+	if _, err := v.SaveBy(Writer{Agent: "pilot"}, "P/b.md", hashOf([]byte("a new one")), "newer"); err != nil {
 		t.Fatal(err)
 	}
 	ids, _ := v.versions("P/b.md")
@@ -338,7 +338,7 @@ func TestSweep(t *testing.T) {
 	for i, next := range written[1:] {
 		hours := fmt.Sprint(written[i].hours)
 		at := now.Add(-time.Duration(written[i].hours) * time.Hour).UnixMilli()
-		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by}, false); err != nil {
+		if err := v.remember("P/a.md", &Content{Note: Note{Hash: hours, Modified: at}, Text: hours}, fmt.Sprint(next.hours), "", Writer{Agent: next.by, Links: i%2 == 0}, false); err != nil {
 			t.Fatal(err)
 		}
 		kept = min(kept, next.hours)
@@ -374,7 +374,7 @@ func TestSweep(t *testing.T) {
 	}{{false, false, 0, 13}, {true, false, 40, 1}, {false, false, 0, 1}, {false, false, 29, 1}, {false, true, 31, 1}, {false, false, 31, 0}, {false, false, 31, 0}} {
 		if step.written {
 			put(t, dir, "P/a.md", "text")
-			if _, err := v.SaveByAgent("pilot", "P/a.md", hashOf([]byte("text")), "other"); err != nil {
+			if _, err := v.SaveBy(Writer{Agent: "pilot"}, "P/a.md", hashOf([]byte("text")), "other"); err != nil {
 				t.Fatal(err)
 			}
 		}

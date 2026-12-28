@@ -20,6 +20,8 @@ export interface Note {
   agent?: string
   /** What the editor has. Null only if the server has it for certain, see withDraft. */
   draft: string | null
+  /** Only links have changed in this draft, after a move. */
+  links?: boolean
   /** Goes up when the text changes, but not when the server accepts it. Also when it
    *  is only a guess where the note went. */
   rev: number
@@ -93,7 +95,7 @@ export function newNote(id: string, path: string, text: string, now: number): No
 }
 
 function clean(note: Note): Note {
-  const { agent: _agent, sent: _sent, conflict: _conflict, place: _place, trashed: _trashed, refused: _refused, ...rest } = note
+  const { agent: _agent, links: _links, sent: _sent, conflict: _conflict, place: _place, trashed: _trashed, refused: _refused, ...rest } = note
   return rest
 }
 
@@ -101,7 +103,7 @@ function clean(note: Note): Note {
  *  the server may have another: a save has no answer yet, or the owner has to choose. */
 function withDraft(note: Note, text: string): Note {
   const known = note.base !== null && !note.sent && !note.conflict
-  return { ...note, draft: known && fromEditor(note.raw, text) === note.raw ? null : text }
+  return known && fromEditor(note.raw, text) === note.raw ? { ...note, draft: null, links: undefined } : { ...note, draft: text }
 }
 
 /** The server has the version that this note started from, so there is nothing to choose any more. */
@@ -117,12 +119,18 @@ function together(old: string, mine: string, theirs: string): string | null {
   return both === null || isBlank(both) ? null : both
 }
 
-export interface Edit { text: string; /** No other edit has the same. */ at: number; /** The note as it was when the edit began. */ from: Note }
+export interface Edit { text: string; links?: boolean; /** No other edit has the same. */ at: number; /** The note as it was when the edit began. */ from: Note }
+
+/** A move keeps the time in the list, but the edit still needs a time of its own for recovery. */
+export function editTime(note: Note, edit: Edit) {
+  const links = edit.links && (note.draft === null || note.links)
+  return { modified: links ? note.modified : edit.at, typed: edit.at, links }
+}
 
 /** Puts an edit into the note as it is stored now, which can be newer than the
  *  one the edit was made in. The second note is a copy that keeps both. */
 export function edited(stored: Note | undefined, edit: Edit, newId: () => string, taken: () => Iterable<string>): Note[] {
-  const { text, at, from } = edit, when = { modified: at, typed: at }
+  const { text, at, from } = edit, when = editTime(stored ?? from, edit)
   const gone = (more: Partial<Note>): Note => ({ ...clean(from), draft: text, rev: from.rev + 1, ...when, conflict: 'gone', ...more })
   if (!stored) {
     if (from.base === null) return [{ ...from, draft: text, rev: from.rev + 1, ...when }]
@@ -172,12 +180,13 @@ export const sending = (note: Note, hash: string): Note =>
   ({ ...note, draft: textOf(note), sent: [...(note.sent ?? []).filter(old => old !== hash), hash].slice(-50) })
 
 /** The server took this text. The owner may have written more since. The note
- *  keeps the time it was written, so the list does not change its order. */
-export function accepted(note: Note, hash: string, text: string): Note {
+ *  keeps the time it was written, so the list does not change its order. If only
+ *  links changed, the server says which time from before it has. */
+export function accepted(note: Note, hash: string, text: string, modified = note.modified): Note {
   const { agent: _agent, sent: _sent, source: _source, ...rest } = note
   // Meanwhile the owner was asked about somebody else's words. They are in this text too, so now it is the other version.
   if (note.conflict && note.conflict !== 'gone') return { ...rest, conflict: { hash, text, modified: note.conflict.modified } }
-  return withDraft({ ...rest, base: hash, raw: text }, textOf(note))
+  return withDraft({ ...rest, base: hash, raw: text, modified: note.links ? modified : note.modified }, textOf(note))
 }
 
 /** The note as the server has it, with nothing left to send. */
@@ -189,13 +198,13 @@ function fromServer(note: Note, version: Version, modified = version.modified): 
  *  those words are in it. */
 export function received(note: Note, version: Version, open = Boolean(note.sent)): Note {
   if (note.base === version.hash) return note.conflict ? settled(note) : note
-  if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text)
+  if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text, version.modified)
   // Something else changed it after it was put in the trash here: keep it.
   if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
   const theirs = toEditor(version.text)
   const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs)
-  if (both !== null) return withDraft(fromServer(note, version, Math.max(note.modified, version.modified)), both)
+  if (both !== null) return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
   const { trashed: _trashed, sent: _sent, ...rest } = note
   return { ...rest, conflict: version }
 }
@@ -266,7 +275,7 @@ export const joined = (note: Note, there: Note): Note | null => isPlace(there, n
 /** Settles a conflict. Null: forget the note. For 'both', the draft moves to
  *  the second note. */
 export function resolved(note: Note, choice: Choice, newId: () => string, taken: () => Iterable<string>, now: number): [Note | null, Note?] {
-  const { conflict, ...rest } = note
+  const { conflict, links: _links, ...rest } = note
   if (!conflict) return [note]
   if (conflict === 'gone') return [choice === 'theirs' ? null : { ...asNew(note), modified: now }]
   if (choice === 'mine') {

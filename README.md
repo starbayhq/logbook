@@ -272,9 +272,10 @@ note twice, the first link wins. **Logs** shows only the logs among them.
 
 A folder moves with everything in it, also pictures and hidden files. It never joins
 another one. Links that would lead nowhere or to another note are updated, also those of
-Obsidian in the properties at the top of a note, and all others stay as they are. This
-needs a connection. Without one, Logbook says so and changes nothing. `Logs` and `trash`
-keep their names and places.
+Obsidian in the properties at the top of a note, and all others stay as they are.
+A note where only links changed keeps its place in **Latest first**. A move
+needs a connection. Without one, Logbook says so and changes nothing. `Logs` and
+`trash` keep their names and places.
 
 A folder goes to the trash in the same way: in one step, with everything in it,
 and Logbook says how many notes and files that were. **Trash** takes back the whole

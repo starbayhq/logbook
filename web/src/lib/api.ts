@@ -138,8 +138,8 @@ const change = async <T>(vault: string, path: string, body: unknown) =>
 
 export const read = (vault: string, paths: string[]) =>
   change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths })
-export const save = (vault: string, path: string, base: string, text: string) =>
-  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text })
+export const save = (vault: string, path: string, base: string, text: string, links?: boolean) =>
+  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text, links })
 /** What a note said from then on, and until when. The first of them is what it says now, and has no ID. If neither is
  *  set, nobody knows who wrote it. */
 export interface Past { id?: string; modified: number; until?: number; lines: number; owner?: boolean; agent?: string }

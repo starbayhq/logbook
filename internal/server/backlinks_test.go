@@ -145,6 +145,28 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 	}
 }
 
+// A new link leaves a note where it is in the list. The history has the day on which it changed.
+func TestTheTimeOfANoteWithANewLink(t *testing.T) {
+	c := start(t, map[string]string{"Crew.md": "Sam", "Home.md": "[[Crew]]"}).agent(Agent{})
+	file, old, before := c.dir+"/Home.md", time.Unix(100, 0), time.Now().Add(-time.Second).UnixMilli()
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	c.do("move", m{"from": "Crew.md", "to": "Team.md"})
+	c.file("Home.md", "[[Team]]")
+	if info, err := os.Stat(file); err != nil || !info.ModTime().Equal(old.Add(time.Second)) {
+		t.Fatal(info, err)
+	}
+	if got := c.do("search", m{"linksTo": "Team.md", "since": "1970-01-02"}); got != "No notes found." {
+		t.Error(got)
+	}
+	c.do("move", m{"from": "Team.md", "to": "Crew.md"})
+	all, err := c.notes.History("Home.md")
+	if err != nil || len(all) != 3 || min(all[0].Modified, all[1].Modified) < before || all[2].Modified != old.UnixMilli() {
+		t.Fatal(all, err)
+	}
+}
+
 // Others are to an agent with some folders as if they were not there. It neither hears of them nor changes them, and
 // what it writes means the same to the owner.
 func TestLinksAfterAMoveOnlyHere(t *testing.T) {

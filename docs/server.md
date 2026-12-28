@@ -288,6 +288,9 @@ asks you if it cannot tell what goes where. Close a note there before you write 
 here, because the other editor may not look before it saves. A folder sync such as
 Syncthing may too. Its conflict copies show up as notes.
 
+When only links change in a note after a move, its file gets the time from before and one
+second. So the note keeps its place in the list, and a backup sees that it changed.
+
 If another program saves in the very moment in which Logbook does, it depends on the
 system. On Linux, Logbook looks at what it has just replaced. If that is a newer save,
 it puts it back and deals with your changes in the same way. A Mac and some network

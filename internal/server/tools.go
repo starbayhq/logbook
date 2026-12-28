@@ -1005,7 +1005,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 			}
 			base = found.Hash
 		}
-		saved, err := d.save(in.Path, base, in.Text)
+		saved, err := d.save(in.Path, base, in.Text, false)
 		if _, ok := errors.AsType[*vault.Conflict](err); ok && base == "" {
 			if entry && i < 100 { // two entries in one second
 				in.Path = fmt.Sprintf("%s-%d.md", name, i)
@@ -1093,7 +1093,7 @@ func (d *desk) edit(in struct {
 		if windows {
 			text = strings.ReplaceAll(text, "\n", "\r\n")
 		}
-		saved, err := d.save(in.Path, note.Hash, text)
+		saved, err := d.save(in.Path, note.Hash, text, false)
 		if _, ok := errors.AsType[*vault.Conflict](err); ok && try < 5 {
 			continue // someone saved in between, so look for the text again
 		}

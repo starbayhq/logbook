@@ -981,16 +981,14 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 // empty base means the note is new. Repeating a save that already worked is
 // not a conflict, so a lost answer can be retried.
 func (v *Vault) Save(p, base, text string) (Note, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	return v.save(p, base, text, Writer{Owner: true}, false)
+	return v.SaveBy(Writer{Owner: true}, p, base, text)
 }
 
-// SaveByAgent is Save for a program. The history keeps what it replaces, see remember.
-func (v *Vault) SaveByAgent(agent, p, base, text string) (Note, error) {
+// SaveBy is Save for anybody. The history keeps what an agent replaces, see remember.
+func (v *Vault) SaveBy(by Writer, p, base, text string) (Note, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.save(p, base, text, Writer{Agent: agent}, false)
+	return v.save(p, base, text, by, false)
 }
 
 func (v *Vault) save(p, base, text string, by Writer, back bool) (Note, error) {
@@ -1023,7 +1021,7 @@ func (v *Vault) save(p, base, text string, by Writer, back bool) (Note, error) {
 	if err := v.remember(p, current, hash, text, by, back); err != nil {
 		return Note{}, err
 	}
-	if err := v.write(p, []byte(text), current); errors.Is(err, ErrPath) {
+	if err := v.write(p, []byte(text), current, by.Links); errors.Is(err, ErrPath) {
 		return Note{}, ErrName // it is not a note any more
 	} else if err != nil {
 		return Note{}, err
@@ -1048,8 +1046,8 @@ func (v *Vault) save(p, base, text string, by Writer, back bool) (Note, error) {
 }
 
 // write replaces the file at p in one step, or creates it if current is nil.
-// Creating never replaces a file that appeared in the meantime.
-func (v *Vault) write(p string, data []byte, current *Content) (err error) {
+// Creating never replaces a file that appeared in the meantime. With links, the note stays where it is in the list.
+func (v *Vault) write(p string, data []byte, current *Content, links bool) (err error) {
 	defer v.tell()
 	mode, ext := fs.FileMode(0o644), ".tmp"
 	if current != nil {
@@ -1078,6 +1076,12 @@ func (v *Vault) write(p string, data []byte, current *Content) (err error) {
 	}
 	if _, err := file.Write(data); err != nil {
 		return err
+	}
+	if links && current != nil { // a second later, as a backup may only look at the size and the time
+		at := time.UnixMilli(min(current.Modified+1000, time.Now().UnixMilli()))
+		if err := v.root.Chtimes(temp, at, at); err != nil {
+			return err
+		}
 	}
 	if err := file.Sync(); err != nil {
 		return err

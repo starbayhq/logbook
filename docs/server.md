@@ -254,7 +254,8 @@ folder into Logbook’s folder.
 
 Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
 files, also outside `assets/`. In the folders you allow, an agent can read notes,
-PDFs and pictures in PNG, JPEG, GIF and WebP.
+other text files, PDFs and pictures in PNG, JPEG, GIF and WebP, and save any file on
+its own computer.
 
 A folder called `trash`, or `Trash`, at the top or in the folder for new entries is
 Logbook's own trash. If you have notes in one that you use, give it another name first.

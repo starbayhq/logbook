@@ -495,9 +495,11 @@ section, or the whole note if the heading is gone. It can give you such a link t
 that may change `Pinned` can pin a note for you.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
-answer. For a larger one, an agent can ask for a `curl` command that saves it on its own
-computer. That also helps where a program does not pass a PDF on to its agent, such as
-Codex.
+answer. They also read text files such as CSV, up to 2 MB, a few lines or up to
+48 KB at a time. A name or a link like `[[Trips.csv]]` works for all of them. For any file
+other than a note, an agent can ask for a `curl` command to save the whole file on
+its own computer. That also helps where a program does not pass a PDF on to its
+agent, such as Codex.
 
 An agent that may write can also add a picture, a PDF or another file, up to 50 MB. It
 gets a `curl` command to run on the computer that has the file, and then the link for the
@@ -512,8 +514,8 @@ because a page that you saved or a text that you pasted could have one in it.
 
 What agents add goes to `assets/`, like your own files, and never replaces one. An agent
 that is limited to some folders uses an `assets` folder in the first of them instead,
-unless `assets` is one of its folders. It can read the pictures and PDFs in all its
-folders, and hears nothing of your other files.
+unless `assets` is one of its folders. It can get every file in its folders, and
+hears nothing of your other files.
 
 An agent cannot fill your disk. Each one has room for 1 GB of changes, which comes back
 slowly, all of it in a day. A file counts with its size, every save of a note with all of

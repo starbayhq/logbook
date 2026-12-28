@@ -912,7 +912,9 @@ func TestAgentLooksAtPictures(t *testing.T) {
 	if found = c.content(nil, "large.webp", "pier.png"); len(found) != 2 || !strings.Contains(found[0].(m)["text"].(string), "There was no room for pier.png") {
 		t.Fatal(len(found), found[0])
 	}
-	c.refused("You cannot get plan.svg.", "read", m{"paths": []string{"plan.svg"}})
+	if got := c.do("read", m{"paths": []string{"plan.svg"}}); !strings.HasSuffix(got, "1 line)\n<svg/>\n") {
+		t.Fatal(got)
+	}
 	c.refused("There is no picture old.png.", "read", m{"paths": []string{"old.png"}})
 	c = f.agent(Agent{Only: []string{"assets"}})
 	c.refused("There is no picture me.png.", "read", m{"paths": []string{"me.png"}})

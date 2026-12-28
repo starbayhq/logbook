@@ -230,9 +230,9 @@ func (d *desk) add(in struct {
 		"curl --fail-with-body -sSg -T 'FILE' " + command, nil
 }
 
-// download lets a file go, one that read shows or would show if it could.
+// download lets a file go.
 func (d *desk) download(in struct{ Name string }) (string, error) {
-	p, _, err := d.picture(in.Name)
+	p, _, err := d.findFile(in.Name)
 	if err != nil {
 		return "", err
 	}

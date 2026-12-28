@@ -105,10 +105,25 @@ func TestAPDFThatCannotBeShown(t *testing.T) {
 	if status, _ := c.carry("GET", secret, nil); status != 404 {
 		t.Fatal("a file that is gone:", status)
 	}
-	for _, name := range []string{"a.md", "a.svg", "a.exe", ""} {
+	for _, name := range []string{"a.md", "a.MARKDOWN", "a.md/", ""} {
 		c.refused("You cannot get", "download", m{"name": name})
 	}
 	c.refused("There is no PDF small.pdf.", "download", m{"name": "small.pdf"})
+}
+
+func TestAgentReadsOtherFiles(t *testing.T) {
+	files := map[string]string{"Work/log.txt": strings.Repeat("tide\n", 10_000), "Work/data.bin": "a\x00b", "Work/old.txt": "\xff",
+		"Work/one.json": strings.Repeat("x", maxAnswer+1), "Work/big": strings.Repeat("x", vault.MaxNote+1)}
+	c := start(t, files).agent(Agent{ReadOnly: true, Only: []string{"Work"}})
+	for path, data := range files {
+		text := c.do("read", m{"paths": []string{path}})
+		if len(text) > maxAnswer+500 || !strings.Contains(text, count(len(data), "byte")) || !strings.Contains(text, "Use download") || strings.Contains(text, "version") {
+			t.Fatal(path, len(text), text[:min(len(text), 100)])
+		}
+		if status, got := c.carry("GET", c.secretIn(c.do("download", m{"name": path})), nil); status != 200 || got != data {
+			t.Fatal(path, status, len(got))
+		}
+	}
 }
 
 // The address in a command comes from the request.
@@ -471,8 +486,28 @@ func TestADamagedStateGivesNothing(t *testing.T) {
 }
 
 func TestFilesOfALimitedAgent(t *testing.T) {
-	f := start(t, map[string]string{"Projects/a.md": "a\n", "Private/me.pdf": "secret", "assets/plan.pdf": "secret", "Private/b.md": "b\n"})
+	f := start(t, map[string]string{"Projects/a.md": "a\n", "Private/me.pdf": "secret", "assets/plan.pdf": "secret", "Private/b.md": "b\n",
+		"Personal/me.csv": "secret", "Projects/.hidden.csv": "secret", "trash/Gone/old.csv": "secret"})
 	c := f.agent(Agent{Only: []string{"trash/Gone", "Projects", "Shared"}})
+	for _, name := range []string{"me.csv", "Personal/me.csv", ".hidden.csv", "old.csv", "none.csv"} {
+		c.refused("There is no note at "+name+".", "read", m{"paths": []string{name}})
+		c.refused("There is no file "+name+".", "download", m{"name": name})
+	}
+	const trips = "port,days\nKöln,3\nKiel,2\n"
+	status, said := c.carry("PUT", c.added("Trips.csv", len(trips)), strings.NewReader(trips))
+	link := regexp.MustCompile(`\[\[(Trips-\w{4}\.csv)\]\]`).FindStringSubmatch(said)
+	if status != 200 || link == nil {
+		t.Fatal(status, said)
+	}
+	if got := c.do("read", m{"paths": []string{link[0]}}); strings.Contains(got, "version") || !strings.Contains(got, "=== Projects/assets/"+link[1]+"  (") || !strings.HasSuffix(got, "3 lines)\n"+trips) {
+		t.Fatal(got)
+	}
+	if got := c.do("read", m{"paths": []string{link[1]}, "line": -2, "lines": 1}); !strings.Contains(got, "lines 2 to 2 of 3 lines)\nKöln,3\n") {
+		t.Fatal(got)
+	}
+	if status, got := c.carry("GET", c.secretIn(c.do("download", m{"name": link[1]})), nil); status != 200 || got != trips {
+		t.Fatal(status, got)
+	}
 	for _, name := range []string{"me.pdf", "plan.pdf", "assets/plan.pdf", "../Private/me.pdf", "none.pdf"} {
 		for _, headers := range []map[string]string{nil, codex} {
 			if found := c.content(headers, name); len(found) != 1 || found[0].(m)["text"] != "There is no PDF "+name+"." {
@@ -485,7 +520,7 @@ func TestFilesOfALimitedAgent(t *testing.T) {
 	if strings.Contains(text, "assets") {
 		t.Fatal(text)
 	}
-	status, said := c.carry("PUT", c.secretIn(text), strings.NewReader("pier"))
+	status, said = c.carry("PUT", c.secretIn(text), strings.NewReader("pier"))
 	name := regexp.MustCompile(`^Added Projects/assets/(Pier-\w{4}\.pdf)\.`).FindStringSubmatch(said)
 	if status != 200 || name == nil {
 		t.Fatal(status, said)

@@ -81,9 +81,25 @@ test('two changes of one text', () => {
     ['- a\n- b', '- a\n- b\n- mine', '# Theirs\n\n- a\n\n## More\n\n- b', '# Theirs\n\n- a\n\n## More\n\n- b\n- mine'], ['## A\n- a', '## A\n- a\n- mine', '## Theirs\n- a', '## Theirs\n- a\n- mine'],
     ...[['- a', '- b'], ['- a\n- c', '- b\n- d']].map(([a, b]) => [`## A\n${a}\n## B\n${b}`, `## A\n${a}\n## B\n${b}\n- mine`, `## B\n${a}\n## A\n${b}`, null] as const), // only their names do
     ['- a', '# A\n- a\n- mine', '# A\n- a', '# A\n- a\n- mine'], // both have the same title
+    ['a\n\n- b', 'a\n\n## C\n\n- b\n- mine', '# Theirs\n\na\n\n## C\n\n- b', '# Theirs\n\na\n\n## C\n\n- b\n- mine'],
+    // Also if their headings look otherwise now, or say more or less. What is the same for both goes by the name above it.
+    ...[['### Ada', '### Bob', 1], ['## ada', '## bob', 1], ['**Ada**', '**Bob**', 1], ['Ada:', 'Bob:'], ['## Ada (3 May)', '## Bob (3 May)'], ['## 1. Ada', '## 2. Bob']].flatMap(([a, b, sure]) => ['', '# C\n'].flatMap(top => {
+      const both = (top: string, one: unknown, two: unknown) => `${top}${one}\n- [ ] Pay\n${two}\n- [ ] Pay`, was = both('', '## Ada', '## Bob'), is = both(top, b, a), tick = (text: string) => text.replace('[ ]', '[x]')
+      return [[was, tick(was), is, null], [is, tick(is), was, null], ...['\n- mine', '\n  mine'].flatMap(mine => [[was, was + mine, is, sure ? is.replace('Pay', 'Pay' + mine) : null], ...sure ? [[was, was + mine, both(top, a, b), both(top, a, b) + mine]] : []])] as [string, string, string, string | null][]
+    })),
+    ['## A\n### T\n#### U\n- [ ] a\n## B\n### T\n#### U\n- [ ] a', '## A\n### T\n#### U\n- [x] a\n## B\n### T\n#### U\n- [ ] a', '## 1. B\n### T\n#### U\n- [ ] a\n## 2. A\n### T\n#### U\n- [ ] a', null],
+    ['## A\n- [ ] Pay 30\n## B\n- [ ] Pay 20', '## A\n- [x] Pay 30\n## B\n- [ ] Pay 20', '### A\n- [ ] Pay 40\n### B\n- [ ] Pay 30', null],
+    ['# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [x] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a\n- theirs', '# A\n## T\n- [x] a\n# B\n## T\n- [x] a\n- theirs'], // each day has the same titles
+    // A new heading comes between, or new words above a list. Or an equal line comes as well.
+    ['A:\n- a\nB:\n- a', 'A:\n- a\nB:\n- a\n- mine', '## B\n- a\n## A\n### Theirs\n- a', null], ['a\n- b\n- b', 'a\nmine\n- b\n- b', 'a\n- b\n- b\n- theirs', 'a\nmine\n- b\n- b\n- theirs'], ['# T\n- c\n## B\n- a', '# T\n- c\n## B\n- a\n- mine', '# T\n- c\n- d\n## B\n- a\n## C\n- a', null],
+    ['# L\n## A x\na\n- b\n- b\n## B\na', '# L\n## A\na\n- b\n- b\n## B\na', '# L\na\n- b\n- b\n## A x\n## B\na', '# L\na\n- b\n- b\n## A\n## B\na'],
+    // A new name for a heading, with an empty line or a title of its own below it, is still the same one. But not if somebody else has or had it.
+    ['## to buy\n- a', '## to buy\n- a\n- mine', '## To buy\n\n- a', '## To buy\n\n- a\n- mine'], ...['# First day', '# Mo\n## Theirs'].map(theirs => ['# Mo\n- [ ] a\n# Tu\n- [ ] a', '# Mo\n- [x] a\n# Tu\n- [ ] a', `${theirs}\n- [ ] a\n# Tu\n- [ ] a`, `${theirs}\n- [x] a\n# Tu\n- [ ] a`] as const),
+    ...[['**A**', '## A (3 May)'], ['## A (3 May)', '**A**']].map(([a, theirs]) => [`${a}\n- a`, `${a}\n- a\n- mine`, `${theirs}\n- a`, `${theirs}\n- a\n- mine`] as const),
+    ...['C\n\n- a\n\n**A**\n\n- b', '**B**\n\n- a\n\n- b'].map(theirs => ['A\n\n- a\n\nB\n\n- b', 'A\n\n- a\n- mine\n\nB\n\n- b', theirs, null] as const), ['## A\n- a', '## A\n- a\n- mine', '## B\n- b\n## C\n- a', null], ['## A\n- a\n## B\n- a', '## A\n- a\n- mine\n## B\n- a', '## C\n- a\n## D\n- a', null],
     // A detail stays with its item, which could be another one now.
     ['- M\n- r\n- S\n- r\n- M\n- r', '- M\n- r\n- S\n- r\n- M\n  mine\n- r', '- T\n- r\n- M\n- r\n- T\n- r', null], ['- A\n  - 5\n- B\n  - 3\n- C\n  - 9', '- A\n  - 5\n- B\n  - 3\n- C\n  - 9\n    mine', '- A\n  - 7\n- B\n  - 9\n- C\n  - 5', null],
-    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- Call Ada\n  b\n\n    c', '- Call Ada\n  b\n\n    c\n  mine', '- Call Ben\n  b\n\n    c', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['- a\n- b\n  c', '- a\n- b\n  c\n  mine', '- theirs\n- b\n  c', '- theirs\n- b\n  c\n  mine'], ['- a\nb', '- a\nb\nmine', '- theirs\nb', '- theirs\nb\nmine'], ['- a\n  b\n  c', '- a\n  b\n  mine', '- theirs\n  b\n  c', '- theirs\n  b\n  mine'], ['## A\n- a', '## A\n- a\n- mine', '## Theirs\n- a', '## Theirs\n- a\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
+    ['- a', '- a\n  mine', '- theirs', null], ['- a', '- a\n  mine', '- a at ten', '- a at ten\n  mine'], ['- Call Ada', '- Call Ada\n  mine', '- Call Ben', null], ['- Call Ada\n  b\n\n    c', '- Call Ada\n  b\n\n    c\n  mine', '- Call Ben\n  b\n\n    c', null], ['- a\n- b\n- c', '- a\n- c', '- a\n## Theirs\n- b\n- c', '- a\n## Theirs\n- c'], ['- a', '- a\n- mine', '- a\ntheirs', '- a\ntheirs\n- mine'], ['- a\n- b\n  c', '- a\n- b\n  c\n  mine', '- theirs\n- b\n  c', '- theirs\n- b\n  c\n  mine'], ['- a\nb', '- a\nb\nmine', '- theirs\nb', '- theirs\nb\nmine'], ['- a\n  b\n  c', '- a\n  b\n  mine', '- theirs\n  b\n  c', '- theirs\n  b\n  mine'], ['A:\n- a', 'A:\n- a\n- mine', 'Theirs:\n- a', 'Theirs:\n- a\n- mine'], ['> - a', '> - a\n> - mine', '> - a\n>   theirs', '> - a\n>   theirs\n> - mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs', '- a\n  theirs\n  mine\n- b'], ['## A', '## A\n\n## Mine', '## A\n\nTheirs', '## A\n\nTheirs\n\n## Mine'],
     ['- a', '- a\n- mine', '- a\n\n  theirs', '- a\n\n  theirs\n- mine'], ['## A', '## A\n## Mine', '## A\n\n### Theirs', '## A\n\n### Theirs\n## Mine'],
     ['- a', '- a\n  mine\n- b', '- a\n  theirs\n- c', null], // in either order, a detail would come below the other new one
@@ -132,7 +148,7 @@ test('two changes of one text', () => {
     ['# A\nowes 1\n\n# B\nowes 1', '# A\nowes 1\n\n# B\nowes 2', '# A2\nowes 1\n\n# B2\nowes 1', '# A2\nowes 1\n\n# B2\nowes 2'],
     // Each day has the same heading below it, and a task goes from one day to the other.
     ['# A\n## Tasks\n- a\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- mine\n- b\n# B\n## Tasks\n- c', '# A\n## Tasks\n- a\n# B\n## Tasks\n- c\n- b', '# A\n## Tasks\n- mine\n# B\n## Tasks\n- c\n- b'],
-    ['# A\na\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\nmine\ne\n- [ ] b\n  c\n  my own\n# D\nd', '# D\nd\n# A2\na\ne\n- [x] b\n  theirs\n  f', '# D\nd\n# A2\nmine\ne\n- [x] b\n  theirs\n  my own'],
+    ['# A\no\ne\n- [ ] b\n  c\n  f\n# D\nd', '# A\nmine\ne\n- [ ] b\n  c\n  my own\n# D\nd', '# D\nd\n# A2\no\ne\n- [x] b\n  theirs\n  f', '# D\nd\n# A2\nmine\ne\n- [x] b\n  theirs\n  my own'],
   ] as const) assert.equal(merged(old, mine, theirs), both, `${mine} / ${theirs}`)
   const long = Array.from({ length: 150_000 }, (_, i) => i % 9).join('\n')
   assert.ok(merged(long, 'mine\n' + long, long + '\ntheirs') === 'mine\n' + long + '\ntheirs')

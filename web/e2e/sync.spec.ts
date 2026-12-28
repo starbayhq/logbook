@@ -1105,17 +1105,27 @@ test('a note is only said to have moved to a place that still has its old text',
 })
 
 test('the app starts when the browser cannot read its own copy of it', async ({ harbor }) => {
-  harbor.rewrite = (path, body) => path !== '/sw.js' ? body : `const open = CacheStorage.prototype.open
+  // At each start it cannot for a moment.
+  harbor.rewrite = (path, body) => path !== '/sw.js' ? body : `const { open } = CacheStorage.prototype
+    let last = 0, until = 0
     CacheStorage.prototype.open = function (name) {
-      return registration.active ? Promise.reject(new TypeError('Internal error')) : open.call(this, name)
+      const now = Date.now()
+      if (now - last > 1000) until = now + 300
+      last = now
+      return registration.active && now < until ? Promise.reject(new TypeError('Internal error')) : open.call(this, name)
     }\n${body}`
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
+  await page.waitForTimeout(1100)
   await page.goto('/log')
   await expect(field(page)).toBeFocused()
   await page.keyboard.type('It started')
   await expect(field(page)).toHaveValue('It started')
   await expect(status(page)).toHaveText('Synced')
+  harbor.cut()
+  await page.waitForTimeout(1100)
+  await page.goto('/log')
+  await expect(field(page)).toHaveValue('It started')
   expect(laptop.problems).toEqual([])
 })
 

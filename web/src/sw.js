@@ -6,7 +6,7 @@ const FILES = __FILES__
 /** Pictures and PDFs that this device has shown or added. Signing out removes it. */
 const SHOWN = 'logbook-files'
 
-// Safari's engine sometimes cannot read this for a moment. The server has the same files.
+// Safari's engine sometimes cannot read this for a moment. The server has the same files, and without it a second look helps.
 const kept = name => caches.open(CACHE).then(cache => cache.match(name)).catch(() => undefined)
 
 self.addEventListener('install', event => {
@@ -47,7 +47,10 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/file/') && /\.(?:avif|gif|jpe?g|pdf|png|svg|webp)$/i.test(url.searchParams.get('name'))) return event.respondWith(file(event, url).catch(() => fetch(request)))
   if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
   const name = request.mode === 'navigate' && !FILES.includes(url.pathname) ? '/index.html' : url.pathname
-  event.respondWith(kept(name).then(file => file ?? fetch(request)))
+  event.respondWith(kept(name).then(file => file ?? fetch(request).catch(async error => {
+    await new Promise(resolve => setTimeout(resolve, 500))
+    return await kept(name) ?? Promise.reject(error)
+  })))
 })
 
 // Another site or app sends a page here. It stays in this window: the app finds

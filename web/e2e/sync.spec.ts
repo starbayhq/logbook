@@ -1432,15 +1432,22 @@ test('what a note embeds is always what its link leads to', async ({ harbor }) =
 
 test('what a note embeds appears when it arrives, and a link leads into it', async ({ harbor }) => {
   const { give } = await slowly(harbor)
-  harbor.write('Asked.md', '# Asked for\n\n![[Archive/Old]]\n\nSee [[Archive/Old#Night]].\n')
+  harbor.write('Asked.md', '# Asked for\n\n![[Archive/Old]]\n\nSee [[#Asked for]] or [[Archive/Old#Night]].\n')
   harbor.write('Archive/Old.md', 'the very last\n\n' + 'Rope\n\n'.repeat(60) + '# Night\n')
   const { page } = await harbor.device()
   await enter(harbor, page, '/note/Asked.md')
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(page.locator('article')).not.toContainText('the very last')
-  await page.locator('article p a').last().click()
-  await expect(page.getByText('Getting this note.')).toBeVisible()
+  const [here, there] = [page.locator('article p a').first(), page.locator('article p a').last()], coming = page.getByText('Getting this note.')
+  for (const elsewhere of [() => here.click(), () => page.goBack()]) {
+    await there.click()
+    await expect(coming).toBeVisible()
+    await elsewhere() // and nothing takes the place later
+    await expect(coming).toBeHidden({ timeout: 1000 })
+  }
+  await there.click()
+  await expect(coming).toBeVisible()
   give(99)
   await expect(page.locator('article h1')).toHaveText('Night')
   await expect(page.locator('article h1')).toBeFocused()

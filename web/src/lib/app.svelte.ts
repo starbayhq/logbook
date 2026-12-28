@@ -528,6 +528,7 @@ export class App {
       this.result = undefined
       if (query !== undefined) this.find(query)
       this.goal = '' // the note that is left may not be drawn yet
+      this.#wants()
       this.setScope(log && (!note || folder(note.path) === this.store.server.logs) ? 'log' : 'all')
     }
     this.#stays = false
@@ -723,6 +724,7 @@ export class App {
     this.result = undefined
     this.#visit(note)
     if (this.open !== note.id) return void (this.#wish && (this.#wish.goal = goal)) // it is still to come
+    this.#wants() // also if this is another place in the same note
     if (goal !== '') this.reading = true // also in a log, as only the preview finds the place
     this.goal = goal
     this.top = 0 // a link leads to the start, or to its own place

@@ -1,5 +1,6 @@
 // The names of notes and files to choose from while a [[link]] is being typed.
 import type { Asset } from './api.ts'
+import { dayAndTime } from './dates.ts'
 import { finder } from './files.ts'
 import { after, type Change, type Inside } from './markdown.ts'
 import { textOf, titleOf, type Note } from './model.ts'
@@ -126,18 +127,19 @@ function noteNames(notes: Note[], typed: string, from: string, logs: string, mos
     if (order < 3) found.push({ note, order: timed && folder(note.path) === logs ? order + 3 : order, called })
   }
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
-  const out: (Name & { path: string })[] = []
+  const out: (Name & { path: string; at: number })[] = []
   for (const { note, called } of found) {
     if (out.length >= most) break
-    const { id, path } = note
+    const { id, path, modified: at } = note
     const link = shortest(path, from, called) // only a note that is called the same can be in its way
     if (!link) continue
     const label = labelOf(note)
-    out.push({ id, path, title: titleOf(note), more: '', link, ...label && { label } })
+    out.push({ id, path, at, title: titleOf(note), more: '', link, ...label && { label } })
   }
-  const same = (a: Name, b: Name) => a.title.toLowerCase() === b.title.toLowerCase()
-  return out.map(({ path, ...one }) => ({ ...one, more: [
-    out.filter(other => same(one, other)).length > 1 && folder(path),
-    fileName(path) !== one.title && fileName(path),
-  ].filter(Boolean).join('/') }))
+  return out.map(({ path, at, ...one }) => {
+    const time = dayAndTime(at), same = out.filter(other => other.title.toLowerCase() === one.title.toLowerCase())
+    const more = one.label && same.filter(other => dayAndTime(other.at) === time).length < 2 ? [time]
+      : [same.length > 1 && folder(path), fileName(path) !== one.title && fileName(path)]
+    return { ...one, more: more.filter(Boolean).join('/') }
+  })
 }

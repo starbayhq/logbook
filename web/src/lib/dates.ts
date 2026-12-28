@@ -11,6 +11,7 @@ const month = local({ month: 'long' })
 const monthOfYear = local({ month: 'long', year: 'numeric' })
 const day = local({ day: 'numeric', month: 'short' })
 export const fullDate = local({ dateStyle: 'full', timeStyle: 'short' })
+export const dayAndTime = local({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 const midnight = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
 

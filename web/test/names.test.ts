@@ -17,6 +17,9 @@ test('the names that fit best come first, then the latest, and entries last', ()
   assert.deepEqual(found('').map(one => one.link), ['Unharbored', 'Old harbor', 'Harbor lights', 'Harbor', 'Crew', 'Projects/Crew', 'Tides'])
   assert.deepEqual(found('', 'Unharbored.md')[0].link, 'Old harbor') // not the note itself
   assert.deepEqual(found('2026').map(one => one.title), ['Harbor launch'])
+  assert.match(found('2026')[0].more, /\d\d:\d\d$/) // when it was written, not 2026-12-23-101530
+  const twins = [note('Logs/2026-12-23-101530.md', 0, 'Shop\n'), note('Logs/2026-12-23-101541.md', 9, 'Shop\n')]
+  assert.deepEqual(found('shop', 'a.md', twins).map(one => one.more), ['Logs/2026-12-23-101541', 'Logs/2026-12-23-101530']) // unless that is the same
   assert.deepEqual(found('projects/').map(one => one.link), ['Harbor', 'Projects/Crew'])
   assert.deepEqual(found('zzz'), [])
 })

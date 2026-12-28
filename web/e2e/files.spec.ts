@@ -185,6 +185,15 @@ test('a PDF is dropped, and then several files', async ({ harbor }) => {
   await expect(field(page)).toHaveValue(/^Papers\n\[\[.*\]\]\n\[\[plan-[0-9a-z]{4}\.zip\]\]\n\[\[map-[0-9a-z]{4}\.jpg\]\]\n$/)
   await expect(page.getByText('Crew.md is a note. Open it and copy its text here.')).toBeVisible()
   await expect(waiting(page)).toHaveText('Synced')
+
+  // Notes come with their folder, so they are not added one by one.
+  await drop(page, { name: 'One.md', type: '', text: 'One' }, { name: 'Two.md', type: '', text: 'Two' })
+  await page.getByRole('button', { name: 'Show where' }).click()
+  await expect(page.getByRole('tabpanel')).toContainText(harbor.notes)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => { DataTransferItem.prototype.webkitGetAsEntry = () => ({ isDirectory: true }) as FileSystemEntry })
+  await drop(page, { name: 'Obsidian', type: '', text: '' })
+  await expect(page.getByRole('button', { name: 'Show where' })).toBeVisible()
   expect(assets(harbor)).toHaveLength(3)
 })
 

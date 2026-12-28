@@ -10,7 +10,7 @@
   import { inLink, isHeading, labelOf } from './lib/names.ts'
   import { FOR_AGENTS, PINNED, shortest } from './lib/rename.ts'
   import { pattern } from './lib/search.ts'
-  import { exportName, isTimed, plain, same, within } from './lib/text.ts'
+  import { exportName, isNote, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
   import Editor from './Editor.svelte'
   import Headings, { type Heading } from './Headings.svelte'
@@ -565,9 +565,11 @@
 
   let adding: Promise<void> | undefined
   const add = (files: File[]) => adding = keep(files)
+  const bring = () => app.say('To bring notes, copy them into Logbook’s folder on the server.', 'Show where', app.quick ? undefined : () => settings())
 
   /** The files are kept on this device first. Then the note gets the links. */
   async function keep(files: File[]) {
+    if (files.length > 1 && files.every(file => isNote(file.name))) return bring()
     if (app.fixed()) app.create()
     const links = await app.addFiles(files)
     if (!links.length) return
@@ -584,7 +586,9 @@
     event.preventDefault() // or the browser would leave Logbook to open it
     const files = [...event.dataTransfer.files]
     if (!(event.target as Element).closest('main')) event.dataTransfer.dropEffect = 'none' // a row or a dialog takes none
-    else if (event.type === 'drop' && !ours && files.length && app.phase === 'ready') void add(files)
+    else if (event.type !== 'drop' || ours || !files.length || app.phase !== 'ready') return
+    else if ([...event.dataTransfer.items].some(item => item.webkitGetAsEntry()?.isDirectory)) bring()
+    else void add(files)
   }
 
   /** Words that are dragged into the search are looked for. The browser would also take them out of the note. */

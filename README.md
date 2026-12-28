@@ -256,7 +256,7 @@ to choose one of your tags, or click a tag in the preview, to see the notes that
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
 file** in the menu. On a touch screen, that is the paperclip above the keyboard.
 It is kept on the device first, so this works offline too. Of a Markdown file, copy the
-text instead.
+text instead, or [bring the whole folder](#bring-your-notes).
 
 The preview reads notes from Obsidian too: pictures and other notes with
 `![[name]]`, callouts, highlights, comments, footnotes, and the tags and links in the

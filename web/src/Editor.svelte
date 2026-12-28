@@ -181,7 +181,10 @@
       document.execCommand(insert ? 'insertText' : 'delete', false, insert)
       quiet = false
     }
-    if (field.value !== next) field.value = next
+    if (field.value === next) return
+    // For each line break Chrome goes through the styles of all before it, also of texts that are gone. With another variable it begins anew.
+    field.style.setProperty('--set', String(performance.now()))
+    field.value = next
   }
 
   /** A step for Undo. What is typed without a rest is one, and so are words that go to another place. */

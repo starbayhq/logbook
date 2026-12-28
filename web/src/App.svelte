@@ -156,7 +156,7 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=biav'
+  const WRITING = 't=bi`av'
   let quote = $state.raw<Command>()
   const linkCommand = (note?: Note): Command => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
@@ -184,6 +184,7 @@
     { key: '=', name: 'Insert the result', run: () => editor?.insertAnswer(), keys: 'tab', quick: true },
     { key: 'b', name: 'Bold', run: () => editor?.mark('**'), keys: 'mod+b', quick: true },
     { key: 'i', name: 'Italic', run: () => editor?.mark('*'), keys: 'mod+i', quick: true },
+    { key: '`', name: 'Code', run: () => editor?.code(), quick: true },
     { key: 'a', name: 'Add a file', run: () => picker?.click(), quick: true },
     { key: 'v', name: 'Move words to a new note', run: () => { if (!editor?.swap(text => app.takeOut(text))) app.say('Choose the words first.') } },
     { key: 'e', name: 'Download', run: () => app.download(), keys: 'mod+shift+s' },
@@ -727,7 +728,7 @@
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bia'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bi`a'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
     {#await import('./History.svelte') then { default: History }}
       <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />

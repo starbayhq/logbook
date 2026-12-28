@@ -167,6 +167,20 @@ test('keys', async ({ harbor }) => {
   await expect(page.locator('aside')).toBeHidden()
   await page.keyboard.press('Control+Shift+f')
   await expect(page.getByRole('searchbox')).toBeFocused()
+
+  await newNote(page)
+  const lines = '# check rates\nrates north\nrates south'
+  await field(page).fill(lines)
+  await page.keyboard.press('Control+a')
+  await command(page, '`')
+  await expect(field(page)).toBeFocused()
+  await expect(field(page)).toHaveValue('```\n' + lines + '\n```')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(lines)
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await command(page, '`')
+  await expect(field(page)).toHaveValue(lines.replace('south', '`south`'))
   expect(laptop.problems).toEqual([])
 })
 

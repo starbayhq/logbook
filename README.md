@@ -336,6 +336,7 @@ Pictures, PDFs and other files stay on the server, so a device shows them only
 while it is connected. Signing out also clears the pictures that the browser kept.
 
 **Settings > Files** lists them, the largest first, each with a note that uses it.
+In a long list, type words from the file name or its folder to find a file.
 It can show only those that no note uses, and move a file to the trash. A file
 that a note links to counts as used, also in code or in a comment. One that only a
 canvas of Obsidian shows does not.

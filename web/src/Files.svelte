@@ -9,7 +9,8 @@
   import { sizeName, uses } from './lib/files.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { titleOf } from './lib/model.ts'
-  import { folder, PDF, PICTURE } from './lib/text.ts'
+  import { words } from './lib/search.ts'
+  import { folder, PDF, PICTURE, same } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
@@ -22,20 +23,30 @@
     return uses(all, app.store.all().filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
   })
   let unused = $state(false)
+  let typed = $state('')
   let limit = $state(PAGE)
   let leaving = $state<string | null>(null)
   const was = new Left()
   const work = new Work(untrack(() => app))
-  const rows = $derived((all ?? []).filter(one => !unused || !used.has(one.path)).sort((a, b) => b.size - a.size))
+  const terms = $derived(words(typed.normalize()))
+  const rows = $derived((all ?? []).filter(({ path }) => (!unused || !used.has(path)) && terms.every(word => same(path).includes(word))).sort((a, b) => b.size - a.size))
   const skipped = $derived(app.store.server.skipped.length)
 
   const load = () => work.ask(() => app.files(), files => { all = files }, true)
   void load()
 
-  function filter(only: boolean) {
+  function filter(only: boolean, text = typed) {
     unused = only
+    typed = text
+    leaving = null
     limit = PAGE
     list!.scrollTop = 0
+  }
+
+  export function back() {
+    if (!typed) return false
+    filter(unused, '')
+    return true
   }
 
   const trash = (path: string) => work.ask(() => app.trashFile(path), () => {
@@ -71,6 +82,11 @@
       <label><input type="radio" name="unused" checked={unused === value} onchange={() => filter(value)}><span>{label}</span></label>
     {/each}
   </div>
+  {#if all.length > 10 || typed}
+    <div class="field dawn">
+      <input type="search" value={typed} oninput={event => filter(unused, event.currentTarget.value)} placeholder="Find a file by name or folder" aria-label="Find a file" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+  {/if}
 {:else}<p>Pictures, PDFs and everything else that is not a note.</p>{/if}
 {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
 <div class="list" bind:this={list}>
@@ -92,13 +108,14 @@
       {/each}
     </ul>
     {#if limit < rows.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
-    {#if !rows.length}<p>{all.length ? 'Every file is used in a note.' : 'There are no files yet.'}</p>{/if}
+    {#if !rows.length}<p>{terms.length ? 'No matching files.' : all.length ? 'Every file is used in a note.' : 'There are no files yet.'}</p>{/if}
   {:else if work.busy}<p>Getting the files.</p>
   {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
 </div>
 
 <style>
-  .choices { margin-top: 0.75rem; }
+  .choices, .field { margin-top: 0.75rem; }
+  .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   a { color: inherit; text-decoration: none; }
   .row .title { white-space: normal; overflow-wrap: anywhere; }
   .place { grid-column: 1 / -1; }

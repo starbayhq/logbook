@@ -60,7 +60,7 @@
   </div>
   <div class="panel" id="section" role="tabpanel" aria-labelledby="section-{open}">
     {#if open === 'General'}<General {app} {onclose} />
-    {:else if open === 'Files'}<Files {app} {onclose} />
+    {:else if open === 'Files'}<Files {app} {onclose} bind:this={inner} />
     {:else if open === 'Trash'}<Trash {app} {onclose} bind:this={inner} />
     {:else if open === 'Agents'}<Agents {app} {onclose} ontrash={() => open = 'Trash'} bind:this={inner} />
     {:else}<Passkeys {app} bind:this={inner} />{/if}

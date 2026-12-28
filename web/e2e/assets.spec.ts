@@ -25,6 +25,7 @@ test('files: which note uses them, and to the trash and back', async ({ harbor }
   const { laptop, page } = await harbor.signedIn('/')
   await open(page)
   await expect(rows(page)).toHaveText(['plan.zip', 'pier.png', 'old map.png', 'pier.png'])
+  await expect(files(page).getByRole('searchbox')).toHaveCount(0)
   await expect(sum(page)).toHaveText('4 files, 1.9 MB.')
   await expect(files(page).locator('.row .place')).toHaveText(['Used in Crew · assets', 'Used in The harbor and 1 other note · Projects', 'Not used · assets', 'Not used · assets'])
   await files(page).getByRole('radio', { name: 'Not used' }).check()
@@ -80,6 +81,7 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {
   for (let i = 0; i < 300; i++) harbor.write(`assets/${i}.bin`, 'x'.repeat(i))
+  harbor.write('Map.md', '[[12.bin]]\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
@@ -92,7 +94,16 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   await expect(rows(page)).toHaveCount(80)
   for (const last of ['220.bin', '140.bin']) await files(page).getByRole('button', { name: `Remove ${last}` }).scrollIntoViewIfNeeded()
   await expect.poll(() => rows(page).count()).toBeGreaterThan(160)
+  const find = files(page).getByRole('searchbox')
+  await find.fill('12.BIN assets')
+  await expect(rows(page)).toHaveText(['212.bin', '112.bin', '12.bin'])
+  await expect(sum(page)).toHaveText('3 files, 336 B.')
   await files(page).getByRole('radio', { name: 'Not used' }).check()
+  await expect(rows(page)).toHaveText(['212.bin', '112.bin'])
+  await find.fill('other 12')
+  await expect(files(page)).toContainText('No matching files.')
+  await find.press('Escape')
+  await expect(find).toHaveValue('')
   await expect(rows(page)).toHaveCount(80)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
 
@@ -103,7 +114,7 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   await expect(files(page).getByRole('alert')).toContainText('needs a connection')
   harbor.wire = 'fine'
   await move.tap()
-  await expect(sum(page)).toContainText('299 files')
+  await expect(sum(page)).toContainText('298 files')
   expect(harbor.files().filter(file => file.startsWith('trash/'))).toEqual(['trash/assets/299.bin'])
   expect(device.problems).toEqual([])
 })

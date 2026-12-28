@@ -165,8 +165,11 @@
     ['Task', 'task', () => editor?.task()], ['Heading', 'heading', () => editor?.heading()], ['Link to a note', 'link', () => editor?.linkNote()], ['Outdent', 'outdent', () => editor?.indent(true)],
     ['Indent', 'indent', () => editor?.indent(false)], ['Move line up', 'raise', () => editor?.moveLines(-1)], ['Move line down', 'lower', () => editor?.moveLines(1)], ['Code', 'code', () => editor?.code()],
   ]
+  const newKeys = app.tab ? 'mod+shift+o' : 'mod+n' // a tab keeps Ctrl+N for itself
+  const logs = $derived(app.scope === 'log' || app.quick)
   const commands: Command[] = $derived([
-    { key: 'n', name: 'New note', run: () => app.create(), keys: app.tab ? 'mod+shift+o' : 'mod+n', quick: true }, // a tab keeps Ctrl+N for itself
+    { key: 'n', name: 'New note', run: () => app.create(), keys: newKeys, quick: true, hidden: logs },
+    { key: 'j', name: 'New log entry', run: () => app.create('log'), keys: logs ? newKeys : undefined, quick: true },
     { key: 'f', name: 'Search', run: () => app.focusSearch(), keys: 'mod+shift+f', quick: true },
     { key: 'x', name: 'Open tasks', run: () => show('tasks') },
     { key: 'h', name: 'Go to a heading', run: contents },
@@ -488,6 +491,7 @@
     else if (count && key === 'escape') run(event, () => { app.result = undefined })
     else if (key === 'escape' && app.page && app.reading !== app.reads) run(event, preview)
     else if (key === 'escape' && app.quick) run(event, leave)
+    else if (key === 'escape' && history.state?.entry && app.scope === 'log') run(event, () => history.back())
     else if (!at.closest('textarea, input, button:not(.row)')) {
       const writes = !app.reading && !app.shared // somebody who has clicked a log goes on in its text
       if (event.key === '?' && !writes && (wide.current || app.show === 'page') && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
@@ -586,6 +590,7 @@
           : !app.complete ? 'Getting notes'
           : app.counts.waiting ? `${app.counts.waiting} waiting to sync` : app.typing || app.typed ? 'Saving' : app.loaded ? 'Synced' : ''}</span>
         {#if app.update}<button class="link" onclick={() => app.update?.()}>Update</button>{/if}
+        <button class="icon narrow" aria-label="Commands" onclick={() => show('menu')}><Icon name="more" /></button>
         <button class="icon main narrow" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </footer>
     </aside>
@@ -666,7 +671,7 @@
   {:else if panel === 'tasks'}
     {#key app.complete}{#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}{/key}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvck'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bia'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
     {#await import('./History.svelte') then { default: History }}
       <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />

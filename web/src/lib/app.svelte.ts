@@ -495,7 +495,8 @@ export class App {
     const path = this.scope === 'log' ? '/log' : this.page ? address(this.page.path) : '/'
     const right = () => location.pathname === path && history.state?.id === this.open
     if (right()) return
-    record('replaceState', { show: history.state?.show, steps: history.state?.steps, id: this.open }, path) // not how another note was left
+    const { show, steps, entry, id } = history.state ?? {}
+    record('replaceState', { show, steps, entry: entry && id === null, id: this.open }, path) // not how another note was left
     if (!right()) this.#markTimer = setTimeout(() => this.#mark(), 1000)
   }
   #markTimer: ReturnType<typeof setTimeout> | undefined
@@ -505,12 +506,13 @@ export class App {
 
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. False: that was no key of the owner. */
   back(): boolean {
-    const { show, id, top, reading, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
+    const { show, id, top, reading, query, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
     this.show = show ?? (log ? 'page' : 'list')
     // Behind the list of a narrow window too, if a jump led away from there.
     const stays = own || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
     if (!own) {
       this.result = undefined
+      if (query !== undefined) this.find(query)
       this.goal = '' // the note that is left may not be drawn yet
       this.setScope(log && (!note || folder(note.path) === this.store.server.logs) ? 'log' : 'all')
     }
@@ -692,8 +694,9 @@ export class App {
   step(id = this.open, top = this.depth()): void {
     if (this.#stays) return addEventListener('popstate', () => this.step(id, top), { once: true }) // the list of the logs has not gone yet
     const { state } = history
-    record('replaceState', { ...state, top, reading: this.reading, into: this.into })
-    record('pushState', { show: 'page', id, steps: this.scope === 'log' ? 0 : this.show === 'list' ? 1 : state?.steps && state.steps + 1 })
+    const entry = id === null
+    record('replaceState', { ...state, top, reading: this.reading, into: this.into, query: entry ? this.query : undefined })
+    record('pushState', { show: 'page', id, entry, steps: entry || this.scope === 'log' ? 0 : this.show === 'list' ? 1 : state?.steps && state.steps + 1 })
     this.show = 'page'
   }
 
@@ -794,8 +797,10 @@ export class App {
     this.into = into
   }
 
-  create() {
-    if (this.quick) this.setScope('log')
+  create(log?: 'log'): void {
+    if (log && this.#stays) return addEventListener('popstate', () => this.create(log), { once: true })
+    if (log) this.step(null)
+    if (log || this.quick) this.setScope('log')
     this.query = ''
     this.#fresh()
     this.#refresh()

@@ -2,7 +2,7 @@
      the dots, or ? while a note is read. A note or a folder in the list has a
      small one of its own. -->
 <script lang="ts" module>
-  export interface Command { key: string; name: string; run: () => unknown; /** What does the same without the menu. */ keys?: string; /** Quick Log has it too. */ quick?: boolean }
+  export interface Command { key: string; name: string; run: () => unknown; /** What does the same without the menu. */ keys?: string; /** Quick Log has it too. */ quick?: boolean; /** Only its keys, when two commands do the same. */ hidden?: boolean }
 </script>
 
 <script lang="ts">
@@ -46,7 +46,7 @@
 <dialog bind:this={dialog} class={{ popup: true, spot }} style:--x={spot && `${spot.x}px`} style:--y={spot && `${spot.y}px`} style:--rows={commands.length} tabindex="-1" oncancel={event => { event.preventDefault(); close() }} onkeydown={keys} onclick={event => { if (event.target === dialog) close() }} aria-label={spot ? `Actions for ${spot.name}` : 'Commands'}>
   {#if spot}<h2>{spot.name}</h2>{/if}
   <div class="all">
-    {#each commands as command (command.key)}
+    {#each commands.filter(one => !one.hidden) as command (command.key)}
       <button onclick={() => close(command)}><kbd>{command.key}</kbd>{command.name}{#if command.keys}<span>{label(command.keys)}</span>{/if}</button>
     {/each}
   </div>

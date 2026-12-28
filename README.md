@@ -77,6 +77,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | Key | Does |
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> | New note. A browser tab keeps that key for itself, so there it is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>J</kbd> | New log entry. Back returns to where you were |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find in this note, with the browser's own search |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search the logs or all notes, whichever the list shows |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Switch between reading and editing |
@@ -270,8 +271,9 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
 - **Notes** are the `.md` and `.markdown` files in the folder you give to `--vault`. Logbook
   adds nothing to them. Other programs can change them at any time.
 - **New notes** are named by date and time. From **Notes** they go beside the note that is
-  open, or to the folder that you clicked last. From **Logs** and Quick Log they go to
-  `Logs/`. Give `--entries` another folder for those, or `.` for the top of the notebook.
+  open, or to the folder that you clicked last. **New log entry** always writes in
+  `Logs/`, as does any new note in **Logs** and Quick Log. Give `--entries` another
+  folder for those, or `.` for the top of the notebook.
 - **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.

@@ -432,8 +432,10 @@ test('a new note in a folder that only the server knows says so, and does not tr
 test('without a connection, a folder stays as it is and says why', async ({ harbor }) => {
   write(harbor)
   const { page } = await harbor.signedIn('/')
-  harbor.wire = 'cut'
+  harbor.cut()
+  await expect(page.locator('.sync')).toContainText('No connection')
   await row(page, 'Projects').press('F2')
+  await expect(name(page)).toHaveAccessibleDescription('This needs a connection, and there is none now.')
   await name(page).fill('Work')
   await page.keyboard.press('Enter')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')

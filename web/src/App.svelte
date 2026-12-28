@@ -192,6 +192,7 @@
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'c', name: 'Make a copy', run: () => { if (app.page) name({ path: app.page.path, note: app.page, copy: true }) } },
     ...app.page ? [linkCommand()] : [],
+    ...app.page && 'share' in navigator ? [{ key: 'z', name: 'Share the text', run: share }] : [],
     ...quote ? [quote] : [],
     { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
@@ -342,6 +343,11 @@
       await navigator.clipboard.writeText(quote && quote.replace(/^/gm, '> ') + '\n\nFrom ' + link || link)
       app.say(`Copied ${link}`)
     } catch { app.say('This browser does not let Logbook copy.') }
+  }
+
+  /** Gives the words to another app, such as a message to somebody. */
+  function share() {
+    if (about) navigator.share({ title: titleOf(about), text: textOf(about) }).catch(error => { if (error.name !== 'AbortError') app.say('This browser could not share the text.') })
   }
 
   /** In a narrow window the list can be in front of the page. */

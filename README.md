@@ -182,7 +182,8 @@ with <kbd>Shift</kbd> to the one before.
 
 Choose **Copy a link to this note** in the menu of a note or its row in the list.
 Paste it in another note or give it to an agent. A log keeps its name and shows its
-first line, as in `[[Logs/2026-12-28-004953|Shopping]]`.
+first line, as in `[[Logs/2026-12-28-004953|Shopping]]`. On a phone or a Mac, **Share the
+text** gives a note to another app, such as a message to somebody.
 
 Choose some words, while you read or write, and the menu has **Copy a quote with a
 link**. Pasted in another note or given to an agent, they stand as a quote, with a link

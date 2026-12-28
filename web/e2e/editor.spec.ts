@@ -641,19 +641,25 @@ test('copy a quote with a link while reading or writing', async ({ harbor }) => 
   }
 })
 
-test('a phone copies a link from a log or its row, also without headings', async ({ harbor }) => {
+test('a phone copies a link from a log or its row, also without headings, and gives the text to another app', async ({ harbor }) => {
   harbor.write('Logs/2026-12-28-004953.md', 'Shopping\n\nBread\n')
   harbor.write('Logs/Plan.md', 'Harbor\n')
   harbor.write('Logs/Pier#2.md', 'West\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
-  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { document.title = text }
+    Object.defineProperty(navigator, 'share', { value: async ({ title, text }: ShareData) => { document.title = `${title}: ${text}` } })
+  })
   const copy = page.getByRole('button', { name: 'Copy a link to this note' })
   await page.getByRole('button', { name: /the list/ }).tap()
   await page.locator('.row', { hasText: 'Shopping' }).tap()
   await page.getByRole('button', { name: 'Commands' }).tap()
   await copy.tap()
   await expect(page).toHaveTitle('[[Logs/2026-12-28-004953|Shopping]]')
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await page.getByRole('button', { name: 'Share the text' }).tap()
+  await expect(page).toHaveTitle('Shopping: Shopping Bread')
   await page.getByRole('button', { name: /the list/ }).tap()
   await page.getByRole('button', { name: 'Actions for Plan' }).tap()
   await copy.tap()

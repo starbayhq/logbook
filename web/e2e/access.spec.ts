@@ -2,7 +2,7 @@
 import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { command, ENTRY, expect, field, kept, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, holdNotes, kept, phone, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const lines = (whose: string, count = 60) => Array.from({ length: count }, (_, i) => `Line ${i} of ${whose} plan for the harbor`).join('\n')
 const path = (page: Page) => page.locator('main > header .path')
@@ -343,9 +343,14 @@ test('Enter tries all notes before making a log', async ({ harbor }) => {
   harbor.write('Supplies.md', 'A field guide.\n')
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
+  await holdNotes(page)
+  await page.reload()
   harbor.cut()
   const search = page.getByRole('searchbox')
   await search.fill('field')
+  await search.press('Enter') // the other notes are still being read from this device
+  await expect(search).toHaveValue('field')
+  await readAll(page)
   await expect(page.getByRole('button', { name: 'Show 2 matches in all notes' })).toBeVisible()
   await expect(page.locator('.scopes [aria-pressed="true"]')).toContainText('Logs')
   await search.press('Enter')

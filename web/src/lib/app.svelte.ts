@@ -144,6 +144,8 @@ export class App {
   complete = $state(false)
   /** Every note on this device was read. The one that was open last is shown before that. */
   loaded = $state(false)
+  /** A search can rule out a match only once this window has read all the notes. */
+  searchComplete = $derived(this.loaded && this.complete)
   failed = $state(false)
   /** Something was typed a moment ago. */
   typing = $state(false)
@@ -946,7 +948,7 @@ export class App {
       if (this.list.length !== 1) return // choose among the matches first
     }
     const none = !this.list.length && (anew || !this.chosen)
-    if (none && !this.complete) return
+    if (none && !this.searchComplete) return
     if (none && !isBlank(this.query) && this.query.trim() !== '#') {
       const text = this.query.trim()
       this.create()

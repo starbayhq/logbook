@@ -693,7 +693,7 @@ test('a phone: list, page and Back', async ({ harbor }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Projects', exact: true }).tap()
   await page.getByRole('button', { name: /^Crew/ }).tap()
-  await expect(field(page)).toHaveValue(/^# Crew/)
+  await expect(page.locator('article h1')).toHaveText('Crew')
   expect(page.url()).toContain('/note/Projects/Crew.md')
   await page.goto('/') // it opens as it was left, in the note or at the list
   await expect(page.locator('article')).toBeVisible()

@@ -142,7 +142,7 @@ var tools = []tool{
 		`"text":{"type":"string"},"path":{"type":"string","description":"For example Projects/Harbor.md"},"version":{"type":"string"}`,
 		[]string{"text"}, (*desk).write),
 	define("edit", false,
-		`Apply edits in order, all or none. Each find must occur once in the note. Append adds to the end of the note or the section under heading.`,
+		`Edit in order, all or none. Each find must match once. With heading, edit only that section and append at its end.`,
 		`"path":{"type":"string"},"version":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"find":{"type":"string"},"replace":{"type":"string"}},"required":["find","replace"],"additionalProperties":false},"maxItems":100},"append":{"type":"string"},"heading":{"type":"string"}`,
 		[]string{"path"}, (*desk).edit),
 	define("add", false,
@@ -987,9 +987,6 @@ func (d *desk) edit(in struct {
 	if bareName(in.Path) == small(in.Path) {
 		in.Path += ".md" // which links leave out
 	}
-	if in.Heading != "" && in.Append == "" {
-		return "", advice("Nothing was changed. Only append uses heading. For edits, leave it out and include enough text in find to match once in the whole note.")
-	}
 	if len(in.Edits) == 0 && in.Append == "" {
 		return "", advice("Give edits, append or both.")
 	}
@@ -1005,6 +1002,16 @@ func (d *desk) edit(in struct {
 			return "", advice("Nothing was changed. The note has another version now. Read it again, or leave version out.")
 		}
 		text, windows := unix(note.Text)
+		before, after, where := "", "", "note"
+		if in.Heading != "" { // an edit can change the heading itself
+			lines := strings.SplitAfter(text, "\n")
+			from, to, err := section(lines, in.Heading, false)
+			if err != nil {
+				return "", err
+			}
+			before, after, where = strings.Join(lines[:from], ""), strings.Join(lines[to:], ""), "section"
+			text = text[len(before) : len(text)-len(after)]
+		}
 		for i, one := range in.Edits {
 			find, replace := one.Find, one.Replace
 			if !strings.Contains(find, "\r\n") || !strings.Contains(text, find) { // only a note with both line ends still has \r\n
@@ -1016,23 +1023,28 @@ func (d *desk) edit(in struct {
 				if at != strings.LastIndex(text, find) {
 					count = max(count, 2) // Count leaves out those that share a part
 				}
+			} else if strings.Contains(before, find) || strings.Contains(after, find) {
+				return "", advice(fmt.Sprintf("Nothing was changed. Edit %d matches only outside this section.", i+1))
 			}
 			if find == "" || count != 1 {
-				return "", advice(fmt.Sprintf("Nothing was changed. The text to find in edit %d is in the note %d times, and it must be there once. %s", i+1, count, how))
+				return "", advice(fmt.Sprintf("Nothing was changed. The text to find in edit %d is in the %s %d times, and it must be there once. %s", i+1, where, count, how))
 			}
 			text = text[:at] + replace + text[at+len(find):]
 		}
 		again := ""
 		if in.Append != "" {
-			longer, err := add(text, in.Append, in.Heading)
-			if err != nil {
-				return "", err
-			}
+			longer := add(text, in.Append)
 			if longer == text {
 				again = " The text to append is there already, at the end, so it was not added again."
+			} else if after != "" {
+				longer += "\n"
 			}
 			text = longer
 		}
+		if after != "" && text != "" && !strings.HasSuffix(text, "\n") { // keep the next heading on its own line
+			text += "\n"
+		}
+		text = before + text + after
 		if windows {
 			text = strings.ReplaceAll(text, "\n", "\r\n")
 		}
@@ -1211,22 +1223,14 @@ func unix(text string) (string, bool) {
 	return strings.ReplaceAll(text, "\r\n", "\n"), true
 }
 
-// add puts more at the end of the text, or of one section. Items of a list
+// add puts more at the end of the text. Items of a list
 // stay together. Anything else gets an empty line before it. What is there
 // already stays as it is, so an agent that got no answer can try again.
-func add(text, more, heading string) (string, error) {
-	lines := strings.SplitAfter(text, "\n")
-	to := len(lines)
-	if heading != "" {
-		var err error
-		if _, to, err = section(lines, heading, false); err != nil {
-			return "", err
-		}
-	}
-	before, after := strings.TrimRight(strings.Join(lines[:to], ""), " \t\n"), strings.Join(lines[to:], "")
+func add(text, more string) string {
+	before := strings.TrimRight(text, " \t\n")
 	more = strings.Trim(strings.ReplaceAll(more, "\r\n", "\n"), "\n")
 	if end := strings.TrimRight(more, " \t\n"); end != "" && strings.HasSuffix("\n"+before, "\n"+end) {
-		return text, nil
+		return text
 	}
 	last := before[strings.LastIndex(before, "\n")+1:]
 	switch {
@@ -1236,10 +1240,7 @@ func add(text, more, heading string) (string, error) {
 	default:
 		before += "\n\n"
 	}
-	if after != "" {
-		after = "\n" + after
-	}
-	return before + more + "\n" + after, nil
+	return before + more + "\n"
 }
 
 var (

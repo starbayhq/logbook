@@ -449,7 +449,8 @@ What an agent replaces stays in the [history](#in-a-note), and what it deletes i
 trash. To replace a whole note, an agent has to give its version, which comes with the end
 of the note. To delete one, it has to give the version too, so a note that you have changed
 in the meantime stays. To edit a passage, it has to give the exact words, and they must be
-there only once.
+there only once. If it names a heading, only that section counts, both for edits and for
+adding text at the end.
 
 An agent that is limited to some folders is not told that others exist. When you or an
 agent rename or move such a folder in Logbook, the limit goes along, also to the

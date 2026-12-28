@@ -138,8 +138,8 @@ func TestAgentDoesEverything(t *testing.T) {
 	}
 
 	// Two changes in one step.
-	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Friday", "replace": "Monday"}}, "append": "- [ ] wire the relay", "heading": "Next steps"})
-	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "- [ ] order", "replace": "- [x] order"}}})
+	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "- [ ] order", "replace": "- [x] order"}}, "append": "- [ ] wire the relay", "heading": "Next steps"})
+	c.do("edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Friday", "replace": "Monday"}}})
 	c.file("Projects/Harbor.md", strings.NewReplacer("Friday", "Monday", "- [ ] order the lenses\n", "- [x] order the lenses\n- [ ] wire the relay\n").Replace(harbor))
 	c.refused("in the note 2 times", "edit", m{"path": "Projects/Harbor.md", "edits": []m{{"find": "Next steps", "replace": "Later"}}})
 	c.refused(`Headings from the note: ["Harbor" "Next steps" "Notes"]`, "edit", m{"path": "Projects/Harbor.md", "append": "x", "heading": "Later"})
@@ -257,12 +257,23 @@ func TestAgentFindsHeadings(t *testing.T) {
 	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": 10, "lines": 2}); !strings.Contains(text, "lines 10 to 11 of") || !strings.Contains(text, "use line 12.") || strings.Contains(text, "added") {
 		t.Fatal(text)
 	}
-	c.refused("Only append uses heading", "edit", m{"path": "h.md", "heading": "Two", "edits": []m{{"find": "end", "replace": "gone"}}})
+	c.refused("outside this section", "edit", m{"path": "h.md", "heading": "Two", "edits": []m{{"find": "end", "replace": "gone"}}})
 	// A link says what the page shows of a heading, and means the first of two.
 	c = start(t, map[string]string{"Plan.md": "# Plan\n\n## Check `deploy` with [[Crew|the **team**]], [Sam](Sam.md)\n\n## check deploy with the team Sam\n"}).agent(Agent{})
 	if text := c.do("read", m{"paths": []string{"[[Plan#Plan#Check deploy with the team, Sam]]"}}); !strings.Contains(text, "lines 3 to 4 of 5") {
 		t.Fatal(text)
 	}
+}
+
+func TestEditsStayInTheirSection(t *testing.T) {
+	const before, after = "# Harbor\r\n- [ ] Run tests\r\n\r\n\r\n", "# Notes\r\n\r\nend"
+	c := start(t, map[string]string{"Plan.md": before + "# Tideway\r\n## Tasks\r\n- [ ] Run tests\r\n" + after}).agent(Agent{})
+	tick := m{"path": "Plan.md", "heading": "Tideway", "edits": []m{{"find": "[ ] Run tests", "replace": "[x] Run tests"}}, "append": "- Ship"}
+	c.do("edit", tick)
+	c.refused("outside this section", "edit", tick) // a retry must not tick Harbor's task
+	c.do("edit", m{"path": "Plan.md", "heading": "Tideway", "edits": []m{{"find": "Tideway", "replace": "West"}}, "append": "- Check"})
+	c.do("edit", m{"path": "Plan.md", "heading": "West", "edits": []m{{"find": "Check\n\n", "replace": "Done"}}})
+	c.file("Plan.md", before+"# West\r\n## Tasks\r\n- [x] Run tests\r\n- Ship\r\n- Done\r\n"+after)
 }
 
 func TestOneMessageAtATime(t *testing.T) {

@@ -32,25 +32,34 @@
   let today = $state(midnight()) // the window can stay open for days, and on a journey
   $effect(() => { const timer = setInterval(() => { today = midnight() }, 60_000); return () => clearInterval(timer) })
 
+  function line(note: Note, pin: boolean, pins: Note[], now: Date) {
+    const { group, mark } = pin ? { group: 'Pinned', mark: shortDate(note.modified, now) } : when(note.modified, now, searching)
+    const { title, preview } = name(note)
+    const raw = terms ? bytesOf(note) : '', room = few ? 60 : 0 // letters, in three lines
+    const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
+    return {
+      note, title, group, heading: '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
+      mark, found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
+      beside: near(note, pin && app.scope === 'all' ? pins : undefined),
+      place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too
+    }
+  }
+
+  // Editing one note leaves the other rows alone. Pins and search results depend on what is in the other notes.
+  const ordinary = $derived.by(() => { void today; void app.scope; return new WeakMap<Note, ReturnType<typeof line>>() })
   const rows = $derived.by(() => {
-    const now = new Date(today), room = few ? 60 : 0 // letters, in three lines
-    const { pins, close } = app
+    const now = new Date(today), { pins, close } = app
     let last = ''
     return pins.concat(app.list, close).slice(0, limit).map((note, i) => {
-      const pin = i < pins.length
-      const { group, mark } = pin ? { group: 'Pinned', mark: shortDate(note.modified, now) } : when(note.modified, now, searching)
-      const first = group !== last && !searching
-      last = group
-      const { title, preview } = name(note)
-      const raw = terms ? bytesOf(note) : ''
-      const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
-      return {
-        note, title, group: close.length && !i ? 'Close matches' : first ? group : '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
-        mark,
-        found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-        beside: near(note, pin && app.scope === 'all' ? pins : undefined),
-        place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too
+      const pin = i < pins.length, keep = !pin && !searching
+      let one = keep && ordinary.get(note)
+      if (!one) {
+        one = line(note, pin, pins, now)
+        if (keep) ordinary.set(note, one)
       }
+      const heading = close.length && !i ? 'Close matches' : !searching && one.group !== last ? one.group : ''
+      last = one.group
+      return heading ? { ...one, heading } : one
     })
   })
 
@@ -95,10 +104,10 @@
     {/if}
   {/if}
   <ul class={{ excerpts: few }}>
-    {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
+    {#each rows as { note, title, heading, id, row, mark, preview, place, beside, found } (id)}
       {const tabindex = $derived(id === stop ? 0 : -1)}
       <li data-row={id} class={{ pin: row.pin }}>
-        {#if group}<h2>{group}</h2>{/if}
+        {#if heading}<h2>{heading}</h2>{/if}
         <button {id} {tabindex} value={note.id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>

@@ -407,8 +407,7 @@ for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('th
   await page.getByRole('button', { name: 'Download' }).first().click()
   expect((await download).suggestedFilename()).toMatch(/^before[ _]and[ _]after\.md$/) // Safari's engine on Linux writes _
 
-  await page.evaluate(() => { Reflect.deleteProperty(window, 'full') })
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Try again' }).evaluate((button: HTMLElement) => { Reflect.deleteProperty(window, 'full'); button.click() }) // at once, as the app tries again by itself too
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(harbor.files()[0])).toBe('before and after\n')
 })

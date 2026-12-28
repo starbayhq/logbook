@@ -38,8 +38,8 @@ type rpcRequest struct {
 	Method  string          `json:"method"`
 	Params  struct {
 		Meta struct {
-			Version string `json:"io.modelcontextprotocol/protocolVersion"`
-			Can     any    `json:"io.modelcontextprotocol/clientCapabilities"`
+			Version string    `json:"io.modelcontextprotocol/protocolVersion"`
+			Can     *struct{} `json:"io.modelcontextprotocol/clientCapabilities"` // only whether it is there, as a long list takes much memory
 		} `json:"_meta"`
 		Version   string          `json:"protocolVersion"`
 		Name      string          `json:"name"`

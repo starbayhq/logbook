@@ -80,8 +80,7 @@ export class Sync {
     // From the beginning, as the note that was open last can be written in before the others are read.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.leave() })
     addEventListener('pagehide', () => void this.leave())
-    // A frozen window cannot read the answer. Let another one take over a download,
-    // but never let a second save overtake one that may still reach the server.
+    // A frozen window cannot read the answer. Let another one take over.
     document.addEventListener('freeze', () => this.#awake.abort())
     document.addEventListener('resume', () => {
       this.#awake = new AbortController()
@@ -174,10 +173,10 @@ export class Sync {
         // without an answer, it says where the notes are, and which of them somebody else has changed.
         const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
         if (first) await this.#take(false, signal)
-        let full = await this.#send()
+        let full = await this.#send(signal)
         if (this.#pull && !first) {
           await this.#take(false, signal)
-          full = await this.#send()
+          full = await this.#send(signal)
         }
         this.#pull = false
         if (full) throw full
@@ -420,10 +419,10 @@ export class Sync {
 
   /** Sends the notes, one after the other. A no to one is no reason to keep back the others, unless
    *  the disk there is full. Then it gives that back. */
-  async #send(): Promise<Refused | undefined> {
+  async #send(stop?: AbortSignal): Promise<Refused | undefined> {
     for (const { id, rev } of this.due()) {
       try {
-        await this.#sendOne(id)
+        await this.#sendOne(id, stop)
       } catch (error) {
         if (!(error instanceof Refused) || error.status === 401 || error.reason === 'vault') throw error
         if (error.reason === 'full') return error
@@ -475,12 +474,12 @@ export class Sync {
     return (await this.#store.change([id], ([note]) => [note && work(note)]))[0]
   }
 
-  async #sendOne(id: string) {
-    await this.#tryOne(id)
+  async #sendOne(id: string, stop?: AbortSignal) {
+    await this.#tryOne(id, stop)
     this.#stuck.delete(id)
   }
 
-  async #tryOne(id: string) {
+  async #tryOne(id: string, stop?: AbortSignal) {
     const vault = this.#store.server.vault!
     let refreshed = false
     for (let tries = 0; tries < 5; tries++) {
@@ -492,7 +491,7 @@ export class Sync {
           const hash = await hashOf(text)
           const asked = await this.#one(id, now => sending(now, hash))
           if (!asked) return
-          const saved = await save(vault, asked.path, note.base ?? '', text, note.links)
+          const saved = await save(vault, asked.path, note.base ?? '', text, note.links, stop)
           note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified)) ?? undefined
           const { server } = this.#store
           if (!saved.step) await this.#past() // it was there already

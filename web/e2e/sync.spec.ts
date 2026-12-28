@@ -247,7 +247,7 @@ test('a change that was undone before this device asked for it does not end the 
   expect(laptop.problems).toEqual([])
 })
 
-test('a save from a closed window cannot arrive over an undo', async ({ harbor }) => {
+for (const how of ['closed', 'frozen']) test(`a save from a ${how} window cannot arrive over an undo`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { laptop, page } = await harbor.signedIn('/log')
   const other = await laptop.window()
@@ -261,12 +261,18 @@ test('a save from a closed window cannot arrive over an undo', async ({ harbor }
     await expect(field(other)).toHaveValue('intermediate')
     await field(other).fill('original')
     await expect(status(other)).toHaveText('Saved on device')
-    await page.close()
+    if (how === 'closed') await page.close()
+    else await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
     await other.keyboard.press('Control+s')
     await expect(status(other)).toHaveText('Synced')
     expect(harbor.saves.at(-1)?.text).toBe('original\n')
   } finally { go() }
-  await expect.poll(() => harbor.saves.at(-1)?.text).toBe('intermediate\n')
+  if (how === 'closed') await expect.poll(() => harbor.saves.at(-1)?.text).toBe('intermediate\n')
+  else {
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+    await expect(field(page)).toHaveValue('original')
+    await expect(status(page)).toHaveText('Synced')
+  }
   await other.reload()
   await expect(status(other)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toBe('original\n')

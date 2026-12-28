@@ -428,6 +428,50 @@ func fenced(text []byte) (rest []byte, found bool) {
 var taskQuery = linkPattern(`^[\s]*(?:"- \[ \]"|- \[ \])`)
 var openTask = linkPattern(`^(?:[\s]*>)*[\s]*(?:[-*+]|\d{1,9}[.)])[\s]+\[ \](?:[\s]|$)`)
 
+// bare has the letters from U+00C0 to U+024F and from U+1E00 to U+1EFF in small and without their
+// accents, as in search.ts of the app. A dot is for one that has no accent.
+const bare = "aaaaaa.ceeeeiiii.nooooo..uuuuy..aaaaaa.ceeeeiiii.nooooo..uuuuy.yaaaaaaccccccccdd..eeeeeeeeeegggggggghh..iiiiiiiii...jjkk.llllll....nnnnnn...oooooo..rrrrrrsssssssstttt..uuuuuuuuuuuuwwyyyzzzzzz........." +
+	"........................oo.............uu............................aaiioouuuuuuuuuu.aaaa....ggkkoooo..j...gg..nnaa....aaaaeeeeiiiioooorrrruuuusstt..hh......aaeeooooooooyy............................" +
+	"aabbbbbbccddddddddddeeeeeeeeeeffgghhhhhhhhhhiiiikkkkkkllllllllmmmmmmnnnnnnnnoooooooopppprrrrrrrrssssssssssttttttttuuuuuuuuuuvvvv" +
+	"wwwwwwwwwwxxxxyyzzzzzzhtwy......aaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyy......"
+
+// low makes a text what the search compares: in small letters and without accents, so that jose
+// finds José. It writes over the text itself, which never gets longer.
+func low(text []byte) []byte {
+	to := 0
+	for i, size := 0, 1; i < len(text); i += size {
+		if c := text[i]; c < utf8.RuneSelf {
+			if size = 1; 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			text[to] = c
+			to++
+			continue
+		}
+		var letter rune
+		if letter, size = utf8.DecodeRune(text[i:]); 0x300 <= letter && letter < 0x370 {
+			continue // some texts have an accent as a letter of its own
+		}
+		at := -1
+		if 0xC0 <= letter && letter < 0x250 {
+			at = int(letter) - 0xC0
+		} else if 0x1E00 <= letter && letter < 0x1F00 {
+			at = int(letter) - 0x1E00 + 400
+		}
+		if at >= 0 && bare[at] != '.' {
+			letter = rune(bare[at])
+		} else {
+			letter = unicode.ToLower(letter)
+		}
+		if utf8.RuneLen(letter) > size { // no text, or one of two letters that are longer when they are small
+			to += copy(text[to:], text[i:i+size])
+		} else {
+			to += utf8.EncodeRune(text[to:], letter)
+		}
+	}
+	return text[:to]
+}
+
 // taskLines gives a text with only the open tasks that match and their headings, each still in its
 // line. A word can be in the task, in the heading above it or in the name of the note.
 func taskLines(text []byte, name string, words, tags []string, first bool) (tasks []byte) {
@@ -443,16 +487,16 @@ func taskLines(text []byte, name string, words, tags []string, first bool) (task
 	for start, line := range prose(string(text)) {
 		if strings.Contains(line, "#") && isTitle(line) {
 			at, heading = start, line
-			lower := strings.ToLower(line)
+			lower := string(low([]byte(line)))
 			need = slices.DeleteFunc(slices.Clone(words), func(word string) bool { return strings.Contains(lower, word) })
 			continue
 		}
 		if !strings.Contains(line, "[ ]") || !openTask.MatchString(line) {
 			continue
 		}
-		lower := strings.ToLower(line)
-		missing := func(word string) bool { return !strings.Contains(lower, word) && !strings.Contains(name, word) }
-		if slices.ContainsFunc(need, missing) || !tagged([]byte(lower), tags) {
+		lower := low([]byte(line))
+		missing := func(word string) bool { return !bytes.Contains(lower, []byte(word)) && !strings.Contains(name, word) }
+		if slices.ContainsFunc(need, missing) || !tagged(lower, tags) {
 			continue
 		}
 		if first { // the first pass only needs to know that the note has a match
@@ -507,7 +551,7 @@ func (d *desk) search(in struct {
 	in.Lines = min(in.Lines, 1000) // more would hardly fit, and each one takes its place among all the others
 	var words, tags []string
 	near := !tasks && !strings.Contains(in.Query, `"`) // part of the words will do, if there are enough of them
-	for _, found := range quoted.FindAllStringSubmatch(strings.ToLower(in.Query), -1) {
+	for _, found := range quoted.FindAllStringSubmatch(string(low([]byte(in.Query))), -1) {
 		// Models ask in sentences. Only what is in quotes keeps the marks at its end.
 		if word := cmp.Or(found[1], strings.TrimRight(found[0], ",;:.!?"), found[0]); !slices.Contains(words, word) {
 			words = append(words, word)
@@ -560,14 +604,14 @@ func (d *desk) search(in struct {
 	logs := d.vault.Logs()
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
-		name := strings.ToLower(notes[i].Path)
+		name := string(low([]byte(notes[i].Path)))
 		if tasks {
 			text = taskLines(text, name, words, tags, true)
 			if len(text) == 0 {
 				return
 			}
 		}
-		lower := bytes.ToLower(text)
+		lower := low(text)
 		if !tasks && !tagged(lower, tags) {
 			return
 		}
@@ -657,7 +701,7 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.when(one.Note, since), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
-				text = taskLines(text, strings.ToLower(one.Path), words, tags, false)
+				text = taskLines(text, string(low([]byte(one.Path))), words, tags, false)
 			}
 			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len(), beside, tasks))
 		})
@@ -704,7 +748,7 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 		}
 		one := match{line: line, rest: rest, number: number, at: len(line), heading: heading}
 		if len(words) > 0 {
-			lower := strings.ToLower(line)
+			lower := string(low([]byte(line)))
 			at := len(lower)
 			for _, word := range words {
 				if i := strings.Index(lower, word); i >= 0 {

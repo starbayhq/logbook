@@ -1142,6 +1142,24 @@ func TestAgentSearchesOpenTasks(t *testing.T) {
 	}
 }
 
+// An agent that types jose finds José, and gets the line as it is written.
+func TestSearchWithoutAccents(t *testing.T) {
+	const line = "- [ ] Ask JOSÉ at the Cafe\u0301 in İstanbul"
+	c := start(t, map[string]string{"Señal.md": "# Trip\n" + line + "\n"}).agent(Agent{})
+	for _, query := range []string{"jose cafe istanbul senal", `"josé at the café"`, `- [ ] Jose "the cafe in istanbul"`} {
+		if got := c.do("search", m{"query": query}); !strings.Contains(got, "Señal.md") || !strings.Contains(got, "2: "+line+"\n") {
+			t.Errorf("%s: %s", query, got)
+		}
+	}
+	for letter := range rune(0x20000) { // it writes over the text, so it must not get ahead of what it reads
+		text := "A" + string(letter) + "\xffB"
+		got := string(low([]byte(text)))
+		if len(got) > len(text) || !strings.HasPrefix(got, "a") || !strings.HasSuffix(got, "\xffb") || utf8.RuneCountInString(got) < 3 {
+			t.Fatalf("%q becomes %q", text, got)
+		}
+	}
+}
+
 func TestAgentSearchesForTags(t *testing.T) {
 	c := start(t, map[string]string{
 		"a.md": "Fuel #Sea/Fish, and #sea-\n", "b.md": "---\r\ntitle: x\r\ntags:\r\n  - land\r\n  - Sea\r\n---\r\ntext", "c.md": "---\ntags: [seaside, air]\n---\n#seaside https://a.example/#sea [[x#sea]] a#sea #12 (#A7C489)",

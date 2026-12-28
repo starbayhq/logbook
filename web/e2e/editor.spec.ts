@@ -814,6 +814,10 @@ test('a phone: names of notes, with a keyboard that composes', async ({ harbor }
   expect(list.y + list.height).toBeLessThanOrEqual((await page.locator('.tools').boundingBox())!.y)
   expect(list.x + list.width).toBeLessThanOrEqual(393)
   expect((await names.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.keyboard.press('ArrowUp')
+  await page.setViewportSize({ width: 393, height: 200 }) // the keyboard pushes the line up
+  await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+  await expect(names.last()).toBeInViewport({ ratio: 0.98 })
   if (!safari) { // only Chrome can compose for a test
     const devtools = await device.context.newCDPSession(page)
     const same = await page.getByRole('listbox').elementHandle()

@@ -230,11 +230,13 @@
     typed()
     if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }
-  /** The browser keeps the caret in sight only for what is typed. The line below it too, as an empty one is measured too high. */
+  /** The browser keeps the caret in sight only for what is typed. An empty line can measure a line too high.
+   *  With [[ on the line, that room can go to the names instead. */
   const keepUp = () => void tick().then(() => {
     const { top, bottom } = scroller.getBoundingClientRect()
-    scroller.scrollTop += Math.max(0, height(field.selectionEnd) + 42 - bottom)
+    scroller.scrollTop += Math.max(0, height(field.selectionEnd) + (names.length ? 16 : 42) - bottom)
     scroller.scrollTop += Math.min(0, height(field.selectionStart) - 16 - top)
+    if (names.length) names = names.slice() // the list finds its place once the caret is in sight
   })
 
   /** For when the window gets another size: what is in sight stays at its height, and the caret in sight. The window can be
@@ -243,9 +245,9 @@
     const seen = hidden ? null : sight(document.activeElement === field, lower)
     return () => {
       if (hidden || !scroller.clientHeight) return // the list is in front
-      names = names.slice() // their list finds its place again
       if (seen) scroller.scrollTop += height(seen.word ? seen.at : field.selectionEnd) - seen.y
       if (seen && !seen.word) keepUp()
+      else if (names.length) names = names.slice()
     }
   }
 
@@ -357,6 +359,7 @@
     value = field.value
     shown = oninput(value) // the first words on a blank page make it a note
     look(offer)
+    if (offer && names.length) keepUp() // a link may have wrapped onto the next line
   }
 
   /** Whether this place is in a block of code, where everything stays as it is typed. */
@@ -425,7 +428,7 @@
       list.style.left = `${Math.max(8, Math.min(line.left - page.left, page.width - list.offsetWidth - 8))}px`
       list.style.top = `${(under ? line.bottom + 4 : line.top - 4 - list.offsetHeight) - page.top}px`
     })
-    $effect(() => { list.children[picked]?.scrollIntoView({ block: 'nearest' }) })
+    $effect(() => { if (names.length) list.children[picked]?.scrollIntoView({ block: 'nearest' }) })
   }
 
   /** The place in the painted copy for one in the text. */

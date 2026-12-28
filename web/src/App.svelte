@@ -892,7 +892,11 @@
     .stepping .calm { display: none; }
   }
   @container (max-width: 30rem) { .words { display: none; } }
-  @container (max-width: 22rem) { .path span:first-child { width: 0; } }
+  @container (max-width: 22rem) {
+    .path span:first-child { width: 0; }
+    /* Another digit in the count must not move the arrows under a finger. */
+    .stepping .matches { order: 1; flex-basis: 100%; text-align: center; }
+  }
   @container (max-width: 16rem) {
     main > header { flex-shrink: 0; flex-wrap: wrap; gap: 0 0.25rem; padding-inline: 0.25rem; }
     .state { order: 1; flex-basis: 100%; padding-inline-end: 0.75rem; }

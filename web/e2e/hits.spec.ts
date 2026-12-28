@@ -253,12 +253,13 @@ test('the log has its marks behind the field and its caret at the word until the
 })
 
 test('a phone steps through a log without opening the keyboard, even without highlights', async ({ harbor }) => {
-  harbor.write(entry, 'On board\n\n' + gap + '**First**\n\n' + gap + '**Last**\n\n' + gap)
-  const device = await harbor.device('phone', { viewport: { width: 360, height: 720 }, isMobile: true, hasTouch: true })
+  harbor.write(entry, 'On board\n\n' + gap + '**First**\n\n' + 'First day.\n\n'.repeat(9) + gap + '**Last**\n\n' + gap)
+  const device = await harbor.device('phone', { viewport: { width: 328, height: 720 }, isMobile: true, hasTouch: true })
   await device.context.addInitScript(() => { Object.defineProperty(CSS, 'highlights', { value: undefined }) })
   const page = await device.signIn()
   await page.getByRole('button', { name: /show the list/i }).tap()
   await expect(page.getByRole('searchbox')).toHaveCSS('font-size', '16px')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
   await page.getByRole('searchbox').fill('first last')
   await page.locator('.row').tap()
   await nearTop(page, 'First')
@@ -270,6 +271,7 @@ test('a phone steps through a log without opening the keyboard, even without hig
     expect(box.y + box.height).toBeLessThanOrEqual((await page.locator('.scroll').boundingBox())!.y)
     await button.tap()
     await nearTop(page, name === 'Next match' ? 'First' : 'Last')
+    expect(await button.boundingBox()).toEqual(box) // a second tap in the same place, even as 1 of 11 becomes 11 of 11
     await expect(field(page)).not.toBeFocused()
   }
   await page.setViewportSize({ width: 320, height: 640 })

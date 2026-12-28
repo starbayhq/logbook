@@ -46,7 +46,8 @@ chmod +x logbook && mkdir -p notes
 
 Leave the last command running. In a terminal, the first start prints an access
 key, once. Keep it in your password manager. Open <http://127.0.0.1:1248> on the
-same computer and sign in. A phone needs [HTTPS](docs/server.md#https).
+same computer and sign in. Any Chrome, Edge, Brave, Safari or Firefox from the
+middle of 2024 or later will do. A phone needs [HTTPS](docs/server.md#https).
 <kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and the last command alone starts it
 again.
 

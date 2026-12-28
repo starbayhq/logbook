@@ -5,10 +5,14 @@
 function read() {
   const chosen = getSelection(), text = String(chosen).trim(), all = document.createElement('div')
   if (text) for (let i = 0; i < chosen.rangeCount; i++) {
-    const range = chosen.getRangeAt(i)
+    const range = chosen.getRangeAt(i), at = range.startContainer
     let part = range.cloneContents()
-    for (let up = range.commonAncestorContainer; up; up = up.parentNode) {
-      if (!up.matches?.('ul, ol, table, thead, tbody, tr, pre, code, blockquote')) continue
+    // In a table, the cells before the first one keep the others in their columns.
+    const row = part.querySelector('tr'), cell = (at.closest ? at : at.parentElement)?.closest('td, th')
+    if (row && cell) for (let i = cell.cellIndex; i; i--) row.insertCell(0)
+    // Several items or cells need the list or the table around them. What is in one of them does not.
+    for (let up = range.commonAncestorContainer; up && !up.matches?.('li, td, th'); up = up.parentNode) {
+      if (!up.matches?.('ul, ol, table, thead, tbody, tr, pre, code, a[href]')) continue
       const outer = up.cloneNode(false)
       outer.append(part)
       part = outer

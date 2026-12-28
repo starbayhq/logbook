@@ -17,7 +17,7 @@ const LONG = 'Nobody knows for sure why they sing, but it can be heard on the ot
 const ARTICLE = `<!doctype html><title>Whales: a guide - The Sea</title><header><h1>The Sea</h1></header>
   <nav><a href="/">${'All the animals of the sea '.repeat(40)}</a></nav>
   <div><div><h1>Whales: a guide</h1><button>Share</button><p>They eat <a href="krill">krill</a>, and <b>a lot</b> of it.</p>
-  <h2>Songs</h2><p>${LONG}</p><p hidden>Not here</p><ul><li>low<ul><li>slow</li></ul></li><li>loud</li></ul>
+  <h2>Songs</h2><p>${LONG}</p><p hidden>Not here</p><ul><li>low<ul><li>slow</li></ul></li><li>loud, <b>very</b></li></ul>
   <pre><code class="language-js">sing(20)\n  .wait()</code></pre><table><tr><th>Whale</th><th>Hz</th></tr><tr><td>Fin</td><td>20</td></tr></table>
   <div id="more"></div><img src="/whale.svg" width="1"><a href="/whale.svg"><img src="/whale.svg" alt="A whale" width="300"></a></div>
   <aside>Read this next</aside></div><footer>Write to us</footer>
@@ -56,11 +56,11 @@ async function bookmark(page: Page) {
   return decodeURIComponent(href!.slice(11))
 }
 
-/** Selects all of a page, but not of the article, and presses the bookmark there. */
-async function clip(device: Device, code: string, path = '/page') {
+/** Selects something on a page, or nothing, and presses the bookmark there. */
+async function clip(device: Device, code: string, path = '/page', from = path === '/article' ? '' : 'body', to = from) {
   const other = await device.context.newPage()
   await other.goto(address + path)
-  if (path !== '/article') await other.evaluate(() => getSelection()!.selectAllChildren(document.body))
+  if (from) await other.evaluate(([from, to]) => getSelection()!.setBaseAndExtent(from!, 0, to!, to!.childNodes.length), await Promise.all([from, to].map(one => other.$(one))))
   const opened = device.context.waitForEvent('page')
   await other.evaluate(code)
   const page = await opened
@@ -168,7 +168,7 @@ ${LONG}
 
 - low
   - slow
-- loud
+- loud, **very**
 
 \`\`\`js
 sing(20)
@@ -197,6 +197,13 @@ From a part of its own
   expect(new URL(whole.url()).pathname).toBe('/note/Clippings/Whales%20a%20guide.md')
   expect(harbor.read('Clippings/Whales a guide.md')).toBe(text + '\n')
   expect(harbor.files().filter(file => file.startsWith('Logs/')).map(file => harbor.read(file))).toEqual([`[Whales: a guide](${address}/article)\n`])
+
+  // A part of a list, and one that begins in the middle of a table.
+  for (const [from, to, want] of [['li + li', 'li + li', '> loud, **very**'], ['th + th', 'td + td', '> |  | Hz |\n> | --- | --- |\n> | Fin | 20 |']]) {
+    const part = await clip(laptop, code, '/article', from, to)
+    await expect(field(part)).toHaveValue(`[Whales: a guide](${address}/article)\n\n${want}`)
+    await part.close()
+  }
   expect(laptop.problems).toEqual([])
 })
 

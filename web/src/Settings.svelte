@@ -2,6 +2,7 @@
 <script lang="ts" module>
   const SECTIONS = ['General', 'Files', 'Trash', 'Agents', 'Passkeys'] as const
   export type Section = typeof SECTIONS[number]
+  export interface Edit { at: number; row: HTMLButtonElement }
 </script>
 
 <script lang="ts">
@@ -14,9 +15,8 @@
   import Passkeys from './Passkeys.svelte'
   import Trash from './Trash.svelte'
 
-  /** At is the part of the section to show first, by its id. If it closes for the history of the open note, that
-   *  begins at a change of that time. */
-  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: (change?: number) => void } = $props()
+  /** At is the part of the section to show first, by its id. */
+  let { app, section, at, onclose }: { app: App; section: Section; at?: string; onclose: (change?: Edit) => void } = $props()
   let dialog: HTMLDialogElement
   let open = $derived(section)
   /** A section with more than one view goes one back, or tells that it is at its first. */

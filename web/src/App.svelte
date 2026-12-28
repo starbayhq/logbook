@@ -20,7 +20,7 @@
   import Rename, { type Named } from './Rename.svelte'
   import Menu, { type Command } from './Menu.svelte'
   import Review from './Review.svelte'
-  import Settings, { type Section } from './Settings.svelte'
+  import Settings, { type Edit, type Section } from './Settings.svelte'
   import SignIn from './SignIn.svelte'
   import Tree from './Tree.svelte'
 
@@ -356,6 +356,7 @@
 
   /** When an agent made the change that led to the history. */
   let since = $state<number>()
+  let change = $state<Edit>()
   app.past = at => {
     since = at
     if (app.page) show('history')
@@ -417,6 +418,12 @@
 
   /** The keys go on in the note, or at a row in the list. */
   function closed(path?: string) {
+    if (change) {
+      const { row } = change
+      change = undefined
+      flushSync()
+      return row.focus()
+    }
     panel = null
     flushSync()
     if (touch) return opener?.focus() // in the note, the keyboard would open
@@ -653,15 +660,18 @@
       {/if}
     </main>
   </div>
-  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) app.past(at) }} />
+  {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={one => { if (one) change = one; else closed() }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
   {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, to) : goTo(to) }} />
   {:else if panel === 'tasks'}
     {#key app.complete}{#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}{/key}
-  {:else if panel === 'history'}
-    {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvck'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {#if panel === 'history' || change}
+    {#await import('./History.svelte') then { default: History }}
+      <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />
+    {/await}
+  {/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

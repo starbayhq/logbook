@@ -378,9 +378,10 @@ same name, and choose everything again. It gets a new key then.
 
 There you also remove an agent, and see when each was last used, to the hour, and the
 last 100 changes that agents made, also from where to where one moved a note. A note that
-one edited opens with its history, at what you had written before. **Bring this version
-back** puts that in the place of all that the note says now. A new note that you do not
-want goes to the trash from its menu.
+one edited opens with its history, at what you had written before. Close the history
+to return to that change in the list. The arrow keys go to the next or previous
+change. **Bring this version back** replaces the note with that version and shows
+it. A new note that you do not want goes to the trash from its menu.
 
 The command line on the server also adds and removes agents. There too, an agent can only
 read unless you say `--write`, and it gets all notes unless you name folders:

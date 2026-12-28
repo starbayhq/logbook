@@ -14,7 +14,7 @@
   import Icon from './Icon.svelte'
 
   /** At is when an agent changed the note, if that is what the owner wants to see. */
-  let { app, at, onclose }: { app: App; at?: number; onclose: () => void } = $props()
+  let { app, at, onclose, onrestore }: { app: App; at?: number; onclose: () => void; onrestore?: () => void } = $props()
   const note = untrack(() => app.page!)
   const work = new Work(untrack(() => app))
   const wide = new MediaQuery('width >= 40em')
@@ -57,7 +57,7 @@
 
   function back(event: Event) {
     event.preventDefault()
-    if (shown && !wide.current) {
+    if (shown && !wide.current && (!onrestore || event.type === 'click')) {
       const row = dialog.querySelector<HTMLElement>(':checked')
       chosen = ''
       void tick().then(() => row?.focus())
@@ -70,7 +70,7 @@
   }
   function bringBack() {
     if (now !== then) return void (work.problem = 'This note changed. Open its history again.')
-    void work.ask(() => app.bringBack(note, shown!.id!), onclose)
+    void work.ask(() => app.bringBack(note, shown!.id!), onrestore ?? onclose)
   }
   const forget = () => work.ask(() => app.forget(note.path, all[1].id!), () => {
     app.say('The earlier versions are deleted.')

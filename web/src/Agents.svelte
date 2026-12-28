@@ -11,8 +11,9 @@
   import { fileName, folder, isTimed } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
+  import type { Edit } from './Settings.svelte'
 
-  let { app, onclose, ontrash }: { app: App; onclose: (change?: number) => void; ontrash: () => void } = $props()
+  let { app, onclose, ontrash }: { app: App; onclose: (change?: Edit) => void; ontrash: () => void } = $props()
   const DID = { wrote: 'Written', edited: 'Edited', added: 'File added', moved: 'Moved', trashed: 'Moved to the trash', restored: 'Taken back from the trash', made: 'Folder made', removed: 'Empty folder removed', 'trashed folder': 'Folder moved to the trash' }
   const every = untrack(() => app.folders())
   let all = $state.raw<Agents | null>(null)
@@ -102,11 +103,17 @@
     else work.problem = 'Your notes are still on their way. Try again in a moment.'
   }
 
-  function visit({ path, did, at }: Change) {
+  function visit({ path, did, at }: Change, row: HTMLButtonElement) {
     if (did === 'added') open(fileAddress(path, ''), '_blank', 'noopener')
-    else if (app.visit(path)) onclose(did === 'edited' && app.page?.path === path ? Date.parse(at) : undefined) // it can be still to come
+    else if (app.visit(path)) onclose(did === 'edited' && app.page?.path === path ? { at: Date.parse(at), row } : undefined) // it can be still to come
     else if (did.startsWith('trashed')) ontrash()
     else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
+  }
+
+  function move(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    const row = event.currentTarget
+    const to = event.key === 'ArrowDown' ? row.nextElementSibling : event.key === 'ArrowUp' ? row.previousElementSibling : null
+    if (to instanceof HTMLButtonElement) { event.preventDefault(); to.focus() }
   }
 </script>
 
@@ -185,7 +192,7 @@
       <h2>What agents changed</h2>
       {#if all.changes.some(one => one.did === 'edited')}<p>Open an edited note to see what differs, and to bring an earlier version back.</p>{/if}
       {#each all.changes as one}
-        <button class="row" title={one.path} onclick={() => visit(one)}>
+        <button class="row" title={one.path} onclick={event => visit(one, event.currentTarget)} onkeydown={move}>
           <span class="title">{title(one.path)}</span>
           <time datetime={one.at} title={fullDate(Date.parse(one.at))}>{shortDate(Date.parse(one.at), new Date())}</time>
           <span class={{ place: true, move: one.from }}>
@@ -199,6 +206,7 @@
 {/if}
 
 <style>
+  .row:focus { background: var(--tint); border-inline-start-color: var(--accent); }
   .place.move { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
   .list h2 { font-size: inherit; margin: 1.25rem 1.25rem 0.375rem; }
   .list h2 + p { padding-block: 0 0.375rem; }

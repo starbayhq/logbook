@@ -250,23 +250,28 @@ export class App {
 
   #share(text = '', files: File[] = []) {
     this.shared = text || files.length ? { text, files } : undefined
+    this.#rememberShare(text, files.length)
+  }
+
+  #rememberShare(text: string, count = 0) {
     try {
       sessionStorage.setItem('logbook.shared', text)
-      sessionStorage.setItem('logbook.files', String(files.length))
+      sessionStorage.setItem('logbook.files', String(count))
     } catch { /* a reload loses it then */ }
   }
 
   async start() {
     const sent = location.pathname === '/share'
-    let shared: ReturnType<typeof received> = { text: '' }
-    if (sent) shared = received()
+    const { id: again, show, receiving } = history.state ?? {} // after a reload
+    let shared: ReturnType<typeof received> = sent ? received() : { text: '' }
+    // The phone may restart this window before its files arrive. On reload Safari sends the form again, Chrome does not.
+    if (sent && (!receiving || shared.text || shared.files)) this.#rememberShare(shared.text, shared.files)
     else try { shared = { text: sessionStorage.getItem('logbook.shared') ?? '', files: Number(sessionStorage.getItem('logbook.files')) } } catch { /* then nothing was kept there */ }
     if (shared.problem) this.say(shared.problem)
     const files = shared.files ? sentFiles() : [], came = shared.text || shared.files
     this.#read(sent || came ? '/log' : location.pathname)
-    const { id: again, show } = history.state ?? {} // after a reload
     if (again && show) this.show = show
-    history.replaceState({ show: this.show, id: null }, '', location.pathname + location.search)
+    history.replaceState({ show: this.show, id: null, receiving: sent && !!came }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
     this.store.onstale = () => { this.stale = true }

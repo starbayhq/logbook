@@ -395,6 +395,13 @@ test('without a connection, and a form with a file or too much text', async ({ h
   const other = await laptop.window('/share#text=' + 'x'.repeat(600_000))
   await expect(other.getByRole('status').filter({ hasText: 'too long' })).toBeVisible()
   await expect(field(other)).toHaveValue('')
+  await laptop.context.addInitScript(() => { // the app starts over while waiting for the file
+    if (location.pathname === '/share') ServiceWorker.prototype.postMessage = () => location.replace('/log')
+  })
+  const interrupted = await send('')
+  await expect(field(interrupted)).toHaveValue('> Hump')
+  await expect(notice(interrupted)).toBeVisible()
+  await expect(interrupted.getByRole('status').filter({ hasText: 'files did not arrive' })).toBeVisible()
   harbor.wire = 'fine'
   await expect.poll(() => harbor.read('assets/' + name), { timeout: 30_000 }).toBe('whale')
 })

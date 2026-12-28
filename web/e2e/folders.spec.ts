@@ -138,6 +138,28 @@ test('dragging a note and a folder', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('a pin to a heading goes to the first place named for that note', async ({ harbor }) => {
+  harbor.write('Pinned.md', '[[Work/Coast#Stop 7]]\n[[Work/Coast#Stop 1]]\n[Home](Home.md#Front%20door)\n')
+  harbor.write('Work/Coast.md', '# Coast\n\n## Stop 1\n\n' + 'On the way.\n\n'.repeat(60) + '## Stop 7\n\nThe pier.\n')
+  harbor.write('Home.md', 'At home.\n')
+  const { laptop, page } = await harbor.signedIn('/note/Home.md')
+  const pin = page.locator('.pin .row').first()
+  const stop = (page: Page) => page.getByRole('heading', { name: 'Stop 7' })
+  await pin.press('Enter')
+  await expect(stop(page)).toBeInViewport()
+  await page.locator('article').press('Control+Home')
+  await expect(page.locator('article')).toHaveJSProperty('scrollTop', 0)
+  await pin.click() // also in the open note
+  await expect(stop(page)).toBeInViewport()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('article')).toHaveText('At home.')
+  await expect(toast(page)).toHaveText('There is no heading called Front door in this note.')
+  const small = await (await harbor.device('phone', phone)).signIn('/')
+  await small.locator('.pin .row').first().tap()
+  await expect(stop(small)).toBeInViewport()
+  expect(laptop.problems).toEqual([])
+})
+
 test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
   const { laptop, page } = await harbor.signedIn('/note/People/Crew.md')

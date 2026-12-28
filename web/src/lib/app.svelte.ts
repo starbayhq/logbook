@@ -114,6 +114,7 @@ export class App {
   rows = $state.raw<Row[] | null>(null)
   /** The notes that the owner has put at the top of the list. They also stay in their place. */
   pinned = $state.raw<Note[]>([])
+  #sections = new Map<string, string>()
   /** The open note was opened at the top, and not in its place. */
   #atPin = $state(false)
   /** The row where the owner is. The arrow keys go on from there. */
@@ -168,7 +169,7 @@ export class App {
   /** Opens the history of the open note, also at the time when an agent changed it. */
   past: (at?: number) => void = () => {}
   /** The heading that a link asked for, the words to show, or where the line of a task starts. The preview goes there. */
-  goal: string | Sight | number = ''
+  goal = $state.raw<string | Sight | number>('')
   /** How far down the preview is, or is to be, and where Back wants the next one. */
   depth: (top?: number) => number = () => 0
   top = 0
@@ -364,7 +365,8 @@ export class App {
     this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent().length + files, files }
     this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.tags = tags(this.scope === 'log' ? entries : all, this.query)
-    this.pinned = pinned(all)
+    this.#sections.clear()
+    this.pinned = pinned(all, this.#sections)
     if (this.#atPin && !this.#moving && !this.pinned.some(note => note.id === this.open)) { // the note is only in its place now
       this.#atPin = false
       this.#unseen = this.scope === 'all'
@@ -571,6 +573,8 @@ export class App {
     }
     this.#atPin = how === 'pin'
     if (!stay && narrow() && this.show === 'list') this.#go('page')
+    const part = how === 'pin' && this.#sections.get(id)
+    if (part) { this.reading = true; this.result = undefined; this.goal = part; this.top = 0 }
     if (how && this.page && !isBlank(this.query)) {
       this.goal = ''
       this.result = { note: this.page, query: this.query }

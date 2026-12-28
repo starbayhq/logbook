@@ -4,7 +4,7 @@ import { isListLine } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { labelOf } from './names.ts'
 import { changeLinks, hasPins, last, lastOf, limited, meant, PINNED, shortest } from './rename.ts'
-import { isBlank, NOTE_LINK } from './text.ts'
+import { decoded, isBlank, NOTE_LINK } from './text.ts'
 
 export const START = '# Pinned\n\nThese notes are at the top of the list, in this order.'
 
@@ -12,27 +12,31 @@ export const START = '# Pinned\n\nThese notes are at the top of the list, in thi
 const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\(<?[^:()#]+\.(?:md|markdown)(?:#[^()]*)?>?\))\s*(.*)/i
 
 /** The lines that pin a note, and which one. */
-function pins(text: string, notes: Note[]): [line: string, note: Note][] {
-  const names = new Map<string, string>()
+function pins(text: string, notes: Note[], sections?: Map<string, string>): [line: string, note: Note][] {
+  const names = new Map<string, [string, string]>()
   let seen = '' // only the first link in a line can pin a note
   changeLinks(text, (target, plain, line) => {
-    if (line !== seen && PIN.test(line) && (!plain || NOTE_LINK.test(target))) names.set(line, meant(target, plain))
+    if (line !== seen && PIN.test(line) && (!plain || NOTE_LINK.test(target))) {
+      const part = target.match(/#.+/)?.[0] ?? ''
+      names.set(line, [meant(target, plain), plain ? decoded(part) : part])
+    }
     seen = line
     return target
   })
-  const called = new Set([...names.values()].map(last))
+  const called = new Set([...names.values()].map(([name]) => last(name)))
   const some = Map.groupBy(notes.filter(note => called.has(lastOf(note))), lastOf) // a link can mean only these
   const lead = limited()
-  return [...names].flatMap(([line, name]): [string, Note][] => {
+  return [...names].flatMap(([line, [name, part]]): [string, Note][] => {
     const note = lead(name, PINNED, some.get(last(name)) ?? [])
+    if (note && sections && !sections.has(note.id)) sections.set(note.id, part)
     return note ? [[line, note]] : []
   })
 }
 
 /** The pinned notes, in the order of their lines. */
-export function pinned(notes: Note[]): Note[] {
+export function pinned(notes: Note[], sections?: Map<string, string>): Note[] {
   const list = notes.find(hasPins)
-  return list ? [...new Set(pins(textOf(list), notes).map(([, note]) => note))] : []
+  return list ? [...new Set(pins(textOf(list), notes, sections).map(([, note]) => note))] : []
 }
 
 /** The text with a line for this note, or without it if there was one. Or why it has to stay as it is. */

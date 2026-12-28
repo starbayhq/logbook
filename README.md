@@ -250,8 +250,9 @@ name or a deletion, **Undo** is there for a moment.
 **Pin to the top** in the same menu keeps a note at the top of the list. It also
 stays in its folder. The pins are in an ordinary note called `Pinned`, outside all
 folders: every line that begins with a link to a note is one. So all your devices have them,
-also without a connection, and you change their order by moving the lines. **Logs**
-shows only the logs among them.
+also without a connection, and you change their order by moving the lines. A link
+such as `[[Work/Coast#Stop 7]]` opens the note at that heading. If you pin the same
+note twice, the first link wins. **Logs** shows only the logs among them.
 
 A folder moves with everything in it, also pictures and hidden files. It never joins
 another one. Links that would lead nowhere or to another note are updated, also those of

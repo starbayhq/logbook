@@ -181,7 +181,8 @@
     app.goal = ''
     if (typeof goal === 'string') {
       const there = heading(page, goal)
-      if (there) go(there)
+      if (there && document.activeElement?.closest('aside')) there.scrollIntoView() // the arrows go on through the pins
+      else if (there) go(there)
       else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
     } else if (typeof goal === 'number') {
       const box = page.querySelector<HTMLElement>(`[data-at="${goal}"]`)
@@ -199,6 +200,7 @@
 
   /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
   export function arrive() { if (app.goal !== '' && note.id === shown.id) jump() }
+  $effect(() => { if (typeof app.goal === 'string') arrive() })
 
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {

@@ -920,7 +920,10 @@ test('a key that is held goes through a long list', async ({ harbor }) => {
   await page.evaluate(() => { for (let i = 0; i < 150; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true })) })
   await page.keyboard.press('Alt+ArrowDown')
   await expect(field(page)).toHaveValue(/^entry \d+$/)
-  await expect(path(page)).toHaveText(`Logs/${(await field(page).inputValue()).slice(6)}.md`)
+  const entry = await field(page).inputValue()
+  await expect(path(page)).toHaveText(`Logs/${entry.slice(6)}.md`)
+  await page.reload()
+  await expect(field(page)).toHaveValue(entry)
   expect(laptop.problems).toEqual([])
 })
 

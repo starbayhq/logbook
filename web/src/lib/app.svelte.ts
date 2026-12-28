@@ -276,7 +276,7 @@ export class App {
     document.addEventListener('visibilitychange', () => remember('opening', '')) // a page that can say this did not stop
     const fresh = sent || came || stuck || location.pathname === '/log/new'
     try {
-      const last = await this.store.start(new URLSearchParams(location.search).get('open'))
+      const last = await this.store.start(new URLSearchParams(location.search).get('open') ?? recalled('open'))
       const [left, at] = recalled('place')?.split(' ') ?? []
       if (Number(at) && (this.#linked === undefined || left === again)) this.#places.set(left, { at: Number(at) }) // a link leads to the start
       this.complete = Boolean(this.store.server.etag)
@@ -545,7 +545,7 @@ export class App {
       this.#share()
       this.say('What was shared was not saved.', 'Save it', () => { this.setScope('log'); this.create(); this.#share(text, files); this.type(text) })
     }
-    void this.store.setOpen(id)
+    remember('open', id ?? '') // a reload can come before the database has written which note is open
     this.#mark()
     this.#unseen = this.scope === 'all' && !atPin
     if (this.rows) this.#refresh()
@@ -1541,6 +1541,7 @@ export class App {
     await this.store.erase()
     this.#share('')
     localStorage.removeItem('logbook.folders')
+    localStorage.removeItem('logbook.open')
     location.replace('/')
   }
 

@@ -137,7 +137,7 @@ export class Store {
     for (const key of left()) await this.#takeOver(key).catch(error => console.error('Logbook could not read what a window left', error))
     const { server, note } = await this.#db.run('readonly', async (notes, device) => {
       const server = await ask<Server | undefined>(device.get('server'))
-      const id = asked ?? await ask<string | undefined>(device.get('open'))
+      const id = asked ?? await ask<string | undefined>(device.get('open')) // where earlier versions kept it
       return { server, note: id ? await ask<Note | undefined>(notes.get(id)) : undefined }
     })
     if (server) this.server = server
@@ -437,11 +437,6 @@ export class Store {
   assets = (): Promise<Asset[] | undefined> => this.#db.run('readonly', async (_, device) => ask<Asset[] | undefined>(device.get('assets')))
   async setAssets(all: Asset[]): Promise<void> {
     await this.#db.run('readwrite', async (_, device) => { device.put(all, 'assets') })
-  }
-
-  /** The note to show at the next start. */
-  async setOpen(id: string | null): Promise<void> {
-    await this.#db.run('readwrite', async (_, device) => { id ? device.put(id, 'open') : device.delete('open') }).catch(() => {})
   }
 
   /** A move whose links are still to be updated. The app can be closed before that is done. */

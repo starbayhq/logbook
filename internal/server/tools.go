@@ -243,7 +243,7 @@ func (d *desk) instructions() string {
 	}
 	text += " Search first, then read what you need."
 	if !d.agent.ReadOnly {
-		text += " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions and link [[related notes]]."
+		text += " Update existing notes. Keep one subject per note and the owner's wording unless asked to change it. Date decisions. Put the choice and the reason beside the owner's words for the subject. Link [[related notes]]."
 	}
 	if !d.anew { // it would keep a day that is over, and words that the owner has changed since
 		return text

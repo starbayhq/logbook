@@ -336,8 +336,9 @@ to `/mcp` with a key of their own.
 Several agents can share a memory. What one of them writes down, the next one finds,
 if both may use the folder. Logbook asks every agent that can write to search first,
 to go on in the note that has the subject already, to put a date on decisions and to
-link related notes. Two agents can change one note at the same time. If one of them
-wants to replace or delete it and has an older version, Logbook says no.
+link related notes. Each decision should keep your words for the subject together with
+what was decided and why. Two agents can change one note at the same time. If one of
+them wants to replace or delete it and has an older version, Logbook says no.
 
 One note can tell all agents what they should know: who you are, where things are and where
 new ones go. Under **Settings > Agents**, **Write this note** begins it, and from then on

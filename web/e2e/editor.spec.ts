@@ -610,6 +610,9 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
     await tap('Code', '````\n' + text + '\n````')
     await tap('Code', text)
   }
+  await field(page).fill('````\n```sh\none\n```\n````')
+  for (const key of ['ArrowUp', 'Shift+ArrowUp', 'Shift+ArrowUp', 'Shift+Home']) await page.keyboard.press(key)
+  await tap('Code', '````\n```sh\none\n```\n````') // all of it is inside
   await field(page).fill('# \n  three')
   await page.keyboard.press('ArrowUp')
   await tap('Task', '- [ ] \n  three')

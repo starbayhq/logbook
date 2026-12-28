@@ -302,6 +302,7 @@
   export function code() {
     const [from, to] = whole(), lines = field.value.slice(from, to), [, own, inside = ''] = /^(`{3,})[^`\n]*\n([^]*\n)?\1$/.exec(lines) ?? []
     if (!lines.includes('\n')) return mark('`')
+    if (inCode(from)) return // more marks would end the block around it
     let fence = '```'
     while (lines.includes(fence)) fence += '`' // there can be a block inside
     const insert = own && !inside.includes(own) ? inside.slice(0, -1) : `${fence}\n${lines}\n${fence}`

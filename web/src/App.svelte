@@ -6,7 +6,7 @@
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
-  import { inLink, letters } from './lib/names.ts'
+  import { inLink, labelOf, letters } from './lib/names.ts'
   import { PINNED, shortest } from './lib/rename.ts'
   import { pattern } from './lib/search.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
@@ -155,6 +155,7 @@
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
   const WRITING = 't=biav<>'
+  const linkCommand = (note?: Note) => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
   /** What is above the keyboard. A narrow phone shows the first six or seven. */
   const TOOLS: [name: string, icon: ComponentProps<typeof Icon>['name'], run: () => void][] = [
@@ -183,6 +184,7 @@
     { key: 'u', name: pinName(app.page), run: () => pin(about) },
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'c', name: 'Make a copy', run: () => { if (app.page) name({ path: app.page.path, note: app.page, copy: true }) } },
+    ...app.page ? [linkCommand()] : [],
     { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
@@ -290,17 +292,20 @@
     show('headings')
   }
 
-  /** For another note, or for an agent, which then reads only this part. It has the whole path, as a pin does. */
-  async function copyLink(heading: Heading) {
-    const to = shortest(app.page!.path, PINNED, app.store.all())
+  /** The whole path, as for a pin, since the link can go in any note. */
+  async function copyLink(page: Note | undefined, heading?: Heading) {
+    const note = page && app.store.note(page.id)
+    if (!note || note.trashed !== undefined) return app.say('This note is no longer on this device.')
+    const to = shortest(note.path, PINNED, app.store.all())
     if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
     const said = ({ name }: Heading) => letters(inLink(name))
-    if (headings.all.find(one => said(one) === said(heading)) !== heading) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
-    const link = `[[${to}#${inLink(heading.name)}]]`
+    if (heading && headings.all.find(one => said(one) === said(heading)) !== heading) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
+    const label = !heading && labelOf(note)
+    const link = `[[${to}${heading ? '#' + inLink(heading.name) : label ? '|' + label : ''}]]`
     try {
       await navigator.clipboard.writeText(link)
       app.say(`Copied ${link}`)
-    } catch { app.say('This browser does not let Logbook copy.') } // as at an address without https
+    } catch { app.say('This browser does not let Logbook copy.') }
   }
 
   /** In a narrow window the list can be in front of the page. */
@@ -359,7 +364,7 @@
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
-    if (note) return [change, { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { if (app.visit(note.path) && app.page?.id === note.id) app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
+    if (note) return [change, linkCommand(note), { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { if (app.visit(note.path) && app.page?.id === note.id) app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
@@ -647,13 +652,13 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={at => { closed(); if (at) app.past(at) }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
-  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) (copy ? copyLink : goTo)(to) }} />
+  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, to) : goTo(to) }} />
   {:else if panel === 'tasks'}
     {#key app.complete}{#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}{/key}
   {:else if panel === 'history'}
     {#await import('./History.svelte') then { default: History }}<History {app} at={since} onclose={() => closed()} />{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvc'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- The buttons above the keyboard have the rest. --><Menu commands={touch ? commands.filter(one => 'nfolpdmgr,euhxyvck'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
 {/if}
 
 {#if panel !== 'tasks'}{@render message()}{/if}

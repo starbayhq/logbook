@@ -535,6 +535,29 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
+test('a phone copies a link from a log or its row, also without headings', async ({ harbor }) => {
+  harbor.write('Logs/2026-12-28-004953.md', 'Shopping\n\nBread\n')
+  harbor.write('Logs/Plan.md', 'Harbor\n')
+  harbor.write('Logs/Pier#2.md', 'West\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  const copy = page.getByRole('button', { name: 'Copy a link to this note' })
+  await page.getByRole('button', { name: /the list/ }).tap()
+  await page.locator('.row', { hasText: 'Shopping' }).tap()
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await copy.tap()
+  await expect(page).toHaveTitle('[[Logs/2026-12-28-004953|Shopping]]')
+  await page.getByRole('button', { name: /the list/ }).tap()
+  await page.getByRole('button', { name: 'Actions for Plan' }).tap()
+  await copy.tap()
+  await expect(page).toHaveTitle('[[Logs/Plan]]')
+  await expect(page.locator('.row[aria-current]')).toContainText('Shopping')
+  await page.getByRole('button', { name: 'Actions for Pier#2' }).tap()
+  await copy.tap()
+  await expect(page.locator('.toast')).toContainText('No link can lead')
+})
+
 test('a phone: list, page and Back', async ({ harbor }) => {
   writeSample(harbor.notes)
   const device = await harbor.device('phone', phone)
@@ -867,6 +890,8 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect.poll(() => below(page.locator('article h2').nth(1))).toBeCloseTo(16, -1)
   await expect(page.locator('article h2').nth(1)).toBeFocused() // Tab goes on from there
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.title = text } })
+  await command(page, 'k')
+  await expect(page).toHaveTitle('[[Long]]')
   await command(page, 'h')
   await page.keyboard.press('Control+c')
   await expect(page).toHaveTitle('[[Long#1. The old pier]]')

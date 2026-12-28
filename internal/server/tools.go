@@ -673,6 +673,9 @@ func (d *desk) search(in struct {
 
 var wholeLink = regexp.MustCompile(`\[\[[^\[\]]+\]\]|\[[^\[\]]*\]\([^()]*\)`)
 
+// besideLinks is what else a line has that only leads somewhere, as "Related:" does.
+var besideLinks = regexp.MustCompile(`(?i)^[\s\d.>*+,;|-]*(?:(?:related|see|also|links?|sources?|back)\b.{0,12})?$`)
+
 // excerpt shows the lines with the most of the words, in their order. With
 // room to spare it can show what comes right after each match too. Without
 // words it shows how a note begins, and its end, where the latest often is.
@@ -724,7 +727,7 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 		} else if strings.TrimSpace(line) == "" {
 			continue
 		} else if !beside && strings.Contains(line, "[") {
-			if rest := wholeLink.ReplaceAllString(line, ""); len(rest) < min(16, len(line)) { // "Related:" and links say little
+			if rest := wholeLink.ReplaceAllString(line, ""); rest != line && besideLinks.MatchString(rest) {
 				if len(links) < most {
 					links = append(links, one)
 				}

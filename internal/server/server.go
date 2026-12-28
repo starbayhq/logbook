@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +25,9 @@ import (
 
 	"github.com/starbayhq/logbook/internal/vault"
 )
+
+// Version is the tag or the commit that this was built from. Go writes that into the program.
+var Version = func() string { info, _ := debug.ReadBuildInfo(); return info.Main.Version }()
 
 const (
 	// maxBody leaves room for a note of the largest size, escaped as JSON.

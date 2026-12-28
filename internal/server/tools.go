@@ -29,7 +29,7 @@ import (
 // because that costs a model the least. A mistake is answered with what to do
 // instead.
 
-var about = map[string]string{"name": "logbook", "title": "Logbook", "version": "0.1"}
+var about = map[string]string{"name": "logbook", "title": "Logbook", "version": Version}
 
 type tool struct {
 	Name        string          `json:"name"`

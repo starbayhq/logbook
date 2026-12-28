@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -96,19 +95,13 @@ func run(args []string) error {
 	case "agent":
 		return agent(args[1:], flags, stateDir)
 	case "version", "--version":
-		fmt.Println("logbook", version())
+		fmt.Println("logbook", server.Version)
 		return nil
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 		return nil
 	}
 	return fmt.Errorf("there is no command %q. Try logbook help", args[0])
-}
-
-// version is the tag or the commit it was built from. Go writes that into the program.
-func version() string {
-	info, _ := debug.ReadBuildInfo()
-	return info.Main.Version
 }
 
 func agent(args []string, flags *flag.FlagSet, stateDir *string) error {
@@ -242,7 +235,7 @@ func serve(vaultDir, stateDir, listen, logs string) error {
 	if at, ok := listener.Addr().(*net.TCPAddr); ok && !at.IP.IsLoopback() {
 		log.Warn("other machines can reach this address, and nothing encrypts what they send. See docs/server.md")
 	}
-	log.Info("Logbook is ready", "address", "http://"+listener.Addr().String(), "version", version())
+	log.Info("Logbook is ready", "address", "http://"+listener.Addr().String(), "version", server.Version)
 	go func() {
 		for ; ; time.Sleep(24 * time.Hour) {
 			if err := notes.Sweep(time.Now()); err != nil {

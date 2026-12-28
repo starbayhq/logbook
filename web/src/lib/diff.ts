@@ -316,6 +316,21 @@ export function merged(old: string, mine: string, theirs: string): string | null
   const [own, more] = [[a, b], [b, a]].map(([some, others]) => [...some].flatMap(([key, one]) => others.has(key) ? [] : [one]))
   const gone = [...a].flatMap(([key, one]) => b.has(key) ? lines.slice(one.from, one.to) : [])
   if (share([...own, ...more].flatMap(one => one.lines), gone)) return null
+  // One side adds a whole day and the other writes in the day before it. Even equal tasks are
+  // different if the name of that day, and each name above it, occurs only once in its section.
+  for (const [added, edits, text] of [[a, b, one], [b, a, two]] as const) {
+    if (added.size !== 1) continue
+    const [part] = added.values(), { from, to, low } = part
+    if (from !== to || low === from) continue
+    const deep = depths(text).map(apart), level = apart(begins(part.deep))
+    const day = deep.findLastIndex((d, i) => i < from && d <= level)
+    if (deep[day] !== level || begins(deep.slice(from + part.lines.length)) > level ||
+      [...edits.values()].some(edit => edit.from <= day || edit.to > from || edit.deep.some(d => apart(d) <= level))) continue
+    const heads = above(deep, i => i + 1), names = text.map((line, i) => heads[i] + '\n' + called(line)), at = places(names)
+    let i = day
+    while (i >= 0 && at.get(names[i]) === i) i = heads[i] - 1
+    if (i < 0) part.low = from
+  }
   if (own.some(one => more.some(other => one.low < other.high && other.low < one.high))) return null
   for (const one of [...new Set([...a.values(), ...b.values()])].sort((one, other) => one.from - other.from || one.to - other.to)) {
     const last = all.at(-1)
@@ -372,10 +387,11 @@ export function merged(old: string, mine: string, theirs: string): string | null
     return { text, names: text.map(called), where }
   }
   const both = write(all), [before, left, right] = [[], a.values(), b.values()].map(write), spots = [before, left, right].map(({ names }) => places(names))
-  /** What a line is below in one of the texts. What is new there does not count, unless it was somewhere else before. */
+  /** Ignore a new group above the line, unless it was elsewhere before or stands beside a name like Ada: and starts another list. */
   const below = ({ names, where }: typeof both, at: number) => {
-    for (let up = where.get(at)![0]; up >= lines.length; up = where.get(up)![0]) if (was(names[where.get(up)![2]])) return up
-    return where.get(at)![3]
+    const [head, , , old] = where.get(at)!
+    for (let up = head; up >= lines.length; up = where.get(up)![0]) if (lines[old]?.trimEnd().endsWith(':') && where.get(up)![0] === where.get(old)?.[0] || was(names[where.get(up)![2]])) return up
+    return old
   }
   for (const [side, parts, other, others, said] of [[left, a, right, more, spots[2]], [right, b, left, own, spots[1]]] as const) {
     let could: ReturnType<typeof reworded> | undefined

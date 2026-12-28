@@ -62,6 +62,7 @@ test('what is chosen', () => {
 })
 
 test('two changes of one text', () => {
+  const tu = '## Tu\n- [ ] a', tick = '## Tu\n- [x] a', we = '\n## We\n- [ ] a', end = '\n## Fr\n- b'
   for (const [old, mine, theirs, both] of [
     ['a\nb\nc', 'A\nb\nc', 'a\nb\nC', 'A\nb\nC'], ['a\nb', 'A\nb', 'a\nB', 'A\nB'], ['a\nb\nc', 'a\nc', 'x\na\nb\nc', 'x\na\nc'],
     ['a\nb', 'A\nb', 'A\nb\nc', 'A\nb\nc'], // one of them is the same
@@ -90,6 +91,18 @@ test('two changes of one text', () => {
     ['## A\n### T\n#### U\n- [ ] a\n## B\n### T\n#### U\n- [ ] a', '## A\n### T\n#### U\n- [x] a\n## B\n### T\n#### U\n- [ ] a', '## 1. B\n### T\n#### U\n- [ ] a\n## 2. A\n### T\n#### U\n- [ ] a', null],
     ['## A\n- [ ] Pay 30\n## B\n- [ ] Pay 20', '## A\n- [x] Pay 30\n## B\n- [ ] Pay 20', '### A\n- [ ] Pay 40\n### B\n- [ ] Pay 30', null],
     ['# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [x] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a\n- theirs', '# A\n## T\n- [x] a\n# B\n## T\n- [x] a\n- theirs'], // each day has the same titles
+    // A whole new day with the same tasks. The month tells which Tuesday it is, unless that too is there twice.
+    [tu, tick, tu + we, tick + we], ['Tu:\n- a', 'Tu:', 'Tu:\n- a\nWe:\n- a', 'Tu:\nWe:\n- a'],
+    ...['# May', '# June'].map(month => {
+      const old = `# May\n## Tu\n### T\n- a\n${month}\n## Tu\n### T\n- a`, mine = old + '\n- mine', add = '\n## We\n### T\n- a'
+      return [old, mine, old + add, month === '# May' ? null : mine + add] as const
+    }),
+    // No day of its own, a list split in two, or a change of the names as well.
+    ['- [ ] a', '- [x] a', '- [ ] a' + we, null], [tu + '\n- b', tick + '\n- b', tu + we + '\n- b', null],
+    [tu, '- [x] a', tu + we, null], [tu, tick + end, tu + we, null], [tu + end, tick + '\n## Fr\n- c', tu + we + end, null],
+    [tu + end, tick + end, tu + we, null], [tu + end, tick + end, tu + we + '\n## Fr\n- c', null],
+    ['A:\n- a\nB:\n- a\nC:\n- a', 'A:\n- a\nB:\n- a\nC:\n- a\n  mine', 'A:\n- a\nC:\n- a\nD:\n- a', null],
+    ['A:\n  - a\n  - a', 'A:\n  - b\n  - a', 'A:\n- B\n  - a\n  - a', 'A:\n- B\n  - b\n  - a'],
     // An agent numbers the names and sorts them, or moves the days, and one task says now what the other one said. Nothing gets to the other person.
     ...['', '### T\n'].flatMap(t => ['- [x] a\n', '', '- [ ] a\n- mine\n'].map(mine => {
       const both = (a: string, b: string, one = '- [ ] a\n') => `## ${a}\n${t}Today:\n${one}## ${b}\n${t}Tomorrow:\n- [ ] a`

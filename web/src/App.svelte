@@ -435,6 +435,8 @@
       editor!.selectSection(part, next)
     } else editor?.focus(editor.placeOf(part) + part.textContent.length)
     part.scrollIntoView()
+    // A heading can be taller than the space above the keyboard. Its last line has the caret.
+    if (!whole && part.getBoundingClientRect().bottom > part.closest('.scroll')!.getBoundingClientRect().bottom) part.scrollIntoView({ block: 'end' })
   }
 
   /** When an agent made the change that led to the history. */

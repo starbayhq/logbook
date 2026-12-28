@@ -636,7 +636,7 @@
 
   .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); border: 1px solid transparent;
     background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
-  .names small { flex: 0 1 auto; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); }
+  .names small { flex: none; max-width: 45%; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); } /* the name gives way first */
 
   @container (width < 40em) { textarea, .paint { padding-top: 0.75rem; } }
   /* The copy has the colors, and its lines can go on on the next page. */

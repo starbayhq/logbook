@@ -277,13 +277,13 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
   return (at, to) => {
     if (had[at] === has[to]) return []
     const line = words(old[at]), [fresh, lost] = [come.get(had[at]), gone.get(has[to])].map(some => (some ?? []).slice(0, 100))
-    /** Half of its words are in there. If something had to make room for it, the first or the last one is enough, or that both are one word, as days. */
+    /** Half of its words are in there. If something had to make room for it, the first, the last or a longer one is enough, or that both are one word, as days. */
     const like = (text: string) => {
       const now = words(text), known = new Set(now)
-      return line.filter(word => known.has(word)).length >= line.length / 2 || lost.length > 0 && (line[0] === now[0] || line.at(-1) === now.at(-1) || line.length < 2 && now.length < 2)
+      return line.filter(word => known.has(word)).length >= line.length / 2 || lost.length > 0 && (line[0] === now[0] || line.at(-1) === now.at(-1) || line.some(word => word.length > 3 && known.has(word)) || line.length < 2 && now.length < 2)
     }
     // What only went on to the next day did not make room.
-    return lost.some(i => !names[1].has(said[0][i]) && like(old[i])) ? fresh.length ? fresh : [to] : fresh.filter(i => like(next[i]))
+    return lost.some(i => times.get(said[0][i])! < 0 && like(old[i])) ? fresh.length ? fresh : [to] : fresh.filter(i => like(next[i]))
   }
 }
 

@@ -101,10 +101,10 @@ test('two changes of one text', () => {
         return [both(one, two, day, 'Thursday'), both(one, two, day, 'Thursday', 'x'), both(first, second, a, b), a === day ? both(first, second, a, b, 'x') : null] as const
       }))),
     // Or her visit is off and Bob gets that time, or a label above the list changes sides. But a task can also just move, and others come, go or move on.
-    ...[['Monday at noon visit', 'Buy rope'], ['Away', 'Thursday at noon visit'], ['', 'Thursday at noon visit'], ['Away', 'Buy rope', 'x']].map(([now, gone, fine]) => {
-      const both = (one: string, two: string, a = ' ', b = ' ') => `## A\n${one && `- [${a}] ${one}\n`}## B\n- [${b}] ${two}`
+    ...[['Monday at noon visit', 'Buy rope'], ['Monday morning tour', 'Thursday morning tour'], ['Away', 'Thursday at noon visit'], ['', 'Thursday at noon visit'], ['Away', 'Buy rope', 'x']].flatMap(([now, gone, fine]) => ['', `\n## C\n- [ ] ${gone}`].map(c => {
+      const both = (one: string, two: string, a = ' ', b = ' ') => `## A\n${one && `- [${a}] ${one}\n`}## B\n- [${b}] ${two}${c}`
       return [both('Friday morning visit', gone), both('Friday morning visit', gone, 'x'), both(now, 'Friday morning visit'), fine ? both(now, 'Friday morning visit', ' ', fine) : null] as const
-    }),
+    })),
     ['## A\nDue:\n- [ ] Pay 5\n## B\n- [ ] Pay 6', '## A\nDue:\n- [x] Pay 5\n## B\n- [ ] Pay 6', '## A\n- [ ] Pay 7\n## B\nDue:\n- [ ] Pay 5', null],
     ['## A\n- [ ] Read chapter 4\n## B\n- [ ] Pay 5', '## A\n- [x] Read chapter 4\n## B\n- [ ] Pay 5', '## A\n- [ ] Send invoice 20\n## B\n- [ ] Read chapter 4', '## A\n- [ ] Send invoice 20\n## B\n- [x] Read chapter 4'],
     ['## Mo\n- [ ] Call Jo at ten\n## Tu\n- b', '## Mo\n- [x] Call Jo at ten\n## Tu\n- b', '## Mo\n- [ ] Call Ben\n## Tu\n- b\n- [ ] Call Jo at ten', '## Mo\n- [ ] Call Ben\n## Tu\n- b\n- [x] Call Jo at ten'],

@@ -68,10 +68,12 @@ type Server struct {
 	free      func() float64       // bytes on the disk
 	turns     map[string]chan bool // by the hash of the agent's key, one for each call at work
 
-	moves   sync.Mutex // held while a folder moves, until the limits of agents have followed
-	links   sync.Mutex // held while an agent moves something, until the links have followed
-	waiting waiting
-	zone    atomic.Pointer[time.Location] // where the owner is, as their device last said
+	saving   sync.Mutex
+	nextSave map[string]string // one turn per signed-in device
+	moves    sync.Mutex        // held while a folder moves, until the limits of agents have followed
+	links    sync.Mutex        // held while an agent moves something, until the links have followed
+	waiting  waiting
+	zone     atomic.Pointer[time.Location] // where the owner is, as their device last said
 }
 
 // ticket is for one export by a session, until it ends.
@@ -91,7 +93,7 @@ func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
 		log.Error("the state folder could not be read or written")
 	}
 	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{},
-		spent: map[string]spent{}, free: v.Free, turns: map[string]chan bool{}}
+		spent: map[string]spent{}, free: v.Free, turns: map[string]chan bool{}, nextSave: map[string]string{}}
 }
 
 func (s *Server) handler(web fs.FS) (http.Handler, error) {
@@ -108,7 +110,7 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("GET /api/notes", s.owner(s.list))
 	mux.HandleFunc("GET /api/wait", s.owner(s.wait))
 	mux.HandleFunc("POST /api/read", post(s, s.read))
-	mux.HandleFunc("POST /api/save", post(s, s.save))
+	mux.HandleFunc("POST /api/save", s.owner(s.save))
 	mux.HandleFunc("POST /api/history", post(s, s.history))
 	mux.HandleFunc("POST /api/history/forget", post(s, s.forget))
 	mux.HandleFunc("POST /api/trash", post(s, s.trash))
@@ -399,6 +401,9 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	setCookie(w, r, secret(r), sessionLife) // so that it never gets too old, and comes back if it was lost
+	s.saving.Lock()
+	w.Header().Set("X-Logbook-Save", s.saveTurn(pass(secret(r))))
+	s.saving.Unlock()
 	tag := now.tag(id)
 	w.Header().Set("ETag", tag)
 	if has(r, tag) {
@@ -444,11 +449,49 @@ func (s *Server) sign(note *vault.Content) {
 	note.Agent = s.vault.WrittenBy(note.Path, note.Hash).Agent
 }
 
-func (s *Server) save(body struct {
-	Path, Base, Text string
-	Links            bool
-}) (vault.Note, error) {
-	return s.vault.SaveBy(vault.Writer{Owner: true, Links: body.Links}, body.Path, body.Base, body.Text)
+// With saving held. A restart or a forgotten turn makes the device ask again.
+func (s *Server) saveTurn(device string) string {
+	if turn := s.nextSave[device]; turn != "" {
+		return turn
+	}
+	if len(s.nextSave) >= 1024 {
+		clear(s.nextSave)
+	}
+	s.nextSave[device] = rand.Text()
+	return s.nextSave[device]
+}
+
+// A small save can arrive after its window closes. Another window may have
+// already saved an undo. The text then has the same hash, so even a save that
+// changes nothing must end the previous window's turn.
+func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
+	var body struct {
+		Path, Base, Text string
+		Links            bool
+		Turn             *string // absent in older apps
+	}
+	if !s.receive(w, r, &body) {
+		return
+	}
+	device := pass(secret(r))
+	s.saving.Lock()
+	if turn := s.saveTurn(device); body.Turn != nil && *body.Turn != turn {
+		s.saving.Unlock()
+		w.Header().Set("X-Logbook-Save", turn)
+		fail(w, http.StatusPreconditionFailed, "turn")
+		return
+	}
+	note, err := s.vault.SaveBy(vault.Writer{Owner: true, Links: body.Links}, body.Path, body.Base, body.Text)
+	if err == nil {
+		s.nextSave[device] = rand.Text()
+		w.Header().Set("X-Logbook-Save", s.nextSave[device])
+	}
+	s.saving.Unlock()
+	if err != nil {
+		s.problem(w, r, err)
+		return
+	}
+	send(w, r, http.StatusOK, note)
 }
 
 // history answers with the versions of a note, or with the text of the one with this ID. With a base,

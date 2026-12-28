@@ -172,6 +172,42 @@ func TestAKeyCanBeTypedByHand(t *testing.T) {
 	}
 }
 
+func TestALateSaveCannotUndoAnUndo(t *testing.T) {
+	f := start(t, map[string]string{"Log.md": "original\n"})
+	f.signIn()
+	_, list, h := f.do("GET", "/api/notes", nil)
+	base := list["notes"].([]any)[0].(map[string]any)["hash"]
+	const header = "X-Logbook-Save"
+	first := h.Get(header)
+	save := func(turn, text string, want int) string {
+		t.Helper()
+		status, _, h := f.do("POST", "/api/save", m{"path": "Log.md", "base": base, "text": text, "turn": turn})
+		if status != want {
+			t.Fatalf("save got %d, want %d", status, want)
+		}
+		return h.Get(header)
+	}
+	// The second window saved the original words. The base is still the same.
+	next := save(first, "original\n", 200)
+	if got := save(first, "a late edit\n", 412); first == "" || next == first || got != next {
+		t.Fatal("the late save did not get the next turn")
+	}
+	if status, _, h := f.do("GET", "/api/notes", nil, "If-None-Match", h.Get("ETag")); status != 304 || h.Get(header) != next {
+		t.Fatal("the list changed or did not give the next turn")
+	}
+	if got := save("", "a cold window\n", 412); got != next {
+		t.Fatal("a window without a turn must ask again")
+	}
+	// A different device can save without taking this one's turn.
+	device := f.secret
+	f.signIn()
+	other := save(next, "another device\n", 412)
+	save(other, "original\n", 200)
+	f.secret = device
+	last := save(next, "a new edit\n", 200)
+	save(last, "an old base\n", 409) // the note still has to match, too
+}
+
 func TestAWholeRoundTrip(t *testing.T) {
 	f := start(t, map[string]string{"Projects/Harbor.md": "# Harbor\r\n"})
 	f.signIn()

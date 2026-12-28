@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
+import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { ARTICLE, received } from './clip.ts'
 import { merged } from './diff.ts'
@@ -445,17 +445,25 @@ export class App {
     }
   }
 
-  /** The note in the address, or the latest one. The one with the pins changes with every pin, and says nothing new. */
+  /** The latest note. The one with the pins changes with every pin, and says nothing new. */
   #first(): Note | undefined {
     const all = this.#all().filter(note => this.#inScope(note)).sort((a, b) => b.modified - a.modified)
-    return all.find(note => note.path === this.#linked) ?? all.find(note => !hasPins(note)) ?? all[0]
+    return all.find(note => !hasPins(note)) ?? all[0]
   }
 
-  /** Shows that note, unless it is still to come. It may be in a closed folder. */
+  /** Shows the note in the address, or the latest one, unless it is still to come. */
   #showFirst() {
-    const first = this.#first()
+    const asked = this.#linked, there = asked && this.#all().find(note => note.path === asked)
+    const moved = asked && !there && (this.linked(asked, '') ?? this.linked(last(asked), '')), first = there || moved || this.#first()
     if (first && this.store.missing.has(first.path)) return
     this.#linked = undefined
+    if (asked && !there) {
+      if (!moved) this.goal = ''
+      void files().catch(() => []).then(all => {
+        if (all.some(file => file.path === asked)) location.assign(fileAddress(asked, ''))
+        else this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`)
+      })
+    }
     if (first) this.#begin(first.id)
   }
 

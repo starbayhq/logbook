@@ -660,12 +660,23 @@ test('there is always a note to show', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn('/note/Projects/Crew.md') // a link, before this device had any note
   const open = page.locator('main > header .path')
   await expect(open).toHaveText('Projects/Crew.md')
+  await page.goto('/note/Garden/Crew.md') // from before it was moved
+  await expect(page.locator('.toast')).toHaveText('There is no note at Garden/Crew.md. This one has the same name.')
+  await expect(open).toHaveText('Projects/Crew.md')
   await row(page, 'Projects').click() // closes the folder
   await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
   await command(page, 'd')
   await expect(page.getByText('Moved to trash')).toBeVisible()
   await expect(open).toHaveText(/^Logs\//) // the latest one
   await expect(field(page)).not.toHaveValue('')
+  await page.goto('/note/Projects/Crew.md#Names')
+  await expect(page.locator('.toast')).toHaveText('There is no note at Projects/Crew.md.')
+  await expect(open).toHaveText(/^Logs\//)
+  harbor.write('Projects/Dues.csv', 'Köln,3\n')
+  const download = page.waitForEvent('download')
+  await page.goto('/note/Projects/Dues.csv')
+  expect((await download).suggestedFilename()).toBe('Dues.csv')
+  await expect(open).toHaveText(/^Logs\//)
   expect(laptop.problems).toEqual([])
 })
 

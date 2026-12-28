@@ -498,7 +498,8 @@ with larger files, and where a program does not pass a PDF on to its agent, such
 With **Read and change**, agents also write, edit, move, delete and restore notes, and
 make and move folders. Links to what they move are updated in all notes that the agent may
 change. When an agent writes, edits or moves a note, it gets a link that opens it for you,
-also for a log. One that may change `Pinned` can pin a note for you.
+also for a log. After you move the note to another folder, the old link finds it by its
+name. An agent that may change `Pinned` can pin a note for you.
 
 What an agent replaces stays in the [history](#in-a-note), and what it deletes in the
 trash. To replace or delete a note, it has to give its version, which it gets by reading

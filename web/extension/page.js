@@ -49,12 +49,7 @@ function send(page, share, target) {
   form.action = share
   form.target = target
   form.acceptCharset = 'utf-8'
-  for (const [name, value] of Object.entries(page)) {
-    const field = document.createElement('textarea')
-    field.name = name
-    field.value = value
-    form.append(field)
-  }
+  for (const [name, value] of Object.entries(page)) form.append(Object.assign(document.createElement('textarea'), { name, value }))
   // Some sites let no form out. What was selected never goes into an address.
   document.addEventListener('securitypolicyviolation', event => {
     if (event.effectiveDirective === 'form-action') open(share + '#' + new URLSearchParams({ title: page.title, url: page.url }), '_blank', 'noopener')

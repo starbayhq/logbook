@@ -474,14 +474,24 @@ export class App {
   async #bring() {
     this.#brought = performance.now()
     await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
-    // A second window can then use what the first has just kept.
-    await navigator.locks.request('logbook.preload', () => this.#bringFiles())
+    // Take turns, but let another window carry on if Chrome freezes this one.
+    const stop = new AbortController(), { signal } = stop
+    const frozen = new Promise<void>(resolve => {
+      document.addEventListener('freeze', () => {
+        this.#brought = -Infinity // try again when this window wakes
+        resolve()
+        stop.abort()
+      }, { signal })
+    })
+    try {
+      await navigator.locks.request('logbook.preload', { signal }, () => Promise.race([frozen, this.#bringFiles(signal)]))
+    } finally { stop.abort() }
   }
 
-  async #bringFiles() {
+  async #bringFiles(signal: AbortSignal) {
     const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
-    const metered = () => connection?.saveData || connection?.type === 'cellular'
-    if (metered()) return
+    const skip = () => signal.aborted || connection?.saveData || connection?.type === 'cellular'
+    if (skip()) return
     const here = await caches.open('logbook-files'), week = Date.now() - 7 * 864e5
     const recent = this.#all().filter(note => note.modified > week).sort((a, b) => b.modified - a.modified).slice(0, 1000) // after an import all of them are new
     const seen = new Set<string>()
@@ -489,7 +499,7 @@ export class App {
     for (const note of [...this.pinned, ...recent]) {
       if (performance.now() >= until) { // leave time to type, also after a large import
         await new Promise<void>(idle)
-        if (metered()) return
+        if (skip()) return
         until = performance.now() + 8
       }
       for (const name of named(textOf(note))) {
@@ -497,12 +507,12 @@ export class App {
         const at = fileAddress(name, note.path)
         if (seen.has(at)) continue
         seen.add(at)
-        if (metered() || (room -= 1e5) < 0) return // each costs something, so there is an end
-        const own = await here.match(at), { ok, headers } = own ?? await fetch(at, { method: 'HEAD' })
+        if (skip() || (room -= 1e5) < 0) return // each costs something, so there is an end
+        const own = await here.match(at), { ok, headers } = own ?? await fetch(at, { method: 'HEAD', signal })
         const size = Number(headers.get('Content-Length'))
         if (ok && size <= room) {
           room -= size
-          if (!own && !metered()) await (await fetch(at, { headers: { 'X-Logbook-Preload': '1' } })).blob()
+          if (!own && !skip()) await (await fetch(at, { signal, headers: { 'X-Logbook-Preload': '1' } })).blob()
         }
         until = performance.now() + 8
       }

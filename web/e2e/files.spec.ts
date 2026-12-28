@@ -244,6 +244,27 @@ const loads = (page: Page, src: string) => page.evaluate(src => new Promise<bool
   picture.src = src
 }), src)
 
+test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
+  harbor.write('Trip.md', '[[ticket.pdf]]\n')
+  harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  const slow = Promise.withResolvers<void>()
+  let asked = 0
+  harbor.before = path => {
+    if (path.includes('name=ticket.pdf')) { asked++; return slow.promise }
+  }
+  await page.reload()
+  await expect.poll(() => asked).toBe(1)
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  const other = await laptop.window()
+  try {
+    await expect.poll(() => asked).toBe(2) // the other window can start before the first has an answer
+  } finally { slow.resolve() }
+  await expect.poll(() => kept(other)).toBe(1)
+  expect(laptop.problems).toEqual([])
+})
+
 test('a picture is shown before it is sent', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn()
   harbor.wire = 'cut'

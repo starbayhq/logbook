@@ -253,10 +253,14 @@ const fits = (deep: number[], above: number[]) => !above.some(one => one < (begi
  *  A price or a day has no words of its own, so any other one will do if this one also took the place of a line that is gone. */
 function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
   const numbers = new Map<string, number>(), number = (words: string, below: number) => { const name = `${below}\n${words}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
-  const said = [old, next].map(lines => lines.map(called)), [had, has] = [old, next].map((lines, n) => {
-    const there = new Set(said[1 - n])
-    return above(depths(lines).map(apart), (i, below) => !isBlank(lines[i]) && there.has(said[n][i]) && number(said[n][i], below))
-  })
+  const said = [old, next].map(lines => lines.map(called)), names = said.map(all => new Set(all))
+  // Ada is 1. Ada now, if no other line like it went.
+  const [went, came] = [old, next].map((lines, n) => lines.flatMap((line, i) => { const name = bare(line); return name && !names[1 - n].has(said[n][i]) ? [{ i, name }] : [] }))
+  if (went.length * came.length < 1e5) for (const { i, name } of came) {
+    const like = went.filter(one => alike(one.name, name)), same = like.filter(one => one.name === name), [one, more] = same.length ? same : like
+    if (one && !more) names[1].add(said[1][i] = said[0][one.i])
+  }
+  const [had, has] = [old, next].map((lines, n) => above(depths(lines).map(apart), (i, below) => !isBlank(lines[i]) && names[1 - n].has(said[n][i]) && number(said[n][i], below)))
   const left = new Map<number, number>(), count = (one: number, by: number) => { const n = left.get(one) ?? 0; left.set(one, n + by); return n }
   const own = said[0].map((line, i) => number(line, had[i]))
   for (const one of own) count(one, 1)
@@ -367,16 +371,14 @@ export function merged(old: string, mine: string, theirs: string): string | null
     let could: ReturnType<typeof reworded> | undefined
     /** An equal line beside what came or went could be meant as well. */
     const unsure = (at: number) => others.some(({ from, to, low, high }) => low <= at && at < from || to <= at && at < high)
-    /** Whether an old line could be another one now: others say the same or almost the same, and it is below something else. If others do say the same,
-     *  what it is below has to be there too, and below the same as before. */
+    /** Whether an old line could be another one now: others say the same or almost the same, and it is below something else, at any height. If it is gone,
+     *  what it was below has to be there still. */
     const strays = (at: number) => {
-      for (let twin = false; at >= 0 && at < lines.length; at = before.where.get(at)![0]) {
-        const moved = other.where.get(at), several = [spots[0], said].some(all => all.get(before.names[at]) === -1)
-        if (moved ? below(other, at) !== before.where.get(at)![0] && (twin || several || (could ??= reworded(lines, other.text))(at, moved[2]).length) : twin) return true
-        if (!several) break
-        twin = true
-      }
-      return false
+      if (at < 0 || at >= lines.length) return false
+      const moved = other.where.get(at)
+      let up = before.where.get(at)![0], to = moved ? below(other, at) : other.where.has(up) ? up : -1
+      while (up >= 0 && up === to) [up, to] = [before.where.get(up)![0], below(other, to)]
+      return up !== to && ([spots[0], said].some(all => all.get(before.names[at]) === -1) || !!moved && (could ??= reworded(lines, other.text))(at, moved[2]).length > 0)
     }
     for (const one of parts.values()) {
       for (let at = one.from; at < one.to; at++) if (!isBlank(lines[at]) && strays(at)) return null

@@ -90,6 +90,16 @@ test('two changes of one text', () => {
     ['## A\n### T\n#### U\n- [ ] a\n## B\n### T\n#### U\n- [ ] a', '## A\n### T\n#### U\n- [x] a\n## B\n### T\n#### U\n- [ ] a', '## 1. B\n### T\n#### U\n- [ ] a\n## 2. A\n### T\n#### U\n- [ ] a', null],
     ['## A\n- [ ] Pay 30\n## B\n- [ ] Pay 20', '## A\n- [x] Pay 30\n## B\n- [ ] Pay 20', '### A\n- [ ] Pay 40\n### B\n- [ ] Pay 30', null],
     ['# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [x] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a\n- theirs', '# A\n## T\n- [x] a\n# B\n## T\n- [x] a\n- theirs'], // each day has the same titles
+    // An agent numbers the names and sorts them, or moves the days, and one task says now what the other one said. Nothing gets to the other person.
+    ...['', '### T\n'].flatMap(t => ['- [x] a\n', '', '- [ ] a\n- mine\n'].map(mine => {
+      const both = (a: string, b: string, one = '- [ ] a\n') => `## ${a}\n${t}Today:\n${one}## ${b}\n${t}Tomorrow:\n- [ ] a`
+      return [both('A', 'B'), both('A', 'B', mine), both('1. B', '2. A'), null] as const
+    })),
+    ...[['Monday', 'Friday', null], ['Friday', 'Monday', '## 1. A\n- [x] Pay Friday\n## 2. B\n- [ ] Pay Monday']].map(([a, b, both]) =>
+      ['## A\n- [ ] Pay Friday\n## B\n- [ ] Pay Thursday', '## A\n- [x] Pay Friday\n## B\n- [ ] Pay Thursday', `## 1. A\n- [ ] Pay ${a}\n## 2. B\n- [ ] Pay ${b}`, both] as [string, string, string, string | null]),
+    ['## A\n- [ ] Pay 5\n## A B\n- [ ] Pay 6', '## A\n- [x] Pay 5\n## A B\n- [ ] Pay 6', '## 1. A B\n- [ ] Pay 5\n## 2. A\n- [ ] Pay 6', null], ['## A\n- [ ] Pay 5\n## B\n- [ ] b', '## A\n- [x] Pay 5\n## B\n- [ ] b', '## A\n- [ ] Pay 6\n## B\n- [ ] b\n- [ ] Pay 5', null],
+    ['## A X\n- [ ] Pay 5\n## A Y\n- [ ] Pay 6', '## A X\n- [x] Pay 5\n## A Y\n- [ ] Pay 6', '## X\n- [ ] Pay 8\n## A\n- [ ] Pay 5', null], // which of the two is A now?
+    ['## A\n### T\n- [ ] a\n## B\n### T\n- [ ] a', '## A\n### T\n- [x] a\n## B\n### T\n- [ ] a', '# A\n## T\n- [ ] a\n# B\n## T\n- [ ] a', '# A\n## T\n- [x] a\n# B\n## T\n- [ ] a'],
     // One of two equal tasks goes, or both sides tick one. The other one may not get that. So it is if only one person had a title, or one is called like the
     // other, or if the title went to somebody else, or the person is not there any more.
     ['## A\n### T\n- [ ] a\n## B\n### U\n- [ ] a', '## A\n### T\n- [x] a\n## B\n### U\n- [ ] a', '## 1. B\n### T\n- [ ] a\n## 2. A\n### U\n- [ ] a', null], ['## A\n\n- [ ] a\n\n## B\n\n- [ ] a', '## A\n\n- [x] a\n\n## B\n\n- [ ] a', '## 1. B\n\n- [x] a\n\n## 2. A\n\n- [ ] a', null],

@@ -79,15 +79,19 @@ let along
 // second, it is the one from this device. A new one that comes later than that is there the next time.
 async function file(event, url) {
   const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
-  if (event.request.headers.has('X-Logbook-Preload')) {
+  const preload = event.request.headers.has('X-Logbook-Preload')
+  if (preload) {
     while (coming.size) await Promise.allSettled(coming) // it may be among them
     along = stop
   }
   const files = await caches.open(SHOWN), own = await files.match(asked) ?? await files.match(added)
   if (destination && !own) along?.abort() // what somebody looks at goes first
   let after
-  const answer = fetch(asked, { method, cache: 'no-store', signal: AbortSignal.any([stop.signal, over.signal]), headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
+  const signal = AbortSignal.any([stop.signal, over.signal])
+  const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
     if (answer.ok && method === 'GET') {
+      // The window waits for a background download but has no use for a second copy.
+      if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
       const id = event.resultingClientId, copy = answer.clone()
       after = keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy)
     }

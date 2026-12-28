@@ -20,7 +20,8 @@ curl -fLO https://github.com/starbayhq/logbook/releases/latest/download/logbook.
 
 Or build it yourself. Get the code and the tools on your computer, as the first two steps
 of [Build it yourself](../README.md#build-it-yourself) do. For a release, run `git checkout`
-with its number, such as `v0.1.0`. Then build the app, and the program that has it inside:
+with its number, such as `v0.3.0`. Then build the app, and the program that has it inside.
+For an ARM processor, write `arm64` in place of `amd64`:
 
 ```sh
 (cd web && mise exec -- pnpm install && mise exec -- pnpm build)
@@ -124,12 +125,12 @@ seconds to appear.
 
 ## Add an agent
 
-Use Settings > Agents in the app, or do it here, again as the user in the unit. An
-agent that also writes, such as Pilot, needs **Read and change** there and `--write`
-here. With `--only Projects` it gets just that folder, and the note `For my agents`:
+Use [Settings > Agents](../README.md#ai-agents) in the app, or do it here, again as the
+user in the unit. This lets Pilot read and change the notes in `Projects`, and read the note
+`For my agents`. Without `--write` it can only read, and without `--only` it gets all notes:
 
 ```sh
-logbook agent add pilot --write --state /var/lib/logbook
+logbook agent add pilot --only Projects --write --state /var/lib/logbook
 ```
 
 The command prints the key and what the agent can do. It works at once, without a
@@ -213,14 +214,16 @@ Try a restore once before you need it.
 ## Come from another app
 
 Logbook reads the folder as it is. There is nothing to import. Try it on a copy
-first:
+first, on the computer that has the notes. The port is another one than usual, so a
+Logbook that runs there already is not in the way:
 
 ```sh
 cp -a ~/Notes ~/notes-trial
-logbook serve --vault ~/notes-trial --state ~/notes-trial-state
+logbook serve --listen 127.0.0.1:1249 --vault ~/notes-trial --state ~/notes-trial-state
 ```
 
-New entries go to the folder in `--entries`:
+Open <http://127.0.0.1:1249> there and sign in with the key that it prints. New entries go
+to `Logs`, or to the folder in `--entries`:
 
 | You come from | `--vault` | `--entries` |
 | --- | --- | --- |
@@ -266,10 +269,8 @@ its own computer.
 A folder called `trash`, or `Trash`, at the top or in the folder for new entries is
 Logbook's own trash. If you have notes in one that you use, give it another name first.
 
-Logbook skips hidden files and folders such as `.obsidian`, and symbolic links.
-It also skips notes over 2 MB, notes that are not UTF-8, paths longer than
-3,000 bytes, names that are not UTF-8, and files and folders that it may not
-open. Settings names up to five of these last kinds and says why.
+Logbook skips hidden files and folders such as `.obsidian`, and symbolic links. What else
+it skips is under [Limits](../README.md#limits).
 
 If two notes have the same name, say the folder in the link too, as in
 `[[Projects/Crew]]`. Names under `aliases` at the top of a note do not work in links. In
@@ -303,17 +304,18 @@ of the old one. It should leave out names that begin with a dot. Logbook uses th
 moment while it saves.
 
 When only links change in a note after a move, its file gets the time from before and one
-second. So the note keeps its place in the list, and a backup sees that it changed.
+second, but none in the future. So the note keeps its place in the list, and a backup sees
+that it changed.
 
 If another program saves in the very moment in which Logbook does, it depends on the
-system. On Linux, Logbook looks at what it has just replaced. If that is a newer save,
-it puts it back and deals with your changes in the same way. A Mac and some network
-drives cannot do that. There, a save by another program in the last instant before
-Logbook's own is lost. On every system, Logbook puts a new file in the place of the old
-one, so what a program writes later into a file that it kept open is lost too. A move,
-the trash and a restore replace nothing on any system: if another program puts a file
-there meanwhile, both stay. If it writes into the note itself, the note has the new
-text, as at any other time.
+system. On Linux with an Intel, AMD or ARM processor of 64 bits, Logbook looks at what it has
+just replaced. If that is a newer save, it puts it back and deals with your changes in the same
+way. A Mac and some drives, such as those in the network, cannot do that. There, a save by
+another program in the last instant before Logbook's own is lost. On every system, Logbook
+puts a new file in the place of the old one, so what a program writes later into a file that
+it kept open is lost too. A move, the trash and a restore replace nothing on any system: if
+another program puts a file there meanwhile, both stay. If it writes into the note itself,
+the note has the new text, as at any other time.
 
 After a crash during a save, look in the trash for a note whose name starts with
 `logbook-`. It may have what another editor saved at the same time. If the path

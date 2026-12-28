@@ -5,18 +5,7 @@ must not make an earlier one slower.
 
 ## Now
 
-Done and tested on made-up notes: the server, sign-in, the editor, preview, the
-calculator, all open tasks in one place, names to choose from after `[[`,
-going to a heading, the notes that a note is linked from, search, entries, folders,
-making, copying, renaming and moving notes, pinned notes, trash, the history of a note, the
-offline app, also with pictures and PDFs, sync that asks only for what changed, changes from elsewhere that appear at once,
-putting two changes of one note together, or showing the words that differ and
-asking, pictures, PDFs and other files, a list of them that shows which
-ones no note uses, passkeys, saving pages from the browser and from Android's
-share menu, and agents over MCP, which also look at pictures, read PDFs and text
-files, and add files, but cannot fill the disk. One note tells all of them what they should
-know, and only you can change it. The app shows what they changed in the others.
-One press brings back an earlier version of a note.
+What the [README](README.md) describes is done, and tested on made-up notes.
 
 Still to do:
 

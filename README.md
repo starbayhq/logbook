@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://logbook.starbayhq.com/">Website</a> &nbsp; ✦ &nbsp;
   <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
+  <a href="#on-a-phone">On a phone</a> &nbsp; ✦ &nbsp;
   <a href="#bring-your-notes">Bring your notes</a> &nbsp; ✦ &nbsp;
   <a href="#keys">Keys</a> &nbsp; ✦ &nbsp;
   <a href="#ai-agents">AI agents</a> &nbsp; ✦ &nbsp;
@@ -48,16 +49,27 @@ chmod +x logbook && mkdir -p notes
 Leave the last command running. In a terminal, the first start prints an access
 key, once. Keep it in your password manager. Open <http://127.0.0.1:1248> on the
 same computer and sign in. Any Chrome, Edge, Brave, Safari or Firefox from the
-middle of 2024 or later will do. A phone needs [HTTPS](docs/server.md#https).
-<kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and the last command alone starts it
-again.
+middle of 2024 or later will do. <kbd>Ctrl</kbd>+<kbd>C</kbd> stops Logbook, and
+the last command alone starts it again.
 
 If you lose the key, run `./logbook key --state state` in another terminal. It
 makes a new one, signs out every device and removes every passkey.
 
 That one file is the whole program. It has the app inside it and needs nothing
-else on the server. To connect Claude Code, Codex or another [agent](#ai-agents), open
-**Settings > Agents**.
+else on the server. To connect Claude Code, Codex or another agent, see
+[AI agents](#ai-agents).
+
+This page is about the code on `main`, which can have more than the latest release.
+Choose the [tag](https://github.com/starbayhq/logbook/tags) of a release to read
+about that one.
+
+### On a phone
+
+Logbook needs an [HTTPS address](docs/server.md#https) that the phone can reach. Open it
+in the browser of the phone, add it to the home screen, open it from there and sign in.
+Then choose **Settings > General** under the three dots above a note, and wait until
+**This device** says **Ready offline**. From then on you can read and write everywhere. On
+Android, Logbook is also in the [share menu](#save-a-page) of other apps.
 
 ### Build it yourself
 
@@ -74,20 +86,16 @@ bin/logbook serve --vault tmp/notes --state tmp/state
 ```
 
 To try it with eleven sample notes, run `mise exec -- node web/e2e/sample.ts tmp/notes`
-in another terminal. When the notes appear, open **Settings > Agents** and choose
-**Add an agent**. Give it a name, leave **Only read** on and choose **Only some
-folders** and **Projects**. Enter your access key, press **Add** and copy the
-settings for your agent. Follow the steps under the key. In a new chat, ask your
-agent *In Logbook, who flies the ship?*
-The answer is **Ines**, in `Projects/Crew.md`. Open **Settings > Agents** again
-to see **Last used** under its name.
+in another terminal. When the notes appear, [add an agent](#ai-agents) with **Only read**,
+**Only some folders** and **Projects**. In a new chat, ask it *In Logbook, who flies the
+ship?* The answer is **Ines**, in `Projects/Crew.md`.
 
 ## Bring your notes
 
-A copy of an Obsidian vault opens as it is. From another app, export your notes as
-Markdown, unpack the ZIP, and leave the pictures and folders beside the notes. Then copy
-the folder into the one that **Settings > General** shows. On a server, do it as the
-user that Logbook runs as:
+An Obsidian vault opens as it is. [Try it with a copy](docs/server.md#come-from-another-app)
+first. From another app, export your notes as Markdown, unpack the ZIP, and leave the
+pictures and folders beside the notes. Then copy the folder into the one that
+**Settings > General** shows. On a server, do it as the user that Logbook runs as:
 
 ```sh
 rsync -a ~/Notes/ you@server:/srv/notes/Imported/
@@ -121,7 +129,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>K</kbd> | Copy a link to this note |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>&gt;</kbd> | Copy the chosen words as a quote with a link |
 | <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out |
-| <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> | Bold, italic |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>&#96;</kbd> | Mark words as code, or make a block of code from several lines |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
 | <kbd>Delete</kbd> | In the list, move what is chosen there to the trash. On a Mac, <kbd>⌘</kbd>+<kbd>⌫</kbd> |
@@ -171,10 +179,10 @@ Back leads to where you were. A link to a note that is not there yet offers to m
 In the search, put words in quotes to find them together, as in `"night watch"`.
 Without its accent, a word is found too: `jose` finds José.
 <kbd>Enter</kbd> opens the first result, and the arrow keys choose another.
-A note that is called what you searched for comes first, and one with your
-words side by side comes before those where they are apart. If only notes outside
-the logs match, <kbd>Enter</kbd> opens the one named in the list or shows all
-the matches if there are several. If no note has all the words, you see up to
+A note that is called what you searched for comes first, then those with the words in
+their title or folder. In the text, words side by side come before words apart. If only
+notes outside the logs match, <kbd>Enter</kbd> opens the one named in the list or shows
+all the matches if there are several. If no note has all the words, you see up to
 three that come close, and <kbd>Enter</kbd> makes a new note of the words. Results show
 the time for today and the weekday and date for the last two weeks. A result opens
 at the words it shows. <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to the next match,
@@ -182,8 +190,8 @@ with <kbd>Shift</kbd> to the one before.
 
 Choose **Copy a link to this note** in the menu of a note or its row in the list.
 Paste it in another note or give it to an agent. A log keeps its name and shows its
-first line, as in `[[Logs/2026-12-28-004953|Shopping]]`. On a phone or a Mac, **Share the
-text** gives a note to another app, such as a message to somebody.
+first line, as in `[[Logs/2026-12-28-004953|Shopping]]`. Where the browser can share, as on
+a phone, **Share the text** gives a note to another app, such as a message to somebody.
 
 Choose some words, while you read or write, and the menu has **Copy a quote with a
 link**. Pasted in another note or given to an agent, they stand as a quote, with a link
@@ -196,15 +204,18 @@ there. This works while you read and while you write. While you write,
 <kbd>Ctrl</kbd>+<kbd>C</kbd> copies a link to it instead, such as
 `[[Projects/Harbor#Next steps]]`, for another note or for an agent. When a heading before
 it has the same name, the link also names the one above, as in `[[Runbook#South#Check]]`.
-An agent can ask for `South#Check` too.
+An agent can ask for `South#Check` too. If that is not clear either, Logbook asks you to
+rename one of them.
 
 Notes are Markdown, and some things are quicker to write:
 
 - `[[Harbor]]` leads to a note, and `[[Harbor.png]]` to a picture or any other file.
   After `[[`, the names of notes and files that fit are there to choose from,
-  also without a connection, and after `[[Harbor#` the headings of that note.
+  and after `[[Harbor#` the headings of that note. Without a connection, the files are
+  those from the last time you typed `[[` with one.
   After `![[`, which shows a picture or a note in place, the files come first.
-  A picture that has the line for itself is shown in the preview, and on a computer a PDF too.
+  A picture that has the line for itself is shown in the preview, and on a computer a PDF
+  too, if the browser can show one.
   If the note comes first, Logbook looks for the file again while you read.
 - `[] ` at the start of a line makes a task.
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all
@@ -247,10 +258,10 @@ said before: when, who wrote it, and what differs from now, or from the version 
 **As it was** means that Logbook does not know who wrote it, and what another program
 changed can count as yours.
 One press brings a version back. This needs a connection. A password that you took out
-of a note is still in there until you press **Delete earlier versions**. Your backups
-keep it. Agents cannot read or change any of it. Logs change all the time, so what you
-write in them leaves no versions. Logbook keeps one only before an agent changes a log, or
-before you bring an earlier version back.
+of a note can still be in there. **Delete earlier versions** takes it off the server, but
+your backups keep it. Agents cannot read or change any of it. Logs change all the time, so
+what you write in them leaves no versions. Logbook keeps one only before an agent changes a
+log, or before you bring an earlier version back.
 
 Put `#tag` at the start of a line or after a space to tag a note. A number is no tag, and
 neither is a color such as `#a7c489`, or what is in code or a link. Type `#` in the search
@@ -318,9 +329,9 @@ note twice, the first link wins. **Logs** shows only the logs among them.
 A folder moves with everything in it, also pictures and hidden files. It never joins
 another one. Links that would lead nowhere or to another note are updated, also those of
 Obsidian in the properties at the top of a note, and all others stay as they are.
-A note where only links changed keeps its place in **Latest first**. A move
-needs a connection. Without one, Logbook says so and changes nothing. `Logs` and
-`trash` keep their names and places.
+A note where only links changed keeps its place in **Latest first**. A move needs a
+connection, unless the note is so new that the server does not have it yet. Without one,
+Logbook says so and changes nothing. `Logs` and `trash` keep their names and places.
 
 A folder goes to the trash in the same way: in one step, with everything in it,
 and Logbook says how many notes and files that were. **Trash** takes back the whole
@@ -386,11 +397,13 @@ the server could not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If
 another program writes into a file as it is copied, the download can stop.
 Export again then.
 
-The app skips notes over 2 MB, notes that are not UTF-8 and notes with a path of
-more than 3,000 bytes. It also skips names that are not UTF-8, and files and
-folders that it may not open. Settings names up to five of these and says why.
-If a note becomes one of them, a device that had it keeps the text from before
-and says so. Hidden files, hidden folders and symbolic links stay out of sight.
+### Limits
+
+A note has up to 2 MB, and a file that you add up to 50 MB. The app skips longer notes,
+notes and names that are not UTF-8, paths of more than 3,000 bytes, and what it may not
+open. **Settings > General** names up to five of these and says why. If a note becomes one
+of them, a device that had it keeps the text from before and says so. Hidden files, hidden
+folders and symbolic links stay out of sight.
 
 ## Passkeys
 
@@ -409,19 +422,25 @@ keys.
 
 ## AI agents
 
-**Settings > Agents** adds an agent and asks for your access key to do so. You choose
-whether it gets all notes or only some folders. It can only search and read them, unless
-you choose **Read and change**, which an agent that keeps notes for you needs, such as
-Pilot. Logbook shows the new key once, with buttons that copy what Claude Code, Codex and
-other agents need to connect. To change what an agent may do, add it again with the same
-name, and choose everything again. It gets a new key then.
+In **Settings > Agents**, choose **Add an agent**. Give it a name, and all notes or only
+some folders. Leave **Only read** on, or choose **Read and change** for an agent that keeps
+notes for you, such as Pilot. Then enter your access key and press **Add**. Logbook shows
+the key of the agent once, with a button for each kind:
+
+- **Copy for Claude Code** is a command for the terminal.
+- **Copy for Codex** goes at the end of `~/.codex/config.toml`.
+- **Copy as JSON for others** is for [most other agents](#connect-an-agent-yourself).
+
+To change what an agent may do, add it again with the same name, and choose everything
+again. It gets a new key then.
 
 There you also remove an agent, see when each was last used, to the hour, and look
 through the last 100 changes that agents made. A note that one edited opens with its
-history, and shows only what that change replaced. **Compare with now** adds what came
-later, and **Bring this version back** replaces the note with what it said before the
-change. Close the history to return to the list, where the arrow keys go to the next
-change. A new note that you do not want goes to the trash from its menu.
+history, and shows what that change replaced. **Compare with now** adds what came later.
+If Logbook has no version from right after the change, both are shown together. **Bring
+this version back** replaces the note with what it said before the change. Close the
+history to return to the list, where the arrow keys go to the next change. A new note that
+you do not want goes to the trash from its menu.
 
 What an agent reads goes to whoever runs its model. Logbook itself sends nothing
 anywhere.
@@ -498,14 +517,14 @@ jq -n --arg text "Backup done" '{jsonrpc: "2.0", id: 1, method: "tools/call",
 
 Notes with the words in their path or first line come first. Of equal ones,
 [pinned notes](#folders) come first and logs last. After the best 20 come ten that changed
-last, since news is often only in a log. If at most three notes match, an agent also sees
-the lines after each match. If no note has all the words of a longer search, it sees up to
+last, since news is often only in a log. If at most three notes match, an agent can also see
+what comes after a match. If no note has all the words of a longer search, it sees up to
 three that come close. A search without words shows the pinned notes, then the latest. As in
 your own search, `jose` finds José. An agent also finds what is in text files such as CSV,
-up to 2 MB, and a PDF by its name.
+up to 2 MB each and 8 MB in one search, and a PDF by its name.
 
 You may write down in a log that something changed, in other words than in the note about
-it. If the best match of a longer search is over a week old, Logbook asks the agent to look
+it. If the best match of a longer search is over a week old, Logbook can ask the agent to look
 for such a log before it answers. Now and then, ask an agent: *Bring my notes up to date
 with this week's logs.*
 
@@ -539,8 +558,8 @@ note for you.
 What an agent replaces stays in the [history](#in-a-note), and what it deletes in the
 trash. To replace or delete a note, it has to give its version, which it gets by reading
 to the end. So what you changed in the meantime stays. To edit a passage, it has to give
-the exact words, and they must be there only once. To move a folder with notes to the
-trash, it has to say how many notes are in it.
+the exact words, and they must be only once in the note or the section. To move a folder
+with notes to the trash, it has to say how many notes are in it.
 
 An agent can also add a picture, a PDF or another file, up to 50 MB. It gets a `curl`
 command to run on the computer that has the file, and then the link for the note. The file
@@ -574,10 +593,10 @@ seconds apart when there are very many notes.
 
 A save says which version it was made from. If the file has changed since, the server
 writes nothing. The app then puts both changes together if they are in different lines.
-If they are in the same lines, or if it cannot be sure, it shows which lines and words
-differ and asks which version to keep. **Keep both** makes yours a note of its own. If a
-note that you changed was deleted or moved in the meantime, and the app cannot tell where it
-is now, it asks what to do with your changes.
+If they are in the same lines, or if it cannot be sure, it asks which version to keep.
+**Show what differs** shows the lines and words. **Keep both** makes yours a note of its
+own. If a note that you changed was deleted or moved in the meantime, and the app cannot
+tell where it is now, it asks what to do with your changes.
 
 ## Run it on a server
 

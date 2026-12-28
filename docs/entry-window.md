@@ -7,7 +7,8 @@ key hides it again.
 - If the window is hidden, behind others or on another workspace, the key brings
   it to where you are, as you left it.
 - If it is in front, the key hides it. The next time it is there at once.
-- Esc saves and closes it. The key then opens a new one, which takes a moment longer.
+- Esc saves and closes it, or first leaves a search or the preview. The key then opens a
+  new one, which takes a moment longer.
   What you wrote without a connection is sent the next time Logbook is open with one.
 - Ctrl+O, or **Open in a full window** in the menu, goes on with the same page in a
   full window, and closes this one.

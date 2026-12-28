@@ -130,8 +130,8 @@ var tools = []tool{
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
-		`Read paths or links like [[Harbor#Next steps]]. For long notes use heading or limit lines. Each note starts with the same random code and ===. Its end gives the version for write. For PNG, JPEG, GIF, WebP or PDF use the linked name. `+careful,
-		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only the section under this heading"},"line":{"type":"integer","description":"Start at this line"},"lines":{"type":"integer","description":"At most this many per note"}`,
+		`Read paths or links like [[Harbor#Next steps]]. For long notes use heading or lines. Each note starts with the same random code and ===. Read a whole note for its version. Use linked names for PNG, JPEG, GIF, WebP or PDF. `+careful,
+		`"paths":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":50},"heading":{"type":"string","description":"Only this section"},"line":{"type":"integer","description":"Start line. -1 is the last in the note or section"},"lines":{"type":"integer","description":"Max lines per note"}`,
 		[]string{"paths"}, (*desk).read),
 	define("download", true,
 		`Get a command to save a picture or PDF that read cannot show.`,
@@ -879,12 +879,16 @@ func (d *desk) read(in struct {
 		if err != nil {
 			return "", err
 		}
-		from = max(from, max(1, in.Line)-1)
+		if in.Line < 0 {
+			from = max(from, to+in.Line)
+		} else {
+			from = max(from, in.Line-1)
+		}
 		most, more := in.Lines, ""
 		if heading == "" && in.Line == 0 && most == 0 && len(text) > maxAnswer { // or whoever needs one line gets thousands
 			most, more = 12, "This is the beginning of a long note. To find something in it, search with its path as folder, or read by heading. "+outline(lines)+" "
 		}
-		end, size, whole := from, out.Len(), heading == ""
+		end, size, whole := from, out.Len(), heading == "" && (in.Line >= 0 || from == 0)
 		for end < to && (most <= 0 || end-from < most) && size+len(lines[end]) <= maxAnswer {
 			size += len(lines[end])
 			end++
@@ -900,7 +904,7 @@ func (d *desk) read(in struct {
 			whole = false
 		}
 		fmt.Fprintf(&out, "%s %s  (", mark, p)
-		if whole && end == len(lines) { // who stopped before the end must not replace what comes there
+		if whole && end == len(lines) { // reading on can give the version, a look at the end alone cannot
 			fmt.Fprintf(&out, "version %s, ", version(note.Note))
 		}
 		fmt.Fprintf(&out, "%s%s, ", d.day(note.Note), d.by(note.Note))

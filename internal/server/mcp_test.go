@@ -249,6 +249,9 @@ func TestAgentFindsHeadings(t *testing.T) {
 			t.Errorf("%s: %s", heading, text)
 		}
 	}
+	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "C#", "line": -2}); !strings.Contains(text, "lines 10 to 11 of 20 lines)") || !strings.HasSuffix(text, "start\n\n") {
+		t.Fatal(text)
+	}
 	c.do("edit", m{"path": "h.md", "append": "added", "heading": "Two"})
 	if text := c.do("read", m{"paths": []string{"h.md"}, "heading": "Two"}); !strings.HasSuffix(text, "start\n\nadded\n\n") {
 		t.Fatalf("%q", text)
@@ -331,8 +334,10 @@ func TestAgentReplacesOnlyWhatItRead(t *testing.T) {
 		version bool
 	}{
 		{m{"paths": []string{"plan.md"}}, true},
+		{m{"paths": []string{"plan.md"}, "line": -9}, true},
 		{m{"paths": []string{"plan.md"}, "heading": "Later"}, false},
 		{m{"paths": []string{"long.md"}}, false},
+		{m{"paths": []string{"long.md"}, "line": -4}, false},
 		{m{"paths": []string{"long.md"}, "line": 900}, true},
 	} {
 		if got := c.do("read", one.args); strings.Contains(got, "(version ") != one.version {
@@ -465,6 +470,9 @@ func TestAgentReadsLongNotesInParts(t *testing.T) {
 		t.Fatal(len(text))
 	}
 	c.refused("ends at line 1202", "read", m{"paths": []string{"long.md"}, "line": 1203})
+	if text := c.do("read", m{"paths": []string{"long.md", "end.md"}, "line": -4}); strings.Count(text, line) != 4 || !strings.Contains(text, "lines 1199 to 1202 of 1202") || !strings.HasSuffix(text, "ahoy\n") {
+		t.Fatal(text)
+	}
 	if text := c.do("read", m{"paths": []string{"line.md", "long.md"}, "line": 1200}); !strings.Contains(text, "=== line.md: This note ends at line 1.") || !strings.Contains(text, "wave wave") {
 		t.Fatal(text)
 	}

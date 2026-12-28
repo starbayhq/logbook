@@ -413,8 +413,9 @@ you see.
 
 With a note, an agent hears when it changed last, and by whom if Logbook knows: by you or
 by an agent. It can follow a link like `[[Launch plan]]` by its name, among the notes it may
-read. It can read a few lines or one section of a note, and of one over 48 KB it first gets
-the beginning and the headings. If you give it a link to a heading, it gets only that
+read. It can read one section, or a few lines from anywhere in a note or section,
+even counting from the end. For a note over 48 KB it first gets the beginning
+and the headings. If you give it a link to a heading, it gets only that
 section, or the whole note if the heading is gone. It can give you such a link too. One
 that may change `Pinned` can pin a note for you.
 
@@ -446,8 +447,9 @@ while the disk has only about 1 GB left. They can still search and read then, an
 of this holds you up.
 
 What an agent replaces stays in the [history](#in-a-note), and what it deletes in the
-trash. To replace a whole note, an agent has to give its version, which comes with the end
-of the note. To delete one, it has to give the version too, so a note that you have changed
+trash. To replace a whole note, an agent has to give its version. It gets that by reading
+through to the end. Asking for just the last few lines gives no version. To delete a note,
+it has to give the version too, so a note that you have changed
 in the meantime stays. To edit a passage, it has to give the exact words, and they must be
 there only once. If it names a heading, only that section counts, both for edits and for
 adding text at the end.

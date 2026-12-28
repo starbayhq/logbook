@@ -918,10 +918,14 @@ test('the words stay where they are while an agent writes above them', async ({ 
   const resize = async (what: Locator) => {
     await page.waitForTimeout(300) // nothing moves
     was = await top(what)
-    for (const width of [560, 1000]) {
+    for (const width of [560, 1000, 740]) {
       await page.setViewportSize({ width, height: 700 })
       await expect.poll(async () => Math.abs(await top(what) - was)).toBeLessThan(3)
     }
+    await page.keyboard.press('Control+\\')
+    await expect.poll(async () => Math.abs(await top(what) - was)).toBeLessThan(3)
+    await page.getByRole('button', { name: /the list/ }).click()
+    await expect.poll(async () => Math.abs(await top(what) - was)).toBeLessThan(3)
   }
   await heading.evaluate(node => { node.scrollIntoView(); return new Promise(requestAnimationFrame) })
   await page.setViewportSize({ width: 1000, height: 600 }) // right after that, and it does not lead back

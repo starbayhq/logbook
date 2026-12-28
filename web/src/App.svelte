@@ -358,6 +358,12 @@
   }
   const lookAnew = () => { moves = false; look() }
   $effect(() => { void app.page; void app.reading; lookAnew() })
+  // The list can change the width of the page before the last scroll has settled.
+  $effect.pre(() => {
+    void app.rail
+    if (!stay) untrack(() => keepSight())
+    void tick().then(() => stay?.())
+  })
   /** Another window takes some of the room, or the keyboard of a phone comes up. Every line can break somewhere else then. */
   function resized() {
     const before = tall, at = document.activeElement

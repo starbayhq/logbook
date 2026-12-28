@@ -441,8 +441,7 @@ url = "https://ADDRESS/mcp"
 http_headers = { Authorization = "Bearer KEY" }
 ```
 
-Most other agents take the two things in a JSON file. Gemini CLI wants `httpUrl` in
-place of `url`.
+Most other agents take the two things in a JSON file:
 
 ```json
 { "mcpServers": { "logbook": {

@@ -56,7 +56,7 @@ const CODE = [
 // with it the line that it had for itself. A picture or a PDF that has the line
 // for itself is shown, with or without the ! that Obsidian wants.
 const BEFORE = new RegExp(`(?<code>${CODE})|^[ \\t]*%%(?:(?!%%)[^])*%%[ \\t]*\\n|%%[^]*?%%|` +
-  `^(?<alone>[ \\t>]*)(?=${ALONE})`, 'gim')
+  `^(?<alone>[ \\t>]*)(?=${ALONE})|(?<link>\\[\\[[^[\\]\\n]+\\]\\])`, 'gim') // a name can have %% in it
 const HIGHLIGHT = /^==(?![\s=])((?:`[^`\n]*`|[^`\n])+?)(?<!\s)==/
 const FOOTNOTE = /^\[\^([^\]\s]+)\]/
 const INLINE_FOOTNOTE = /^\^\[((?:\[+[^[\]]*\]+|[^[\]])+)\]/
@@ -259,8 +259,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   }
 
   let html = parse(text.replace(BEFORE, (...found) => {
-    const { code, alone } = found.at(-1)
-    return code ?? (alone === undefined ? '' : alone + '!')
+    const { code, alone, link } = found.at(-1)
+    return code ?? link ?? (alone === undefined ? '' : alone + '!')
   }), section)
   if (used.size) html += '<ol class="footnotes">'
   for (const [text, n] of used) { // a footnote can bring in another one

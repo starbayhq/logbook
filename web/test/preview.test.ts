@@ -97,6 +97,7 @@ test('highlights, comments and block marks', () => {
   assert.equal(show('a %%b%% c'), '<p>a  c</p>')
   assert.equal(words(show('a\n%%\nb\n\n- c\n\n```\nd\n```\n%%\ne %%f\n\ng%% h')), 'a e h')
   assert.equal(show('100%% sure'), '<p>100%% sure</p>')
+  assert.match(show('[[Half%%]] goes to [[Half%%]]'), / goes to /)
   assert.equal(show('a **b** ^abc-1\nc ^d'), '<p>a <strong>b</strong>\n<br>c</p>')
   assert.equal(show('- a ^abc'), '<ul>\n<li>a</li>\n</ul>')
   assert.equal(show('2 ^3 is 8'), '<p>2 ^3 is 8</p>')

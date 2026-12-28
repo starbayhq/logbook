@@ -156,8 +156,9 @@
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
-  const WRITING = 't=biav<>'
-  const linkCommand = (note?: Note) => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
+  const WRITING = 't=biav'
+  let quote = $state.raw<Command>()
+  const linkCommand = (note?: Note): Command => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
   /** What is above the keyboard. A narrow phone shows the first six or seven. */
   const TOOLS: [name: string, icon: ComponentProps<typeof Icon>['name'], run: () => void][] = [
@@ -190,6 +191,7 @@
     { key: 'm', name: 'Rename or move', run: rename, keys: 'f2' },
     { key: 'c', name: 'Make a copy', run: () => { if (app.page) name({ path: app.page.path, note: app.page, copy: true }) } },
     ...app.page ? [linkCommand()] : [],
+    ...quote ? [quote] : [],
     { key: 'y', name: 'History', run: () => app.past() },
     { key: 'g', name: 'New folder', run: () => name({ path: '', make: true }) },
     { key: 'r', name: 'Open the trash', run: () => settings('Trash') },
@@ -247,6 +249,7 @@
   /** In Quick Log the menu opens and nothing else. */
   function show(what: NonNullable<typeof panel>) {
     about = app.page
+    if (what === 'menu') quote = about && (wide.current || app.show === 'page') ? quoteCommand() : undefined
     if (what === 'menu' || !app.quick) panel = what
   }
   /** The last button that was pressed behind a dialog, so the one that opened it. Safari does not give it the focus. */
@@ -284,13 +287,18 @@
   function rename() { if (app.page) name({ path: app.page.path, note: app.page }) }
 
   let headings = $state.raw({ all: [] as Heading[], now: 0 })
-  /** Lets the owner choose a heading of the open note. Those of a note that it shows are not its own. */
+  /** The headings on this page or in a note that it shows, without those of a note shown in it. */
+  function outline(sheet: HTMLElement): Heading[] {
+    const parts = [...sheet.querySelectorAll<HTMLElement>(app.reading ? ':is(h1, h2, h3, h4, h5, h6):not(:scope .embed *, .from *)' : '.md-heading')]
+    return parts.map(part => ({ part, ...app.reading ? { name: part.textContent.trim(), level: Number(part.tagName[1]) }
+      : { name: plain(part.textContent.slice(0, 1000)), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
+  }
+
+  /** Lets the owner choose a heading of the open note. */
   function contents() {
     const sheet = (app.reading ? reader : editor)?.sheet()
     if (!sheet) return // the preview is still on its way
-    const parts = [...sheet.querySelectorAll<HTMLElement>(app.reading ? ':is(h1, h2, h3, h4, h5, h6):not(.embed *, .from *)' : '.md-heading')]
-    const all = parts.map(part => ({ part, ...app.reading ? { name: part.textContent.trim(), level: Number(part.tagName[1]) }
-      : { name: plain(part.textContent.slice(0, 1000)), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
+    const all = outline(sheet)
     if (!all.length) return app.say('This note has no headings.')
     const { top } = sheet.closest('article, .scroll')!.getBoundingClientRect()
     headings = { all, now: Math.max(0, all.findLastIndex(({ part }) => part.getBoundingClientRect().top < top + 32)) }
@@ -305,20 +313,32 @@
       const is = isHeading(part.slice(1))
       if (all.find(h => is(h.level, inLink(h.name))) === to) return part
     }
+    return null
   }
 
-  /** The whole path, as for a pin, since the link can go in any note. */
-  async function copyLink(page: Note | undefined, heading?: Heading) {
+  /** What is chosen now, as the menu takes that away. */
+  function quoteCommand(): Command | undefined {
+    const view = app.reading ? reader : editor, sheet = view?.sheet(), chosen = view?.copied()
+    if (!sheet || !chosen?.text.trim()) return
+    const { start, text } = chosen, embed = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>('.embed')
+    const source = embed ? app.store.all().find(one => one.path === embed.dataset.from) : about
+    if (!source) return
+    const all = outline(embed ?? sheet), heading = all.findLast(({ part }) => part === start || part.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const part = embed?.firstElementChild?.getAttribute('data-note')?.match(/#.*/)?.[0] ?? (heading && heading.name !== titleOf(source) && sectionLink(all, heading))
+    return { key: '>', name: 'Copy a quote with a link', quick: true, run: () => copyLink(source, part, text) }
+  }
+
+  /** The whole path, as for a pin, since the link can go in any note. Part is null if no link can lead to that heading. */
+  async function copyLink(page: Note | undefined, part?: string | false | null, quote = '') {
     const note = page && app.store.note(page.id)
     if (!note || note.trashed !== undefined) return app.say('This note is no longer on this device.')
     const to = shortest(note.path, PINNED, app.store.all())
     if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
-    const part = heading && sectionLink(headings.all, heading)
-    if (heading && !part) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
+    if (part === null && !quote) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
     const label = !part && labelOf(note)
     const link = `[[${to}${part || (label ? '|' + label : '')}]]`
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(quote && quote.replace(/^/gm, '> ') + '\n\nFrom ' + link || link)
       app.say(`Copied ${link}`)
     } catch { app.say('This browser does not let Logbook copy.') }
   }
@@ -627,7 +647,7 @@
           {:else}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
-        <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onclick={() => show('menu')}><Icon name="more" /></button>
+        <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onpointerdown={event => event.preventDefault()} onclick={() => show('menu')}><Icon name="more" /></button>
       </header>
 
       {#if app.stale}
@@ -677,11 +697,11 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} at={part} onclose={one => { if (one) change = one; else closed() }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
-  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, to) : goTo(to) }} />
+  {:else if panel === 'headings'}<Headings {...headings} onclose={(to, copy) => { closed(); if (to) copy ? copyLink(about, sectionLink(headings.all, to)) : goTo(to) }} />
   {:else if panel === 'tasks'}
     {#key app.complete}{#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}{/key}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
-  {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bia'.includes(one.key)) : commands} onclose={() => { panel = null; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
+  {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bia'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
     {#await import('./History.svelte') then { default: History }}
       <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />

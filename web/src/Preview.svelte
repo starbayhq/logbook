@@ -313,11 +313,13 @@
     return shownAt(unnamed(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
-  /** A mail gets the words with their form, and not the dark colors of this page, its buttons, or what leads only to this server. */
-  function copied(event: ClipboardEvent) {
+  /** A mail gets the words with their form, and not the dark colors of this page, its buttons, or what leads only to this server.
+   *  Without an event: the words as Markdown, and where they begin. */
+  export function copied(event?: ClipboardEvent) {
     const chosen = getSelection()!, box = document.createElement('div')
     if (chosen.isCollapsed) return
     const range = chosen.getRangeAt(0).cloneRange(), { startContainer: start, commonAncestorContainer: around } = range, before = document.createRange()
+    if (!event && (!page.contains(around) || (start instanceof Element ? start : start.parentElement)?.closest('.from'))) return
     const tick = (start instanceof Element ? start : start.parentElement!).closest('li')?.querySelector(':scope > input, :scope > p > input')
     if (tick && range.cloneContents().querySelector('li')) { // who chooses some tasks begins at the words of the first one
       before.setStart(tick, 0)
@@ -331,6 +333,7 @@
       outer.append(...box.childNodes)
       box.append(outer)
     }
+    if (!event) return { start, text: markdown(box) ?? String(chosen) }
     const tasks = box.querySelector('input')
     event.clipboardData!.setData('text/markdown', markdown(box) ?? '') // for a note here
     for (const one of box.querySelectorAll('*')) {

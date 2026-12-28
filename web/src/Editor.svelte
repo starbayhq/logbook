@@ -239,6 +239,10 @@
   }
 
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
+  export function copied() {
+    const [text, from, to] = at()
+    if (from < to && document.activeElement === field) return { text: text.slice(from, to), start: spot(from)[0] }
+  }
   /** Where the line with the caret begins and ends, or all lines that are chosen. */
   function whole(): [from: number, to: number] {
     const [v, s, e] = at()

@@ -99,6 +99,7 @@ the commands and their keys. The keys are the same on Linux, Windows and a Mac, 
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Make the line, or all chosen lines, a task. Again ticks and unticks it |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>X</kbd> | Open tasks from all notes |
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>K</kbd> | Copy a link to this note |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>&gt;</kbd> | Copy the chosen words as a quote with a link |
 | <kbd>Tab</kbd> | At the end of a line, put the calculator's answer in the note. In a list, one step in, and with <kbd>Shift</kbd> one step out |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>I</kbd> | Bold and italic |
 | <kbd>F2</kbd> | Rename the note or move it to another folder. In the list, the note or folder that is chosen there |
@@ -159,6 +160,10 @@ with <kbd>Shift</kbd> to the one before.
 Choose **Copy a link to this note** in the menu of a note or its row in the list.
 Paste it in another note or give it to an agent. A log keeps its name and shows its
 first line, as in `[[Logs/2026-12-28-004953|Shopping]]`.
+
+Choose some words, while you read or write, and the menu has **Copy a quote with a
+link**. Pasted in another note or given to an agent, they stand as a quote, with a link
+to the heading they are under.
 
 In a long note, <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>H</kbd> lists the headings. Type a
 few letters of one, or choose it with the arrow keys, and <kbd>Enter</kbd> goes

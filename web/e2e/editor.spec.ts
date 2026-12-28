@@ -592,6 +592,41 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
+test('copy a quote with a link while reading or writing', async ({ harbor }) => {
+  harbor.write('Plan.md', '# Plan\n\nAll gates.\n\n![[Watch#South#Check]]\n')
+  harbor.write('Watch.md', '# North\n## Check\nClose\n# South\n## Check\nOpen **both** gates.\nWait here.\n## Check\nAsk Sam.\n')
+  const { page } = await harbor.signedIn('/note/Watch.md')
+  if (!safari) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog')).not.toContainText('Copy a quote')
+  await page.keyboard.press('Escape')
+  await page.locator('article p').nth(1).evaluate(node => getSelection()!.selectAllChildren(node))
+  await command(page, '>')
+  await expect(page.locator('.toast')).toContainText('Copied [[Watch#South#Check]]')
+  await newNote(page)
+  await page.keyboard.press('Control+v')
+  await expect(field(page)).toHaveValue('> Open **both** gates.\n> Wait here.\n\nFrom [[Watch#South#Check]]')
+  await expect(status(page)).toHaveText('Synced')
+  await page.keyboard.press('Control+e')
+  await expect(page.locator('article blockquote strong')).toHaveText('both')
+  await page.locator('article a[data-note]').click()
+  await expect(page.locator('article h2').nth(1)).toBeFocused()
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeVisible()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Shift+Home')
+  await command(page, '>')
+  await expect(page.locator('.toast')).toHaveText('Copied [[Watch]]') // a link to the third Check would lead to the second
+  const small = await (await harbor.device('phone', phone)).signIn('/note/Plan.md')
+  if (!safari) await small.context().grantPermissions(['clipboard-write'])
+  for (const [where, link] of [['.embed p', '[[Watch#South#Check]]'], ['article > p', '[[Plan]]']]) { // what is below the title comes from the note
+    await small.locator(where).evaluate(node => getSelection()!.selectAllChildren(node))
+    await small.getByRole('button', { name: 'Commands' }).tap()
+    await small.getByRole('button', { name: 'Copy a quote with a link' }).tap()
+    await expect(small.locator('.toast')).toHaveText('Copied ' + link)
+  }
+})
+
 test('a phone copies a link from a log or its row, also without headings', async ({ harbor }) => {
   harbor.write('Logs/2026-12-28-004953.md', 'Shopping\n\nBread\n')
   harbor.write('Logs/Plan.md', 'Harbor\n')

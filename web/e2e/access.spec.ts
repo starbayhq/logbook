@@ -228,6 +228,8 @@ test('the colors of the system', async ({ harbor }) => {
   await latest.click() // the mouse stays there
   await expect(latest).toHaveAttribute('aria-pressed', 'true')
   expect(await contrast(page, '.scopes .icon[aria-pressed="true"]', 'color')).toBeGreaterThanOrEqual(4.5)
+  await command(page, 'x')
+  await expect(page.locator('.tasks .picked')).toHaveCSS('outline-style', 'solid')
   expect(laptop.problems).toEqual([])
 })
 

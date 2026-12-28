@@ -136,7 +136,8 @@
           <button {id} onclick={() => open(group, at)}>{@html html}{#if heading && heading !== titleOf(group.note) && heading !== rows[j - 1]?.heading}{' '}<small class="near">{heading}</small>{/if}</button>
         </div>
       {/each}
-    {:else}{#if done && app.complete}<p>{typed.trim() ? 'No matching tasks.' : 'There are no open tasks.'}</p>{/if}{/each}
+    {/each}
+    <div role="status">{#if !groups.length && done && app.complete}<p>{typed.trim() ? 'No matching tasks.' : 'There are no open tasks.'}</p>{/if}</div>
     {#if !done}{#key turn}<div {@attach atEnd(more)}></div>{/key}
     {:else if !app.complete}<p>Some notes are not here yet.</p>{/if}
   </div>
@@ -159,6 +160,7 @@
   .near { font-family: var(--sans); font-weight: 400; letter-spacing: 0; white-space: normal; }
   .item { display: flex; align-items: baseline; margin-inline-start: -0.5em; padding-inline-start: 2.25em; font: 1rem/1.5 var(--reading); }
   .field:focus-within + .tasks .picked { background: var(--tint); box-shadow: -2px 0 var(--accent); }
+  @media (forced-colors: active) { .field:focus-within + .tasks .picked { outline: 2px solid Highlight; outline-offset: -2px; } }
   .item input { flex: none; margin-inline-end: 0.875em; }
   .item input::after { inset: calc((1em - var(--control)) / 2); }
   .item button { flex: 1; min-height: var(--control); overflow-wrap: anywhere; }

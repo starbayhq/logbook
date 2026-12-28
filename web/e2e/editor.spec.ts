@@ -1849,7 +1849,10 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await page.keyboard.press('Control+z')
   await expect(sam).not.toBeChecked()
   await expect(page.locator('.sync')).toHaveText('Synced')
+  const empty = list.locator('#task-list').getByRole('status')
+  await expect(empty).toBeEmpty()
   await find.fill('paper')
+  await expect(empty).toHaveText('No matching tasks.')
   await harbor.use(pilot, 'write', { path: 'Orders.md', text: '- [ ] Buy paper\n' })
   await expect(refresh).toBeVisible()
   await find.press('Shift+Tab')
@@ -1858,6 +1861,7 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await page.keyboard.press('Enter')
   await expect(find).toBeFocused()
   await expect(list.getByRole('checkbox')).toHaveAccessibleName('Buy paper')
+  await expect(empty).toBeEmpty()
 })
 
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {

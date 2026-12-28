@@ -26,6 +26,8 @@ export const site = {
   previewAlt: `${name}. ${tagline.join(' ')} Beside the words, the sun rises behind the pages of an open logbook on the water.`,
   repository,
   guide: `${repository}/blob/main/docs/server.md`,
+  build: `${repository}#build-it-yourself`,
+  bring: `${repository}#bring-your-notes`,
   quickLog: `${repository}/blob/main/docs/entry-window.md`,
   roadmap: `${repository}/blob/main/ROADMAP.md`,
   releases: `${repository}/releases`,

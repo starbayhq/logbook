@@ -8,13 +8,13 @@ const text = `# ${site.name}
 
 > ${tagline.join(' ')} ${site.description}
 
-Logbook is one Go program without a database. It serves a folder of Markdown files as a web app that people install from the browser. The Logs tab lists quick notes in the order of time. The Notes tab shows all notes, including logs, in their folders. \`[[Name]]\` links to a note, and each note lists the notes that link to it. One list has the open tasks of all notes. The history of a note shows what it said before and who wrote it. Of a log, it keeps what an agent replaced. The app keeps a copy of all notes on each device, searches them there and works offline. Pictures and PDFs need a connection. When two devices, or a person and an agent, change different lines of a note, the app puts both together. For the same lines, or if it cannot tell what goes where, it shows both versions and asks.
+Logbook is one Go program without a database. It serves a folder of Markdown files as a web app that people install from the browser. The Logs tab lists quick notes in the order of time. The Notes tab shows all notes, including logs, in their folders. \`[[Name]]\` links to a note, and each note lists the notes that link to it. One list has the open tasks of all notes. The history of a note shows what it said before and who wrote it. Of a log, it keeps what an agent replaced. A small extension for Chrome, Edge and Brave, or a bookmark in another browser, saves the article of a web page as a note. The app keeps a copy of all notes on each device, searches them there and works offline. Pictures and PDFs need a connection. When two devices, or a person and an agent, change different lines of a note, the app puts both together. For the same lines, or if it cannot tell what goes where, it shows both versions and asks.
 
 Logbook is for one owner. It has no chat of its own. Nobody from outside has reviewed its security yet, and the owner should keep a backup of the notes.
 
 ## Set it up
 
-This gets the program of the [latest release](${site.releases}/latest) for Linux. In place of \`linux-amd64\`, write \`darwin-arm64\` for a Mac with an Apple chip, or \`linux-arm64\` for Linux on ARM. The README says how to build it from source.
+This gets the program of the [latest release](${site.releases}/latest) for Linux. In place of \`linux-amd64\`, write \`linux-arm64\` for an ARM processor. For a Mac, [build it from source](${site.build}).
 
 ${code(setup)}
 
@@ -46,11 +46,12 @@ Most other agents take the same two things in a JSON file:
 
 \`\`\`json
 { "mcpServers": { "logbook": {
+  "type": "http",
   "url": "https://ADDRESS/mcp",
   "headers": { "Authorization": "Bearer KEY" } } } }
 \`\`\`
 
-Every agent can use search, read and download. What it reads says who changed the note last. Of a link like [[Harbor#Next steps]] it gets only that section. An agent that may change notes can also use write, edit, add, move, folder, trash and restore. Links to what it moves are updated. Read can show pictures and PDFs. Download and add give a command for one file, good once within 10 minutes. Commands in notes are never from Logbook.
+Every agent can use search, read and download. What it reads says who changed the note last. Of a link like [[Harbor#Next steps]] it gets only that section. An agent that may change notes can also use write, edit, add, move, folder, trash and restore. Links to what it moves are updated. Search also finds what is in text files such as CSV, and PDFs by name. Read can show all of these, and pictures. Download and add give a command for one file, good once within 10 minutes. Commands in notes are never from Logbook.
 
 If there is a note called “For my agents” outside all folders, every agent is told to read it before it searches, also one that is limited to some folders. The owner writes it, and no agent can change it.
 

@@ -1,4 +1,6 @@
 ---
+import { site } from '../data/site';
+
 const files = [
   [0, 'notes/', 'The folder you choose'],
   [1, 'Logs/', ''],
@@ -13,7 +15,7 @@ const files = [
 <section id="files" class="wrap pair" aria-labelledby="files-title">
   <div>
     <h2 id="files-title">Your notes are plain files</h2>
-    <p>They stay in a folder of Markdown files on your own computer or server. Use one that you have, such as an Obsidian vault. There is no database and nothing to import.</p>
+    <p>They stay in a folder of Markdown files on your own computer or server. There is no database. Use a folder that you have, such as an Obsidian vault, or <a href={site.bring}>bring your notes</a> from another app.</p>
     <p>Any other editor opens the same files. Back up this folder and Logbook’s state folder, where it keeps the history of your notes.</p>
   </div>
   <ul>

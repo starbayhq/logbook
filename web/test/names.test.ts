@@ -74,11 +74,13 @@ test('files come after the notes, and first after ![[', () => {
 
 test('the headings of a note come after its name and a #', () => {
   const text = '---\n# no\n---\n# The harbor\n## Old **pier**\n```\n# code\n```\n## See [[Crew|the crew]] #1\n### Pier\n## Pier\n## \nx # y\n'
-  const some = (typed: string) => headings(note('Harbor.md', 1, text), typed).map(one => one.link)
+  const harbor = note('Harbor.md', 1, text)
+  const some = (typed: string) => headings(harbor, typed).map(one => one.link)
   assert.deepEqual(some('harbor#'), ['harbor#The harbor', 'harbor#Old pier', 'harbor#See the crew 1', 'harbor#Pier'])
   assert.deepEqual(some('#pi'), ['#Pier', '#Old pier'])
   assert.deepEqual(some('#The harbor#see the crew 1#p'), ['#The harbor#see the crew 1#Pier'])
   assert.deepEqual(some('Harbor#Old pier#'), [])
+  assert.deepEqual(headings({ ...harbor, draft: '## Old pier\n### New\n' }, 'Harbor#Old pier#n').map(one => one.link), ['Harbor#Old pier#New'])
 })
 
 test('where a name is being typed', () => {

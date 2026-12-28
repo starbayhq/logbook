@@ -102,11 +102,13 @@ export function isHeading(target: string, suggest = false) {
   }
 }
 
-/** The headings of a note that fit what was typed after the # of a link to it.
- *  Of two that are the same, a link means the first. */
-export function headings(note: Note, typed: string): Name[] {
-  const start = typed.lastIndexOf('#') + 1, want = low(typed.slice(start).trimStart())
-  const below = isHeading(typed.slice(typed.indexOf('#') + 1), true)
+// Each letter after the last # asks for the same headings until the note or the section changes.
+const sections = new WeakMap<Note, { above: string; titles: string[] }>()
+
+function titlesOf(note: Note, above: string): string[] {
+  const kept = sections.get(note)
+  if (kept?.above === above) return kept.titles
+  const below = isHeading(above, true)
   const text = textOf(note), all = new Set<string>()
   let inside: Inside = frontMatter(text) ? 'top' : null
   for (const line of text.split('\n')) {
@@ -118,7 +120,17 @@ export function headings(note: Note, typed: string): Name[] {
       if (below(mark[1].length, name) && line.length <= mark[0].length + 200) all.add(name)
     }
   }
-  return [...all].map(title => ({ title, order: want ? rank(low(title), want) : 0 }))
+  const titles = [...all]
+  sections.set(note, { above, titles })
+  return titles
+}
+
+/** The headings of a note that fit what was typed after the # of a link to it.
+ *  Of two that are the same, a link means the first. */
+export function headings(note: Note, typed: string): Name[] {
+  const start = typed.lastIndexOf('#') + 1, want = low(typed.slice(start).trimStart())
+  const above = typed.slice(typed.indexOf('#') + 1, start) // South# in [[Watch#South#Ch
+  return titlesOf(note, above).map(title => ({ title, order: want ? rank(low(title), want) : 0 }))
     .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)
     .map(({ title }, i) => ({ id: 'heading-' + i, title, more: '', link: typed.slice(0, start) + title }))
 }

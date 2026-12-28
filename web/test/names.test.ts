@@ -22,6 +22,8 @@ test('the names that fit best come first, then the latest, and entries last', ()
   assert.deepEqual(found('shop', 'a.md', twins).map(one => one.more), ['Logs/2026-12-23-101541', 'Logs/2026-12-23-101530']) // unless that is the same
   assert.deepEqual(found('projects/').map(one => one.link), ['Harbor', 'Projects/Crew'])
   assert.deepEqual(found('zzz'), [])
+  const spelled = [note('Jose.md', 9), note('José.md', 1), note('City/İstanbul.md', 1)]
+  assert.deepEqual(['jose', 'José', 'City/İ'].map(typed => found(typed, 'a.md', spelled).map(one => one.link)), [['Jose', 'José'], ['José', 'Jose'], ['İstanbul']])
 })
 
 test('a .markdown file is offered by its name too', () => {

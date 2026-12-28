@@ -137,13 +137,15 @@ function fileNames(files: Files, typed: string, from: string): Name[] {
 }
 
 function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number): Name[] {
-  const want = low(typed.trimStart())
+  const exact = typed.trimStart().toLowerCase(), want = low(exact)
   const found: { note: Note; order: number; called: Note[] }[] = []
   for (const [name, called] of Map.groupBy(notes, note => knownAs(note).name)) for (const note of called) {
     if (note.path === from) continue
     const { title, timed } = knownAs(note)
     const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want) : Math.min(rank(name, want), rank(title, want))
-    if (order < 3) found.push({ note, order: timed && folder(note.path) === logs ? order + 3 : order, called })
+    if (order >= 3) continue
+    const other = exact !== want && !(note.path + '\n' + titleOf(note)).toLowerCase().includes(exact) // José comes before Jose
+    found.push({ note, order: order + Number(other) / 2 + (timed && folder(note.path) === logs ? 3 : 0), called })
   }
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
   const out: (Name & { path: string; at: number })[] = []

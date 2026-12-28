@@ -134,7 +134,10 @@ test('search', () => {
   assert.deepEqual(parts('a.b a+b', pattern('A+B', 'list')).map(p => p.hit), [false, true])
   // With accents or without, in the search and in the text.
   const crew = newNote('6', 'Crew.md', 'Then José Ağaoğlu and Zoë', 1)
-  for (const query of ['jose agaoglu', '"JOSÉ Agaoglu"', 'zoe José']) assert.deepEqual(search([crew], query), [crew], query)
+  for (const query of ['jose agaoglu', '"JOSÉ Agaoglu"', 'zoe José', 'Jose\u0301']) assert.deepEqual(search([crew], query), [crew], query)
+  const [plain, city, exact] = ['Jose', 'City/İstanbul', 'José'].map(name => newNote(name, name + '.md', '', 1))
+  assert.deepEqual(search([plain, city], 'İSTANBUL'), [city])
+  assert.deepEqual(search([plain, exact], 'José'), [exact, plain])
   assert.deepEqual(parts(snippet(crew.draft!, pattern('jose zoë')), pattern('jose zoë')).map(p => p.text), ['Then ', 'José', ' Ağaoğlu and ', 'Zoë'])
   assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), 'list')).length, 1) // a link in a note can ask for it
 })

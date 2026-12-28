@@ -6,8 +6,8 @@ import { frontMatter, NO_TAG, plain, TAG } from './text.ts'
 
 /** Without accents, so that jose finds José. One letter stays one letter, so each place in the text is still the same. */
 export const flat = (text: string) => text.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, letter => letter.normalize('NFD')[0])
-/** What typed words are looked for in. */
-export const low = (text: string) => flat(text).toLowerCase()
+/** What typed words are looked for in. Some texts have an accent as a letter of its own. */
+export const low = (text: string) => flat(text).toLowerCase().replace(/[\u0300-\u036F]/g, '')
 
 const folded = new WeakMap<Note, { title: string; name: string; text: string }>()
 
@@ -72,14 +72,14 @@ export function search(notes: Note[], query: string): Note[] {
       notes = whole.length ? whole : notes.filter(note => tagsOf(note).some(one => one.startsWith(tag)))
     }
   }
-  const want = all.join(' ')
-  const found: Note[][] = [[], [], [], [], [], []]
+  const want = all.join(' '), typed = query.trim().toLowerCase()
+  const found: Note[][] = [[], [], [], [], [], [], []]
   for (const note of notes) {
     const { title, name, text } = fold(note)
     const within = (where: string) => all.every(word => where.includes(word))
-    if (within(name)) found[title === want ? 0 : !within(title) ? 3 : title.startsWith(want) ? 1 : 2].push(note)
-    else if (text.includes(want)) found[4].push(note)
-    else if (all.length > 1 && all.every(word => text.includes(word) || name.includes(word))) found[5].push(note)
+    if (within(name)) found[title === want ? titleOf(note).toLowerCase() === typed ? 0 : 1 : !within(title) ? 4 : title.startsWith(want) ? 2 : 3].push(note)
+    else if (text.includes(want)) found[5].push(note)
+    else if (all.length > 1 && all.every(word => text.includes(word) || name.includes(word))) found[6].push(note)
   }
   return found.flat()
 }

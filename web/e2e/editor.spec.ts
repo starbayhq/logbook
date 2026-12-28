@@ -1854,7 +1854,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   expect(await field(page).evaluate((node: HTMLTextAreaElement) => node.value.slice(node.selectionStart))).toBe('- [ ] Far away')
 
   await open()
-  await page.keyboard.type('BOX deposit')
+  await page.keyboard.type('BOX "confirm deposit"')
   await expect(all).toHaveCount(2)
   await expect(dialog.getByRole('button', { name: 'Confirm deposit Island' })).toBeVisible()
   await page.keyboard.type(' island')

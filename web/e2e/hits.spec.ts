@@ -81,6 +81,10 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await expect(page.locator('.row').first()).toContainText('A little rope too.') // where all the words are in a row, and not at the first a
   await search.press('Enter')
   await nearTop(page, 'rope')
+  await search.fill('"a little"')
+  await expect(page.locator('.row mark')).toHaveText('A little')
+  await search.press('Enter')
+  await expect.poll(() => marks(page)).toEqual(['A little'])
   await search.fill('')
   expect(await marks(page)).toEqual([])
   // These keys belong to the browser again.

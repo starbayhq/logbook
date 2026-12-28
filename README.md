@@ -147,8 +147,9 @@ You keep your place between the two, and when you open **Notes** again, the last
 where you left it. After a link, or a jump to a heading while you read, the browser's
 Back leads to where you were. A link to a note that is not there yet offers to make it.
 
-In the search, <kbd>Enter</kbd> opens the first result, and the arrow keys choose
-another. A note that is called what you searched for comes first, and one with your
+In the search, put words in quotes to find them together, as in `"night watch"`.
+<kbd>Enter</kbd> opens the first result, and the arrow keys choose another.
+A note that is called what you searched for comes first, and one with your
 words side by side comes before those where they are apart. If only notes outside
 the logs match, <kbd>Enter</kbd> opens the one named in the list or shows all
 the matches if there are several. If no note has all the words, you see up to

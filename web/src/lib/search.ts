@@ -38,11 +38,16 @@ function tagsOf(note: Note): string[] {
 
 /** The tag that a word in the search asks for. A # alone asks for any. */
 const ASKED = new RegExp(`^#${NO_TAG}([\\p{L}\\p{M}\\p{N}_/-]*)$`, 'iu')
-const asked = (word: string) => ASKED.exec(word)?.[1]
+
+/** A quote starts a phrase only at the start of a word. While typing, its end can still be missing. */
+const terms = (query: string) => Array.from(query.toLowerCase().matchAll(/["“]([^"”]+)["”]?|\S+/g),
+  ([word, phrase]) => ({ word: phrase ?? word, tag: phrase ? undefined : ASKED.exec(word)?.[1] }))
+
+export const words = (query: string) => terms(query).map(one => one.word)
 
 /** The tags that go on from the last word in the search, the most used first. */
 export function tags(notes: Note[], query: string): { tag: string; count: number }[] {
-  const start = asked(/\S*$/.exec(query.toLowerCase())![0])
+  const start = /\s$/.test(query) ? undefined : terms(query).at(-1)?.tag
   if (start === undefined) return []
   const counts = new Map<string, number>()
   for (const note of notes) for (const tag of tagsOf(note)) {
@@ -51,15 +56,12 @@ export function tags(notes: Note[], query: string): { tag: string; count: number
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
 }
 
-export const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
-
 /** The notes with every word in them, in the order they came, but the ones that are called just
  *  that first, then those with the words in their title, in their folder, and in a row. #sea also finds #sea/fish, and
  *  while no note has it, whatever begins like it. */
 export function search(notes: Note[], query: string): Note[] {
   const all: string[] = []
-  for (const word of words(query)) {
-    const tag = asked(word)
+  for (const { word, tag } of terms(query)) {
     if (tag === undefined) all.push(word)
     else {
       const whole = !tag ? [] : notes.filter(note => tagsOf(note).some(one => one === tag || one.startsWith(tag + '/')))
@@ -72,17 +74,18 @@ export function search(notes: Note[], query: string): Note[] {
     const { title, name, text } = fold(note)
     const within = (where: string) => all.every(word => where.includes(word))
     if (within(name)) found[title === want ? 0 : !within(title) ? 3 : title.startsWith(want) ? 1 : 2].push(note)
-    else if (all.every(word => text.includes(word) || name.includes(word))) found[text.includes(want) ? 4 : 5].push(note)
+    else if (text.includes(want)) found[4].push(note)
+    else if (all.length > 1 && all.every(word => text.includes(word) || name.includes(word))) found[5].push(note)
   }
   return found.flat()
 }
 
 /** At most three notes with the most of the words, for when none has all of them. Those that are called like it come first. */
 export function closest(notes: Note[], query: string): Note[] {
-  const all = words(query)
-  if (all.length < 2 || all.length > 8 || all.some(word => asked(word) !== undefined)) return [] // each word costs a look through all notes
+  const all = terms(query)
+  if (all.length < 2 || all.length > 8 || all.some(one => one.tag !== undefined)) return [] // each word costs a look through all notes
   const close = notes.map(note => {
-    const { name, text } = fold(note), count = (is: (word: string) => boolean) => all.filter(is).length
+    const { name, text } = fold(note), count = (is: (word: string) => boolean) => all.filter(one => is(one.word)).length
     return { note, has: count(word => name.includes(word) || text.includes(word)), named: count(word => name.includes(word)) }
   })
   const most = close.reduce((most, { has }) => Math.max(most, has), Math.max(Math.min(2, all.length - 1), Math.ceil(all.length / 3))) // one word of many says nothing
@@ -92,7 +95,7 @@ export function closest(notes: Note[], query: string): Note[] {
 /** What to mark, longest first when words overlap, or several words only where they are in a row. Only the list marks tags. */
 export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined {
   if (query.length > 1000) return // a tag can be as long as a note, and no pattern can
-  const all = words(query).filter(word => how === 'list' || asked(word) === undefined).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const all = terms(query).filter(one => how === 'list' || one.tag === undefined).map(({ word }) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   if (how === 'row') return all.length > 1 ? new RegExp(all.join('[^\\S\\n]+'), 'gi') : undefined
   if (all.length) return new RegExp(`(${all.sort((a, b) => b.length - a.length).join('|')})`, 'gi')
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, continueList, insertLinks, linkAt, paint, shiftLines, tasks, toggleBullet, toggleMarker, toggleTask, typedBox, type Change } from '../src/lib/markdown.ts'
-import { closest, parts, pattern, search, snippet, tags } from '../src/lib/search.ts'
+import { closest, parts, pattern, search, snippet, tags, words } from '../src/lib/search.ts'
 import { toEditor } from '../src/lib/text.ts'
 import { newNote } from '../src/lib/model.ts'
 
@@ -116,6 +116,9 @@ test('search', () => {
     newNote('4', 'Logs/2026-12-24-101530.md', 'rope to buy', 4),
   ]
   assert.deepEqual(search(notes, 'buy rope').map(n => n.id), ['1', '4']) // the words in a row come first
+  for (const query of ['"buy ro', '"buy rope"', '“Buy rope”']) assert.deepEqual(search([newNote('5', 'Plan.md', 'Buy rope', 1), ...notes], query).map(n => n.id), ['1', '5'])
+  assert.deepEqual(words('5" pipe don"t "two  words" "'), ['5"', 'pipe', 'don"t', 'two  words', '"'])
+  assert.deepEqual(closest(notes, '"buy rope" paint'), [notes[0]])
   assert.deepEqual('buy\nrope, buy rope'.match(pattern('buy rope', 'row')!), ['buy rope']) // and only in one line, as in the list
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
@@ -162,6 +165,9 @@ test('tags', () => {
   assert.deepEqual(['#sea', '#SEA fuel', '#sea/fish', '#seas', '#air #seaside', '#नमस्ते', '#', '#12', '#code', '#x', '#title', '#a7c489', '#facade'].map(found),
     ['abe', 'a', 'a', 'c', 'c', 'd', 'abcde', 'c', '', '', '', 'c', 'c'])
   const all = (query: string) => tags(notes, query).map(({ tag, count }) => tag + count).join(' ')
+  assert.equal(found('"#sea"'), 'ace')
+  assert.equal(all('"fuel #se'), '')
+  assert.equal(snippet('Fuel\nfrom [a](b) #sea', pattern('"#sea"')), 'from a #sea')
   assert.equal(all('fuel #'), 'sea3 2026-121 air1 facade1 land1 sea/fish1 seaside1 नमस्ते1')
   assert.deepEqual(['#SEA', '#sea ', 'sea', '#12', ''].map(all), ['sea/fish1 seaside1', '', '', '', ''])
   assert.equal(search([...notes, newNote('f', 'f.md', '( #/etc )', 1)], '#').length, 6) // not only the one that begins with a /

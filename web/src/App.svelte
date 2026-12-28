@@ -52,6 +52,12 @@
   const fresh = location.pathname === '/log/new'
   const seek = new URLSearchParams(location.search).has('search')
   void app.start()
+  // Once the note is laid out, closing the app at once must not make it look stuck at the next start.
+  $effect(() => {
+    if (!app.open || !(app.reading ? reader?.sheet() : editor)) return
+    const frame = requestAnimationFrame(() => { if (document.body.offsetHeight) remember('opening', '') })
+    return () => cancelAnimationFrame(frame)
+  })
   // Ready to type as soon as there is a page. On a phone that would only open
   // the keyboard over the note, unless the owner asked for a new one.
   $effect(() => {

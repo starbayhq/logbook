@@ -289,6 +289,11 @@ test('a note that was too much for the browser does not open by itself again', a
   harbor.write('Crew.md', 'Sam\n')
   const { page } = await harbor.signedIn('/note/Harbor.md')
   const later = () => page.addInitScript(() => { const now = Date.now; Date.now = () => now() + 6000 }) // before that, it can be another window that is still at it
+  // This page stops just after opening the note, without saying goodbye. It should open again.
+  await expect(page.locator('article')).toHaveText('words')
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await page.evaluate(() => document.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true))
+  await later()
   // The page stops before the note is laid out, and cannot say that it goes.
   await page.addInitScript(() => {
     Object.defineProperty(HTMLBodyElement.prototype, 'offsetHeight', { value: 0 })

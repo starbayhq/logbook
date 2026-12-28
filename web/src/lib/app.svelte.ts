@@ -530,10 +530,10 @@ export class App {
     this.#sheet = { id }
     this.#atPin = atPin
     this.#wants()
+    const opening = id !== this.open && !document.hidden // a rename shows the same note again
     this.open = id
     this.page = id ? this.store.note(id) : undefined
-    remember('opening', this.page && !document.hidden ? `${Date.now()} ${this.page.path}` : '') // the system can end an app that nobody looks at
-    setTimeout(() => { if (document.body.offsetHeight) remember('opening', '') }, 2000) // the height is there once the page is laid out
+    remember('opening', opening && this.page ? `${Date.now()} ${this.page.path}` : '')
     this.typed = id !== null && this.store.isTyped(id)
     this.#blank = id === null
     if (!id) this.reading = false // a blank page is for writing

@@ -27,8 +27,9 @@
     <div class="steps">
       <a class="button" href="/desktop/extension.zip" download="save-to-logbook.zip">Download for Chrome, Edge or Brave</a>
       <p>1. Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</p>
-      <p>2. Drop the file there.</p>
-      <p>3. Press the puzzle icon beside the address and pin <b>Save to Logbook</b>. On a page, press it or {label('alt+shift+l')}.</p>
+      <p>2. Drop the downloaded file on that page.</p>
+      <p>3. Press the puzzle icon beside the address and pin <b>Save to Logbook</b>.</p>
+      <p>Then press it on any page, or {label('alt+shift+l')}.</p>
       <p>In another browser, drag <a class="link" href={bookmark(page)} onclick={event => event.preventDefault()}>Save to Logbook</a> to the bookmarks bar instead. Some sites, such as GitHub, give a bookmark only the title and the address.</p>
     </div>
   {/if}

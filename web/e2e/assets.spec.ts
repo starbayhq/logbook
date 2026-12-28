@@ -140,6 +140,47 @@ test('a picture that did not come is there once the connection is back', async (
   expect(laptop.problems).toEqual([])
 })
 
+test('a picture and a PDF come after their note', async ({ harbor }) => {
+  harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
+  harbor.write('assets/here.png', PIXEL)
+  const laptop = await harbor.device(), { page } = laptop
+  await page.clock.install()
+  await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true }))
+  let here = 0, never = 0
+  harbor.before = path => {
+    if (path.includes('name=here.png')) here++
+    if (path.includes('name=never.png')) never++
+  }
+  await laptop.signIn('/note/Pier.md')
+  const read = page.locator('article'), at = read.getByRole('heading', { name: 'Watch' })
+  await expect(read.locator('.missing')).toHaveText(['late.png', 'never.png'])
+  await expect(read.locator('iframe')).toHaveCount(0)
+  await read.locator('p').first().evaluate(node => node.scrollIntoView())
+  const top = await at.evaluate(node => node.getBoundingClientRect().top)
+  const turn = (state: string) => page.evaluate(state => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+  await turn('hidden')
+  await page.clock.fastForward(5000)
+  expect(never).toBe(1)
+  harbor.write('assets/late.png', PIXEL)
+  harbor.write('assets/plan.pdf', '%PDF-1.4')
+  await turn('visible')
+  await expect(read.getByAltText('late.png')).toHaveJSProperty('naturalWidth', 1)
+  await expect(read.locator('iframe')).toHaveAttribute('src', /name=plan\.pdf.*#page=2$/)
+  await expect(read.locator('.missing')).toHaveText('never.png')
+  expect(Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2)
+  for (const delay of [10_000, 20_000, 40_000, 80_000]) {
+    const check = page.waitForResponse(answer => answer.url().includes('name=never.png'))
+    await page.clock.fastForward(delay)
+    await (await check).finished()
+  }
+  await page.clock.fastForward(200_000)
+  expect({ here, never }).toEqual({ here: 1, never: 6 })
+  expect(laptop.problems).toEqual([])
+})
+
 test('a file that takes the place of another one is no longer unused', async ({ harbor }) => {
   harbor.write('Projects/Crew.md', '[[pier.png]]\n')
   harbor.write('Projects/pier.png', 'first')

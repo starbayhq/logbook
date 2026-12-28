@@ -181,6 +181,7 @@ Notes are Markdown, and some things are quicker to write:
   also without a connection, and after `[[Harbor#` the headings of that note.
   After `![[`, which shows a picture or a note in place, the files come first.
   A picture that has the line for itself is shown in the preview, and on a computer a PDF too.
+  If the note comes first, Logbook looks for the file again while you read.
 - `[] ` at the start of a line makes a task.
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all
   chosen ones, up or down.

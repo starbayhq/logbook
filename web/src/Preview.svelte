@@ -38,17 +38,13 @@
     return page?.scrollTop ?? 0
   }
   /** What the page shows now. */
-  let shown = { id: '', path: '', text: '', complete: false, round: 0 }
+  let shown = { id: '', path: '', text: '', complete: false }
   /** What it is to show, which can be the next one before the last one is drawn. */
   let wanted = shown
   /** The notes that it embeds, as they are on the page. */
   let embedded: Note[] = []
   /** What it asked for, and where that is. */
   let asked: [target: string, from: string, path?: string][] = []
-  /** A picture or a PDF did not come. */
-  let lost = false
-  /** How often the connection came back since then. Each time all of the page is new, or what is missing would stay. */
-  let round = $state(0)
 
   /** The notes that link to this one, and how many of them are there at first. */
   let from = $state.raw<From[]>([])
@@ -90,8 +86,8 @@
   $effect(() => {
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
-    const now = wanted = { id: note.id, path: note.path, text, complete: app.complete, round }
-    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && now.round === shown.round && embedded.every(same) && app.lead(asked)) return
+    const now = wanted = { id: note.id, path: note.path, text, complete: app.complete }
+    if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async lib => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
       heading = lib.heading
@@ -103,7 +99,6 @@
       waiting = addresses(app.store)
       embedded = []
       asked = []
-      lost = false
       const find = app.finder()
       html = lib.render(now.text, now.path, {
         find(target, from) {
@@ -161,26 +156,46 @@
     })
   })
 
-  let offline = false
+  /** The note can come before its files. Only ask again for the ones that did not come. */
+  const lost = new Map<() => void, ReturnType<typeof setTimeout> | undefined>()
   $effect(() => {
-    if (app.sync === 'offline') offline = true
-    else if (app.sync === 'idle' && offline) {
-      offline = false
-      if (lost) round++
+    void html
+    return () => {
+      for (const timer of lost.values()) clearTimeout(timer)
+      lost.clear()
     }
   })
+  function wake() {
+    if (app.sync === 'idle' && document.visibilityState === 'visible') for (const [run, timer] of lost) if (!timer) run()
+  }
+  $effect(wake)
+
+  function later(at: Element, load: () => Promise<boolean>, put: () => void, delay = 5000) {
+    if (!at.isConnected || delay > 80_000) return
+    async function run() {
+      if (document.visibilityState !== 'visible' || app.sync === 'offline') return void lost.set(run, undefined)
+      lost.delete(run)
+      if (!await load()) return later(at, load, put, delay * 2)
+      if (!at.isConnected) return
+      const held = hold(), back = held ? () => show(held) : keep()
+      put()
+      back?.()
+    }
+    lost.set(run, app.sync === 'offline' ? undefined : setTimeout(run, delay))
+  }
 
   // The arrow keys scroll it, but not while they go through the list.
   $effect(() => { if (!document.activeElement?.closest('.row, input')) page.focus({ preventScroll: true }) })
 
+  const there = (href: string) => fetch(href, { method: 'HEAD' }).then(answer => answer.ok, () => false)
+
   /** Without the file, the line above the frame is enough. */
   async function fill(frame: HTMLIFrameElement) {
-    const { href } = frame.previousElementSibling as HTMLAnchorElement
-    const there = await fetch(href, { method: 'HEAD' }).then(answer => answer.ok, () => false)
-    if (there) frame.src = href
+    const link = frame.previousElementSibling as HTMLAnchorElement
+    if (await there(link.href)) frame.src = link.href
     else {
-      lost = true
       frame.remove()
+      later(link, () => there(link.href), () => { frame.src = link.href; link.after(frame) })
     }
   }
 
@@ -215,12 +230,17 @@
   /** A picture that does not come leaves its name. */
   function missing({ target }: Event) {
     if (!(target instanceof HTMLImageElement)) return
-    lost = true
     const name = document.createElement('span')
     name.className = 'missing'
     name.textContent = target.dataset.name!
-    const link = target.closest('a')
-    ;(link?.target && link.href === target.src ? link : target).replaceWith(name)
+    const link = target.closest('a'), picture = link?.target && link.href === target.src ? link : target
+    picture.replaceWith(name)
+    later(name, async () => {
+      if (!await there(target.src) || !name.isConnected) return false
+      target.loading = 'eager'
+      target.src = target.src
+      return target.decode().then(() => true, () => false)
+    }, () => name.replaceWith(picture))
   }
 
   /** How far down the page was when it opened with what was in sight in the editor. */
@@ -399,9 +419,11 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={wake} />
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
 <article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
-  {#key round}{@html html}{/key}
+  {@html html}
   {#if from.length}
     <section class="from" aria-labelledby="from">
       <h2 id="from">Linked from</h2>

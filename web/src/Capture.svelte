@@ -24,7 +24,7 @@
   <button class="button" aria-expanded={clipper} onclick={() => { clipper = !clipper }}>Add to browser</button>
   <p>Saves the article you read as a note in Clippings. If you select something in it first, only that is saved, as a log.</p>
   {#if clipper}
-    <div class="steps">
+    <div class="steps" {@attach node => node.scrollIntoView({ block: 'nearest' })}>
       <a class="button" href="/desktop/extension.zip" download="save-to-logbook.zip">Download for Chrome, Edge or Brave</a>
       <p>1. Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</p>
       <p>2. Drop the downloaded file on that page.</p>

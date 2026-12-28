@@ -256,6 +256,8 @@ test('each desktop has its own steps, with the address of this Logbook', async (
   expect(first < said && said < second).toBe(true)
   await choose(page, 'macOS')
   await expect(problem).toHaveCount(0)
+  await dialog(page).getByRole('button', { name: 'Add to browser' }).click()
+  await expect(dialog(page).getByRole('link', { name: 'Download for Chrome, Edge or Brave' })).toBeInViewport({ ratio: 1 })
   expect(laptop.problems).toEqual([])
 })
 

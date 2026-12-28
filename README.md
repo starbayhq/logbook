@@ -68,8 +68,9 @@ about that one.
 Logbook needs an [HTTPS address](docs/server.md#https) that the phone can reach. Open it
 in the browser of the phone, add it to the home screen, open it from there and sign in.
 Then choose **Settings > General** under the three dots above a note, and wait until
-**This device** says **Ready offline**. From then on you can read and write everywhere. On
-Android, Logbook is also in the [share menu](#save-a-page) of other apps.
+**This device** says **Ready offline**. You can now read and write notes without a
+connection. [Pictures and PDFs](#where-things-are-kept) can still be on their way.
+On Android, see how to [share files from another app](#save-a-page).
 
 ### Build it yourself
 
@@ -289,8 +290,11 @@ same key brings an old answer up to date.
   A right click on a page or a link has it too.
 - **In another browser,** drag **Save to Logbook** from there to the bookmarks bar, and
   press it on a page.
-- **On an Android phone,** install Logbook from the browser. Then it is in the
-  share menu of other apps, also for photos, PDFs, recordings, videos and CSV files.
+- **On an Android phone,** [install Logbook](#on-a-phone) as an app from Chrome.
+  A shortcut alone will not put it in the share menu. When another app offers
+  Logbook there, you can send photos, PDFs, recordings, videos and CSV files,
+  up to 50 MB each. Check the names or the number of files, then press **Save**
+  or start writing. Wait for **Saving** to finish before you close the entry.
 
 On a computer, the article of the page opens as a note for the folder `Clippings`, with
 the address and the day at the top. Headings, links, lists, tables and code keep their
@@ -378,11 +382,12 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   the last words, **Not saved** is above the note. Keep the window open then, and save
   a copy with **Download**.
 
-A picture or PDF that a device has shown or added stays on it as well, about the newest
-500 MB of them, so you see it without a connection too. Those in pinned notes and in notes
-from the last week come along by themselves while a full window is open, up to 100 MB. Chrome
-on a phone waits for Wi-Fi with that. On a full device they make room for your words. Other
-files need a connection. Signing out clears them all.
+If there is room, each device keeps about the newest 500 MB of pictures and PDFs it
+has shown or added. In a full window, Logbook also tries to bring along up to 100 MB
+from pinned notes and notes changed in the last seven days. It skips this when the
+browser reports mobile data or asks to save data. Otherwise it can use mobile data.
+Before a trip, try opening what you need offline. On a phone, tap the link for a PDF.
+Other files need a connection after they sync. Signing out clears Logbook’s copies.
 
 **Settings > Files** lists all files, the largest first, each with a note that uses it.
 In a long list, type words from the file name or its folder to find a file.
@@ -432,7 +437,8 @@ the key of the agent once, with a button for each kind:
 - **Copy as JSON for others** is for [most other agents](#connect-an-agent-yourself).
 
 To change what an agent may do, add it again with the same name, and choose everything
-again. It gets a new key then.
+again. It gets a new key then. Under **Only some folders**, choosing `assets` gives
+the agent the whole folder, including files you added to notes it cannot read.
 
 There you also remove an agent, see when each was last used, to the hour, and look
 through the last 100 changes that agents made. A note that one edited opens with its

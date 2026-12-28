@@ -183,6 +183,7 @@ From a part of its own
 
 ![A whale](${address}/whale.svg)`
   await expect(field(page)).toHaveValue(text)
+  await expect(page.locator('.path')).toHaveText('New note in Clippings')
   await page.waitForTimeout(1050)
   await page.getByRole('button', { name: 'Save only the link' }).click()
   await expect(notice(page)).toHaveCount(0)

@@ -114,7 +114,7 @@
   /** What the header says of the page: its folder, and its name. */
   const called = $derived.by(() => {
     const { page, into, quick } = app
-    if (!page) return ['', app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
+    if (!page) return ['', article ? 'New note in Clippings' : app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
     const name = page.path.lastIndexOf('/') + 1
     return !wide.current && isTimed(page.path) ? ['', titleOf(page)] : [page.path.slice(0, name), page.path.slice(name)]
   })
@@ -698,7 +698,7 @@
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
       {#if tooLong}<div class="notice" role="status"><p>Too long to give agents at the start of a conversation. The limit is 3,000 bytes.</p></div>{/if}
-      {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={() => save()}>Save</button>
+      {#if app.shared}<div class="notice"><p>This page is not saved yet.{article ? ' Save keeps it as a note in Clippings.' : ''}</p><button class="button main" onclick={() => save()}>Save</button>
         {#if article}<button class="button" onclick={() => save(clipping({ url: article[1], title: article[2] }))}>Save only the link</button>{/if}</div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 

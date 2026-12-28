@@ -974,19 +974,20 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 func TestSearchForADecision(t *testing.T) {
 	const target, first = "Work/Kestrel/Release.md", "\n\n\"Work/Kestrel/Release.md\"  ("
 	const log, last = "# Weekly log\nKestrel rollout\nMei tested staging.\nReview DNS.\n", "Work/Log.md"
-	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", last: log, "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?"}
+	files := map[string]string{target: "# Kestrel staging DNS\nMei chose Borealis.\n", last: log, "Elsewhere/Secret.md": "What did Mei choose for Kestrel staging DNS?",
+		"Work/Kestrel.csv": "", "trash/Work/Old.md": "Mei chose Notus.\n"}
 	for i := range 29 {
 		files[fmt.Sprintf("Work/Kestrel %d.md", i)] = log
 	}
 	c := start(t, files).agent(Agent{Only: []string{"Work"}})
-	for p, at := range map[string]time.Time{target: time.Unix(100, 0), last: time.Now().Add(time.Hour)} {
+	for p, at := range map[string]time.Time{target: time.Unix(100, 0), last: time.Now().Add(time.Hour), "Work/Kestrel.csv": time.Now().Add(2 * time.Hour), "trash/Work/Old.md": time.Unix(100, 0)} {
 		if err := os.Chtimes(c.dir+"/"+p, at, at); err != nil {
 			t.Fatal(err)
 		}
 	}
 	c.refused("2026-12-25", "search", m{"since": "yesterday"})
 	for query, since := range map[string]string{"": "1970-01-02", "Kestrel": "1970-01-01T01:01:41+01:00"} {
-		if got := c.do("search", m{"query": query, "since": since, "offset": 20}); !strings.HasPrefix(got, "30 notes. These are 21 to 30.") || strings.Contains(got, target) {
+		if got := c.do("search", m{"query": query, "since": since, "offset": 20}); !strings.HasPrefix(got, "30 notes and 1 file. These are 21 to 31.") || strings.Contains(got, target) {
 			t.Error(got)
 		}
 	}
@@ -1005,6 +1006,9 @@ func TestSearchForADecision(t *testing.T) {
 		}
 	}
 	if got := c.do("search", m{"query": "Kestrel", "offset": 20, "limit": 1}); !strings.Contains(got, last) {
+		t.Error(got)
+	}
+	if got := c.do("search", m{"query": "Mei chose", "folder": "trash"}); !strings.Contains(got, "Notus") || strings.Contains(got, "still so?") {
 		t.Error(got)
 	}
 	// Days and hours are those that the owner sees.

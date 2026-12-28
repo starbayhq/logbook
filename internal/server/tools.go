@@ -681,7 +681,9 @@ func (d *desk) search(in struct {
 			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank))
 		})
 		if !tasks && len(hits) > strongest {
-			slices.SortStableFunc(hits[strongest:], func(a, b hit) int { return cmp.Compare(b.Modified, a.Modified) })
+			slices.SortStableFunc(hits[strongest:], func(a, b hit) int {
+				return cmp.Or(cmp.Compare(min(b.rank, -1), min(a.rank, -1)), cmp.Compare(b.Modified, a.Modified)) // files stay behind the notes
+			})
 		}
 		own, total = 0, len(hits)
 		for _, one := range hits {
@@ -745,8 +747,8 @@ func (d *desk) search(in struct {
 	if next := in.Offset + len(hits); next < total {
 		fmt.Fprintf(&out, "\nTo go on, use offset %d.\n", next)
 	}
-	// What changed a decision often says it in other words, and then models give the old one as the answer.
-	if at := d.local(time.UnixMilli(hits[0].Modified)); near && in.Since == "" && in.Offset == 0 && d.now().Sub(at) > 7*24*time.Hour {
+	// What changed a decision often says it in other words, and then models give the old one as the answer. The trash has no news.
+	if at := d.local(time.UnixMilli(hits[0].Modified)); near && origin+"/" == folder && in.Since == "" && in.Offset == 0 && d.now().Sub(at) > 7*24*time.Hour {
 		fmt.Fprintf(&out, "\nIs this still so? A later note may say otherwise in other words. Before you answer, search for nothing but the name you were asked about, with since %s.\n", at.Format(time.DateOnly))
 	}
 	return out.String(), nil

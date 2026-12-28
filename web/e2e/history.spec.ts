@@ -25,6 +25,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await page.setViewportSize({ width: 560, height: 380 })
   await expect(differs(page)).toBeFocused()
   await page.setViewportSize({ width: 1000, height: 700 })
+  await expect(row).toBeVisible() // before that, Escape leads back to the versions
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+End')

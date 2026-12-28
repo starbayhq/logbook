@@ -893,6 +893,17 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await page.keyboard.press('Control+e')
   await page.keyboard.type('Here')
   await expect(field(page)).toHaveValue(/^[^]*Here[^]*Blue/)
+  // Who looks for something else goes there, and not to where the note was left.
+  await page.locator('.row', { hasText: 'Long' }).click()
+  await expect(typed).toBeInViewport()
+  await page.goto('/log')
+  await page.getByRole('button', { name: /^Notes/ }).click()
+  await page.getByRole('searchbox').fill('year 1990')
+  await page.keyboard.press('Enter')
+  const found = page.locator('article').getByRole('heading', { name: 'Year 1990' })
+  await expect(found).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready.then(() => {})) // the old place would come with the letters
+  await expect(found).toBeInViewport()
   expect(laptop.problems).toEqual([])
 })
 

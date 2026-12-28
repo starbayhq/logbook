@@ -129,7 +129,7 @@
       if (other) {
         const { top } = app, found = typeof top === 'object' && wordAt(unnamed(now.text.slice(0, top.at + 16)), top.at) // only the first few words in a narrow window
         page.scrollTop = typeof top === 'object' ? 0 : top
-        if (found) void document.fonts.ready.then(() => { if (page && shown === now) show({ ...found, y: page.getBoundingClientRect().top + 32 }) }) // in Safari, no line has a height before
+        if (found) void document.fonts.ready.then(() => { if (page && shown === now && !aim) show({ ...found, y: page.getBoundingClientRect().top + 32 }) }) // in Safari, no line has a height before
         began = 0
         if (app.sight) {
           show(app.sight)

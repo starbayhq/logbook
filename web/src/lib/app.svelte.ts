@@ -269,8 +269,7 @@ export class App {
     try {
       const last = await this.store.start(new URLSearchParams(location.search).get('open'))
       const [left, at] = recalled('place')?.split(' ') ?? []
-      if (last && again === last.id && this.#linked === last.path && this.goal === '') this.#linked = undefined // a reload, not a link
-      if (Number(at)) this.#places.set(left, { at: Number(at) })
+      if (Number(at) && (this.#linked === undefined || left === again)) this.#places.set(left, { at: Number(at) }) // a link leads to the start
       this.complete = Boolean(this.store.server.etag)
       if (this.store.server.vault) this.phase = 'ready'
       else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
@@ -453,7 +452,6 @@ export class App {
   #showFirst() {
     const first = this.#first()
     if (first && this.store.missing.has(first.path)) return
-    if (first && this.#linked !== undefined) this.#places.delete(first.id) // a link leads to the start
     this.#linked = undefined
     if (first) this.#begin(first.id)
   }

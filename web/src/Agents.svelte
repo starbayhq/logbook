@@ -82,7 +82,7 @@
   const address = location.origin + '/mcp'
   const forClaude = () => `claude mcp add --transport http logbook ${address} --header "Authorization: Bearer ${made}"`
   const forCodex = () => `[mcp_servers.logbook]\nurl = "${address}"\nhttp_headers = { Authorization = "Bearer ${made}" }\n`
-  const forOthers = () => JSON.stringify({ mcpServers: { logbook: { url: address, headers: { Authorization: 'Bearer ' + made } } } }, null, 2)
+  const forOthers = () => JSON.stringify({ mcpServers: { logbook: { type: 'http', url: address, headers: { Authorization: 'Bearer ' + made } } } }, null, 2)
   async function copy(text: string) {
     work.problem = ''
     try {

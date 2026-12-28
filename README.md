@@ -444,6 +444,7 @@ Most other agents take the two things in a JSON file:
 
 ```json
 { "mcpServers": { "logbook": {
+  "type": "http",
   "url": "https://ADDRESS/mcp",
   "headers": { "Authorization": "Bearer KEY" } } } }
 ```

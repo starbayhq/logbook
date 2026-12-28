@@ -114,7 +114,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await panel.getByRole('button', { name: 'Copy for Codex' }).click()
   await expect(page).toHaveTitle(`[mcp_servers.logbook] url = "${harbor.url}/mcp" http_headers = { Authorization = "Bearer ${key}" }`)
   await panel.getByRole('button', { name: 'Copy as JSON for others' }).click()
-  await expect.poll(async () => JSON.parse(await page.title())).toEqual({ mcpServers: { logbook: { url: harbor.url + '/mcp', headers: { Authorization: 'Bearer ' + key } } } })
+  await expect.poll(async () => JSON.parse(await page.title())).toEqual({ mcpServers: { logbook: { type: 'http', url: harbor.url + '/mcp', headers: { Authorization: 'Bearer ' + key } } } })
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('body')).not.toContainText(key)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, history.state]))).not.toContain(key)

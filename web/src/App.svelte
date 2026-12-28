@@ -569,7 +569,7 @@
           {#if app.tree && !app.quick}<button class="icon" aria-label="New folder" title="New folder" onclick={() => name({ path: '', make: true })}><Icon name="folder" /></button>{/if}
           <button class="icon" aria-label="Latest first" title="Latest first" aria-pressed={!app.tree} onclick={order}><Icon name="clock" /></button>{/if}
       </div>
-      {#if app.rows?.length}<Tree {app} rows={app.rows} onmenu={rowMenu} onkey={rowKeys} />{:else}<List {app} onmenu={rowMenu} onkey={rowKeys} />{/if}
+      {#if app.rows?.length}<Tree {app} rows={app.rows} onmenu={rowMenu} onkey={rowKeys} />{:else}<List {app} onmenu={rowMenu} onkey={rowKeys} onfiles={() => settings('Files')} />{/if}
       {#if app.hint && wide.current && app.scope === 'log' && app.rail}<Hint {app} onsetup={quickLog} />{/if}
       <footer>
         {#if !app.quick}<button class="icon" aria-label="Settings" title="Settings" onclick={() => settings()}><Icon name="gear" /></button>{/if}

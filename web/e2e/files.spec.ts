@@ -373,7 +373,7 @@ test('two windows send a file once', async ({ harbor }) => {
   const a = await laptop.signIn()
   const b = await laptop.window()
   const sent: string[] = []
-  for (const page of [a, b]) page.on('request', request => { if (request.url().includes('/api/file')) sent.push(request.url()) })
+  for (const page of [a, b]) page.on('request', request => { if (request.url().includes('/api/file?')) sent.push(request.url()) })
   await drop(a, { name: 'a.zip', type: '', text: 'a' })
   await Promise.all([wake(a), wake(b)])
   await expect(waiting(a)).toHaveText('Synced')

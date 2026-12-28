@@ -132,6 +132,7 @@ export class App {
   /** The files on the server, since a link was typed in this window. */
   known = $state.raw<Files | undefined>()
   #asked = 0
+  hasFiles = $state(false)
 
   sync = $state<State>('idle')
   progress = $state.raw<{ done: number; all: number } | null>(null)
@@ -416,6 +417,7 @@ export class App {
       void navigator.storage?.persist?.()
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
+    if (!this.quick && !this.counts.all && this.sync === 'idle') void files().then(all => { this.hasFiles = all.length > 0 }, () => {})
     const wish = this.#wish
     if (wish && this.store.note(wish.id)) this.select(wish.id, wish.pin ? 'pin' : undefined)
     else if (wish && !this.progress) {

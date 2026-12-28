@@ -9,7 +9,7 @@
   import { near, rowId, type Row } from './lib/tree.ts'
   import Icon from './Icon.svelte'
 
-  let { app, onmenu, onkey }: { app: App; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
+  let { app, onmenu, onkey, onfiles }: { app: App; onfiles: () => void; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
   const searching = $derived(!isBlank(app.query))
   const few = $derived(searching && app.list.length <= 3)
@@ -76,6 +76,9 @@
     </div>
   {/if}
   {#if !app.list.length}
+    {#if !searching && !app.counts.all && app.hasFiles}
+      <p class="empty">Logbook reads Markdown notes (.md or .markdown) and lists other files in <button class="link" onclick={onfiles}>Settings &gt; Files</button>.</p>
+    {/if}
     <p class="empty">
       {#if app.query.trim() === '#'}No note{app.scope === 'log' ? ' in the logs' : ''} has a #tag yet{app.complete ? '' : ', but some notes are not here yet'}.
       {:else if searching}Nothing has {app.query.trim().includes(' ') ? 'all those words' : `“${app.query.trim()}”`}{app.scope === 'log' ? ' in the logs' : ''}{app.complete ? '' : ', but some notes are not here yet'}.

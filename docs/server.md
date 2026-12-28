@@ -220,16 +220,26 @@ New entries go to the folder in `--entries`:
 If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
-If your app keeps the notes somewhere else, export them as Markdown first and unpack
-that. Leave the pictures and folders beside the notes.
+If your app can export Markdown, unpack the export and leave the pictures and
+folders beside the notes.
 
-- **Notion:** choose **Markdown & CSV** with the subpages. A table of Notion is a CSV file
-  then, and the search looks only in notes. The names of the files are long, so choose
-  **Latest first** in the list to see titles.
-- **Joplin:** choose **Markdown + Front Matter**, which keeps the tags. A to-do of Joplin is
-  a whole note, and **Open tasks** finds only lines such as `- [ ] Call Sam`.
-- **Bear:** keep the tags in the export. A link to a heading is `[[Trip/Breakfast]]` there
-  and `[[Trip#Breakfast]]` here, so change those.
+- In [Notion](https://www.notion.com/help/export-your-content), choose **Markdown & CSV**
+  with the subpages. A database becomes a CSV file, and the search looks only in notes.
+  Choose **Latest first** in the list to see titles instead of long file names.
+- In **Joplin**, choose **Markdown + Front Matter**, which keeps the tags. A to-do of Joplin
+  is a whole note, and **Open tasks** finds only lines such as `- [ ] Call Sam`.
+- In [Bear](https://bear.app/faq/export-your-notes/), choose **Markdown** and keep the
+  tags. A link to a heading is `[[Trip/Breakfast]]` there and `[[Trip#Breakfast]]` here,
+  so change those.
+- For plain text, save a copy of each file as UTF-8 with a name ending in `.md`.
+
+[Obsidian’s free Importer](https://obsidian.md/help/import) can make Markdown files
+from [Apple Notes](https://obsidian.md/help/import/apple-notes) on a Mac,
+[Google Keep](https://obsidian.md/help/import/google-keep) from a Google Takeout ZIP,
+[Evernote](https://obsidian.md/help/import/evernote) from an ENEX file and
+[OneNote](https://obsidian.md/help/import/onenote) from a Microsoft account or a
+`.onepkg` file. Import into an empty Obsidian vault, check the notes and copy that
+folder into Logbook’s folder.
 
 Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
 files, also outside `assets/`. In the folders you allow, an agent can read notes,

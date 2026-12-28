@@ -902,7 +902,7 @@ func (d *desk) read(in struct {
 				if bad != nil {
 					return "", bad
 				}
-				name := strings.TrimSpace(p)
+				name := strings.TrimPrefix(strings.TrimSpace(p), "!") // "!" shows one note in another
 				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
 					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
 				}

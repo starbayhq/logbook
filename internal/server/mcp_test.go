@@ -128,7 +128,7 @@ func TestAgentDoesEverything(t *testing.T) {
 	if !strings.Contains(read, "The pier opens on Friday.") || !strings.Contains(read, "Sam runs") || !strings.Contains(read, "no note at gone.md") {
 		t.Fatal(read)
 	}
-	for _, in := range []m{{"paths": []string{"Projects/Harbor.md"}, "heading": "next steps"}, {"paths": []string{"[[Harbor#Next steps]]"}}} {
+	for _, in := range []m{{"paths": []string{"Projects/Harbor.md"}, "heading": "next steps"}, {"paths": []string{"![[Harbor#Next steps]]"}}} {
 		if part := c.do("read", in); !strings.Contains(part, "lines 5 to 8 of 13") || strings.Contains(part, "Friday") || strings.Contains(part, "version") {
 			t.Fatal(part)
 		}

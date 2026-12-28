@@ -939,11 +939,11 @@ test('the words stay where they are while an agent writes above them', async ({ 
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
-  harbor.write('Long.md', `# Long\n\n${part('Lights')}#### lights!\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
+  harbor.write('Long.md', `# Long\n\n${part('Lights')}#### lights!\n\n#### Lights\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)
   harbor.write('Other.md', '# Other\n\nSee [[Long]]\n\n- [ ] Splice\n')
   harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
   harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
-  const HEADINGS = ['Long', 'Lights', 'lights!', '1. The old pier', 'Ropes', 'Crew']
+  const HEADINGS = ['Long', 'Lights', 'lights!', 'Lights', '1. The old pier', 'Ropes', 'Crew']
   const { laptop, page } = await harbor.signedIn('/note/Long.md')
   const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
   /** How far below the bar at the top it is. The last pixel is not the same in every browser. */
@@ -971,6 +971,11 @@ test('going to a heading, while reading, while writing and with a finger', async
   await command(page, 'h')
   await page.keyboard.type('lights')
   await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Control+c')
+  await expect(page).toHaveTitle('[[Long#Lights#lights!]]')
+  await command(page, 'h')
+  await page.keyboard.type('lights')
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Control+c')
   await expect(page.locator('.toast')).toContainText('Another heading before this one has the same name')
 
@@ -1443,14 +1448,14 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
 })
 
 test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
-  harbor.write('Home.md', 'See [[Crew#Night watch: 100%]] or [[Crew#Day watch|the day]]\n')
-  harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
+  harbor.write('Home.md', 'See [[Crew#South#Night watch: 100%]] or [[Crew#West#Night watch|the west]]\n')
+  harbor.write('Crew.md', '# North\n## Night watch: 100%\n' + '\nSam\n'.repeat(80) + '\n# South\n## Pier\n### Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
   const { laptop, page } = await harbor.signedIn('/note/Home.md')
   const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').first().click({ modifiers: ['Control'] })])
-  await expect(other.getByRole('heading', { name: 'Night watch' })).toBeInViewport()
+  await expect(other.getByRole('heading', { name: 'Night watch' }).last()).toBeInViewport()
   expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
-  await page.getByRole('link', { name: 'the day' }).click()
-  await expect(page.locator('.toast')).toHaveText('There is no heading called Day watch in this note.')
+  await page.getByRole('link', { name: 'the west' }).click()
+  await expect(page.locator('.toast')).toHaveText('There is no heading called West > Night watch in this note.')
   expect(laptop.problems).toEqual([])
 })
 

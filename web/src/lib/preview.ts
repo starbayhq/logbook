@@ -4,7 +4,7 @@ import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExten
 import { ALONE } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
-import { inLink as shownIn, letters } from './names.ts'
+import { inLink as shownIn, isHeading } from './names.ts'
 import { EACH, LISTED } from './search.ts'
 import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
 
@@ -83,10 +83,8 @@ const TONES: [string, RegExp][] = [
   ['danger', /^(?:danger|error|bug|failure|fail|missing)$/],
 ]
 
-const isHeading = (target: string, wanted = letters(target.slice(target.lastIndexOf('#') + 1))) => (text: string) => letters(text) === wanted
-
-export const heading = (page: Element, target: string, is = isHeading(target)) =>
-  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed') && is(one.textContent))
+export const heading = (page: Element, target: string, is = isHeading(target.slice(1))) =>
+  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed, .from') && is(Number(one.tagName[1]), one.textContent))
 
 /** Something that marked does not know: how it looks, and what it becomes. */
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
@@ -252,7 +250,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       }
     })
     if (section) {
-      const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && (is(one.text) || is(shownIn(unmarked(one.text.slice(0, 500))))))
+      const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && is(one.depth, shownIn(unmarked(one.text.slice(0, 500))), one.text))
       tokens = from < 0 ? [] : tokens.slice(from)
       const end = tokens.findIndex((one, i) => i > 0 && one.type === 'heading' && one.depth <= (tokens[0] as Tokens.Heading).depth)
       if (end > 0) tokens.length = end

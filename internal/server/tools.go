@@ -1347,9 +1347,14 @@ func letters(heading string) string {
 func section(lines []string, heading string, link bool) (from, to int, err error) {
 	said := strings.ToLower
 	if link {
-		said, heading = letters, heading[strings.LastIndex(heading, "#")+1:]
+		said = letters
 	}
-	want := said(strings.TrimSpace(strings.TrimLeft(heading, "#")))
+	heading = strings.TrimSpace(strings.TrimLeft(heading, "#"))
+	want := strings.Split(heading, "#")
+	for i, name := range want {
+		want[i] = said(strings.TrimSpace(name))
+	}
+	var above []int
 	var found []string
 	level := 0
 	from, to = -1, len(lines)
@@ -1357,7 +1362,13 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 		if from >= 0 && to == len(lines) && len(part[1]) <= level {
 			to = i
 		}
-		if said(part[2]) == want {
+		for len(above) > 0 && above[len(above)-1] >= len(part[1]) {
+			above = above[:len(above)-1]
+		}
+		at, name := len(above), said(part[2])
+		if name == want[at] && at+1 < len(want) {
+			above = append(above, len(part[1]))
+		} else if name == want[at] || !link && strings.EqualFold(part[2], heading) { // also a name like C#
 			found = append(found, fmt.Sprint(i+1))
 			if from < 0 {
 				from, level = i, len(part[1])
@@ -1368,7 +1379,7 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 	case len(found) == 0:
 		return 0, 0, advice("There is no such heading. " + outline(lines))
 	case len(found) > 1 && !link:
-		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Use line or edits instead.")
+		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Name a heading above it too, as in South#Check, or use line or edits.")
 	}
 	return from, to, nil
 }

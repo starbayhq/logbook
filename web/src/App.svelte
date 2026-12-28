@@ -6,7 +6,7 @@
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
-  import { inLink, labelOf, letters } from './lib/names.ts'
+  import { inLink, isHeading, labelOf } from './lib/names.ts'
   import { FOR_AGENTS, PINNED, shortest } from './lib/rename.ts'
   import { pattern } from './lib/search.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
@@ -297,16 +297,26 @@
     show('headings')
   }
 
+  /** Add headings above this one only until the link leads here. */
+  function sectionLink(all: Heading[], to: Heading) {
+    let part = ''
+    for (let i = all.indexOf(to); i >= 0; i = all.findLastIndex((one, j) => j < i && one.level < all[i].level)) {
+      part = '#' + inLink(all[i].name) + part
+      const is = isHeading(part.slice(1))
+      if (all.find(h => is(h.level, inLink(h.name))) === to) return part
+    }
+  }
+
   /** The whole path, as for a pin, since the link can go in any note. */
   async function copyLink(page: Note | undefined, heading?: Heading) {
     const note = page && app.store.note(page.id)
     if (!note || note.trashed !== undefined) return app.say('This note is no longer on this device.')
     const to = shortest(note.path, PINNED, app.store.all())
     if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
-    const said = ({ name }: Heading) => letters(inLink(name))
-    if (heading && headings.all.find(one => said(one) === said(heading)) !== heading) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
-    const label = !heading && labelOf(note)
-    const link = `[[${to}${heading ? '#' + inLink(heading.name) : label ? '|' + label : ''}]]`
+    const part = heading && sectionLink(headings.all, heading)
+    if (heading && !part) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
+    const label = !part && labelOf(note)
+    const link = `[[${to}${part || (label ? '|' + label : '')}]]`
     try {
       await navigator.clipboard.writeText(link)
       app.say(`Copied ${link}`)

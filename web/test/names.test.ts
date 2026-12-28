@@ -75,6 +75,8 @@ test('the headings of a note come after its name and a #', () => {
   const some = (typed: string) => headings(note('Harbor.md', 1, text), typed).map(one => one.link)
   assert.deepEqual(some('harbor#'), ['harbor#The harbor', 'harbor#Old pier', 'harbor#See the crew 1', 'harbor#Pier'])
   assert.deepEqual(some('#pi'), ['#Pier', '#Old pier'])
+  assert.deepEqual(some('#The harbor#see the crew 1#p'), ['#The harbor#see the crew 1#Pier'])
+  assert.deepEqual(some('Harbor#Old pier#'), [])
 })
 
 test('where a name is being typed', () => {

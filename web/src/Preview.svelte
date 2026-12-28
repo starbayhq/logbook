@@ -191,7 +191,7 @@
       const there = heading(page, goal)
       if (there && document.activeElement?.closest('aside')) there.scrollIntoView() // the arrows go on through the pins
       else if (there) go(there)
-      else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
+      else app.say(`There is no heading called ${goal.slice(1).replaceAll('#', ' > ')} in this note.`)
     } else if (typeof goal === 'number') {
       const box = page.querySelector<HTMLElement>(`[data-at="${goal}"]`)
       if (box) { aim = box; box.focus() }

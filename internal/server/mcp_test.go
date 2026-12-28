@@ -266,6 +266,16 @@ func TestAgentFindsHeadings(t *testing.T) {
 	if text := c.do("read", m{"paths": []string{"[[Plan#Plan#Check deploy with the team, Sam]]"}}); !strings.Contains(text, "lines 3 to 4 of 5") {
 		t.Fatal(text)
 	}
+	c = start(t, map[string]string{"Runbook.md": "# North\n## Check\nClose\n# South\n## Gate\n### Check\nOpen\n## Crew\nSam\n"}).agent(Agent{})
+	for _, in := range []m{{"paths": []string{"[[Runbook#South#Check]]"}}, {"paths": []string{"Runbook.md"}, "heading": "South#Gate#Check"}} {
+		if text := c.do("read", in); !strings.HasSuffix(text, "### Check\nOpen\n") {
+			t.Fatal(text)
+		}
+	}
+	c.refused("South#Check", "read", m{"paths": []string{"Runbook.md"}, "heading": "Check"})
+	c.refused("no such heading", "edit", m{"path": "Runbook.md", "heading": "North#Gate#Check", "append": "wait"})
+	c.do("edit", m{"path": "Runbook.md", "heading": "South#Check", "append": "wait"})
+	c.file("Runbook.md", "# North\n## Check\nClose\n# South\n## Gate\n### Check\nOpen\n\nwait\n\n## Crew\nSam\n")
 }
 
 func TestEditsStayInTheirSection(t *testing.T) {

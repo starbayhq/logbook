@@ -88,16 +88,34 @@ export const letters = (heading: string) => heading.toLowerCase().replace(/[^\p{
 /** What a link says of a heading. Of [[Crew|the crew]] the page shows the label. */
 export const inLink = (heading: string) => heading.replace(/\s*\[\[[^[\]|]+\||[[\]|#\s]+/g, ' ').trim()
 
+/** Keep the levels that matched so far. A heading at the same level ends that part. */
+export function isHeading(target: string, suggest = false) {
+  const want = target.split('#').map(letters), levels: number[] = []
+  return (level: number, name: string, raw?: string) => {
+    while ((levels.at(-1) ?? 0) >= level) levels.pop()
+    const at = levels.length, last = at === want.length - 1
+    if (last && suggest) return true
+    if (letters(name) !== want[at] && (raw === undefined || letters(raw) !== want[at])) return false
+    if (!last) levels.push(level)
+    return last
+  }
+}
+
 /** The headings of a note that fit what was typed after the # of a link to it.
  *  Of two that are the same, a link means the first. */
 export function headings(note: Note, typed: string): Name[] {
-  const start = typed.indexOf('#') + 1, want = typed.slice(start).trimStart().toLowerCase()
+  const start = typed.lastIndexOf('#') + 1, want = typed.slice(start).trimStart().toLowerCase()
+  const below = isHeading(typed.slice(typed.indexOf('#') + 1), true)
   const text = textOf(note), all = new Set<string>()
   let inside: Inside = frontMatter(text) ? 'top' : null
   for (const line of text.split('\n')) {
     const before = inside
     inside = after(line, inside)
-    if (!before && !inside && /^ {0,3}#{1,6}\s.{0,200}$/.test(line)) all.add(inLink(plain(line)))
+    const mark = !before && !inside && /^ {0,3}(#{1,6})\s/.exec(line)
+    if (mark) {
+      const name = inLink(plain(line.slice(0, 500)))
+      if (below(mark[1].length, name) && line.length <= mark[0].length + 200) all.add(name)
+    }
   }
   return [...all].map(title => ({ title, order: want ? rank(title.toLowerCase(), want) : 0 }))
     .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)

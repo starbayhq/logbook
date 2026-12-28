@@ -172,9 +172,9 @@ export class App {
   goal = $state.raw<string | Sight | number>('')
   /** How far down the preview is, or is to be, and where Back wants the next one. */
   depth: (top?: number) => number = () => 0
-  top = 0
-  /** How far down each note was read, as long as this window is open. */
-  readonly #places = new Map<string, number>()
+  top: number | { at: number } = 0
+  /** How far down each note was read, as long as this window is open, and what was in sight in the last one before. */
+  readonly #places = new Map<string, App['top']>()
   /** What was in sight while this note was written, so that it is there to read. */
   sight: Sight | null = null
 
@@ -250,6 +250,8 @@ export class App {
     else try { shared = sessionStorage.getItem('logbook.shared') } catch { /* then nothing was kept there */ }
     if (problem) this.say(problem)
     this.#read(sent || shared ? '/log' : location.pathname)
+    const { id: again, show } = history.state ?? {} // after a reload
+    if (again && show) this.show = show
     history.replaceState({ show: this.show, id: null }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
     this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
@@ -266,6 +268,9 @@ export class App {
     const fresh = sent || shared || stuck || location.pathname === '/log/new'
     try {
       const last = await this.store.start(new URLSearchParams(location.search).get('open'))
+      const [left, at] = recalled('place')?.split(' ') ?? []
+      if (last && again === last.id && this.#linked === last.path && this.goal === '') this.#linked = undefined // a reload, not a link
+      if (Number(at)) this.#places.set(left, { at: Number(at) })
       this.complete = Boolean(this.store.server.etag)
       if (this.store.server.vault) this.phase = 'ready'
       else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
@@ -273,8 +278,10 @@ export class App {
         this.#fresh()
         if (shared) this.#share(shared)
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
+      } else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) {
+        this.#begin(last.id)
+        if (this.reading && left === last.id && at && narrow() && this.show === 'list') this.#go('page')
       }
-      else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) this.#begin(last.id)
       await this.store.load()
       this.loaded = true
     } catch (error) {
@@ -446,6 +453,7 @@ export class App {
   #showFirst() {
     const first = this.#first()
     if (first && this.store.missing.has(first.path)) return
+    if (first && this.#linked !== undefined) this.#places.delete(first.id) // a link leads to the start
     this.#linked = undefined
     if (first) this.#begin(first.id)
   }
@@ -1493,8 +1501,8 @@ function recalled(name: string): string | null {
   try { return localStorage.getItem('logbook.' + name) } catch { return null }
 }
 
-/** Keeps how the list looks for the next start. A full disk must not get in the way of writing. */
-function remember(name: string, value: string) {
+/** Keeps how it looks for the next start. A full disk must not get in the way of writing. */
+export function remember(name: string, value: string) {
   try { localStorage.setItem('logbook.' + name, value) } catch { /* it looks as before then */ }
 }
 

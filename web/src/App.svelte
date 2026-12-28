@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flushSync, tick, untrack, type ComponentProps } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import { App, serviceWorker, type Scope } from './lib/app.svelte.ts'
+  import { App, remember, serviceWorker, type Scope } from './lib/app.svelte.ts'
   import { addresses } from './lib/files.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
   import { label, pressed } from './lib/keys.ts'
@@ -378,6 +378,15 @@
     if (top > 0 && bottom <= before) one.scrollIntoView({ block: 'nearest' })
   }
 
+  /** When the app goes away, it keeps where the owner is, to open there again. With the list in front there is no such place. */
+  function left() {
+    const listed = !wide.current && app.show === 'list'
+    if (!document.hidden || !app.open || app.scope !== 'all' || app.reading && !listed && !reader?.sheet()) return
+    const at = listed ? '' : app.reading ? app.depth() && reader?.first()?.[0] || 0
+      : Math.max(0, (editor?.sight(true)?.at ?? 0) - 16) // the caret can be at the very end
+    remember('place', `${app.open} ${at}`)
+  }
+
   /** The heading comes to the top. While writing, the caret goes to the end of it. */
   function goTo({ part }: Heading) {
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
@@ -586,6 +595,7 @@
 
 </script>
 
+<svelte:document onvisibilitychange={left} />
 <svelte:window onresize={resized} onwheel={() => { moves = false }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>

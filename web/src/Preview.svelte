@@ -127,7 +127,9 @@
       }
       for (const frame of page.querySelectorAll('iframe')) void fill(frame)
       if (other) {
-        page.scrollTop = app.top
+        const { top } = app, found = typeof top === 'object' && wordAt(unnamed(now.text.slice(0, top.at + 16)), top.at) // only the first few words in a narrow window
+        page.scrollTop = typeof top === 'object' ? 0 : top
+        if (found) void document.fonts.ready.then(() => { if (page && shown === now) show({ ...found, y: page.getBoundingClientRect().top + 32 }) }) // in Safari, no line has a height before
         began = 0
         if (app.sight) {
           show(app.sight)
@@ -270,7 +272,7 @@
   }
 
   /** The place in the text for the first line in sight, and its height. */
-  function first(): [place: number, y: number] | null {
+  export function first(): [place: number, y: number] | null {
     const box = page.getBoundingClientRect(), x = box.left + parseFloat(getComputedStyle(page).paddingLeft) + 2
     for (let y = box.top + 16; y < box.bottom; y += 16) {
       const there = document.elementFromPoint(x, y), place = page.contains(there) && !there!.closest(OTHER) ? placeAt(x, y) : 0

@@ -148,6 +148,7 @@ where you left it. After a link, or a jump to a heading while you read, the brow
 Back leads to where you were. A link to a note that is not there yet offers to make it.
 
 In the search, put words in quotes to find them together, as in `"night watch"`.
+Without its accent, a word is found too: `jose` finds José.
 <kbd>Enter</kbd> opens the first result, and the arrow keys choose another.
 A note that is called what you searched for comes first, and one with your
 words side by side comes before those where they are apart. If only notes outside

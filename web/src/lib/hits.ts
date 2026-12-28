@@ -1,6 +1,7 @@
 // A search in the open note. Nothing is added to the page, so places in the
 // text still mean the same thing when the reader goes on writing.
 import { textOf, titleOf, type Note } from './model.ts'
+import { flat } from './search.ts'
 import { frontMatter, plain } from './text.ts'
 
 export const LIMIT = 999
@@ -44,10 +45,10 @@ export function hits(root: HTMLElement, note: Note, mark: RegExp | undefined, wr
   for (const one of texts(root)) {
     const parent = one.parentElement!
     if (writing && parent.classList.contains('hint')) continue
-    const start = at
+    const start = at, data = flat(one.data)
     at += one.length
     mark.lastIndex = 0
-    let found = mark.exec(one.data)
+    let found = mark.exec(data)
     if (!found || parent.closest(writing ? '.md-url' : '.embed, .from')) continue
     const alias = writing && parent.classList.contains('md-link') && parent.previousSibling?.textContent?.endsWith('[[') ? one.data.indexOf('|') : -1
     do {
@@ -57,7 +58,7 @@ export function hits(root: HTMLElement, note: Note, mark: RegExp | undefined, wr
       range.setEnd(one, mark.lastIndex)
       all.push({ range, at: start + found.index })
       if (all.length > LIMIT) return all
-    } while (found = mark.exec(one.data))
+    } while (found = mark.exec(data))
   }
   return all
 }

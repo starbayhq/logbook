@@ -9,8 +9,8 @@
   import { sizeName, uses } from './lib/files.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { titleOf } from './lib/model.ts'
-  import { words } from './lib/search.ts'
-  import { folder, PDF, PICTURE, same } from './lib/text.ts'
+  import { low, words } from './lib/search.ts'
+  import { folder, PDF, PICTURE } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
@@ -29,7 +29,7 @@
   const was = new Left()
   const work = new Work(untrack(() => app))
   const terms = $derived(words(typed.normalize()))
-  const rows = $derived((all ?? []).filter(({ path }) => (!unused || !used.has(path)) && terms.every(word => same(path).includes(word))).sort((a, b) => b.size - a.size))
+  const rows = $derived((all ?? []).filter(({ path }) => (!unused || !used.has(path)) && terms.every(word => low(path.normalize()).includes(word))).sort((a, b) => b.size - a.size))
   const skipped = $derived(app.store.server.skipped.length)
 
   const load = () => work.ask(() => app.files(), files => { all = files }, true)

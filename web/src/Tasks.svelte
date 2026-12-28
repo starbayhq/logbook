@@ -5,7 +5,7 @@
   import { atEnd } from './lib/atEnd.ts'
   import { placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { openTasks, type TaskGroup } from './lib/preview.ts'
-  import { words } from './lib/search.ts'
+  import { low, words } from './lib/search.ts'
   import Icon from './Icon.svelte'
 
   let { app, onclose, children }: { app: App; onclose: () => void; children: Snippet } = $props()
@@ -49,11 +49,11 @@
         const old = kept.get(note.id)
         const group = $state(old?.note === note ? old.group : one.value)
         kept.set(note.id, { note, group })
-        seen.push({ group, rows, name: (titleOf(note) + '\n' + note.path).toLowerCase() })
+        seen.push({ group, rows, name: low(titleOf(note) + '\n' + note.path) })
       }
       const { group, name, rows: tasks } = seen[next++]
       const need = terms.filter(word => !name.includes(word))
-      const rows = need.length ? tasks.filter(row => need.every(word => row.words.includes(word) || row.heading.toLowerCase().includes(word))) : tasks
+      const rows = need.length ? tasks.filter(row => need.every(word => row.words.includes(word) || low(row.heading).includes(word))) : tasks
       if (!rows.length) continue
       groups.push({ group, rows, start })
       limit = PAGE

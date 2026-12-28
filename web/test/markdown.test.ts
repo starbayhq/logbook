@@ -132,6 +132,10 @@ test('search', () => {
   for (const [room, shown] of [[0, 57], [60, 200]]) assert.equal(snippet('wide '.repeat(16) + 'harbor ' + 'y '.repeat(200), harbor, '', room), '…' + 'wide '.repeat(2) + 'harbor ' + 'y '.repeat(shown).trim())
   assert.equal(snippet('wide '.repeat(16) + 'harbor', harbor, '', 60), '…' + 'wide '.repeat(11) + 'harbor') // room for more of what is before it
   assert.deepEqual(parts('a.b a+b', pattern('A+B', 'list')).map(p => p.hit), [false, true])
+  // With accents or without, in the search and in the text.
+  const crew = newNote('6', 'Crew.md', 'Then José Ağaoğlu and Zoë', 1)
+  for (const query of ['jose agaoglu', '"JOSÉ Agaoglu"', 'zoe José']) assert.deepEqual(search([crew], query), [crew], query)
+  assert.deepEqual(parts(snippet(crew.draft!, pattern('jose zoë')), pattern('jose zoë')).map(p => p.text), ['Then ', 'José', ' Ağaoğlu and ', 'Zoë'])
   assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), 'list')).length, 1) // a link in a note can ask for it
 })
 

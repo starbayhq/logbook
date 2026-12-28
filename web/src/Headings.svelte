@@ -5,14 +5,14 @@
 
 <script lang="ts">
   import { label, pressed } from './lib/keys.ts'
-  import { same } from './lib/text.ts'
+  import { low } from './lib/search.ts'
 
   let { all, now, onclose }: { all: Heading[]; /** The one where the owner is. */ now: number; onclose: (to?: Heading, copy?: boolean) => void } = $props()
   let dialog: HTMLDialogElement
   let field: HTMLInputElement
   let typed = $state('')
-  const words = $derived(same(typed).split(/\s+/))
-  const found = $derived(all.filter(({ name }) => words.every(word => same(name).includes(word))))
+  const words = $derived(low(typed).split(/\s+/))
+  const found = $derived(all.filter(({ name }) => words.every(word => low(name).includes(word))))
   let picked = $derived(typed ? 0 : now)
   const top = $derived(Math.min(...all.map(one => one.level)))
 

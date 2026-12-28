@@ -4,14 +4,18 @@ import type { Note } from './model.ts'
 import { bytesOf, textOf, titleOf } from './model.ts'
 import { frontMatter, NO_TAG, plain, TAG } from './text.ts'
 
+/** Without accents, so that jose finds José. One letter stays one letter, so each place in the text is still the same. */
+export const flat = (text: string) => text.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, letter => letter.normalize('NFD')[0])
+/** What typed words are looked for in. */
+export const low = (text: string) => flat(text).toLowerCase()
+
 const folded = new WeakMap<Note, { title: string; name: string; text: string }>()
 
 function fold(note: Note) {
   let one = folded.get(note)
   if (!one) {
-    const raw = bytesOf(note)
-    const title = titleOf(note).toLowerCase()
-    one = { title, name: `${title}\n${note.path.toLowerCase()}`, text: raw.toLowerCase() }
+    const title = low(titleOf(note))
+    one = { title, name: `${title}\n${low(note.path)}`, text: low(bytesOf(note)) }
     folded.set(note, one)
   }
   return one
@@ -41,7 +45,7 @@ const ASKED = new RegExp(`^#${NO_TAG}([\\p{L}\\p{M}\\p{N}_/-]*)$`, 'iu')
 
 /** A quote starts a phrase only at the start of a word. While typing, its end can still be missing. */
 const terms = (query: string) => Array.from(query.toLowerCase().matchAll(/["“]([^"”]+)["”]?|\S+/g),
-  ([word, phrase]) => ({ word: phrase ?? word, tag: phrase ? undefined : ASKED.exec(word)?.[1] }))
+  ([word, phrase]) => ({ word: low(phrase ?? word), tag: phrase ? undefined : ASKED.exec(word)?.[1] }))
 
 export const words = (query: string) => terms(query).map(one => one.word)
 
@@ -104,14 +108,15 @@ export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined
  *  more, a line that ends soon begins earlier. The line with the title says nothing new, so the next one is better. */
 export function snippet(raw: string, mark: RegExp | undefined, title = '', room = 0): string {
   if (!mark) return ''
+  const bare = flat(raw)
   mark.lastIndex = 0
   for (let times = 0; times < 9; times++) {
-    const found = mark.exec(raw)
+    const found = mark.exec(bare)
     if (!found) break
     const at = found.index
     const start = Math.max(raw.lastIndexOf('\n', at) + 1, at - 500), end = raw.indexOf('\n', at)
     const line = plain(raw.slice(start, Math.min(end < 0 ? raw.length : end, at + 500)).trim())
-    const here = line.search(mark) // -1: it was only in the address of a link
+    const here = flat(line).search(mark) // -1: it was only in the address of a link
     if (here >= 0 && line !== title) {
       const at = Math.min(here - 8, line.length - room), from = Math.max(0, line.lastIndexOf(' ', at) + 1, at - 8) // not in the middle of a word, unless it is long
       return (from > 0 ? '…' : '') + line.slice(from, here + (room ? 500 : 120)).trim() // the list shows as much as fits
@@ -125,5 +130,6 @@ export function snippet(raw: string, mark: RegExp | undefined, title = '', room 
 /** The line cut into parts, to mark the words that were found. */
 export function parts(line: string, mark: RegExp | undefined): { text: string; hit: boolean }[] {
   if (!mark) return [{ text: line, hit: false }]
-  return line.split(mark).map((text, i) => ({ text, hit: i % 2 === 1 })).filter(part => part.text)
+  let at = 0
+  return flat(line).split(mark).map(({ length }, i) => ({ text: line.slice(at, at += length), hit: i % 2 === 1 })).filter(part => part.text)
 }

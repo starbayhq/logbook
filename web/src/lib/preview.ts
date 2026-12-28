@@ -5,7 +5,7 @@ import { ALONE } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { inLink as shownIn, isHeading } from './names.ts'
-import { EACH, LISTED } from './search.ts'
+import { EACH, LISTED, low } from './search.ts'
 import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
@@ -331,7 +331,7 @@ export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
     for (const [, name, at, words] of page.matchAll(/<h\d>(.*?)<\/h\d>|(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm)) {
       if (name !== undefined) { heading = wordsOf(name).slice(0, 500); continue }
       const html = words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim().slice(0, 2000) || 'Untitled task'
-      rows.push({ at: Number(at), box: text.indexOf('[', Number(at)) + 1, html, heading, words: wordsOf(html).toLowerCase() })
+      rows.push({ at: Number(at), box: text.indexOf('[', Number(at)) + 1, html, heading, words: low(wordsOf(html)) })
     }
     yield { note, text, rows }
   }

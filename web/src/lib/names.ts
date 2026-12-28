@@ -5,6 +5,7 @@ import { finder } from './files.ts'
 import { after, type Change, type Inside } from './markdown.ts'
 import { textOf, titleOf, type Note } from './model.ts'
 import { changeLinks, shortest } from './rename.ts'
+import { low } from './search.ts'
 import { bare, ENDING, fileName, folder, frontMatter, isTimed, plain } from './text.ts'
 
 export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string; /** What it is shown as, if its name is only a moment. */ label?: string }
@@ -68,7 +69,7 @@ const known = new WeakMap<Note, { name: string; title: string; timed: boolean }>
 /** What the typed letters are compared with. Every letter asks this of all notes, so it is kept. */
 function knownAs(note: Note) {
   let one = known.get(note)
-  if (!one) known.set(note, one = { name: bare(fileName(note.path)), title: titleOf(note).toLowerCase(), timed: isTimed(note.path) })
+  if (!one) known.set(note, one = { name: low(bare(fileName(note.path))), title: low(titleOf(note)), timed: isTimed(note.path) })
   return one
 }
 
@@ -104,7 +105,7 @@ export function isHeading(target: string, suggest = false) {
 /** The headings of a note that fit what was typed after the # of a link to it.
  *  Of two that are the same, a link means the first. */
 export function headings(note: Note, typed: string): Name[] {
-  const start = typed.lastIndexOf('#') + 1, want = typed.slice(start).trimStart().toLowerCase()
+  const start = typed.lastIndexOf('#') + 1, want = low(typed.slice(start).trimStart())
   const below = isHeading(typed.slice(typed.indexOf('#') + 1), true)
   const text = textOf(note), all = new Set<string>()
   let inside: Inside = frontMatter(text) ? 'top' : null
@@ -117,14 +118,14 @@ export function headings(note: Note, typed: string): Name[] {
       if (below(mark[1].length, name) && line.length <= mark[0].length + 200) all.add(name)
     }
   }
-  return [...all].map(title => ({ title, order: want ? rank(title.toLowerCase(), want) : 0 }))
+  return [...all].map(title => ({ title, order: want ? rank(low(title), want) : 0 }))
     .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)
     .map(({ title }, i) => ({ id: 'heading-' + i, title, more: '', link: typed.slice(0, start) + title }))
 }
 
 function fileNames(files: Files, typed: string, from: string): Name[] {
-  const want = typed.trimStart().toLowerCase()
-  const found = files.all.map(({ path }) => ({ path, order: want ? rank((want.includes('/') ? path : fileName(path)).toLowerCase(), want) : 0 }))
+  const want = low(typed.trimStart())
+  const found = files.all.map(({ path }) => ({ path, order: want ? rank(low(want.includes('/') ? path : fileName(path)), want) : 0 }))
     .filter(one => one.order < 3).sort((a, b) => a.order - b.order)
   const out: Name[] = []
   for (const { path } of found) {
@@ -136,12 +137,12 @@ function fileNames(files: Files, typed: string, from: string): Name[] {
 }
 
 function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number): Name[] {
-  const want = typed.trimStart().toLowerCase()
+  const want = low(typed.trimStart())
   const found: { note: Note; order: number; called: Note[] }[] = []
   for (const [name, called] of Map.groupBy(notes, note => knownAs(note).name)) for (const note of called) {
     if (note.path === from) continue
     const { title, timed } = knownAs(note)
-    const order = !want ? 0 : want.includes('/') ? rank(bare(note.path), want) : Math.min(rank(name, want), rank(title, want))
+    const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want) : Math.min(rank(name, want), rank(title, want))
     if (order < 3) found.push({ note, order: timed && folder(note.path) === logs ? order + 3 : order, called })
   }
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)

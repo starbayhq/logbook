@@ -300,9 +300,11 @@
   }
   /** Code in a line, or a block of whole lines. */
   export function code() {
-    const [from, to] = whole(), lines = field.value.slice(from, to)
+    const [from, to] = whole(), lines = field.value.slice(from, to), [, own, inside = ''] = /^(`{3,})[^`\n]*\n([^]*\n)?\1$/.exec(lines) ?? []
     if (!lines.includes('\n')) return mark('`')
-    const insert = /^```.*\n(?:[^]*\n)?```$/.test(lines) ? lines.slice(lines.indexOf('\n') + 1, -4) : '```\n' + lines + '\n```'
+    let fence = '```'
+    while (lines.includes(fence)) fence += '`' // there can be a block inside
+    const insert = own && !inside.includes(own) ? inside.slice(0, -1) : `${fence}\n${lines}\n${fence}`
     apply({ from, to, insert, select: [from, from + insert.length] })
   }
   /** Begins a link to a note. What is chosen are its first letters. */

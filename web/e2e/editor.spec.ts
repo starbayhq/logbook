@@ -604,6 +604,12 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await field(page).fill('1. one\n# two')
   await page.keyboard.press('Control+a')
   for (const [name, text] of [['Heading', '# 1. one\n# two'], ['List item', '- 1. one\n- two'], ['Task', '- [ ] 1. one\n- [ ] two'], ['Task', '- [x] 1. one\n- [x] two'], ['List item', '1. one\ntwo']]) await tap(name, text)
+  for (const text of ['```\none\n```\ntwo\n```\nthree\n```', '```one`\ntwo\n```']) {
+    await field(page).fill(text)
+    await page.keyboard.press('Control+a')
+    await tap('Code', '````\n' + text + '\n````')
+    await tap('Code', text)
+  }
   await field(page).fill('# \n  three')
   await page.keyboard.press('ArrowUp')
   await tap('Task', '- [ ] \n  three')

@@ -173,6 +173,8 @@ test('code is left alone', () => {
   const a = (text: string) => to(text, 'Logs/a.md')
   const code = '---\nup: [[Harbor]]\nx: "to [[Harbor]]"\n---\n`[[Harbor]]` and ``[[Harbor]] ` ``\n\n```\n[[Harbor]]\n```\n~~~md\n[x](Harbor.md)\n~~~\n\n    [[Harbor]]\n\n    [[Harbor]]\n'
   assert.equal(a(code), code)
+  const example = '> ```md\n> [[Harbor]]\n> [a](Harbor.md)\n> ```\n'
+  assert.equal(a(example + '> [[Harbor]]'), example + '> [[Pier]]')
   assert.equal(a('`x` [[Harbor]] `y`'), '`x` [[Pier]] `y`')
   assert.equal(a('---\nup: "[[Harbor#Top|x]]"\nall: ["[[Harbor]]", "[[Crew]]"]\n---\n'), '---\nup: "[[Pier#Top|x]]"\nall: ["[[Pier]]", "[[Crew]]"]\n---\n') // as Obsidian has them
   for (const name of ['The "Pier"', 'The \\pier']) assert.equal(relinker(notes, 'Projects/Harbor.md', name + '.md')('---\nup: "[[Harbor]]"\n---\n[[Harbor]]', 'Logs/a.md'), `---\nup: "[[Harbor]]"\n---\n[[${name}]]`)

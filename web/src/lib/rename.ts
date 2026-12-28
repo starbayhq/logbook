@@ -93,11 +93,24 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     const [name, part] = cut(next)
     return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
   }
+  const fences = text.includes('```') || text.includes('~~~')
   let inside: Inside = frontMatter(text) ? 'top' : null
-  let blank = true, code = false, list = false
+  let blank = true, code = false, list = false, quoted = 0
   return text.split('\n').map(line => {
-    const before = inside
-    inside = after(line, inside)
+    let before = inside
+    if (inside || fences) {
+      // A fence in a quote ends with the quote. Extra > signs inside the fence are code.
+      let body = line, depth = 0
+      while (!inside || depth < quoted) {
+        const mark = /^ {0,3}>[ \t]?/.exec(body)
+        if (!mark) break
+        body = body.slice(mark[0].length)
+        depth++
+      }
+      if (depth < quoted) before = null
+      inside = depth && !/^ {0,3}[`~]/.test(body) ? before : after(body, before)
+      quoted = inside ? depth : 0
+    }
     if (before === 'top' || before === '---') return line.replace(PROPERTY, (all, said: string) => {
       const next = change(said, false, line)
       return /["\\]/.test(next) ? all : '[[' + next // or no app can read the properties

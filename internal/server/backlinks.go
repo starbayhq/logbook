@@ -341,6 +341,7 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 // The same three forms as changeLinks in web/src/lib/rename.ts. A reference
 // definition counts on the line that gives its address. A footnote doesn't.
 var (
+	quoteMarks = regexp.MustCompile(`^(?: {0,3}>[ \t]?)+`)
 	listLine   = linkPattern(`^ {0,3}(?:[-*+]|\d{1,9}[.)])[\s]`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
 	property   = regexp.MustCompile(`"\[\[([^\[\]|"\n]+)(?:\|[^\[\]"\n]+)?\]\]"`) // at the top, where Obsidian has links only in quotes
@@ -365,20 +366,34 @@ func prose(text string) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
 		next := len(text) - len(strings.TrimPrefix(text, "\ufeff"))
 		next += len(atTop.FindString(text[next:]))
-		open := ""
+		open, quoted := "", 0
 		blank, code, list := true, false, false
 		for start := next; start <= len(text); start = next {
 			line, _, _ := strings.Cut(text[start:], "\n")
 			next += len(line) + 1
 			line = strings.TrimSuffix(line, "\r")
 			trim := strings.TrimFunc(line, linkSpace)
+			// A fence in a quote ends with the quote. Extra > signs inside the fence are code.
+			depth := 0
+			var part []string
+			if strings.HasPrefix(trim, ">") {
+				prefix := quoteMarks.FindString(line)
+				depth = strings.Count(prefix, ">")
+				if open == "" || depth <= quoted {
+					part = fence.FindStringSubmatch(line[len(prefix):])
+				}
+			} else if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+				part = fence.FindStringSubmatch(trim)
+			}
+			if depth < quoted {
+				open, quoted = "", 0
+			}
 			before := open
-			if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-				part := fence.FindStringSubmatch(trim)
+			if part != nil {
 				if open == "" && (part[1][0] == '~' || !strings.Contains(part[2], "`")) {
-					open = part[1]
+					open, quoted = part[1], depth
 				} else if open != "" && strings.HasPrefix(part[1], open) && part[2] == "" {
-					open = ""
+					open, quoted = "", 0
 				}
 			}
 			indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")

@@ -106,7 +106,7 @@ func TestAPDFThatCannotBeShown(t *testing.T) {
 		t.Fatal("a file that is gone:", status)
 	}
 	for _, name := range []string{"a.md", "a.MARKDOWN", "a.md/", ""} {
-		c.refused("You cannot get", "download", m{"name": name})
+		c.refused("Use read for notes.", "download", m{"name": name})
 	}
 	c.refused("There is no PDF small.pdf.", "download", m{"name": "small.pdf"})
 }

@@ -877,7 +877,7 @@ func kindOf(name string) string { return shown[strings.ToLower(path.Ext(name))] 
 // findFile looks only in the folders of this agent.
 func (d *desk) findFile(name string) (p, what string, err error) {
 	if name == "" || noteEnd.MatchString(path.Clean(name)) {
-		return "", "", advice("You cannot get " + name + ". Agents can look at PNG, JPEG, GIF, WebP and PDF files, and read notes.")
+		return "", "", advice("Give the path of a file that is not a note. Use read for notes.")
 	}
 	switch kindOf(name) {
 	case "image/png", "image/jpeg", "image/gif", "image/webp":

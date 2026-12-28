@@ -127,7 +127,7 @@ The entry you had open in Quick Log stays as you left it.
 
 What you open in **Notes** is there to be read, and in **Logs** to be written. To edit
 a note, double-click a word in it, press <kbd>Enter</kbd> or use the pencil. <kbd>Esc</kbd>
-leads back.
+leads back. At a search match, **Edit** starts just after the words you found.
 You keep your place between the two. After a link, or a jump to a heading while you
 read, the browser's Back leads to where you were. A link to a note that is not there
 yet offers to make it.
@@ -181,7 +181,8 @@ this device, even offline. Pinned notes come first, then the latest ones. Type
 words from the task, its note’s name or the heading above it. <kbd>Enter</kbd>
 opens the first match, the arrow keys choose another, and <kbd>Esc</kbd> clears
 the search. Press the words to go to that line in the note, or tick a box here.
-A task you tick stays crossed out until you close the list.
+**Edit** in the note then begins at the end of that line. A task you tick stays
+crossed out until you close the list.
 
 Under a note is what it is **linked from**: every other note with a link to it, the
 latest first, with the line that has the link. A click leads to that line. Pins do not

@@ -117,6 +117,30 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   expect(device.problems).toEqual([])
 })
 
+test('Edit starts after the current match until the reader moves on', async ({ harbor }) => {
+  const text = '# Coast\n\n[Map](https://launch.example) for the launch.\n\n' + gap + 'Move the **launch** to Friday.\n\n' + gap
+  harbor.write('Coast.md', text)
+  const { page } = await harbor.signedIn('/')
+  const search = page.getByRole('searchbox')
+  await search.fill('launch')
+  await search.press('Enter')
+  await expect(count(page)).toHaveText('1 of 2')
+  await page.keyboard.press('F3')
+  await nearTop(page, 'launch')
+  const edit = page.getByRole('button', { name: 'Edit', exact: true })
+  await edit.click()
+  await expect(field(page)).toBeFocused()
+  expect(await caret(page)).toBe(text.indexOf('** to Friday'))
+  await nearTop(page, 'launch')
+  await page.keyboard.press('Escape')
+  await search.press('Enter')
+  await expect(count(page)).toHaveText('1 of 2')
+  await page.locator('article strong').evaluate(one => one.scrollIntoView({ block: 'center' }))
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeFocused()
+  expect(await caret(page)).toBeGreaterThan(text.indexOf(gap))
+})
+
 test('only the note itself counts, up to 999, and a link or Back ends the search', async ({ harbor }) => {
   harbor.write('Map.md', '![[Bay]]\n\n' + gap + 'The **pier** is here.\n\nThe other pier. [[Crew]]\n\n' + gap)
   harbor.write('Bay.md', 'Another pier.\n')

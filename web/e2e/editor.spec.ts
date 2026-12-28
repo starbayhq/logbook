@@ -1766,6 +1766,9 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
     const box = page.locator('article').getByRole('checkbox', { name })
     await expect(box).toBeInViewport()
     await expect(box).toBeFocused()
+    await page.keyboard.press('Control+e')
+    await expect(field(page)).toBeFocused()
+    expect(await field(page).evaluate((one: HTMLTextAreaElement) => one.value.slice(0, one.selectionStart).split('\n').pop())).toBe('- [ ] ' + name)
     await open()
   }
   const all = dialog.getByRole('checkbox')

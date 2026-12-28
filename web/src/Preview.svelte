@@ -18,7 +18,12 @@
   let page: HTMLElement
   let ready = $state.raw<typeof shown>()
   export function sheet() { return ready?.id === note.id ? page : undefined }
-  export function match(hit?: Hit) { reveal(page, hit?.range) }
+  /** Where the search or Open tasks took us, until the reader chooses another place. */
+  let aim: Range | HTMLElement | undefined
+  export function match(hit?: Hit) {
+    aim = hit?.range
+    reveal(page, aim)
+  }
   /** The note alone, without the list or what other notes say about it. */
   export function selectAll() {
     const all = [...page.childNodes], from = page.querySelector('.from')
@@ -26,6 +31,7 @@
   }
   untrack(() => app).depth = top => {
     if (page && top !== undefined) {
+      aim = undefined
       page.scrollTop = top
       page.focus({ preventScroll: true }) // and not a heading further down
     }
@@ -92,6 +98,7 @@
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       const had = other ? page : document.activeElement as HTMLElement // the keys
       shown = now
+      aim = undefined
       const before = waiting
       waiting = addresses(app.store)
       embedded = []
@@ -179,6 +186,7 @@
   function jump() {
     const { goal } = app
     app.goal = ''
+    aim = undefined
     if (typeof goal === 'string') {
       const there = heading(page, goal)
       if (there && document.activeElement?.closest('aside')) there.scrollIntoView() // the arrows go on through the pins
@@ -186,7 +194,7 @@
       else app.say(`There is no heading called ${goal.slice(goal.lastIndexOf('#') + 1)} in this note.`)
     } else if (typeof goal === 'number') {
       const box = page.querySelector<HTMLElement>(`[data-at="${goal}"]`)
-      if (box) box.focus()
+      if (box) { aim = box; box.focus() }
       else onedit(goal, page.getBoundingClientRect().top + page.clientHeight / 4) // the note is so long that the page ends before it
     } else show(goal)
   }
@@ -249,7 +257,17 @@
   }
 
   /** Where the owner reads on. Null: nobody has moved since the editor had it. */
-  export function sight() { return Math.abs(page.scrollTop - began) < 1 ? null : first() }
+  export function sight(): [number, number] | null {
+    if (aim && getSelection()?.isCollapsed && shown.id === note.id && shown.text === text) {
+      const box = page.getBoundingClientRect(), line = Array.from(aim.getClientRects()).at(-1)
+      if (line && line.top >= box.top && line.bottom <= box.bottom && line.right > box.left && line.left < box.right) {
+        const at = aim instanceof Range ? app.result && place(aim.endContainer, aim.endOffset)
+          : (text + '\n').indexOf('\n', Number(aim.dataset.at))
+        if (at) return [at, line.top + line.height / 2]
+      }
+    }
+    return Math.abs(page.scrollTop - began) < 1 ? null : first()
+  }
 
   /** The place in the text for the first line in sight, and its height. */
   function first(): [place: number, y: number] | null {
@@ -282,12 +300,15 @@
   /** The place in the text of the note for the letter at this point of the screen. */
   function placeAt(x: number, y: number): number {
     const spot = document.caretPositionFromPoint?.(x, y), range = spot ? null : document.caretRangeFromPoint(x, y) // Safari
-    const end = spot?.offsetNode ?? range?.startContainer, offset = spot?.offset ?? range?.startOffset ?? 0
+    return place(spot?.offsetNode ?? range?.startContainer, spot?.offset ?? range?.startOffset ?? 0)
+  }
+
+  function place(end: Node | undefined, offset: number): number {
     if (!(end instanceof Text)) return 0 // a picture has no place in the text
     let before = ''
     for (const one of words()) {
       if (one === end) break
-      before += one.data
+      before += one.data + ' '
     }
     return shownAt(unnamed(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
   }
@@ -339,6 +360,7 @@
 
   /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */
   function press(event: MouseEvent) {
+    aim = undefined
     const target = event.target as HTMLElement
     const link = target.closest('a')
     const href = link?.getAttribute('href')

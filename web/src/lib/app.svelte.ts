@@ -119,6 +119,9 @@ export class App {
   #atPin = $state(false)
   /** The row where the owner is. The arrow keys go on from there. */
   row = $derived(rowId(this.open, this.#atPin && this.pins.some(note => note.id === this.open)))
+  /** Tab follows the keys in the list, even on a folder. Else it goes to the open note. */
+  focused = $state<string>()
+  tabRow = $derived(this.focused ?? this.row)
   /** The folder that was pressed last, for the next new note. Opening a note ends that. */
   get into(): string | null {
     void this.counts

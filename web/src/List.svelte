@@ -54,6 +54,7 @@
     })
   })
 
+  const stop = $derived(rows.find(({ id }) => id === app.tabRow)?.id ?? rows[0]?.id)
   $effect(() => { void app.query; void app.scope; box.scrollTop = 0 })
   // Keeps the open note in sight while the keys walk through the list.
   $effect(() => {
@@ -95,9 +96,10 @@
   {/if}
   <ul class={{ excerpts: few }}>
     {#each rows as { note, title, group, id, row, mark, preview, place, beside, found } (id)}
-      <li class={{ pin: row.pin }}>
+      {const tabindex = $derived(id === stop ? 0 : -1)}
+      <li data-row={id} class={{ pin: row.pin }}>
         {#if group}<h2>{group}</h2>{/if}
-        <button {id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
+        <button {id} {tabindex} value={note.id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
           <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>{/if}
@@ -107,7 +109,7 @@
             <span class="preview">{#if place}<span class={{ place: true, found }}>{@render marked(place)}</span>{#if preview && !found}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}
         </button>
-        {#if !app.quick}<button class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}><Icon name="more" /></button>{/if}
+        {#if !app.quick}<button {tabindex} class="icon more" aria-label="Actions for {title}" title="Actions" aria-haspopup="dialog" onclick={event => onmenu(event, row, title)} oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}><Icon name="more" /></button>{/if}
       </li>
     {/each}
   </ul>

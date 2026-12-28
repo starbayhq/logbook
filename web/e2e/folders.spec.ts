@@ -176,8 +176,8 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await row(page, 'Plan').click()
   await expect(page.locator('main > header .path')).toHaveText('Garden/Plan.md')
   await expect(rows(page)).toHaveText(['Plan', 'Crew', 'Garden', 'Logs', 'People', 'Crew', 'Projects', 'Pinned'])
-  for (const at of [0, 1]) {
-    await page.keyboard.press('ArrowDown')
+  for (const [at, key] of ['ArrowDown', 'Alt+ArrowDown'].entries()) { // Alt skips the folders
+    await page.keyboard.press(key)
     await expect(row(page, 'Crew').nth(at)).toBeFocused()
     await expect(page.locator('.row[aria-current]')).toHaveCount(1)
   }
@@ -546,8 +546,13 @@ test('only with the keyboard', async ({ harbor }) => {
   write(harbor)
   const { page } = await harbor.signedIn('/')
   await row(page, 'Garden').focus()
-  await expect(more(page, 'Garden')).toBeVisible()
-  await expect(more(page, 'People')).toBeHidden()
+  await expect(more(page, 'Garden')).toHaveCSS('opacity', '1')
+  await expect(more(page, 'People')).toHaveCSS('opacity', '0')
+  if (!safari) {
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('dialog', { name: 'Actions for Garden' })).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
   await page.keyboard.press('Tab')
   await expect(more(page, 'Garden')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -784,11 +789,12 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
   const width = async () => (await entry.locator('.title').boundingBox())!.width
   await page.mouse.move(900, 600)
   await field(page).focus()
-  await expect(more(page, 'Fog until ten')).toBeHidden()
+  await expect(more(page, 'Fog until ten')).toHaveCSS('opacity', '0')
+  await expect(page.locator('nav li button[tabindex="0"]')).toHaveCount(2)
   const wide = await width()
   await entry.hover()
-  await expect(more(page, 'Fog until ten')).toBeVisible()
-  await expect(more(page, 'Rope is cheaper in town')).toBeHidden()
+  await expect(more(page, 'Fog until ten')).toHaveCSS('opacity', '1')
+  await expect(more(page, 'Rope is cheaper in town')).toHaveCSS('opacity', '0')
   expect(await width()).toBeLessThan(wide)
   await more(page, 'Fog until ten').click()
   await page.getByRole('dialog', { name: 'Actions for Fog until ten' }).getByRole('button', { name: 'Rename or move' }).click()
@@ -804,7 +810,7 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
 
   // With the keyboard, and the menu gives the focus back.
   await entry.focus()
-  await expect(more(page, 'Fog until ten')).toBeVisible()
+  await expect(more(page, 'Fog until ten')).toHaveCSS('opacity', '1')
   await page.keyboard.press('Tab')
   await expect(more(page, 'Fog until ten')).toBeFocused()
   await page.keyboard.press('Enter')

@@ -15,6 +15,9 @@
   let from = $state(0)
   let box: HTMLElement
   const start = $derived(Math.max(0, Math.min(from, rows.length - MOST)))
+  const shown = $derived(rows.slice(start, start + MOST))
+  const key = ({ note, pin, path }: Row) => note ? rowId(note.id, pin) : 'folder-' + path
+  const stop = $derived(Math.max(0, shown.findIndex(row => key(row) === app.tabRow)))
   const height = () => box.querySelector('li')!.getBoundingClientRect().height
   const look = () => { from = (Math.floor(box.scrollTop / height() / PAGE) - 1) * PAGE }
 
@@ -83,24 +86,25 @@
 <nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={look} oncontextmenu={menu}
   onmousedown={event => { pressed = rowAt(event)?.path }} ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
   <ul style:height="calc({rows.length} * var(--control))" style:padding-top="calc({start} * var(--control))">
-    {#each rows.slice(start, start + MOST) as { path, depth, note, pin, open, review, empty }, i (note ? rowId(note.id, pin) : path)}
-      <li aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path, pin }}>
+    {#each shown as row, i (key(row))}
+      {const { path, depth, note, pin, open, review, empty } = $derived(row), tabindex = $derived(i === stop ? 0 : -1)}
+      <li data-row={key(row)} aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path, pin }}>
         {#if note}
           {const beside = $derived(near(note, pin ? app.pins : undefined))}
-          <button id={rowId(note.id, pin)} class="row" title={path} aria-current={rowId(note.id, pin) === app.row ? 'true' : undefined} onclick={() => app.select(note.id, pin ? 'pin' : undefined)} onkeydown={keys}>
+          <button {tabindex} value={note.id} id={rowId(note.id, pin)} class="row" title={path} aria-current={rowId(note.id, pin) === app.row ? 'true' : undefined} onclick={() => app.select(note.id, pin ? 'pin' : undefined)} onkeydown={keys}>
             {#if pin}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" role="img" aria-label="Pinned"><path d="M4 1.5h4M4.5 1.5V5L3 7h6L7.5 5V1.5M6 7v4" /></svg>{/if}<span class="name">{shownAs(note)}</span>{#if beside}<span class="near">{beside}</span>{/if}
             {#if note.conflict}<span class="flag">Needs review</span>
             {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
           </button>
         {:else}
-          <button class={['row', 'folder', { holds: !open && app.page?.path.startsWith(path + '/') }]} title={path} aria-expanded={open}
+          <button {tabindex} class={['row', 'folder', { holds: !open && app.page?.path.startsWith(path + '/') }]} title={path} aria-expanded={open}
             onclick={() => app.toggle(path)} onkeydown={keys}>
             <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d={open ? 'M2.5 4.5L6 8l3.5-3.5' : 'M4.5 2.5L8 6l-3.5 3.5'} /></svg>
             <span class="name">{called({ path })}</span>
             {#if review && !open}<span class="flag">Needs review</span>{:else if empty}<span class="empty">Empty</span>{/if}
           </button>
         {/if}
-        {#if !app.quick}<button class="icon more" aria-label="Actions for {called({ path, note })}" title="Actions" aria-haspopup="dialog"
+        {#if !app.quick}<button {tabindex} class="icon more" aria-label="Actions for {called({ path, note })}" title="Actions" aria-haspopup="dialog"
           onclick={menu} onkeydown={keys}><Icon name="more" /></button>{/if}
       </li>
     {/each}

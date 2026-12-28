@@ -277,8 +277,10 @@ their text to whoever runs its model.
 
 Every note and folder in the list has a button with dots, also in Logs and in
 "Latest first". On a computer it shows up under the mouse, and a right click opens
-the same menu. There you rename and move, start a note in a folder, make a folder
-in it, and move it to the trash. With a mouse you can also drag. After a move, a new
+the same menu. <kbd>Tab</kbd> goes to one row and its dots. The arrow keys go
+from row to row and open and close folders. In the menu you rename and move,
+start a note in a folder, make a folder in it, and move it to the trash.
+With a mouse you can also drag. After a move, a new
 name or a deletion, **Undo** is there for a moment.
 
 **Pin to the top** in the same menu keeps a note at the top of the list. It also

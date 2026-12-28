@@ -58,7 +58,7 @@
     if (seek) setTimeout(app.focusSearch)
     else if (!touch || fresh) {
       void app.reading // Back can lead from a task to what was being written
-      if (document.activeElement !== search) app.focusEditor()
+      if (document.activeElement !== search && !document.activeElement?.matches('.row')) app.focusEditor()
     }
   })
   /** What had the keys last, apart from a dialog. */
@@ -434,9 +434,16 @@
     show('row')
   }
 
-  /** F2 and Delete do what they do in the menu of the row. */
+  /** Up and down include the folders. F2 and Delete do what they do in the menu of the row. */
   function rowKeys(event: KeyboardEvent, row: Row) {
     const key = pressed(event)
+    if (key === 'arrowdown' || key === 'arrowup') return run(event, () => {
+      const here = (event.target as Element).closest('li')!
+      const button = (key === 'arrowdown' ? here.nextElementSibling : here.previousElementSibling)?.querySelector<HTMLButtonElement>('.row')
+      button?.scrollIntoView({ block: 'nearest' })
+      button?.focus({ preventScroll: true })
+      if (button?.value) app.select(button.value, button.closest('.pin') ? 'pin' : 'result', true)
+    })
     if (app.quick || key !== 'f2' && key !== 'delete') return
     event.preventDefault() // also if the row has no such command, or F2 would rename the open note
     if (event.repeat) return
@@ -598,7 +605,7 @@
 </script>
 
 <svelte:document onvisibilitychange={left} />
-<svelte:window onresize={resized} onwheel={() => { moves = false }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onresize={resized} onwheel={() => { moves = false }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at; app.focused = at.closest('li')?.dataset.row }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
 

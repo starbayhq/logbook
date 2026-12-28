@@ -674,7 +674,10 @@ test('the keys in the folders', async ({ harbor }) => {
   const laptop = await harbor.device()
   const page = await laptop.signIn()
   await command(page, 'o')
-  await row(page, 'Projects').focus()
+  await page.getByRole('button', { name: 'Latest first' }).press('Tab')
+  await expect(row(page, 'Garden')).toBeFocused() // the open log is in a closed folder
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'Projects')).toBeFocused()
   // It is closed at first, and open before the second Right.
   for (const [key, count] of [['ArrowLeft', 5], ['ArrowRight', 7], ['ArrowRight', 7], ['ArrowLeft', 5], ['Enter', 7]] as const) {
     await page.keyboard.press(key)
@@ -690,6 +693,12 @@ test('the keys in the folders', async ({ harbor }) => {
   }
   await page.keyboard.press('Alt+ArrowUp')
   await expect(field(page)).toHaveValue(/# Harbor/)
+  await page.getByRole('button', { name: 'Latest first' }).press('Tab')
+  await expect(row(page, 'Harbor')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Actions for Harbor' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
   await command(page, 'd')
   await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
   expect(laptop.problems).toEqual([])
@@ -928,6 +937,13 @@ test('Enter in the search opens the first note, whichever was open', async ({ ha
   await page.keyboard.press('s')
   await page.keyboard.press('Enter')
   await expect(page.locator('article')).toContainText('Keep receipts.')
+
+  await newNote(page)
+  await search.fill('budget')
+  await page.getByRole('button', { name: /^Notes/ }).press('Tab')
+  await expect(page.locator('.row').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.row').nth(1)).toBeFocused() // the preview opens, but the keys stay in the list
   expect(laptop.problems).toEqual([])
 })
 

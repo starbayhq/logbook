@@ -86,14 +86,15 @@ test('an open note says when there is no connection, also while writing', async 
   await page.keyboard.press('Control+s')
   await expect(page.locator('.sync')).toContainText('No connection')
   const header = page.locator('main > header')
-  await expect(header.locator('[aria-live="polite"]')).toHaveText('No connection')
+  const offline = header.locator('[aria-live="polite"]').filter({ hasText: 'No connection' })
+  await expect(offline).toHaveText('No connection')
   await expect(header).not.toContainText('Synced')
   await field(page).fill('At sea again')
   await expect(status(page)).toHaveText('Saved on device')
-  await expect(header.locator('[aria-live="polite"]')).not.toHaveClass(/hidden/)
+  await expect(offline).not.toHaveClass(/hidden/)
   await page.setViewportSize({ width: 1000, height: 700 }) // the list is beside it, and says so too
   await expect(page.locator('.sync')).toBeVisible()
-  await expect(header.locator('[aria-live="polite"]')).toHaveClass(/hidden/)
+  await expect(offline).toHaveClass(/hidden/)
   harbor.wire = 'fine'
   await page.keyboard.press('Control+s')
   await expect(status(page)).toHaveText('Synced')

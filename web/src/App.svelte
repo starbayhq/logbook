@@ -668,8 +668,8 @@
         <span class="state">
           <!-- The list says it too, if it is beside the note. -->
           <span class={{ hidden: wide.current && app.rail }} aria-live="polite">{app.sync === 'offline' ? 'No connection' : ''}</span>
-          {#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => app.past(app.page!.modified)}>{app.status.text}</button>
-          {:else}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
+          <span aria-live="polite">{#if app.status.agent}<button class="status link calm" title="See what changed" onclick={() => app.past(app.page!.modified)}>{app.status.text}</button>{/if}</span>
+          {#if !app.status.agent}<span class={['status', { bad: app.status.bad, calm: app.status.text === 'Synced' }]} role={app.status.bad ? 'alert' : undefined}>{app.status.text}</span>{/if}
         </span>
         <button class="icon" aria-label={app.reading ? 'Edit' : 'Preview'} title="{app.reading ? 'Edit' : 'Preview'} ({label('mod+e')})" disabled={!app.page} onclick={preview}><Icon name={app.reading ? 'write' : 'read'} /></button>
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onpointerdown={event => event.preventDefault()} onclick={() => show('menu')}><Icon name="more" /></button>

@@ -27,6 +27,8 @@ export interface Server {
   empty?: string[]
   /** Set once a whole list has been taken over. */
   etag?: string
+  /** Keep the turn with the list so reopening offline need not send a draft twice. */
+  turn?: string
   /** A move that was asked for. It stays here until the next list, or until the server says no. */
   moving?: Move
   pulled?: number
@@ -199,7 +201,10 @@ export class Store {
   /** Another window may have taken over a list, and this one did not hear of it yet. */
   async catchUp(): Promise<void> {
     const server = await this.#db.run('readonly', async (_, device) => ask<Server | undefined>(device.get('server')))
-    if (server?.etag && server.etag !== PAST && server.etag === this.server.etag && !server.moving && !this.server.moving) return
+    if (server?.etag && server.etag !== PAST && server.etag === this.server.etag && !server.moving && !this.server.moving) {
+      this.server.turn = server.turn
+      return
+    }
     this.onchange(await this.reload())
   }
 

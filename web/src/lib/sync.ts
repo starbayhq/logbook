@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
+import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
@@ -491,11 +491,11 @@ export class Sync {
           const hash = await hashOf(text)
           const asked = await this.#one(id, now => sending(now, hash))
           if (!asked) return
-          const saved = await save(vault, asked.path, note.base ?? '', text, note.links, stop)
+          const saved = await save(vault, this.#store.server.turn ?? '', asked.path, note.base ?? '', text, note.links, stop)
           note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified)) ?? undefined
           const { server } = this.#store
-          if (!saved.step) await this.#past() // it was there already
-          else if (server.etag) await this.#store.setServer({ ...server, etag: stepped(server.etag, saved.step) })
+          if (saved.step && server.etag) await this.#store.setServer({ ...server, turn: nextSave, etag: stepped(server.etag, saved.step) })
+          else await this.#past({ turn: nextSave }) // it was there already or there is no list yet
         }
         if (!note || note.trashed === undefined || !isDue(note, Date.now())) return
         if (note.draft !== null && !isBlank(note.draft)) continue // more was written meanwhile
@@ -510,7 +510,8 @@ export class Sync {
           // again at the draft before using the new turn, still under the lock.
           const sent = note!.sent
           await this.#one(id, now => ({ ...now, sent }))
-          if (refreshed) throw error
+          if (refreshed || !nextSave) throw error
+          await this.#store.setServer({ ...this.#store.server, turn: nextSave })
           refreshed = true
           tries--
           continue
@@ -586,11 +587,11 @@ export class Sync {
     if (!listed) {
       server.pulled = Date.now()
       this.partly = false // another window may have done the rest
-      if (server.moving) await store.setServer({ ...server, moving: undefined }) // it never got there
+      if (server.moving || server.turn !== nextSave) await store.setServer({ ...server, turn: nextSave, moving: undefined })
       return
     }
     // Without the tag, a list that is only half taken over is asked for again.
-    const next = { vault: listed.vault, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
+    const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
     if (!server.vault) await store.setServer(next)
     else if (server.etag) await this.#past() // and the same if this ends halfway and the server then has the old list again
     await store.flush()

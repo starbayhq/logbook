@@ -150,7 +150,7 @@ sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
 curl http://127.0.0.1:1248/healthz     # says ok
-logbook version                        # says which one it is
+logbook version                        # says which one it is, as Settings > General does
 ```
 
 What you write during the restart waits on your device. To go back:

@@ -290,6 +290,7 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 	if id == "" {
 		return
 	}
+	w.Header().Set("X-Logbook-Version", Version)
 	if r.Method == http.MethodPost && r.Header.Get("X-Logbook-Vault") != id {
 		fail(w, http.StatusConflict, "vault")
 		return

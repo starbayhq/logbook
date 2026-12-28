@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { running } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { bookmark } from './lib/clip.ts'
   import { focus, Left } from './lib/focus.ts'
@@ -91,6 +92,7 @@
 
 <section>
   <h2>About</h2>
+  {#if running}<p>Version {running.replace(/^v/, '')}, see <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer">what is new</a></p>{/if}
   <p><a class="link" href="https://logbook.starbayhq.com" target="_blank" rel="noopener noreferrer">logbook.starbayhq.com</a> and the <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">source code</a></p>
 </section>
 

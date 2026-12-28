@@ -48,6 +48,9 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   })
 }
 
+/** The version that the server runs. '' if it did not answer yet. */
+export let running = ''
+
 async function reach(path: string, request: RequestInit): Promise<Response> {
   let answer: Response
   try {
@@ -58,6 +61,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   } catch (error) {
     throw new Unreachable(String(error))
   }
+  running = answer.headers.get('X-Logbook-Version') ?? running
   if (answer.ok || answer.status === 304) return answer
   const problem = await answer.json().catch(() => ({}))
   // A gateway that answers for a server that is down is no answer either.

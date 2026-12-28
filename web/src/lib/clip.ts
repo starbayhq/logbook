@@ -28,7 +28,7 @@ export function fromForm(form: Shared & { mode?: string }): string {
   if (!page || !form.url || form.text) return clipping({ ...form, text: page || form.text })
   // Nothing was selected, so this is the article.
   const title = form.title?.trim().replace(/\s+/g, ' ') || 'A page'
-  return `---\nsource: ${address(form.url)}\ncreated: ${entryName(new Date()).slice(0, 10)}\n---\n\n# ${title}\n\n` + page.replace(/^# (.+)\n*/m, (all, name) => title.includes(plain(name)) ? '' : all)
+  return `---\nsource: ${address(form.url)}\ncreated: ${entryName(new Date()).slice(0, 10)}\n---\n\n# ${title}\n\n` + page.replace(/^# (.+)\n*/m, (all, name) => title.includes(plain(name.slice(0, 500))) ? '' : all)
 }
 
 /** A whole article, which becomes a note. Anything less is an entry. */

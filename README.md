@@ -201,7 +201,8 @@ Choose **Open tasks** in the menu with the three dots to see every open task on
 this device, even offline. Pinned notes come first, then the latest ones. Type
 words from the task, its note’s name or the heading above it. <kbd>Enter</kbd>
 opens the first match, the arrow keys choose another, and <kbd>Esc</kbd> clears
-the search. Press the words to go to that line in the note, or tick a box here.
+the search. If notes change, type or press **Refresh** to update the list.
+Press the words to go to that line in the note, or tick a box here.
 **Edit** in the note then begins at the end of that line. A task you tick stays
 crossed out until you close the list.
 

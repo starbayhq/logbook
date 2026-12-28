@@ -3,7 +3,7 @@
   import { untrack, type Snippet } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
-  import { placeOf, textOf, titleOf } from './lib/model.ts'
+  import { placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { openTasks, type TaskGroup } from './lib/preview.ts'
   import { words } from './lib/search.ts'
   import Icon from './Icon.svelte'
@@ -14,7 +14,18 @@
   let list: HTMLElement
   let typed = $state('')
   let picked = $state(0)
-  const all = untrack(() => openTasks(app.store.all(), app.pinned))
+  // A tick here belongs to the same list, also after the server takes it. Keep its box and its Undo.
+  const kept = new Map<string, { note: Note; group: TaskGroup }>()
+  const now = $derived.by(() => {
+    void app.counts
+    return app.store.all().map(note => {
+      const old = kept.get(note.id)
+      return old && old.note !== note && old.note.path === note.path && !app.taskProblem(old.group) ? old.note : note
+    })
+  })
+  let notes = $state.raw(untrack(() => now))
+  const changed = $derived(now.length !== notes.length || now.some((note, i) => note !== notes[i]))
+  let all = untrack(() => openTasks(notes, app.pinned))
   const seen: { group: TaskGroup; rows: TaskGroup['rows']; name: string }[] = []
   let next = 0
   let enter = false
@@ -35,7 +46,9 @@
         const one = all.next()
         if (one.done) { done = true; break }
         const { note, rows } = one.value
-        const group = $state(one.value) // a tick belongs to this note, whichever search shows it
+        const old = kept.get(note.id)
+        const group = $state(old?.note === note ? old.group : one.value)
+        kept.set(note.id, { note, group })
         seen.push({ group, rows, name: (titleOf(note) + '\n' + note.path).toLowerCase() })
       }
       const { group, name, rows: tasks } = seen[next++]
@@ -54,12 +67,20 @@
   }
   more()
 
+  // When the last notes arrive on a new device, fill an empty list without moving a task under a finger.
+  $effect(() => { if (app.complete) untrack(() => { if (!groups.length && changed) find(typed) }) })
+
   $effect(() => {
     dialog.showModal()
     if (!matchMedia('(pointer: coarse)').matches) field.focus()
   })
 
   function find(text: string) {
+    if (changed) {
+      notes = now
+      all = openTasks(notes, app.pinned)
+      seen.length = 0
+    }
     typed = text
     groups = []
     enter = false
@@ -94,7 +115,11 @@
 </script>
 
 <dialog class="sheet" bind:this={dialog} aria-labelledby="tasks" {onclose} onkeydown={keys} onclick={event => { if (event.target === dialog) onclose() }}>
-  <header><h1 id="tasks">Open tasks</h1><button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button></header>
+  <header>
+    <h1 id="tasks">Open tasks</h1>
+    {#if changed}<button class="link" onclick={event => { find(typed); if (!event.detail) field.focus() }}>Notes changed. Refresh</button>{/if}
+    <button class="icon" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+  </header>
   <div class="field dawn">
     <input bind:this={field} type="search" value={typed} oninput={event => find(event.currentTarget.value)} placeholder="Find a task, note or heading" aria-label="Find a task"
       enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="task-list" aria-activedescendant={groups.length ? 'task-' + picked : undefined}>
@@ -102,8 +127,8 @@
   <div class="tasks" id="task-list" bind:this={list}>
     {#each groups as { group, rows, start }, i (group.note.id)}
       {const why = $derived(app.taskProblem(group))}
-      <h2 title={group.note.path}>{titleOf(group.note)} <span class="near">{placeOf(group.note)}</span></h2>
-      {#if why}<p class="flag" role="status">{why}</p>{/if}
+      <h2 title={why || group.note.path} class={{ stale: !!why }}>{titleOf(group.note)} <span class="near">{placeOf(group.note)}</span></h2>
+      {#if why}<p class={group.note.conflict ? 'flag' : 'hidden'} role="status">{why}</p>{/if}
       {#each i < groups.length - 1 ? rows : rows.slice(0, limit) as { at, box, html, heading }, j (at)}
         {const id = $derived('task-' + (start + j))}
         <div class={['item', { picked: start + j === picked }]}>
@@ -120,6 +145,7 @@
 
 <style>
   dialog[open] { display: flex; flex-direction: column; }
+  .link { min-height: var(--control); margin-inline: auto 0.75rem; }
   @media (width >= 40em) { dialog { max-width: 38rem; } }
   .field { margin: 0.75rem 1.25rem 0; }
   .field input::-webkit-search-cancel-button { filter: grayscale(1); }
@@ -127,7 +153,8 @@
   dialog > :global(.says) { position: static; } dialog :global(.toast) { margin-block: 0.5rem; } /* a message lies over no task */
   h2 { margin: 1rem 0 0.25rem; overflow-wrap: anywhere; font-size: 0.9375rem; }
   p { color: var(--secondary); margin: 1rem 0; }
-  .flag { color: var(--red); margin: 0; }
+  .stale, .flag { color: var(--red); }
+  .flag { margin: 0; }
   h2:not(:first-child) { padding-top: 1rem; border-top: 1px solid var(--line); }
   .near { font-family: var(--sans); font-weight: 400; letter-spacing: 0; white-space: normal; }
   .item { display: flex; align-items: baseline; margin-inline-start: -0.5em; padding-inline-start: 2.25em; font: 1rem/1.5 var(--reading); }

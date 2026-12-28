@@ -783,7 +783,7 @@ export class App {
     void this.counts
     const now = this.store.note(note.id)
     return !now || now.trashed !== undefined ? 'This note was removed.' : now.conflict ? 'Needs review' :
-      textOf(now) !== text ? 'This note changed. Open the list again.' : ''
+      textOf(now) !== text ? 'This note changed.' : ''
   }
 
   /** Ticks the task on the line that starts at this place. False: not here. */

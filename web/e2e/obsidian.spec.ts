@@ -35,6 +35,8 @@ The pier opens in ==spring==.[^1] %%not before Sam agrees%% The crane is new^[It
 > [!tip]- Later
 > - [ ] paint the rail
 
+^later
+
 %%
 - [ ] hidden
 
@@ -52,7 +54,7 @@ See [[#Lights]], [[Crew#Boats]], [[plan.pdf]] and [[horn.mp3]].
 ${'Words about the sea.\n\n'.repeat(40)}
 ## Lights
 
-Red to port.
+Red to port. See [[#^intro|the start]] and [[#^Later|the rail]].
 
 [^1]: If the ice is gone.
 `
@@ -89,7 +91,7 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   expect((await picture.boundingBox())!.width).toBe(320)
   await expect(read.locator('.missing')).toHaveText('img/nowhere.png')
   await expect(read.locator('mark')).toHaveText('spring')
-  await expect(read).not.toContainText(/%%|\^intro|hidden|guests|not before/)
+  await expect(read).not.toContainText(/%%|\^|hidden|guests|not before/)
   await expect(read.locator('.callout').first()).toHaveText(/^Fog\s*Wait for the horn\.\s*test the horn\s*$/)
   await expect(read.locator('.embed')).toContainText('Sam and Ines.')
   await expect(read.locator('.embed')).not.toContainText('Everyone.')
@@ -101,6 +103,10 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   await expect(read.locator('mark')).toBeInViewport()
   await read.getByRole('link', { name: 'Lights' }).click()
   await expect(read.getByRole('heading', { name: 'Lights' })).toBeInViewport()
+  await read.getByRole('link', { name: 'the start' }).click()
+  await expect(read.locator('p:has(mark)')).toBeFocused()
+  await read.getByRole('link', { name: 'the rail' }).click()
+  await expect(read.locator('details')).toBeFocused()
   await read.getByRole('link', { name: 'Crew > Boats' }).click()
   await expect(read.getByRole('heading', { name: 'Boats' })).toBeInViewport()
   await readHarbor(page)

@@ -262,9 +262,9 @@ It is kept on the device first, so this works offline too. Of a Markdown file, c
 text instead, or [bring the whole folder](#bring-your-notes).
 
 The preview reads notes from Obsidian too: pictures and other notes with
-`![[name]]`, callouts, highlights, comments, footnotes, and the tags and links in the
-properties at the top. It changes nothing in a file but a task that you tick. A block of
-code has a button that copies it.
+`![[name]]`, links to one paragraph such as `[[Plan#^lamp]]`, callouts, highlights,
+comments, footnotes, and the tags and links in the properties at the top. It changes
+nothing in a file but a task that you tick. A block of code has a button that copies it.
 
 The calculator reads the line you are on: `2 + 12 * 3 =`, `67 miles to km`,
 `820 fl oz to l`. The answer is only a hint until <kbd>Tab</kbd> puts it in. The

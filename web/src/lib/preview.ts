@@ -62,7 +62,7 @@ const FOOTNOTE = /^\[\^([^\]\s]+)\]/
 const INLINE_FOOTNOTE = /^\^\[((?:\[+[^[\]]*\]+|[^[\]])+)\]/
 /** The text of a footnote goes on in the lines that are indented. */
 const FOOTNOTE_TEXT = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n(?:[ \t]*\n)*(?: {2,}|\t).*)*)(?:\n|$)/
-const BLOCK_MARK = /(?:^|\s)\^[\w-]+\s*$/
+const BLOCK_MARK = /(?:^|\s)\^([\w-]+)\s*$/
 const CALLOUT = /^\[!([^\]|\n]+)(?:\|[^\]\n]*)?\]([-+]?)[ \t]*/
 
 // Where the text before one of these ends. Both stop at the end of the line or
@@ -83,8 +83,31 @@ const TONES: [string, RegExp][] = [
   ['danger', /^(?:danger|error|bug|failure|fail|missing)$/],
 ]
 
-export const heading = (page: Element, target: string, is = isHeading(target.slice(1))) =>
-  [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed, .from') && is(Number(one.tagName[1]), one.textContent))
+/** Where a link leads in the page: to a heading, or to the text with a mark such as ^plan at its end. */
+export function heading(page: Element, target: string): HTMLElement | undefined {
+  if (target[1] !== '^') {
+    const is = isHeading(target.slice(1))
+    return [...page.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].find(one => !one.closest('.embed, .from') && is(Number(one.tagName[1]), one.textContent))
+  }
+  const mark = page.querySelector(`[data-mark="${CSS.escape(target.slice(2))}" i]`), box = mark?.closest('li, p')
+  return (mark?.closest('blockquote, .callout') ?? (mark?.previousSibling ? box : box?.previousElementSibling) ?? undefined) as HTMLElement | undefined
+}
+
+/** The same before there is a page. A mark with a line of its own is for what is above it. */
+function marked(rows: Tokens.Generic[], id: string): Token | undefined {
+  for (const [i, one] of rows.entries()) {
+    if (one.type === 'list') {
+      for (const item of one.items) {
+        const found = marked(item.tokens, id)
+        if (found) return /^(?:list|blockquote)$/.test(found.type) ? found : { ...one, start: parseInt(item.raw), items: [item] }
+      }
+    } else if (one.type === 'blockquote') {
+      if (marked(one.tokens!, id)) return one as Token
+    } else if (one.tokens?.some(mark => mark.type === 'mark' && mark.id.toLowerCase() === id)) {
+      return BLOCK_MARK.exec(one.text)?.index === 0 ? rows.slice(0, i).findLast(above => above.type !== 'space') : one
+    }
+  }
+}
 
 /** Something that marked does not know: how it looks, and what it becomes. */
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
@@ -226,6 +249,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       extra('footnote', 'inline', FOOTNOTE, ([raw, name]) => footnotes.has(name) ? footnote(footnotes.get(name)!) : esc(raw)),
       extra('inline-footnote', 'inline', INLINE_FOOTNOTE, ([, inner]) => footnote(inner)),
       extra('footnote-text', 'block', FOOTNOTE_TEXT, () => ''),
+      { name: 'mark', renderer: ({ id }) => number ? '' : `<span data-mark="${id}"></span>` },
       extra('embed', 'block', EMBED, ([, target, label]) => {
         const found = number || isFile(target.split('#')[0]) ? undefined : around.find(target.trim(), path)
         const inner = found ? around.text(found) : ''
@@ -243,13 +267,18 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     markdown.walkTokens(tokens, token => {
       if (token.type === 'footnote-text') footnotes.set(token.found[1], token.found[2].replace(/\n(?: {1,4}|\t)/g, '\n'))
       else if ((token.type === 'paragraph' || token.type === 'text') && token.tokens) {
-        for (const [i, one] of token.tokens.entries()) {
-          const next = token.tokens[i + 1]
-          if (one.type === 'text' && (!next || next.type === 'br')) one.text = one.text.replace(BLOCK_MARK, '')
-        }
+        token.tokens = token.tokens.flatMap((one, i, all) => {
+          const mark = one.type === 'text' && (all[i + 1]?.type ?? 'br') === 'br' && BLOCK_MARK.exec(one.text)
+          if (!mark) return one
+          one.text = one.text.slice(0, mark.index)
+          return [one, { type: 'mark', raw: '', id: mark[1] }]
+        })
       }
     })
-    if (section) {
+    if (section[0] === '^') {
+      const found = marked(tokens, section.slice(1).toLowerCase())
+      tokens = found ? [found] : []
+    } else if (section) {
       const is = isHeading(section), from = tokens.findIndex(one => one.type === 'heading' && is(one.depth, shownIn(unmarked(one.text.slice(0, 500))), one.text))
       tokens = from < 0 ? [] : tokens.slice(from)
       const end = tokens.findIndex((one, i) => i > 0 && one.type === 'heading' && one.depth <= (tokens[0] as Tokens.Heading).depth)

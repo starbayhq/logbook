@@ -208,7 +208,7 @@
       const there = heading(page, goal)
       if (there && document.activeElement?.closest('aside')) there.scrollIntoView() // the arrows go on through the pins
       else if (there) go(there)
-      else app.say(`There is no heading called ${goal.slice(1).replaceAll('#', ' > ')} in this note.`)
+      else app.say(`There is no ${goal[1] === '^' ? '' : 'heading called '}${goal.slice(1).replaceAll('#', ' > ')} in this note.`)
     } else if (typeof goal === 'number') {
       const box = page.querySelector<HTMLElement>(`[data-at="${goal}"]`)
       if (box) { aim = box; box.focus() }
@@ -216,11 +216,12 @@
     } else show(goal)
   }
 
-  /** The heading comes to the top, and Tab goes on from there. */
+  /** The heading or text comes to the top and shines for a moment, and Tab goes on from there. */
   export function go(heading: HTMLElement) {
     heading.tabIndex = -1
     heading.focus()
     heading.scrollIntoView()
+    heading.animate({ background: ['var(--tint)', 'transparent'] }, { duration: 2000, easing: 'ease-in' })
   }
 
   /** Goes to a goal in the note that is open already. Another one goes there once it is drawn. */
@@ -444,13 +445,13 @@
 </article>
 
 <style>
-  article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-wrap: break-word;
+  article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-top: 16px; scrollbar-gutter: stable; overflow-wrap: break-word;
     padding: 1.25rem var(--side) 30vh; font: 1.125rem/1.73 var(--reading); text-wrap: pretty; }
   /* To make lines pretty, Safari weighs all of them, and that takes seconds in a long note. */
   .long { text-wrap: wrap; }
   article :global {
     :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
-    :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 16px; margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; outline: 0; }
+    :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; outline: 0; }
     h1 { font-size: 1.75em; line-height: 1.18; color: var(--accent); }
     h2 { font-size: 1.5em; }
     h3 { font-size: 1.25em; font-weight: 500; font-style: italic; }

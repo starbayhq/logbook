@@ -523,7 +523,7 @@ export class Sync {
           tries--
           continue
         }
-        if (!(error instanceof Refused) || !await this.#answer(id, note!, error)) throw error
+        if (!(error instanceof Refused) || !await this.#answer(id, note!, error, stop)) throw error
       }
     }
     // No name was free, so it is a folder that only the server knows. The owner has to choose another.
@@ -531,17 +531,17 @@ export class Sync {
   }
 
   /** Deals with a no that is about this one note. False: it is about more. */
-  async #answer(id: string, asked: Note, error: Refused): Promise<boolean> {
+  async #answer(id: string, asked: Note, error: Refused, stop?: AbortSignal): Promise<boolean> {
     if (error.reason === 'conflict') {
       const current = error.current
       const now = await this.#one(id, now => now)
-      if (!current) await this.#take(true) // it is gone, or it only moved
+      if (!current) await this.#take(true, stop) // it is gone, or it only moved
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id)
       else await this.#one(id, now => received(now, current, Boolean(asked.sent))) // this save has its answer
       return true
     }
     if (error.reason === 'name' && asked.base === null) {
-      await this.#take() // a folder may have other capitals now
+      await this.#take(false, stop) // a folder may have other capitals now
       if (this.#store.notes.get(id)?.path === asked.path) await this.#rename(id)
       return true
     }

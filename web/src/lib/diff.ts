@@ -248,12 +248,12 @@ const begins = (deep: number[]) => deep.find(one => one < Infinity) ?? 0
 /** Whether new lines still belong to what they were written for if these come above them: a detail to its task, and the rest to its section. */
 const fits = (deep: number[], above: number[]) => !above.some(one => one < (begins(deep) || 8))
 
-/** Two prices went up, and one says now what the other one said. If a line is below another heading, item or name than before, this finds the
- *  lines that are new where it was and have half of its words. Then each of them can be that line, and what says the same can be another one.
- *  If this one also took the place of a line that is gone, it is enough that both begin with the same word, as payments do, or have no words of
- *  their own, as prices and days. */
+/** A line that is below another heading, item or name than before was moved there. Or it says something else now and another one got its words, as
+ *  when two prices went up. This finds what it could be then: the lines that are new where it was and are like it. If a line like it had to make
+ *  room for it, each new one could be it, or if there is none, nobody knows and it finds the line itself. */
 function reworded(old: string[], next: string[]): (at: number, to: number) => number[] {
-  const numbers = new Map<string, number>(), number = (words: string, below: number) => { const name = `${below}\n${words}`; return numbers.get(name) ?? numbers.set(name, numbers.size + 1).size }
+  const under = [0], numbers = new Map<string, number>()
+  const number = (words: string, below: number) => { const name = `${below}\n${words}`; return numbers.get(name) ?? numbers.set(name, under.push(below) - 1).get(name)! }
   const all = [old, next].map(lines => lines.map(called)), times = new Map<string, number>(), is = new Map<string, string>()
   all.forEach((lines, n) => lines.forEach(line => times.set(line, (times.get(line) ?? 0) + (n ? 1 : -1))))
   // Ada is 1. Ada now, if no other name like it went. In the month before, she can still be Ada.
@@ -263,20 +263,27 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
     if (one && !more) is.set(line, one.line)
   }
   const said = all.map(lines => lines.map(line => is.get(line) ?? line)), names = said.map(lines => new Set(lines))
-  const [had, has] = [old, next].map((lines, n) => above(depths(lines).map(apart), (i, below) => !isBlank(lines[i]) && names[1 - n].has(said[n][i]) && number(said[n][i], below)))
+  const paths = [old, next].map((lines, n) => above(depths(lines).map(apart), (i, below) => !isBlank(lines[i]) && names[1 - n].has(said[n][i]) && number(said[n][i], below)))
+  const there = paths.map((path, n) => new Set(path.map((below, i) => number(said[n][i], below))))
+  /** This one if both texts have it there, or else what it is below. A label that only comes or goes above a list moves nothing. */
+  const near = (one: number): number => one && !there.every(all => all.has(one)) ? near(under[one]) : one
+  const [had, has] = paths.map(path => path.map(near))
   const left = new Map<number, number>(), count = (one: number, by: number) => { const n = left.get(one) ?? 0; left.set(one, n + by); return n }
   const own = said[0].map((line, i) => number(line, had[i]))
   for (const one of own) count(one, 1)
   const come = Map.groupBy(next.keys(), i => count(number(said[1][i], has[i]), -1) > 0 || isBlank(next[i]) ? -1 : has[i]) // also a second one that says the same
-  const gone = new Set(had.filter((_, i) => !isBlank(old[i]) && left.get(own[i])! > 0)) // what lost a line
-  const words = (line: string): string[] => unticked(line).toLowerCase().replace(/\d+/g, '0').match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  const gone = Map.groupBy(old.keys(), i => left.get(own[i])! > 0 && !isBlank(old[i]) ? had[i] : -1)
+  const words = (line: string) => bare(unticked(line))?.split(' ') ?? []
   return (at, to) => {
     if (had[at] === has[to]) return []
-    const line = words(old[at])
-    return (come.get(had[at]) ?? []).slice(0, 100).filter(i => {
-      const now = words(next[i]), known = new Set(now)
-      return line.filter(word => known.has(word)).length >= line.length / 2 || gone.has(has[to]) && (line[0] === now[0] || [line, now].every(words => words.filter(word => word !== '0').length < 2))
-    })
+    const line = words(old[at]), [fresh, lost] = [come.get(had[at]), gone.get(has[to])].map(some => (some ?? []).slice(0, 100))
+    /** Half of its words are in there. If something had to make room for it, the first or the last one is enough, or that both are one word, as days. */
+    const like = (text: string) => {
+      const now = words(text), known = new Set(now)
+      return line.filter(word => known.has(word)).length >= line.length / 2 || lost.length > 0 && (line[0] === now[0] || line.at(-1) === now.at(-1) || line.length < 2 && now.length < 2)
+    }
+    // What only went on to the next day did not make room.
+    return lost.some(i => !names[1].has(said[0][i]) && like(old[i])) ? fresh.length ? fresh : [to] : fresh.filter(i => like(next[i]))
   }
 }
 

@@ -123,7 +123,9 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.type(' thought')
   await page.setViewportSize({ width: 560, height: 800 })
   await expect(page.locator('aside')).toBeHidden() // it has noticed that
-  for (const key of ['Control+\\', 'Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command
+  await page.keyboard.press('Control+\\')
+  await expect(page.locator('aside')).toBeVisible()
+  for (const key of ['Control+b', 'Control+z', 'Control+e']) await page.keyboard.press(key) // the text behind the list takes no command
   await expect(page.locator('article')).toHaveText('My second thought')
   await page.keyboard.press('Control+e')
   await page.keyboard.press('Control+Shift+f')
@@ -360,6 +362,7 @@ test('the menu', async ({ harbor }) => {
   await expect(menu.locator('button:focus')).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 1000, height: 700 })
+  await expect(page.getByRole('searchbox')).toBeVisible()
 
   // The arrows walk through the menu, and through the list.
   await page.keyboard.press('Control+k')

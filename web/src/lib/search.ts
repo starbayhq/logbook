@@ -4,8 +4,10 @@ import type { Note } from './model.ts'
 import { bytesOf, textOf, titleOf } from './model.ts'
 import { frontMatter, NO_TAG, plain, TAG } from './text.ts'
 
+const letters: Record<string, string> = {}
+
 /** Without accents, so that jose finds José. One letter stays one letter, so each place in the text is still the same. */
-export const flat = (text: string) => text.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, letter => letter.normalize('NFD')[0])
+export const flat = (text: string) => text.replace(/[\u00C0-\u024F\u1E00-\u1EFF]/g, letter => letters[letter] ??= letter.normalize('NFD')[0])
 /** What typed words are looked for in. Some texts have an accent as a letter of its own. */
 export const low = (text: string) => flat(text).toLowerCase().replace(/[\u0300-\u036F]/g, '')
 

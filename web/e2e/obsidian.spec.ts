@@ -146,8 +146,6 @@ test('the same note without a connection, and pictures after signing out', async
   const { laptop, page } = await harbor.signedIn('/')
   await laptop.readyOffline()
   page.on('response', answer => { if (answer.url().includes('pier.png')) asked.push(`${answer.status()} ${answer.fromServiceWorker()}`) })
-  const src = await page.evaluate(() => JSON.parse(localStorage.getItem('logbook.session')!).files + '?name=pier.png&from=Plans%2FHarbor.md')
-  const kept = () => page.evaluate(src => fetch(src, { cache: 'only-if-cached', mode: 'same-origin' }).then(answer => answer.ok, () => false), src)
 
   const read = await readHarbor(page)
   await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
@@ -157,13 +155,15 @@ test('the same note without a connection, and pictures after signing out', async
     await page.keyboard.press('Control+e')
     await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
   }
-  expect(asked).toEqual(['200 false'])
-  expect(await kept()).toBe(true)
+  expect(asked).toEqual(['200 true'])
+  const src = await read.getByAltText('pier.png').getAttribute('src')
+  const kept = () => page.evaluate(async src => !!await caches.match(src), src!)
+  await expect.poll(kept).toBe(true)
 
-  harbor.wire = 'cut'
+  harbor.cut()
   await readHarbor(page)
-  await expect(read.locator('.missing')).toHaveText(['pier.png', 'img/nowhere.png'])
-  await expect(read.locator('img, iframe')).toHaveCount(0)
+  await expect(read.locator('.missing')).toHaveText('img/nowhere.png')
+  await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
   await expect(read.locator('.embed')).toContainText('Sam and Ines.')
   await expect(read.locator('.footnotes')).toContainText('If the ice is gone.')
 

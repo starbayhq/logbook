@@ -484,7 +484,8 @@ With a note, an agent hears when it changed last, and by whom if Logbook knows. 
 hours are those of the device you used last. It can follow a link like `[[Launch plan]]`,
 and hears which note is meant if two have that name. It can read one section, or a few
 lines from anywhere, also from the end. A note over 48 KB begins with its first lines and
-its headings. If you give an agent a link to a heading, it reads that section.
+its headings. If you give an agent a link to a heading, it reads that section, or the
+whole note if the heading is gone.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one answer.
 They read text files such as CSV like notes, up to 2 MB. For any file that is not a note,

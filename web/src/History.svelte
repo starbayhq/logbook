@@ -79,7 +79,7 @@
   })
 </script>
 
-<dialog class={['sheet', { one: shown }]} bind:this={dialog} {@attach node => node.showModal()} aria-labelledby="history" {onclose} oncancel={back}
+<dialog class={['sheet', { one: shown, none: !chosen && !work.busy }]} bind:this={dialog} {@attach node => node.showModal()} aria-labelledby="history" {onclose} oncancel={back}
   onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) /* see Settings */ back(event) }} onclick={event => { if (event.target === dialog) onclose() }}>
   <header>
     <button class="icon back" aria-label="Back to all versions" onclick={back}><Icon name="back" /></button>
@@ -142,7 +142,8 @@
   section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
   section :global(.raw) { flex: 1 0 min(5rem, 20dvh); }
   strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
-  @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; } }
+  @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; }
+    .none[open] { width: 24rem; height: fit-content; grid-template-columns: minmax(0, 1fr); } }
   @media (width < 40em) {
     dialog[open] { grid-template-columns: minmax(0, 1fr); }
     .all { border: 0; background: none; }

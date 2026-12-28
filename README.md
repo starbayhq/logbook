@@ -447,11 +447,15 @@ three notes match, or the agent asks for more than three lines per note, spare l
 show what comes right after each match. If no note has
 all the words of a longer search, the answer says so and shows up to three notes that
 come close. Without any words, the pinned notes come first, then the latest, each with
-its first two lines and its last one, where the news often is. An agent
-can also look for a phrase in quotes or in the trash, and `- [ ]` finds all open tasks.
-Words, phrases and tags after it must be on the same task line, so `- [ ] #ask` finds the
-open questions that you tagged `#ask`. When it asks what changed since a day or a time, it
-hears too who changed each note last, if Logbook knows.
+its first two lines and its last one, where the news often is.
+
+An agent can also look for a phrase in quotes or in the trash. With `- [ ]` it finds
+open tasks, each below its heading. Words and phrases after `- [ ]` can be in the
+task, in the nearest heading above it or in the note's path, as in your own list. A tag
+must be on the task itself, so `- [ ] #ask` finds the open questions that you tagged `#ask`.
+
+When an agent asks what changed since a day or a time, it hears too who changed each
+note last, if Logbook knows.
 Days and hours are those of the device you used last, so an agent says the same ones that
 you see.
 

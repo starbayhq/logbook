@@ -434,7 +434,7 @@ func TestANoteCannotLookLikeAnother(t *testing.T) {
 func TestAnExcerptShowsTheWordInALongLine(t *testing.T) {
 	for _, letter := range []string{"İ", "Ⱥ", "\u212a", "x"} {
 		line := strings.Repeat(letter, 400) + " harbor " + strings.Repeat("灯", 400)
-		if got := excerpt(line, []string{"harbor"}, 1, maxAnswer, true); !strings.Contains(got, "harbor") || !utf8.ValidString(got) {
+		if got := excerpt(line, []string{"harbor"}, 1, maxAnswer, true, false); !strings.Contains(got, "harbor") || !utf8.ValidString(got) {
 			t.Errorf("%s: %s", letter, got)
 		}
 	}
@@ -1087,15 +1087,15 @@ func TestPinnedNotesComeFirst(t *testing.T) {
 
 func TestAnExcerptOfManyLines(t *testing.T) {
 	text := "pier\nsea\npier sea\n" + strings.Repeat("pier\n", 5) + "sea pier\n"
-	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer, true); got != "3: pier sea\n8: pier\n9: sea pier\n6 more lines match.\n" {
+	if got := excerpt(text, []string{"pier", "sea"}, 3, maxAnswer, true, false); got != "3: pier sea\n8: pier\n9: sea pier\n6 more lines match.\n" {
 		t.Error(got)
 	}
 	// If only the path or a tag has the words, it is what the note is about.
-	if got := excerpt("\ufeff---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer, true); got != "5: # Opening\n6: in May\n" {
+	if got := excerpt("\ufeff---\ntags: [sea]\n---\n\n# Opening\nin May\n", []string{"pier"}, 3, maxAnswer, true, false); got != "5: # Opening\n6: in May\n" {
 		t.Error(got)
 	}
 	text = "# Pier\r\nOld dates\r\nPier\r\n\r\nFriday\r\nPier\r\n## Boats\r\nPier\r\nPier"
-	if got := excerpt(text, []string{"pier"}, 6, maxAnswer, true); got != "1: # Pier\n3: Pier\n5: Friday\n6: Pier\n8: Pier\n9: Pier\n" {
+	if got := excerpt(text, []string{"pier"}, 6, maxAnswer, true, false); got != "1: # Pier\n3: Pier\n5: Friday\n6: Pier\n8: Pier\n9: Pier\n" {
 		t.Error(got)
 	}
 }
@@ -1104,13 +1104,18 @@ func TestAgentSearchesOpenTasks(t *testing.T) {
 	c := start(t, map[string]string{
 		"yard.md": "#ask\r\n- [ ] check the boat club\r\n- [x] call the boat club #ask\r\n1. [ ] Call the boat club #Ask/fees\r\n" +
 			"- [ ] call the boat club ` #ask`\r\n~~~\r\n- [ ] call the boat club #ask\r\n~~~\r\n- [ ] call the club about the boat #ask",
-		"call.md": "- [ ] boat club #ask\n",
+		"call.md":         "- [ ] boat club #ask\n",
+		"Work/Tickets.md": "## Owner #ask\r\n- [ ] Check count\r\n## Codex\r\n- [ ] Run the ticket scan\r\n~~~\r\n# Example\r\n~~~\r\n- [ ] Verify totals\r\n## Claude\r\n- [ ] Sign off\r\n",
 	}).agent(Agent{})
+	const codex = "3: ## Codex\n4: - [ ] Run the ticket scan\n8: - [ ] Verify totals\n"
 	for query, want := range map[string]string{
-		`- [ ] call #ask`:               "4: 1. [ ] Call the boat club #Ask/fees\n9: - [ ] call the club about the boat #ask\n",
-		`"- [ ]" call "boat club" #ask`: "4: 1. [ ] Call the boat club #Ask/fees\n",
-		`- [ ] yard call`:               "No notes found.",
-		`- [ ] check #ask`:              "No notes found.",
+		`- [ ] yard call #ask`:               "4: 1. [ ] Call the boat club #Ask/fees\n9: - [ ] call the club about the boat #ask\n",
+		`"- [ ]" yard call "boat club" #ask`: "4: 1. [ ] Call the boat club #Ask/fees\n",
+		`- [ ] call "- [ ] boat club"`:       "1: - [ ] boat club #ask\n",
+		`- [ ] check #ask`:                   "No notes found.",
+		`- [ ] codex`:                        codex,
+		`- [ ] work Codex "ticket scan"`:     "3: ## Codex\n4: - [ ] Run the ticket scan\n",
+		`- [ ] tickets`:                      "1: ## Owner #ask\n2: - [ ] Check count\n" + codex + "9: ## Claude\n10: - [ ] Sign off\n",
 	} {
 		got := c.do("search", m{"query": query})
 		if _, lines, ok := strings.Cut(got, ")\n"); ok {
@@ -1119,6 +1124,9 @@ func TestAgentSearchesOpenTasks(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: %s", query, got)
 		}
+	}
+	if got := c.do("search", m{"query": "- [ ]", "folder": "Work", "lines": 1}); !strings.HasSuffix(got, "9: ## Claude\n10: - [ ] Sign off\n3 more lines match.\n") {
+		t.Error(got)
 	}
 }
 

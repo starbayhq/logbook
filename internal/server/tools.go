@@ -428,22 +428,41 @@ func fenced(text []byte) (rest []byte, found bool) {
 var taskQuery = linkPattern(`^[\s]*(?:"- \[ \]"|- \[ \])`)
 var openTask = linkPattern(`^(?:[\s]*>)*[\s]*(?:[-*+]|\d{1,9}[.)])[\s]+\[ \](?:[\s]|$)`)
 
-// taskLines gives a text with only its open tasks, each still in its line.
-func taskLines(text []byte, words, tags []string) (tasks []byte) {
+// taskLines gives a text with only the open tasks that match and their headings, each still in its
+// line. A word can be in the task, in the heading above it or in the name of the note.
+func taskLines(text []byte, name string, words, tags []string, first bool) (tasks []byte) {
 	if !bytes.Contains(text, []byte("[ ]")) {
 		return nil
 	}
-	last := 0
+	last, at, need := 0, -1, words
+	var heading string
+	keep := func(start int, line string) {
+		tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
+		last = start
+	}
 	for start, line := range prose(string(text)) {
-		if !openTask.MatchString(line) {
+		if strings.Contains(line, "#") && title.MatchString(line) {
+			at, heading = start, line
+			lower := strings.ToLower(line)
+			need = slices.DeleteFunc(slices.Clone(words), func(word string) bool { return strings.Contains(lower, word) })
+			continue
+		}
+		if !strings.Contains(line, "[ ]") || !openTask.MatchString(line) {
 			continue
 		}
 		lower := strings.ToLower(line)
-		if slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(lower, word) }) || !tagged([]byte(lower), tags) {
+		missing := func(word string) bool { return !strings.Contains(lower, word) && !strings.Contains(name, word) }
+		if slices.ContainsFunc(need, missing) || !tagged([]byte(lower), tags) {
 			continue
 		}
-		tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
-		last = start
+		if first { // the first pass only needs to know that the note has a match
+			return text[start : start+len(line)]
+		}
+		if at >= 0 {
+			keep(at, heading)
+			at = -1
+		}
+		keep(start, line)
 	}
 	return tasks
 }
@@ -541,13 +560,14 @@ func (d *desk) search(in struct {
 	logs := d.vault.Logs()
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
+		name := strings.ToLower(notes[i].Path)
 		if tasks {
-			text = taskLines(text, words, tags)
+			text = taskLines(text, name, words, tags, true)
 			if len(text) == 0 {
 				return
 			}
 		}
-		name, lower := strings.ToLower(notes[i].Path), bytes.ToLower(text)
+		lower := bytes.ToLower(text)
 		if !tasks && !tagged(lower, tags) {
 			return
 		}
@@ -558,7 +578,7 @@ func (d *desk) search(in struct {
 			case slices.Contains(tags, word):
 			case strings.Contains(name, word):
 				one.about += 2
-			case bytes.Contains(first, []byte(word)):
+			case tasks || bytes.Contains(first, []byte(word)):
 				one.about++
 			case !bytes.Contains(lower, []byte(word)):
 				if !near {
@@ -637,9 +657,9 @@ func (d *desk) search(in struct {
 		fmt.Fprintf(&out, "\n%s  (%s%s)\n", oneLine.Replace(one.Path), d.when(one.Note, since), pin)
 		err := d.vault.Scan([]vault.Note{one.Note}, func(_ int, text []byte) {
 			if tasks {
-				text = taskLines(text, words, tags)
+				text = taskLines(text, strings.ToLower(one.Path), words, tags, false)
 			}
-			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len(), beside))
+			out.WriteString(excerpt(string(text), words, in.Lines, maxAnswer-out.Len(), beside, tasks))
 		})
 		if err != nil {
 			return "", err
@@ -656,10 +676,10 @@ var wholeLink = regexp.MustCompile(`\[\[[^\[\]]+\]\]|\[[^\[\]]*\]\([^()]*\)`)
 // excerpt shows the lines with the most of the words, in their order. With
 // room to spare it can show what comes right after each match too. Without
 // words it shows how a note begins, and its end, where the latest often is.
-func excerpt(text string, words []string, most, room int, beside bool) string {
+func excerpt(text string, words []string, most, room int, beside, tasks bool) string {
 	type match struct {
-		line, rest        string
-		number, words, at int
+		line, rest, heading string
+		number, words, at   int
 	}
 	// It keeps only the best so far, because every line of a long note can match.
 	best, total, number, top := make([]match, 0, min(most, 100)), 0, 0, 0
@@ -668,13 +688,18 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 	if len(words) == 0 {
 		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
 	}
+	var heading string
 	for rest := text; rest != ""; {
 		line, after, _ := strings.Cut(rest, "\n")
 		rest = after
-		if number++; number <= top {
+		if number++; number <= top || line == "" {
 			continue
 		}
-		one := match{line: line, rest: rest, number: number, at: len(line)}
+		if tasks && title.MatchString(line) {
+			heading = fmt.Sprintf("%d: %s\n", number, clip(line, 0))
+			continue
+		}
+		one := match{line: line, rest: rest, number: number, at: len(line), heading: heading}
 		if len(words) > 0 {
 			lower := strings.ToLower(line)
 			at := len(lower)
@@ -684,7 +709,7 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 					at = min(at, i)
 				}
 			}
-			if one.words == 0 {
+			if one.words == 0 && !tasks { // a task can match by its heading or path alone
 				continue
 			}
 			one.at = at
@@ -727,7 +752,7 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 		if !beside {
 			most = 1
 		}
-		return excerpt(text, nil, most, room, beside)
+		return excerpt(text, nil, most, room, beside, false)
 	}
 	// A running log has its latest word at the end. Only now do we know which score gets the last place.
 	if len(words) > 0 && total > most {
@@ -754,6 +779,9 @@ func excerpt(text string, words []string, most, room int, beside bool) string {
 		if out.Len() >= room {
 			fmt.Fprintf(&out, "There was no room for %d more lines.\n", len(best)-i)
 			break
+		}
+		if i == 0 || one.heading != best[i-1].heading {
+			out.WriteString(one.heading)
 		}
 		fmt.Fprintf(&out, "%d: %s\n", one.number, clip(strings.TrimSuffix(one.line, "\r"), one.at))
 	}

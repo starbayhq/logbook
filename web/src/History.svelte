@@ -24,8 +24,13 @@
   let dialog: HTMLDialogElement
   let all = $state.raw<Past[]>([])
   let chosen = $state('')
-  /** The one that was chosen, as soon as its text is here. */
-  let shown = $state.raw<Past & { text: string }>()
+  type Version = Past & { text: string }
+  /** The one that was chosen, as soon as its text is here, and the one after it to compare with. Without that one it is the note now. */
+  let shown = $state.raw<Version & { after?: Version }>()
+  /** What took the place of that one, if it was kept. */
+  const follower = (at: number) => at > 1 && all[at - 1].hash === all[at].next ? all[at - 1] : undefined
+  /** Settings asks for one change of an agent, without what came after it. */
+  let step = $state(untrack(() => Boolean(onrestore)))
   let whole = $state(false)
   let leaving = $state(false)
   const now = $derived.by(() => { void app.counts; return textOf(app.store.note(note.id) ?? note) })
@@ -39,7 +44,7 @@
     then = now
     // A move can change links long after the time in the list.
     const older = at && at !== note.modified ? found.filter(one => one.until! <= at) : found.slice(1)
-    const first = at && older.find(one => !one.agent) || older[0] // what the agent took away, and not only its last step
+    const first = at && !step && older.find(one => !one.agent) || older[0] // all that agents changed since the owner wrote
     if (first && (at || wide.current)) {
       chosen = first.id!
       limit += found.indexOf(first)
@@ -49,10 +54,12 @@
   }, true)
 
   $effect(() => {
-    const one = all.find(one => one.id && one.id === chosen)
-    if (!one) return void (shown = undefined)
+    const at = all.findIndex(one => one.id && one.id === chosen)
+    if (at < 0) return void (shown = undefined)
     let here = true
-    app.version(note.path, chosen).then(text => { if (here) shown = { ...one, text } }, error => { if (here) work.problem = why(error) })
+    const get = async (one: Past) => ({ ...one, text: await app.version(note.path, one.id!) })
+    const next = step ? follower(at) : undefined
+    Promise.all([get(all[at]), next && get(next)]).then(([one, after]) => { if (here) shown = { ...one, after } }, error => { if (here) work.problem = why(error) })
     return () => { here = false }
   })
 
@@ -109,14 +116,15 @@
   </div>
   {#if shown}
     <section {@attach node => { if (!wide.current && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.raw')?.focus() }}>
-      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}. Bringing it back undoes every change since then.{#if !whole}<br>− This version · + The note now{/if}</p>
+      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}. Bringing it back undoes every change since then.{#if !whole}<br>− This version · + {shown.after ? `The next one${shown.after.agent ? `, by ${shown.after.agent}` : ''}` : 'The note now'}{/if}</p>
       {#if whole}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
         <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>
-      {:else}<Differences from={shown.text} to={now} />{/if}
+      {:else}<Differences from={shown.text} to={shown.after?.text ?? now} />{/if}
       <div class="actions">
         <button class="button main" disabled={work.busy || shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
         <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
+        {#if !whole && follower(all.findIndex(one => one.id === shown!.id))}<button class="button" onclick={() => step = !step}>Compare with {step ? 'now' : 'the next one'}</button>{/if}
       </div>
     </section>
   {/if}

@@ -240,8 +240,9 @@ where they are on the screen. You can both write in it at the same time. Undo ta
 only what you wrote, and the history has what was there before.
 
 **History** in the menu, or <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>Y</kbd>, shows what a note
-said before: when, who wrote it, and what differs from now. **As it was** means that
-Logbook does not know who wrote it, and what another program changed can count as yours.
+said before: when, who wrote it, and what differs from now, or from the version after it.
+**As it was** means that Logbook does not know who wrote it, and what another program
+changed can count as yours.
 One press brings a version back. This needs a connection. A password that you took out
 of a note is still in there until you press **Delete earlier versions**. Your backups
 keep it. Agents cannot read or change any of it. Logs change all the time, so what you
@@ -411,8 +412,9 @@ name, and choose everything again. It gets a new key then.
 
 There you also remove an agent, see when each was last used, to the hour, and look
 through the last 100 changes that agents made. A note that one edited opens with its
-history, at what you had written before. **Bring this version back** replaces the note
-with that. Close the history to return to the list, where the arrow keys go to the next
+history, and shows only what that change replaced. **Compare with now** adds what came
+later, and **Bring this version back** replaces the note with what it said before the
+change. Close the history to return to the list, where the arrow keys go to the next
 change. A new note that you do not want goes to the trash from its menu.
 
 What an agent reads goes to whoever runs its model. Logbook itself sends nothing

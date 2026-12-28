@@ -7,7 +7,7 @@
   import { label, pressed } from './lib/keys.ts'
   import { bytesOf, isWaiting, placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { inLink, labelOf, letters } from './lib/names.ts'
-  import { PINNED, shortest } from './lib/rename.ts'
+  import { FOR_AGENTS, PINNED, shortest } from './lib/rename.ts'
   import { pattern } from './lib/search.ts'
   import { exportName, isTimed, plain, same, within } from './lib/text.ts'
   import { rowId, type Row } from './lib/tree.ts'
@@ -98,11 +98,13 @@
   const title = $derived(app.page ? exportName(bytesOf(app.page), app.page.path).slice(0, -3) : '')
   /** Counted at once for another note, and later while somebody types, or every letter would wait for it in a long one. */
   let words = $state(0)
+  let tooLong = $state(false)
   let counted: string | undefined
   $effect(() => {
     const page = app.page
     const count = () => {
       counted = page?.id
+      tooLong = page?.path === FOR_AGENTS && new TextEncoder().encode(bytesOf(page)).length > 3000
       words = page ? textOf(page).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/gu)?.length ?? 0 : 0
     }
     if (page?.id !== counted) return count()
@@ -627,6 +629,7 @@
       {/if}
       {#if app.unreadable}<div class="notice bad" role="alert"><p>{{ large: 'The file of this note is over 2 MB now', read: 'The server may not open the file of this note now' }[app.unreadable] ?? 'The file of this note is not in UTF-8 now'}, so Logbook cannot read it. {app.page && isWaiting(app.page) ? 'What you wrote is still on this device' : 'This is the text it had before'}.</p>
         {#if !app.quick}<button class="button" onclick={() => app.download()}>Download</button>{/if}</div>{/if}
+      {#if tooLong}<div class="notice" role="status"><p>Too long to give agents at the start of a conversation. The limit is 3,000 bytes.</p></div>{/if}
       {#if app.shared}<div class="notice"><p>This page is not saved yet.</p><button class="button main" onclick={save}>Save</button></div>{/if}
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 

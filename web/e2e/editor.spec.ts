@@ -50,6 +50,26 @@ test('the number of words follows the writing and the open note', async ({ harbo
   await expect(page.locator('article')).toBeInViewport()
 })
 
+test('For my agents counts the bytes in the file, including its last newline', async ({ harbor }) => {
+  const text = 'é'.repeat(1499) + 'a'
+  harbor.write('For my agents.md', text + '!\n')
+  harbor.write('Projects/For my agents.md', text + '!\n')
+  const { page } = await harbor.signedIn('/note/For%20my%20agents.md')
+  const warning = page.getByText(/Too long to give agents/)
+  await expect(warning).toBeVisible()
+  await page.setViewportSize({ width: 412, height: 760 })
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeVisible()
+  await field(page).fill(text)
+  await expect(warning).toBeHidden()
+  await page.keyboard.type('!')
+  await expect(warning).toBeVisible()
+  await expect(status(page)).toHaveText('Synced')
+  await page.goto('/note/Projects/For%20my%20agents.md')
+  await expect(page.locator('article')).toBeVisible()
+  await expect(warning).toBeHidden()
+})
+
 test('keys', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn()
   await page.keyboard.type('- [ ] one\ntwo\n')

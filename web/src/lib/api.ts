@@ -70,7 +70,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
 }
 
 /** Fails if the server does not answer. */
-export const knock = () => call('GET', '/healthz')
+export const knock = (stop: AbortSignal) => call('GET', '/healthz', undefined, {}, stop)
 
 async function json<T>(answer: Response): Promise<T> {
   try {
@@ -115,8 +115,8 @@ export interface List {
 }
 
 /** Null: nothing changed since the list with this tag. Last is the name of the list that the answer may build on. */
-export async function list(etag?: string, last?: string): Promise<List | null> {
-  const answer = await call('GET', '/api/notes', undefined, { ...etag && { 'If-None-Match': etag }, ...last && { 'X-Logbook-List': last } })
+export async function list(etag?: string, last?: string, stop?: AbortSignal): Promise<List | null> {
+  const answer = await call('GET', '/api/notes', undefined, { ...etag && { 'If-None-Match': etag }, ...last && { 'X-Logbook-List': last } }, stop)
   if (answer.status === 304) return null
   return { ...await json<Omit<List, 'etag'>>(answer), etag: answer.headers.get('ETag') ?? '' }
 }
@@ -133,11 +133,11 @@ export async function changed(etag: string, stop: AbortSignal): Promise<string> 
 export const stepped = (etag: string, step: string) => etag.replace(/[0-9a-f]{32}(?="$)/, old =>
   (BigInt('0x' + old) ^ BigInt('0x' + step)).toString(16).padStart(32, '0'))
 
-const change = async <T>(vault: string, path: string, body: unknown) =>
-  json<T>(await call('POST', path, body, { 'X-Logbook-Vault': vault }))
+const change = async <T>(vault: string, path: string, body: unknown, stop?: AbortSignal) =>
+  json<T>(await call('POST', path, body, { 'X-Logbook-Vault': vault }, stop))
 
-export const read = (vault: string, paths: string[]) =>
-  change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths })
+export const read = (vault: string, paths: string[], stop?: AbortSignal) =>
+  change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths }, stop)
 export const save = (vault: string, path: string, base: string, text: string, links?: boolean) =>
   change<Listed & { step?: string }>(vault, '/api/save', { path, base, text, links })
 /** What a note said from then on, and until when. The first of them is what it says now, and has no ID. If neither is

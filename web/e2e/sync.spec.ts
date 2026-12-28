@@ -1302,6 +1302,31 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await expect.poll(() => harbor.waits).toBe(1)
 })
 
+for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${path} does not hold up another window’s save`, async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const { laptop, page } = await harbor.signedIn('/log')
+  const { asked, go } = hold(harbor, path)
+  harbor.write('Map.md', 'a map\n')
+  await wake(page)
+  await asked
+  harbor.before = () => {} // only this window is waiting for an answer
+  try {
+    const other = await laptop.window('/log')
+    await expect(field(other)).toHaveValue('start')
+    await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+    await field(other).fill('next')
+    await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
+    await expect(footer(other)).toHaveText('Synced')
+  } finally {
+    go()
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+  }
+  await expect(field(page)).toHaveValue('next')
+  await expect(footer(page)).toHaveText('Synced')
+  expect(await kept(page)).toEqual(harbor.files())
+  expect(laptop.problems).toEqual([])
+})
+
 test('waiting starts again after a cut and after a restart', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
   const { page } = await harbor.signedIn()

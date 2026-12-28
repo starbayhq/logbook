@@ -50,6 +50,7 @@ export class Sync {
   #timer: ReturnType<typeof setTimeout> | undefined
   #at = Infinity
   #running = false
+  #awake = new AbortController()
   #pull = false
   #failures = 0
   #typing = 0
@@ -79,6 +80,13 @@ export class Sync {
     // From the beginning, as the note that was open last can be written in before the others are read.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.leave() })
     addEventListener('pagehide', () => void this.leave())
+    // A frozen window cannot read the answer. Let another one take over a download,
+    // but never let a second save overtake one that may still reach the server.
+    document.addEventListener('freeze', () => this.#awake.abort())
+    document.addEventListener('resume', () => {
+      this.#awake = new AbortController()
+      this.soon(0, true)
+    })
   }
 
   start() {
@@ -149,24 +157,26 @@ export class Sync {
 
   async #run() {
     this.#at = Infinity
+    const { signal } = this.#awake
+    if (signal.aborted) return
     if (this.#running) { this.#plan(clock() + 200); return }
     this.#running = true
     this.#typing = 0
     try {
-      await navigator.locks.request('logbook.sync', async () => {
+      await navigator.locks.request('logbook.sync', { signal }, async () => {
         if (this.state !== 'offline' && this.state !== 'signed-out') this.#set('busy')
         if (leaving()) await signOut()
         await this.#store.flush()
         // A new note that is sent into nowhere cannot get another path here, as the server may know it.
-        if (this.state === 'offline' || !navigator.onLine) await knock()
+        if (this.state === 'offline' || !navigator.onLine) await knock(signal)
         await this.#store.catchUp()
         // The first list says which vault this is, and nothing is sent before that. After a move
         // without an answer, it says where the notes are, and which of them somebody else has changed.
         const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
-        if (first) await this.#take()
+        if (first) await this.#take(false, signal)
         let full = await this.#send()
         if (this.#pull && !first) {
-          await this.#take()
+          await this.#take(false, signal)
           full = await this.#send()
         }
         this.#pull = false
@@ -178,7 +188,7 @@ export class Sync {
       void this.#sendFiles()
       void this.#listen()
     } catch (error) {
-      this.#fail(error)
+      if (!signal.aborted) this.#fail(error)
     } finally {
       this.#running = false
       const wait = this.#wait()
@@ -206,7 +216,7 @@ export class Sync {
           this.#told = asked
         }
         // After a save of this device that is under way, it may be no news at all.
-        if (tag !== asked && await navigator.locks.request('logbook.sync', () => tag !== store.server.etag)) this.soon(0, true)
+        if (tag !== asked && await navigator.locks.request('logbook.sync', { signal }, () => tag !== store.server.etag)) this.soon(0, true)
       })
       this.#waitFailures = 0
     } catch {
@@ -545,23 +555,23 @@ export class Sync {
   }
 
   /** Asks for the server's list. If it still knows the last one, it sends only what is different since. */
-  async #list(etag?: string): Promise<List | null> {
+  async #list(etag?: string, stop?: AbortSignal): Promise<List | null> {
     const last = this.#last ??= await this.#store.last() ?? { name: '', notes: [] }
-    const now = await list(etag, last.name)
+    const now = await list(etag, last.name, stop)
     const { vault } = this.#store.server
     if (now && vault && vault !== now.vault) throw new Refused(409, 'vault')
     if (!now?.name) return now
     const notes = now.gone ? whole(last.notes, now.notes, now.gone, now.sum!) : now.notes
     this.#last = notes ? { name: now.name, notes } : { name: '', notes: [] }
     this.#behind += notes ? now.notes.length + (now.gone?.length ?? 0) : Infinity
-    return notes ? { ...now, notes } : this.#list(etag) // now it sends everything
+    return notes ? { ...now, notes } : this.#list(etag, stop) // now it sends everything
   }
 
   /** Takes over what changed on the server, or everything that is there. */
-  async #take(everything = false): Promise<void> {
+  async #take(everything = false, stop?: AbortSignal): Promise<void> {
     const store = this.#store
     const server = store.server
-    const listed = await this.#list(everything ? undefined : server.etag)
+    const listed = await this.#list(everything ? undefined : server.etag, stop)
     if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take
     if (!listed) {
       server.pulled = Date.now()
@@ -609,7 +619,7 @@ export class Sync {
       }))
       if (late) { // another window changed one, and this one did not hear of it yet, so the plan was wrong
         await store.reload()
-        return this.#take(everything)
+        return this.#take(everything, stop)
       }
     }
     // What was not followed is a note of its own.
@@ -624,7 +634,7 @@ export class Sync {
         const wanted = this.wanted()
         const paths = wanted !== undefined && left.has(wanted) ? [wanted] : [...left].slice(0, size)
         if (paths.length > 1) size = BATCH
-        const answer = read(listed.vault, paths)
+        const answer = read(listed.vault, paths, stop)
         if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
         const { notes, done } = await answer
         // One may be away or have other words just for this read. If it comes back as it was,

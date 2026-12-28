@@ -201,6 +201,7 @@ export class Store {
 
   /** Every note, also the ones that are only in memory so far. */
   all(): Note[] {
+    if (!this.#typed.size) return [...this.notes.values()]
     const out: Note[] = []
     for (const id of this.notes.keys()) out.push(this.note(id)!)
     for (const id of this.#typed.keys()) if (!this.notes.has(id)) out.push(this.note(id)!)

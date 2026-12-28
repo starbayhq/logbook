@@ -5,6 +5,7 @@ import { ALONE } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { inLink as shownIn, letters } from './names.ts'
+import { EACH, LISTED } from './search.ts'
 import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
@@ -273,6 +274,16 @@ function read(text: string, path: string, around: Around, number = 0, section = 
 
 const PLACE = /[\ufdd0\ufdd1]/g
 
+/** The properties at the top, to the letter. Their tags lead somewhere, and links to notes in quotes, as Obsidian has them. */
+function properties(text: string): string {
+  if (text.length > 10_000) return esc(text)
+  const links = (part: string, each: RegExp, kind: string) => part.split(each).map((one, i) => {
+    const [to] = one.split('|')
+    return i % 2 && !ENDING.test(to) ? `<a href="/" data-${kind}="${esc(to)}">${esc(one)}</a>` : esc(one)
+  }).join('')
+  return text.split(LISTED).map((part, i) => i % 2 ? links(part, EACH, 'tag') : links(part, /(?<="\[\[)([^[\]"\n]+)(?=\]\]")/, 'note')).join('')
+}
+
 /** The note as HTML. Behind each box that can be ticked is where its line starts,
  *  between two characters that mean nothing in any text. */
 function drawn(text: string, path: string, around: Around): string {
@@ -296,7 +307,7 @@ function drawn(text: string, path: string, around: Around): string {
   } catch { // thousands of quotes in each other are too deep
     page = `<pre>${esc(placed.slice(top))}</pre>`
   }
-  return (front ? `<pre class="front">${esc(front)}</pre>` : '') + page
+  return (front ? `<pre class="front">${properties(front)}</pre>` : '') + page
 }
 
 /** Now each box knows its place itself. */

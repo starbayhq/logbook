@@ -866,15 +866,14 @@
   }
   .wide, .narrow { display: inline-grid; }
   .narrow { display: none; }
-  /* Switch the panes and their buttons together when the width changes. */
-  .app[data-show] {
-    grid-template-columns: minmax(0, 1fr);
-    .wide, .words { display: none; }
-    .narrow { display: inline-grid; }
-    &[data-show="list"] aside { visibility: visible; }
+  @media (width < 40em) {
+    .wide, .words.words { display: none; }
+    [data-show] .narrow { display: inline-grid; }
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .norail aside { visibility: visible; }
     aside, main { grid-area: 1 / 1; }
     aside { border: 0; background: var(--background); }
-    &[data-show="page"] aside, &[data-show="list"] main { visibility: hidden; }
+    [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }
     .tools { display: flex; }
     .notice p:has(+ button + button) { flex-basis: 100%; }
   }

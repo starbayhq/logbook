@@ -33,7 +33,9 @@
   let step = $state(untrack(() => Boolean(onrestore)))
   let whole = $state(false)
   let leaving = $state(false)
-  const now = $derived.by(() => { void app.counts; return textOf(app.store.note(note.id) ?? note) })
+  const current = $derived.by(() => { void app.counts; return app.store.note(note.id) ?? note })
+  const now = $derived(textOf(current))
+  const agent = $derived(shown?.after ? shown.after.agent : current.draft === null && current.agent)
   /** What the note said when these versions came. */
   let then = ''
   const rows = $derived(all.slice(0, limit).map((one, i) => ({ ...one, ...when(one.modified, new Date()), more: one.lines - (all[i + 1] ?? one).lines })))
@@ -116,7 +118,7 @@
   </div>
   {#if shown}
     <section {@attach node => { if (!wide.current && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.raw')?.focus() }}>
-      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}. Bringing it back undoes every change since then.{#if !whole}<br>− This version · + {shown.after ? `The next one${shown.after.agent ? `, by ${shown.after.agent}` : ''}` : 'The note now'}{/if}</p>
+      <p><strong>{by(shown) ? `${by(shown)} wrote this version` : 'This version is'}</strong> {by(shown) ? 'on' : 'from'} {fullDate(shown.modified)}. Bringing it back undoes every change since then.{#if !whole}<br>− This version · + {shown.after ? 'The next one' : 'The note now'}{#if agent}, by <strong>{agent}</strong>{/if}{/if}</p>
       {#if whole}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keys scroll it) -->
         <pre class="raw" tabindex="0" role="region" aria-label="All of this version">{shown.text}</pre>

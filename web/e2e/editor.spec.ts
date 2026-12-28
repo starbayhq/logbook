@@ -468,7 +468,7 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(read.locator('img, script')).toHaveCount(0)
   await expect(read.locator('br')).toHaveCount(1)
   await expect(read.locator('td')).toHaveText(['1', '2'])
-  await expect(read.locator('a')).toHaveText(['Crew', 'no one', '[map]'])
+  await expect(read.locator('a')).toHaveText(['x', 'Crew', 'no one', '[map]'])
   // A mail gets the words without the look of this page, and no address of this server. Another note gets the tasks.
   const copied = (type: string) => read.evaluate((node, type) => {
     const clipboardData = new DataTransfer()

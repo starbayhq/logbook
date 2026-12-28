@@ -33,10 +33,10 @@ reviewed the security yet. [ROADMAP.md](ROADMAP.md) says what is missing, and th
 
 ## Try it
 
-Get the program from the
+Get the program for Linux from the
 [latest release](https://github.com/starbayhq/logbook/releases/latest). In place of
-`linux-amd64`, write `linux-arm64` for an ARM processor or `darwin-arm64` for a Mac
-with an Apple chip.
+`linux-amd64`, write `linux-arm64` for an ARM processor. On a Mac,
+[build it yourself](#build-it-yourself).
 
 ```sh
 curl -fLo logbook https://github.com/starbayhq/logbook/releases/latest/download/logbook-linux-amd64

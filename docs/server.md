@@ -152,7 +152,7 @@ release you want first, in the folder with the code:
 
 ```sh
 git fetch --tags
-git checkout "$(git describe --tags --abbrev=0 origin/main)" # the latest release
+git checkout vNUMBER # as on the page of the release
 mise install
 ```
 

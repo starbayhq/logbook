@@ -127,7 +127,7 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 var tools = []tool{
 	define("search", true,
 		`Find notes and other files with all words in text or path. Check decisions against other notes for conflicts. Quote phrases. Start with - [ ] for open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
-		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
+		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (30, or 20 without a query)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
 		`Read notes, text files, PNG, JPEG, GIF, WebP or PDF by path or link like [[Harbor#Next steps]]. Each starts with the same random code and ===. Read a whole note for its version. `+careful,
@@ -524,10 +524,7 @@ func (d *desk) search(in struct {
 		in.Query = cmp.Or(strings.TrimFunc(in.Query[len(marker):], linkSpace), `"[ ]"`)
 		in.Limit, in.Lines = cmp.Or(in.Limit, 100), cmp.Or(in.Lines, 100)
 	}
-	if in.Limit <= 0 {
-		in.Limit = 20
-	}
-	in.Offset = max(0, in.Offset)
+	in.Limit, in.Offset = max(0, in.Limit), max(0, in.Offset)
 	since := int64(math.MinInt64)
 	if in.Since != "" {
 		at, err := time.ParseInLocation(time.DateOnly, in.Since, d.local(d.now()).Location())
@@ -543,7 +540,7 @@ func (d *desk) search(in struct {
 		if in.Query != "" {
 			return "", advice("Give linksTo without a query. You can narrow it by folder.")
 		}
-		return d.linkedFrom(in.LinksTo, in.Folder, in.Limit, in.Offset, since)
+		return d.linkedFrom(in.LinksTo, in.Folder, cmp.Or(in.Limit, 20), in.Offset, since)
 	}
 	if in.Lines <= 0 {
 		in.Lines = 3
@@ -563,6 +560,8 @@ func (d *desk) search(in struct {
 			return "", advice("Search for at most 20 different words at once.")
 		}
 	}
+	strongest := 20 // after them comes what was said last, as this is often the answer, and only in a log
+	in.Limit = cmp.Or(in.Limit, strongest+min(10, 10*len(words)))
 
 	// A folder in the trash covers everything that came from there.
 	folder := strings.Trim(in.Folder, "/") + "/"
@@ -675,14 +674,14 @@ func (d *desk) search(in struct {
 	}
 	hits = slices.DeleteFunc(hits, func(h hit) bool { return h.Path == "" || h.words < best })
 	if best < len(words) {
-		in.Limit, in.Lines = min(in.Limit, 3), min(in.Lines, 2)
+		in.Limit, in.Lines, strongest = min(in.Limit, 3), min(in.Lines, 2), 2
 	}
 	if len(words) > 0 {
 		slices.SortStableFunc(hits, func(a, b hit) int {
 			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank))
 		})
-		if best < len(words) && len(hits) > 2 { // what was said last is often the answer, and only in a log
-			slices.SortStableFunc(hits[2:], func(a, b hit) int { return cmp.Compare(b.Modified, a.Modified) })
+		if !tasks && len(hits) > strongest {
+			slices.SortStableFunc(hits[strongest:], func(a, b hit) int { return cmp.Compare(b.Modified, a.Modified) })
 		}
 		own, total = 0, len(hits)
 		for _, one := range hits {
@@ -745,6 +744,10 @@ func (d *desk) search(in struct {
 	}
 	if next := in.Offset + len(hits); next < total {
 		fmt.Fprintf(&out, "\nTo go on, use offset %d.\n", next)
+	}
+	// What changed a decision often says it in other words, and then models give the old one as the answer.
+	if at := d.local(time.UnixMilli(hits[0].Modified)); near && in.Since == "" && in.Offset == 0 && d.now().Sub(at) > 7*24*time.Hour {
+		fmt.Fprintf(&out, "\nIs this still so? A later note may say otherwise in other words. Before you answer, search for nothing but the name you were asked about, with since %s.\n", at.Format(time.DateOnly))
 	}
 	return out.String(), nil
 }

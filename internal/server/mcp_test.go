@@ -991,16 +991,21 @@ func TestSearchForADecision(t *testing.T) {
 		}
 	}
 	for query, want := range map[string]string{
-		"Kestrel, staging:\u3000DNS?":                  "31 notes. These are the first 20." + first,
+		"Kestrel, staging:\u3000DNS?":                  "31 notes. These are the first 30." + first,
 		"What did Mei choose for Kestrel staging DNS?": "No note has all the words. With 4 of them: 31 notes. These are the first 3." + first,
 		"Release list":              "No note has all the words. With 1 of them: 1 note." + first,
 		`"Kestrel staging", DNS`:    "1 note." + first,
 		`"missing" Kestrel staging`: "No notes found.",
 	} {
 		got := c.do("search", m{"query": query})
-		if !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") || strings.Contains(got, last) != strings.Contains(want, "first 3") { // what was said last is one of the three
+		// What was said last is one of the first, and the agent looks for more of it if the best one is old.
+		if !strings.HasPrefix(got, want) || strings.Contains(got, "Secret") || strings.Contains(got, last) != strings.Contains(want, "31 notes") ||
+			strings.Contains(got, "Is this still so?") != (strings.Contains(want, first) && !strings.Contains(query, `"`)) {
 			t.Errorf("%s: %s", query, got[:min(400, len(got))])
 		}
+	}
+	if got := c.do("search", m{"query": "Kestrel", "offset": 20, "limit": 1}); !strings.Contains(got, last) {
+		t.Error(got)
 	}
 	// Days and hours are those that the owner sees.
 	c.signIn()

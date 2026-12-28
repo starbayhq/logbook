@@ -469,11 +469,17 @@ jq -n --arg text "Backup done" '{jsonrpc: "2.0", id: 1, method: "tools/call",
 ### What agents find
 
 Notes with the words in their path or first line come first. Of equal ones,
-[pinned notes](#folders) come first and logs last. If at most three notes match, an agent
-also sees the lines after each match. If no note has all the words of a longer search, it
-sees up to three that come close. A search without words shows the pinned notes, then the
-latest. As in your own search, `jose` finds José. An agent also finds what is in text files
-such as CSV, up to 2 MB, and a PDF by its name.
+[pinned notes](#folders) come first and logs last. After the best 20 come ten that changed
+last, since news is often only in a log. If at most three notes match, an agent also sees
+the lines after each match. If no note has all the words of a longer search, it sees up to
+three that come close. A search without words shows the pinned notes, then the latest. As in
+your own search, `jose` finds José. An agent also finds what is in text files such as CSV,
+up to 2 MB, and a PDF by its name.
+
+You may write down in a log that something changed, in other words than in the note about
+it. If the best match of a longer search is over a week old, Logbook asks the agent to look
+for such a log before it answers. Now and then, ask an agent: *Bring my notes up to date
+with this week's logs.*
 
 An agent can also look for a phrase in quotes, in the trash, for what changed since a day
 or a time, and for the notes that link to a note. With `- [ ]` it finds open tasks, each

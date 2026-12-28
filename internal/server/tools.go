@@ -1048,7 +1048,7 @@ func (d *desk) read(in struct {
 		lines := strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n")
 		from, to := 0, len(lines)
 		heading := cmp.Or(in.Heading, part)
-		if file {
+		if file || in.Heading == "" && strings.HasPrefix(part, "^") { // a paragraph link reads the note, never a heading of the same name
 			heading = ""
 		} else if heading != "" {
 			from, to, err = section(lines, heading, in.Heading == "")

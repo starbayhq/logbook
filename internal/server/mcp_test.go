@@ -266,6 +266,11 @@ func TestAgentFindsHeadings(t *testing.T) {
 	if text := c.do("read", m{"paths": []string{"[[Plan#Plan#Check deploy with the team, Sam]]"}}); !strings.Contains(text, "lines 3 to 4 of 5") {
 		t.Fatal(text)
 	}
+	// A paragraph marker is not a heading, even if removing punctuation makes the names match.
+	c = start(t, map[string]string{"Plan.md": "Take the train. ^route\n\n# Route\nAn old plan.\n"}).agent(Agent{})
+	if text := c.do("read", m{"paths": []string{"[[Plan#^route]]"}}); !strings.Contains(text, "Take the train. ^route") {
+		t.Fatal(text)
+	}
 	c = start(t, map[string]string{"Runbook.md": "# North\n## Check\nClose\n# South\n## Gate\n### Check\nOpen\n## Crew\nSam\n"}).agent(Agent{})
 	for _, in := range []m{{"paths": []string{"[[Runbook#South#Check]]"}}, {"paths": []string{"Runbook.md"}, "heading": "South#Gate#Check"}} {
 		if text := c.do("read", in); !strings.HasSuffix(text, "### Check\nOpen\n") {

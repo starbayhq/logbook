@@ -1206,7 +1206,7 @@ test('nothing comes from another server, and the page allows nothing else', asyn
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('radio', { name: 'Dawn' }).check()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /Reading list/ }).click()
+  await page.locator('.row', { hasText: 'Reading list' }).click()
   expect(asked.filter(url => !url.startsWith(harbor.url))).toEqual([])
   expect(refused).toEqual([])
 })

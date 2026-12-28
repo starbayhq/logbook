@@ -51,6 +51,9 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
 /** The version that the server runs. '' if it did not answer yet. */
 export let running = ''
 
+/** The next save this device can make. Another window may have taken its turn. */
+let turn = ''
+
 async function reach(path: string, request: RequestInit): Promise<Response> {
   let answer: Response
   try {
@@ -62,6 +65,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
     throw new Unreachable(String(error))
   }
   running = answer.headers.get('X-Logbook-Version') ?? running
+  turn = answer.headers.get('X-Logbook-Save') ?? turn
   if (answer.ok || answer.status === 304) return answer
   const problem = await answer.json().catch(() => ({}))
   // A gateway that answers for a server that is down is no answer either.
@@ -139,7 +143,7 @@ const change = async <T>(vault: string, path: string, body: unknown, stop?: Abor
 export const read = (vault: string, paths: string[], stop?: AbortSignal) =>
   change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths }, stop)
 export const save = (vault: string, path: string, base: string, text: string, links?: boolean) =>
-  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text, links })
+  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text, links, turn })
 /** What a note said from then on, and until when. The first of them is what it says now, and has no ID. If neither is
  *  set, nobody knows who wrote it. Next is the hash of what took its place. */
 export interface Past { id?: string; modified: number; until?: number; lines: number; owner?: boolean; agent?: string; hash?: string; next?: string }

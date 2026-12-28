@@ -247,6 +247,54 @@ test('a change that was undone before this device asked for it does not end the 
   expect(laptop.problems).toEqual([])
 })
 
+test('a save from a closed window cannot arrive over an undo', async ({ harbor }) => {
+  harbor.write(ENTRY, 'original\n')
+  const { laptop, page } = await harbor.signedIn('/log')
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('original')
+  const { asked, go } = hold(harbor, '/api/save')
+  try {
+    await field(page).fill('intermediate')
+    await page.keyboard.press('Control+s')
+    await asked
+    harbor.before = () => {} // only the first save is late
+    await expect(field(other)).toHaveValue('intermediate')
+    await field(other).fill('original')
+    await expect(status(other)).toHaveText('Saved on device')
+    await page.close()
+    await other.keyboard.press('Control+s')
+    await expect(status(other)).toHaveText('Synced')
+    expect(harbor.saves.at(-1)?.text).toBe('original\n')
+  } finally { go() }
+  await expect.poll(() => harbor.saves.at(-1)?.text).toBe('intermediate\n')
+  await other.reload()
+  await expect(status(other)).toHaveText('Synced')
+  expect(harbor.read(ENTRY)).toBe('original\n')
+  await expect(field(other)).toHaveValue('original')
+  expect(laptop.problems).toEqual([])
+})
+
+test('after a restart only the latest draft goes to the server', async ({ harbor }) => {
+  harbor.write(ENTRY, 'crew\n\nrope\n')
+  const agent = harbor.agent('pilot')
+  const { laptop, page } = await harbor.signedIn('/log')
+  const { asked, go } = hold(harbor, '/api/save')
+  try {
+    await field(page).fill('crew\n\nrope and a lamp')
+    await page.keyboard.press('Control+s')
+    await asked
+    await harbor.restart()
+    await field(page).fill('crew\n\nrope and a sail')
+    await expect(status(page)).toHaveText('Saved on device')
+    expect(await harbor.use(agent, 'edit', { path: ENTRY, edits: [{ find: 'crew', replace: 'three people' }] })).toContain('Changed')
+  } finally { go() }
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.saves[1].text).toBe('crew\n\nrope and a sail\n')
+  expect(harbor.read(ENTRY)).toBe('three people\n\nrope and a sail\n')
+  await expect(field(page)).toHaveValue('three people\n\nrope and a sail')
+  expect(laptop.problems).toEqual([])
+})
+
 test('the server saves, but its answers get lost', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   harbor.wire = 'lose answers'

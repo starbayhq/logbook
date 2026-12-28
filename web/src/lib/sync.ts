@@ -482,6 +482,7 @@ export class Sync {
 
   async #tryOne(id: string) {
     const vault = this.#store.server.vault!
+    let refreshed = false
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#one(id, now => now) // another window may have changed it a moment ago
       if (!note || !isDue(note, Date.now())) return
@@ -505,6 +506,16 @@ export class Sync {
         await this.#one(id, now => removed(now))
         return
       } catch (error) {
+        if (error instanceof Refused && error.status === 412 && error.reason === 'turn') {
+          // This save did not happen. Keep any earlier unanswered saves and look
+          // again at the draft before using the new turn, still under the lock.
+          const sent = note!.sent
+          await this.#one(id, now => ({ ...now, sent }))
+          if (refreshed) throw error
+          refreshed = true
+          tries--
+          continue
+        }
         if (!(error instanceof Refused) || !await this.#answer(id, note!, error)) throw error
       }
     }

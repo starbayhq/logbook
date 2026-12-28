@@ -222,7 +222,8 @@ test('a title, a folder, an address or a tag alone opens at the start', async ({
 })
 
 test('the log has its marks behind the field and its caret at the word until the text changes', async ({ harbor }) => {
-  const text = 'At sea\n\n[Map](https://pier.example)\n\n2 + 2 =\n\n' + gap + '**Pier**\n\n' + gap + '_pier_\n\n' + gap
+  const pier = 'pi\u0301er' // a separate accent, as on a Mac
+  const text = 'At sea\n\n[Map](https://pier.example)\n\n2 + 2 =\n\n' + gap + '**Pier**\n\n' + gap + '_' + pier + '_\n\n' + gap
   harbor.write(entry, text)
   harbor.write('Logs/Another.md', 'Other text.\n')
   const device = await harbor.device()
@@ -234,10 +235,10 @@ test('the log has its marks behind the field and its caret at the word until the
   await expect(count(page)).toHaveText('1 of 2')
   await nearTop(page, 'Pier')
   expect(await caret(page)).toBe(text.indexOf('Pier'))
-  expect(await marks(page)).toEqual(['Pier', 'pier'])
+  expect(await marks(page)).toEqual(['Pier', pier])
   await page.keyboard.press('F3')
-  await nearTop(page, 'pier')
-  expect(await caret(page)).toBe(text.lastIndexOf('pier'))
+  await nearTop(page, pier)
+  expect(await caret(page)).toBe(text.lastIndexOf(pier))
   await page.keyboard.type('a')
   await expect(count(page)).toBeEmpty()
   expect(await marks(page)).toEqual([])

@@ -98,17 +98,29 @@ export function closest(notes: Note[], query: string): Note[] {
   return close.filter(({ has }) => has === most).sort((a, b) => b.named - a.named).slice(0, 3).map(({ note }) => note)
 }
 
+export type Pattern = (text: string) => RegExp
+
 /** What to mark, longest first when words overlap, or several words only where they are in a row. Only the list marks tags. */
-export function pattern(query: string, how?: 'list' | 'row'): RegExp | undefined {
+export function pattern(query: string, how?: 'list' | 'row'): Pattern | undefined {
   if (query.length > 1000) return // a tag can be as long as a note, and no pattern can
-  const all = terms(query).filter(one => how === 'list' || one.tag === undefined).map(({ word }) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (how === 'row') return all.length > 1 ? new RegExp(all.join('[^\\S\\n]+'), 'gi') : undefined
-  if (all.length) return new RegExp(`(${all.sort((a, b) => b.length - a.length).join('|')})`, 'gi')
+  const all = terms(query).filter(one => one.word && (how === 'list' || one.tag === undefined)).map(one => one.word)
+  if (all.length < (how === 'row' ? 2 : 1)) return
+  if (how !== 'row') all.sort((a, b) => b.length - a.length)
+  const escaped = all.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const make = (words: string[]) => new RegExp(how === 'row' ? words.join('[^\\S\\n]+') : '(' + words.join('|') + ')', 'gi')
+  const simple = make(escaped)
+  // A separate accent belongs to its letter. Only text with such accents needs the slower pattern.
+  let accents: RegExp | undefined
+  return text => {
+    if (!/[\u0300-\u036F]/.test(text)) return simple
+    return accents ??= make(escaped.map(word => word.replace(/\p{L}/gu, '$&[\u0300-\u036F]*')))
+  }
 }
 
 /** The first line with one of the words in it, cut around the word and without its Markdown. If there is room for
  *  more, a line that ends soon begins earlier. The line with the title says nothing new, so the next one is better. */
-export function snippet(raw: string, mark: RegExp | undefined, title = '', room = 0): string {
+export function snippet(raw: string, match: Pattern | undefined, title = '', room = 0): string {
+  const mark = match?.(raw)
   if (!mark) return ''
   const bare = flat(raw)
   mark.lastIndex = 0
@@ -130,7 +142,8 @@ export function snippet(raw: string, mark: RegExp | undefined, title = '', room 
 }
 
 /** The line cut into parts, to mark the words that were found. */
-export function parts(line: string, mark: RegExp | undefined): { text: string; hit: boolean }[] {
+export function parts(line: string, match: Pattern | undefined): { text: string; hit: boolean }[] {
+  const mark = match?.(line)
   if (!mark) return [{ text: line, hit: false }]
   let at = 0
   return flat(line).split(mark).map(({ length }, i) => ({ text: line.slice(at, at += length), hit: i % 2 === 1 })).filter(part => part.text)

@@ -119,7 +119,8 @@ test('search', () => {
   for (const query of ['"buy ro', '"buy rope"', '“Buy rope”']) assert.deepEqual(search([newNote('5', 'Plan.md', 'Buy rope', 1), ...notes], query).map(n => n.id), ['1', '5'])
   assert.deepEqual(words('5" pipe don"t "two  words" "'), ['5"', 'pipe', 'don"t', 'two  words', '"'])
   assert.deepEqual(closest(notes, '"buy rope" paint'), [notes[0]])
-  assert.deepEqual('buy\nrope, buy rope'.match(pattern('buy rope', 'row')!), ['buy rope']) // and only in one line, as in the list
+  const both = 'buy\nrope, buy rope'
+  assert.deepEqual(both.match(pattern('buy rope', 'row')!(both)), ['buy rope']) // and only in one line, as in the list
   assert.deepEqual(search(notes, 'harbor').map(n => n.id), ['2', '1'])
   assert.deepEqual(search(notes, 'ROPE  har').map(n => n.id), ['1', '2'])
   assert.deepEqual(search(notes, 'projects').map(n => n.id), ['2', '3'])
@@ -139,12 +140,16 @@ test('search', () => {
   assert.deepEqual(search([plain, city], 'İSTANBUL'), [city])
   assert.deepEqual(search([plain, exact], 'José'), [exact, plain])
   assert.deepEqual(parts(snippet(crew.draft!, pattern('jose zoë')), pattern('jose zoë')).map(p => p.text), ['Then ', 'José', ' Ağaoğlu and ', 'Zoë'])
+  const line = 'Jose\u0301 in Le\u0301on'
+  assert.equal(snippet(line, pattern('in leon', 'row')), line)
+  assert.deepEqual(parts(line, pattern('José leon')).filter(p => p.hit).map(p => p.text), ['Jose\u0301', 'Le\u0301on'])
+  assert.equal(pattern('\u0301'), undefined) // no letter yet
   assert.equal(parts('a', pattern('#' + 'a'.repeat(100_000), 'list')).length, 1) // a link in a note can ask for it
 })
 
 test('words are marked on the page as in the list, and a tag alone marks nothing', () => {
   const query = 'port PORTER #bay [ *', line = 'Porter [* at the port'
-  const matches = [...line.matchAll(pattern(query)!)].map(one => one[0])
+  const matches = [...line.matchAll(pattern(query)!(line))].map(one => one[0])
   assert.deepEqual(matches, ['Porter', '[', '*', 'port'])
   assert.deepEqual(parts(line, pattern(query, 'list')).filter(part => part.hit).map(part => part.text), matches)
   assert.equal(pattern('#bay'), undefined)

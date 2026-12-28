@@ -484,6 +484,7 @@
     .front { padding: 0; background: none; border: 0; color: var(--secondary); }
     :is(.front, table) { font: 0.875em/1.6 var(--sans); font-variant-numeric: tabular-nums; }
     table { display: block; overflow-x: auto; border-collapse: collapse; }
+    :is(table, pre code) { animation: more step-end both; animation-timeline: scroll(self inline); animation-range-end: calc(100% - 2px); } /* what goes on to the side fades there */
     :is(th, td) { padding: 0.375rem 0.75rem; border: 1px solid var(--line); }
     th:not([align]) { text-align: start; }
     th { color: var(--heading); font-weight: 600; background: var(--surface); }
@@ -530,6 +531,7 @@
     button { margin-top: 0.5rem; }
     @media (pointer: coarse) { a { padding-block: 0.6875rem; } .title { font-size: 1rem; } button { padding: 0.75rem; margin: 0 -0.75rem; } }
   }
+  @keyframes -global-more { from { mask: linear-gradient(to left, transparent, #000 2.5rem); } to { mask: none; } }
   @container (width < 40em) { article { padding-top: 0.75rem; font-size: 1.0625rem; line-height: 1.68; } article :global(h1) { font-size: 1.65em; } }
   @media print {
     article { overflow: visible; padding: 0; overflow-wrap: anywhere; }

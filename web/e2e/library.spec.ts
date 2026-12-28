@@ -697,7 +697,11 @@ test('the keys in the folders', async ({ harbor }) => {
   await expect(row(page, 'Harbor')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Actions for Harbor' })).toBeFocused()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Alt+ArrowDown') // the keys go along, or Delete would hit Harbor
+  await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
+  await expect(page.locator('.row[aria-current]')).toBeFocused()
+  await page.keyboard.press('Alt+ArrowUp')
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
   await command(page, 'd')
   await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')

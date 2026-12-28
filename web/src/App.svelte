@@ -532,6 +532,7 @@
     if (key === 'mod+z' && app.toast?.label === 'Undo' && (panel === 'tasks' || !panel && !at.closest('textarea, input'))) return run(event, act)
     if (panel) return
     const move = () => {
+      if (at.matches('.more')) (at.previousElementSibling as HTMLElement).focus() // or the keys stay there, and Delete hits that note
       app.move(key.endsWith('arrowdown') ? 1 : -1)
       if (!wide.current) keepKeys() // the list covers the note until Enter
     }

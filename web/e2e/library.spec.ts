@@ -79,6 +79,19 @@ test('the export has every note', async ({ harbor }) => {
   for (const file of harbor.files()) expect(zip.includes(file)).toBe(true)
 })
 
+test('the address an agent gets opens that note, also for a log', async ({ harbor }) => {
+  const key = harbor.agent('pilot'), path = 'Pläne & Karten/Plan 50% + #3?.md'
+  const link = async (tool: string, args: object) => String(await harbor.use(key, tool, args)).split('\n').at(-1)!
+  const note = await link('write', { path, text: 'The first draft.' })
+  expect(note).toBe(harbor.url + '/note/Pl%C3%A4ne%20%26%20Karten/Plan%2050%25%20%2B%20%233%3F.md')
+  expect(await link('edit', { path, append: 'Meet at noon.' })).toBe(note)
+  const log = await link('write', { text: 'The tide is in.' })
+  const { page } = await harbor.signedIn(note)
+  await expect(page.locator('article')).toContainText('Meet at noon.')
+  await page.goto(log)
+  await expect(page.locator('article')).toHaveText('The tide is in.')
+})
+
 test('an agent gets a key, changes a note, and is removed', async ({ harbor }) => {
   writeSample(harbor.notes)
   const { laptop, page } = await harbor.signedIn()

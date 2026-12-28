@@ -232,7 +232,7 @@ func (d *desk) tools() []tool {
 	if !d.agent.ReadOnly && d.may("Pinned.md") {
 		all[0].Description += " Pin a note with a [[path]] line in Pinned.md."
 	}
-	all[0].Description += " To link a note for the owner, use " + d.address + "/note/ and its path, with %20 for spaces and #Heading for a section."
+	all[0].Description += " For links use " + d.address + "/note/ and its path, URL encoded. Add #Heading for a section."
 	return all
 }
 
@@ -1058,6 +1058,14 @@ func is(note *vault.Content, version string) bool {
 	return len(version) >= 10 && strings.HasPrefix(note.Hash, version)
 }
 
+// A log has a path on every device, but its ID is only for one.
+func (d *desk) link(p string) string {
+	if !noteEnd.MatchString(p) { // a folder that moved
+		return ""
+	}
+	return "\n" + d.address + "/note/" + strings.NewReplacer("+", "%20", "%2F", "/").Replace(url.QueryEscape(p))
+}
+
 func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 	entry, name := in.Path == "", path.Join(d.vault.Logs(), d.local(d.now()).Format("2006-01-02-150405"))
 	if entry {
@@ -1092,7 +1100,7 @@ func (d *desk) write(in struct{ Text, Path, Version string }) (string, error) {
 		if saved.Step != "" { // or the note was like this already
 			d.changed(map[bool]string{true: "wrote", false: "edited"}[base == ""], saved.Path)
 		}
-		return fmt.Sprintf("Saved %s, version %s.", saved.Path, version(saved)), nil
+		return fmt.Sprintf("Saved %s, version %s.", saved.Path, version(saved)) + d.link(saved.Path), nil
 	}
 }
 
@@ -1178,7 +1186,7 @@ func (d *desk) edit(in struct {
 			d.changed("edited", saved.Path)
 			did = "Changed"
 		}
-		return fmt.Sprintf("%s %s.%s", did, in.Path, again), nil
+		return fmt.Sprintf("%s %s.%s", did, in.Path, again) + d.link(saved.Path), nil
 	}
 }
 
@@ -1218,7 +1226,7 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	}
 	said, count := d.relink(in.From, in.To, notes, files)
 	d.record(change{Did: "moved", From: in.From, Path: in.To, Links: count})
-	return "Moved to " + in.To + "." + said, nil
+	return "Moved to " + in.To + "." + said + d.link(in.To), nil
 }
 
 func (d *desk) folder(in struct{ Path string }) (string, error) {

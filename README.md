@@ -492,7 +492,8 @@ read. It can read one section, or a few lines from anywhere in a note or section
 even counting from the end. For a note over 48 KB it first gets the beginning
 and the headings. If you give it a link to a heading, it gets only that
 section, or the whole note if the heading is gone. It can give you such a link too. One
-that may change `Pinned` can pin a note for you.
+that may change `Pinned` can pin a note for you. When an agent writes, edits or moves
+a note, it gets a link you can open, also for a log.
 
 Agents look at pictures (PNG, JPEG, GIF and WebP) and read PDFs, up to 5 MB in one
 answer. They also read text files such as CSV, up to 2 MB, a few lines or up to

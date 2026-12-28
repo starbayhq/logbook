@@ -133,7 +133,8 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[W\\e]], [[W\\e#Names\\|us]] and [them](Ship/W\\e.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // in a property it would be a sign of YAML
 		}},
 	} {
-		if got := c.do("move", m{"from": one.from, "to": one.to}); got != "Moved to "+one.to+"."+one.said {
+		got, _, linked := strings.Cut(c.do("move", m{"from": one.from, "to": one.to}), "\n")
+		if got != "Moved to "+one.to+"."+one.said || linked != noteEnd.MatchString(one.to) {
 			t.Error(got)
 		}
 		for p, text := range one.want {
@@ -179,7 +180,7 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 		maps.Copy(all, more)
 		c := start(t, all).agent(Agent{Only: []string{"Work", "C#/Mine"}})
 		c.refused("No link can lead to", "move", m{"from": "Work/b.md", "to": "C#/Mine/b.md"})
-		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != `Moved to Work/B/Do this.md. Links were updated in "Work/B/Do this.md, Work/b.md".` {
+		if got := c.do("move", m{"from": "Work/A/a.md", "to": "Work/B/Do this.md"}); got != `Moved to Work/B/Do this.md. Links were updated in "Work/B/Do this.md, Work/b.md".`+"\n"+c.url+"/note/Work/B/Do%20this.md" {
 			t.Error(got)
 		}
 		c.file("Work/B/Do this.md", "![[Work/A/map.png]] ![[near.png]] [[hidden]] ![](../../Private/x.png) ![](../x.png)\n")

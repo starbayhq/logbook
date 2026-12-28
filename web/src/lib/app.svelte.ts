@@ -463,18 +463,20 @@ export class App {
     this.#brought = performance.now()
     await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
     const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
+    const metered = () => connection?.saveData || connection?.type === 'cellular'
+    if (metered()) return
     const here = await caches.open('logbook-files'), week = Date.now() - 7 * 864e5
     const recent = this.#all().filter(note => note.modified > week).sort((a, b) => b.modified - a.modified).slice(0, 1000) // after an import all of them are new
     const wanted = new Set([...this.pinned, ...recent].flatMap(note => named(textOf(note))
       .filter(name => !name.includes(':') && (PICTURE.test(name) || PDF.test(name))).map(name => fileAddress(name, note.path))))
     let room = 100e6
     for (const at of wanted) {
-      if (connection?.saveData || connection?.type === 'cellular' || (room -= 1e5) < 0) return // each costs something, so there is an end
+      if (metered() || (room -= 1e5) < 0) return // each costs something, so there is an end
       const own = await here.match(at), { ok, headers } = own ?? await fetch(at, { method: 'HEAD' })
       const size = Number(headers.get('Content-Length'))
       if (!ok || size > room) continue
       room -= size
-      if (!own) await (await fetch(at, { headers: { 'X-Logbook-Preload': '1' } })).blob()
+      if (!own && !metered()) await (await fetch(at, { headers: { 'X-Logbook-Preload': '1' } })).blob()
     }
   }
 

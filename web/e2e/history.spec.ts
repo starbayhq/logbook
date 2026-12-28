@@ -47,8 +47,11 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await page.getByRole('tabpanel', { name: 'Agents' }).locator('.row').click()
   await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
   await expect(differs(page)).not.toContainText('Call first.') // that came later, and not from the agent
-  await history(page).getByRole('button', { name: 'Compare with now' }).click()
+  await page.setViewportSize({ width: 755, height: 850 })
+  const compare = history(page).getByRole('button', { name: 'Compare with now' }), spot = await compare.boundingBox()
+  await compare.click()
   await expect(differs(page)).toContainText('Call first.')
+  expect(await history(page).getByRole('button', { name: 'Compare with the next one' }).boundingBox()).toEqual(spot)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await command(page, 'y')

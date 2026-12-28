@@ -124,7 +124,7 @@
       <div class="actions">
         <button class="button main" disabled={work.busy || shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
         <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
-        {#if !whole && follower(all.findIndex(one => one.id === shown!.id))}<button class="button" onclick={() => step = !step}>Compare with {step ? 'now' : 'the next one'}</button>{/if}
+        {#if !whole && follower(all.findIndex(one => one.id === shown!.id))}<button class="button compare" onclick={() => step = !step}>Compare with {step ? 'now' : 'the next one'}</button>{/if}
       </div>
     </section>
   {/if}
@@ -149,6 +149,7 @@
   .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
   section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
   section :global(.raw) { flex: 1 0 min(5rem, 20dvh); }
+  .compare { width: 13rem; } /* Leave room for both labels, or a second tap can bring a version back. */
   strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
   @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; }
     .none[open] { width: 24rem; height: fit-content; grid-template-columns: minmax(0, 1fr); } }

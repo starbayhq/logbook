@@ -307,6 +307,7 @@ test('sharing into the window of an entry that is being written', async ({ harbo
     document.body.append(form)
     form.submit()
   }, harbor.url + '/share')
+  await page.waitForURL(harbor.url + '/**', { waitUntil: 'commit' }) // WebKit can lose a key while it changes sites
   while (!await notice(page).isVisible()) await page.keyboard.press('o') // meant for the other app
   await expect(page.getByText('This is not saved yet: whale 0, whale 1.csv, whale 2.')).toBeVisible()
   await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')

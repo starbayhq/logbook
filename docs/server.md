@@ -19,8 +19,8 @@ curl -fLO https://github.com/starbayhq/logbook/releases/latest/download/logbook.
 `SHA256SUMS` on the page of the release has their checksums.
 
 Or build it yourself. Get the code and the tools on your computer, as the first two steps
-of [Build it yourself](../README.md#build-it-yourself) do. With `git checkout v0.1.0` you
-get that release. Then build the app, and the program that has it inside:
+of [Build it yourself](../README.md#build-it-yourself) do. For a release, run `git checkout`
+with its number, such as `v0.1.0`. Then build the app, and the program that has it inside:
 
 ```sh
 (cd web && mise exec -- pnpm install && mise exec -- pnpm build)
@@ -152,7 +152,7 @@ release you want first, in the folder with the code:
 
 ```sh
 git fetch --tags
-git checkout v0.1.0
+git checkout "$(git describe --tags --abbrev=0 origin/main)" # the latest release
 mise install
 ```
 

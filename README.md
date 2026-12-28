@@ -440,7 +440,8 @@ url = "https://ADDRESS/mcp"
 http_headers = { Authorization = "Bearer KEY" }
 ```
 
-Most other agents take the two things in a JSON file:
+Most other agents take the two things in a JSON file. Gemini CLI wants `httpUrl` in
+place of `url`.
 
 ```json
 { "mcpServers": { "logbook": {
@@ -451,6 +452,15 @@ Most other agents take the two things in a JSON file:
 
 Logbook speaks MCP over HTTP in the versions `2025-06-18`, `2025-11-25` and
 `2026-07-28`.
+
+A script needs no agent to write a log. For a cron job, add an agent with
+`--only Logs --write`, and send this with its key:
+
+```sh
+jq -n --arg text "Backup done" '{jsonrpc: "2.0", id: 1, method: "tools/call",
+  params: {name: "write", arguments: {text: $text}}}' |
+  curl -fsS -H "Authorization: Bearer KEY" --json @- https://ADDRESS/mcp
+```
 
 A search shows an agent the notes first that have the words in their path or first
 line. Of equal ones, [pinned notes](#folders) come first and logs last. When at most

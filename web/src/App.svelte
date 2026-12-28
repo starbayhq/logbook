@@ -801,7 +801,8 @@
   /* With larger text, icons that share a line would push each other out of the window. */
   .app { --tool: min(var(--control), 48px); }
   .scopes, main > header, .tools { --control: var(--tool); }
-  .norail aside { grid-area: 1 / 1; visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
+  .norail aside { grid-area: 1 / 1; visibility: hidden; content-visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
+  @supports (content-visibility: hidden) { .norail aside > :global(nav) { visibility: visible; } }
   .norail main { grid-area: 1 / 1 / auto / -1; }
   aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
   main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); padding-top: env(safe-area-inset-top); }
@@ -884,7 +885,7 @@
     .wide, .words.words { display: none; }
     [data-show] .narrow { display: inline-grid; }
     .app { grid-template-columns: minmax(0, 1fr); }
-    .norail aside { visibility: visible; }
+    .norail aside { visibility: visible; content-visibility: visible; }
     aside, main { grid-area: 1 / 1; }
     aside { border: 0; background: var(--background); }
     [data-show="page"] aside, [data-show="list"] main { visibility: hidden; }

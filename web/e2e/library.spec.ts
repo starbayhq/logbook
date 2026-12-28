@@ -833,6 +833,10 @@ test('a search after a long way down the list begins with few notes', async ({ h
   await page.getByRole('button', { name: 'Latest first' }).click()
   const list = page.locator('nav[aria-label="Notes"]')
   await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBeGreaterThan(400)
+  await page.getByRole('button', { name: 'Hide or show the list' }).click()
+  await page.keyboard.press('Control+Shift+f')
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
   await list.evaluate(node => {
     const seen = new Set()
     Object.assign(window, { seen })

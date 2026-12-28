@@ -522,10 +522,11 @@
     app.reading = app.reads
   }
   const article = $derived(ARTICLE.exec(app.shared?.text ?? ''))
-  /** The files that came along. A site can give one a very long name. */
+  /** Keep both ends of a long name, so its extension and last digits are still visible. */
   const sent = $derived.by(() => {
-    const names = app.shared?.files.map(file => file.name.slice(0, 60)) ?? []
-    return names.length > 3 ? `${names.length} files` : names.join(', ')
+    const files = app.shared?.files ?? []
+    if (files.length > 3) return `${files.length} files`
+    return files.map(({ name }) => name.replace(/^(.{36}).{2,}(.{23})$/su, '$1…$2')).join(', ')
   })
 
   function run(event: KeyboardEvent, act: () => unknown) {

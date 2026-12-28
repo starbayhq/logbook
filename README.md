@@ -232,8 +232,8 @@ Notes are Markdown, and some things are quicker to write:
 
 On a touch screen, the buttons above the keyboard add a file, make words bold or italic,
 and make a list item, a task, a heading, a link to a note or code. Press the one for
-headings again for a smaller one, and after the third for none. The arrows move lines in
-or out of a list, and up or down. Swipe the buttons sideways where they do not all fit.
+headings again for a smaller one, and after the third for none. The up and down arrows
+move lines. Swipe along the row to reach **Outdent** and **Indent** at the end.
 
 Choose **Open tasks** in the menu with the three dots to see every open task on
 this device, even offline. Pinned notes come first, then the latest ones. Type

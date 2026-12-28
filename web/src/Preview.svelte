@@ -7,6 +7,7 @@
   import { placeIn } from './lib/diff.ts'
   import { addresses } from './lib/files.ts'
   import { reveal, texts, unnamed, type Hit } from './lib/hits.ts'
+  import { markdown } from './lib/paste.ts'
   import { held } from './lib/keys.ts'
   import { placeOf, textOf, type Note } from './lib/model.ts'
   import { isBlank, isTimed, shownAt, wordAt, type Sight } from './lib/text.ts'
@@ -308,6 +309,7 @@
       box.append(outer)
     }
     const tasks = box.querySelector('input')
+    event.clipboardData!.setData('text/markdown', markdown(box) ?? '') // for a note here
     for (const one of box.querySelectorAll('*')) {
       if (one instanceof HTMLButtonElement) one.remove()
       else if (one instanceof HTMLInputElement) one.replaceWith(one.checked ? '☑' : '☐')

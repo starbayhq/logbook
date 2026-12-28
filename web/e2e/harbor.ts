@@ -118,7 +118,7 @@ export class Harbor {
   }
   newKey() { this.key = execFileSync(BIN, ['key', '--state', this.state]).toString().trim() }
 
-  write(path: string, text: string) {
+  write(path: string, text: string | Buffer) {
     const file = join(this.notes, path)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)

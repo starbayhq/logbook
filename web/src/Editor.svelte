@@ -10,6 +10,7 @@
   import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
+  import { markdown } from './lib/paste.ts'
   import { isBlank, wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
@@ -508,10 +509,14 @@
     return true
   }
 
-  /** A picture was pasted, or an address. Other text goes in as ever, also if a picture of it came along. */
+  /** A picture was pasted, or an address. What comes from a website keeps its form. Other text goes in as ever, also if a picture of it came along. */
   function paste(event: ClipboardEvent) {
-    const text = event.clipboardData?.getData('text/plain').trim(), files = [...event.clipboardData?.files ?? []]
-    if (text ? !linked(text) : !files.length) return
+    const from = event.clipboardData, text = from?.getData('text/plain').trim(), files = [...from?.files ?? []]
+    if (text ? !linked(text) : !files.length) {
+      const [, s, e] = at(), insert = text && !inCode(s) && (from!.getData('text/markdown') || markdown(new DOMParser().parseFromString(from!.getData('text/html'), 'text/html').body))
+      if (!insert) return
+      apply({ from: s, to: e, insert, select: [s + insert.length, s + insert.length] })
+    }
     event.preventDefault()
     if (!text) onfiles(files)
   }

@@ -147,6 +147,9 @@ Notes are Markdown, and some things are quicker to write:
 - <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> or <kbd>↓</kbd> moves a line, or all
   chosen ones, up or down.
 - A web address that you paste over chosen words makes them a link.
+- What you copy from a website, a chat or a spreadsheet keeps its links, headings, lists,
+  tables and code when you paste it. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> pastes
+  just the words.
 - <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>V</kbd> moves chosen words to a new note, called what
   their first line says. A link takes their place.
 - <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>C</kbd> asks for a name and makes a copy of the note.
@@ -520,6 +523,7 @@ on Linux. It reads the memory of the server from `/proc`.
 | `web/src/lib/backlinks.ts` | The notes that a note is linked from |
 | `web/src/lib/diff.ts` | What differs between two versions of a note |
 | `web/src/lib/clip.ts` | A page from another site or app as an entry, and the bookmark |
+| `web/src/lib/paste.ts` | What is copied from a website as Markdown |
 | `web/src/lib/files.ts` | Which notes use a file |
 | `web/src/lib/quick.ts` | The steps in Settings that put Quick Log on a key |
 | `web/src/lib/preview.ts` | A note as a finished page |

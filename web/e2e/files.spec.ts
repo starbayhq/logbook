@@ -101,6 +101,74 @@ test('text is pasted as it is, and an address gives words a link', async ({ harb
   expect(assets(harbor)).toEqual([])
 })
 
+test('what is copied from a website keeps its form', async ({ harbor }) => {
+  const { page } = await harbor.signedIn()
+  /** False: Logbook put it in. True: the browser puts in its plain text. */
+  const put = (html: string) => field(page).evaluate((field, html) => {
+    const data = new DataTransfer()
+    data.setData('text/html', html)
+    data.setData('text/plain', 'plain')
+    return field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, html)
+  const code = `<div style="white-space: pre"><div><span style="color: #569cd6">const</span><span> a = 1</span></div></div>`
+  for (const [html, markdown] of [
+    [`<meta charset='utf-8'><h2 style="font-weight:600">The <em>old</em> pier</h2>
+      <p>It has <strong>three lamps</strong>, see <a href="https://a.example/x_(y)">the plan</a>.<sup><a href="https://a.example/#n1">[1]</a></sup><br>Second line</p>
+      <ul>
+        <li>Paint</li>
+        <li>Rope <code>8 mm</code>
+          <ul><li>red</li><li><input type="checkbox" checked> blue</li></ul>
+        </li>
+      </ul>
+      <ol start="3"><li><p>Third</p></li><li><p>Fourth</p><p>with more</p></li></ol>
+      <blockquote><p>Red to port</p><p>on the way in</p></blockquote>
+      <pre><code class="language-sh">lamp --pier 3
+  --test
+</code></pre><hr><script>alert(1)</script>
+      <table><thead><tr><th>Lamp</th><th>Color</th></tr></thead><tbody><tr><td>1</td><td>red | green</td></tr></tbody></table>`,
+    '## The *old* pier\n\nIt has **three lamps**, see [the plan](https://a.example/x_%28y%29).\nSecond line\n\n- Paint\n- Rope `8 mm`\n  - red\n  - [x] blue\n\n3. Third\n4. Fourth\n   with more\n\n'
+      + '> Red to port\n>\n> on the way in\n\n```sh\nlamp --pier 3\n  --test\n```\n\n---\n\n| Lamp | Color |\n| --- | --- |\n| 1 | red \\| green |'],
+    // Google Docs, and a mail
+    [`<b style="font-weight:normal;" id="docs-internal-guid-1"><h1><span style="font-weight:700">Plan</span></h1><p><span style="font-weight:700">One </span><a href="https://a.example/"><span>two</span></a></p><br /><ul><li><p><span>a</span></p></li><ul><li aria-checked="false"><p><span>b</span></p></li></ul></ul></b>`,
+      '# Plan\n\n**One** [two](https://a.example/)\n\n- a\n  - [ ] b'],
+    [`<b style="font-weight:normal;" id="docs-internal-guid-2"><span>One </span><span style="font-weight:700;font-style:italic">two</span></b>`, 'One ***two***'],
+    [`<div>Hello Sam,<div><br></div><div>see <a href="https://a.example/">https://a.example</a></div><div>and that</div><div><br></div><div><br></div><div>Ada</div></div>`, 'Hello Sam,\n\nsee https://a.example\nand that\n\nAda'],
+    // A heading that leads to itself, code in a link, captions, an empty item, a card, and a chat in which the ends of lines are letters
+    [`<h2>Lamps<a href="https://a.example/#lamps">¶</a></h2><p>See <a href="https://a.example/in"><code>&lt;input&gt;</code></a></p><figure><figcaption>First</figcaption></figure><figure><figcaption>Second</figcaption></figure>
+      <ul><li> </li><li>One</li></ul><a href="https://a.example/pier"><h3>Pier</h3><p>Old</p></a><span style="white-space: pre-wrap">Hi,\n<b>Ada</b></span>`,
+      '## Lamps\n\nSee [`<input>`](https://a.example/in)\n\nFirst\nSecond\n\n- One\n\n### [Pier](https://a.example/pier)\n\nOld\n\nHi,\n**Ada**'],
+    ['<b>Ada</b> <img alt="😀"><img alt="Photo"><input value="Reply">', '**Ada** 😀'],
+    ['<table><tr><td colspan="2">Lamps</td></tr><tr><td>1</td><td>red</td></tr></table>', '| Lamps |  |\n| --- | --- |\n| 1 | red |'],
+    ['<pre><span>let a</span><br><span>  b</span></pre>', '```\nlet a\n  b\n```'],
+    ['<h1>Old pier</h1>', 'Old pier'], ['<b>pier</b>', 'pier'], ['<pre>npm i\n</pre>', 'npm i'],
+    // Plain text is right for a cell or a column of a spreadsheet, a change on GitHub with its numbers, and what a code editor brings along
+    ['<table><tr><td>42</td></tr></table>', null], ['<table><tr><td></td><td>1</td></tr><tr><td></td><td>2</td></tr></table>', null], [code, null],
+  ] as const) {
+    await field(page).fill('')
+    expect(await put(html)).toBe(markdown === null)
+    await expect(field(page)).toHaveValue(markdown ?? '')
+  }
+  await field(page).fill('```\n')
+  expect(await put('<ul><li>a</li><li>b</li></ul>')).toBe(true) // code gets the plain text
+})
+
+test('what is copied from the page of a note is the same in another one', async ({ harbor }) => {
+  const text = '# The old pier\n\nIt has **three lamps** and *one* bell, see [the plan](https://a.example/plan) and [[Crew]], or [[Crew|them]]. #sea\nSecond ~~line~~ with `code`\n\n- Paint\n  - red\n- [ ] Order the lenses\n- [ ] Wire\n\n'
+    + '3. Third\n4. Fourth\n\n> Red to port\n>\n> on the way in\n\n```sh\nlamp --pier 3\n  --test\n```\n\n| Lamp | Color |\n| --- | --- |\n| 1 | red |\n\n![[assets/Pier.gif]]\n\n---\n\nThe ==end=='
+  harbor.write('Pier.md', text)
+  harbor.write('Crew.md', 'Ada')
+  harbor.write('assets/Pier.gif', Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'))
+  const { page } = await harbor.signedIn('/note/Pier.md')
+  await page.getByRole('checkbox', { name: 'Wire' }).check()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Control+c')
+  await newNote(page)
+  await page.keyboard.press('Control+v')
+  await expect(field(page)).toHaveValue(text.replace('[ ] Wire', '[x] Wire'))
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('')
+})
+
 test('a PDF is dropped, and then several files', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   await page.keyboard.type('Papers')

@@ -489,6 +489,15 @@
     forRow.find(one => one.keys === key)?.run()
   }
 
+  // Moving a row after an agent edits or renames a note can leave F2 on the open note instead.
+  $effect.pre(() => {
+    void app.list
+    const button = document.activeElement
+    if (button instanceof HTMLButtonElement && button.matches('li[data-row] > button')) void tick().then(() => {
+      if (button.isConnected && document.activeElement === document.body) button.focus()
+    })
+  })
+
   /** The row of the open note may be far down, where no row is yet. */
   const toRow = () => (document.getElementById(app.row) ?? document.querySelector<HTMLElement>('.row'))?.focus()
 

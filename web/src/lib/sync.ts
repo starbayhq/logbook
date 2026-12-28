@@ -485,11 +485,15 @@ export class Sync {
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#one(id, now => now) // another window may have changed it a moment ago
       if (!note || !isDue(note, Date.now())) return
+      let before: string[] | undefined, hash = ''
       try {
         if (note.draft !== null && !isBlank(note.draft)) {
           const text = bytesOf(note)
-          const hash = await hashOf(text)
-          const asked = await this.#one(id, now => sending(now, hash))
+          hash = await hashOf(text)
+          const asked = await this.#one(id, now => {
+            before = now.sent
+            return sending(now, hash)
+          })
           if (!asked) return
           const saved = await save(vault, this.#store.server.turn ?? '', asked.path, note.base ?? '', text, note.links, stop)
           note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified)) ?? undefined
@@ -506,10 +510,13 @@ export class Sync {
         return
       } catch (error) {
         if (error instanceof Refused && error.status === 412 && error.reason === 'turn') {
-          // This save did not happen. Keep any earlier unanswered saves and look
-          // again at the draft before using the new turn, still under the lock.
-          const sent = note!.sent
-          await this.#one(id, now => ({ ...now, sent }))
+          // Only this save did not happen. Undo of the trash may have added
+          // another hash since. Keep that one and the earlier unanswered saves.
+          await this.#one(id, now => {
+            if (!now.sent?.includes(hash)) return now
+            const sent = [...before ?? [], ...now.sent.slice(now.sent.indexOf(hash) + 1)]
+            return { ...now, sent: sent.length ? sent : undefined }
+          })
           if (refreshed || !nextSave) throw error
           await this.#store.setServer({ ...this.#store.server, turn: nextSave })
           refreshed = true

@@ -715,17 +715,21 @@ for (const lost of [false, true]) test(`writing in one window while the other mo
   expect(laptop.problems).toEqual([])
 })
 
-for (const how of ['the server puts it there', 'the server puts it there and the answer gets lost', 'the server never hears of it']) test(`Undo of the trash while ${how}`, async ({ harbor }) => {
+for (const how of ['the server puts it there', 'the server puts it there and the answer gets lost', 'the server never hears of it', 'the server restarts during the last save']) test(`Undo of the trash while ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
   const { page } = await harbor.signedIn()
-  const { asked, go } = hold(harbor, '/api/trash')
+  const restart = how.includes('restarts')
+  const { asked, go } = hold(harbor, restart ? '/api/save' : '/api/trash')
+  const words = restart ? 'edited' : 'before'
+  if (restart) await field(page).fill(words)
   await command(page, 'd')
   await expect(page.getByText('Moved to trash')).toBeVisible()
   await command(page, 'r')
   await asked
+  if (restart) await harbor.restart()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Undo' }).last().click()
-  await expect(field(page)).toHaveValue('before')
+  await expect(field(page)).toHaveValue(words)
   if (how.includes('lost')) harbor.wire = 'lose answers'
   if (how.includes('never')) {
     harbor.cut()
@@ -736,8 +740,8 @@ for (const how of ['the server puts it there', 'the server puts it there and the
   harbor.wire = 'fine'
   await wake(page)
   await expect(status(page)).toHaveText('Synced')
-  await expect(field(page)).toHaveValue('before')
-  expect(harbor.read(ENTRY)).toBe('before\n')
+  await expect(field(page)).toHaveValue(words)
+  expect(harbor.read(ENTRY)).toBe(words + '\n')
   expect(harbor.files()).toHaveLength(how.includes('puts') ? 2 : 1)
   await expect(page.locator('.row')).toHaveCount(1)
 })

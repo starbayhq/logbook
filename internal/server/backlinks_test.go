@@ -20,7 +20,7 @@ func TestLinkedFrom(t *testing.T) {
 	if data, err := os.ReadFile("testdata/backlinks.json"); err != nil || json.Unmarshal(data, &examples) != nil {
 		t.Fatal(err)
 	}
-	found := regexp.MustCompile(`(?m)^\w+ === (.+)  \(.*\n(\d+): `)
+	found := regexp.MustCompile(`(?m)^\w+ === "(.+)"  \(.*\n(\d+): `)
 	for _, one := range examples {
 		target, from, text := one[0].(string), one[2].(string), one[3].(string)
 		c := start(t, map[string]string{target: "", one[1].(string): "", from: text}).agent(Agent{ReadOnly: true})
@@ -85,7 +85,7 @@ func TestLinkedFromInParts(t *testing.T) {
 		if len(got) > maxAnswer {
 			t.Fatal(len(got))
 		}
-		for _, one := range regexp.MustCompile(` === (pages/\d+)`).FindAllStringSubmatch(got, -1) {
+		for _, one := range regexp.MustCompile(` === "(pages/\d+)`).FindAllStringSubmatch(got, -1) {
 			if seen[one[1]] {
 				t.Fatal(one[1], "came twice")
 			}

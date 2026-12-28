@@ -1061,7 +1061,7 @@ func (d *desk) read(in struct {
 			err = advice(fmt.Sprintf("This %s ends at line %d.", what, to))
 		}
 		if missing, ok := errors.AsType[advice](err); ok && len(in.Paths) > 1 {
-			fmt.Fprintf(&out, "%s %s: %s\n", mark, p, clip(string(missing), 0))
+			fmt.Fprintf(&out, "%s %s: %s\n", mark, inQuotes(p), clip(string(missing), 0))
 			continue
 		}
 		if err != nil {

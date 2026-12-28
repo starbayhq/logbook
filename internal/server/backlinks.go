@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -66,7 +67,7 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 			if goal(one.name) != target {
 				continue
 			}
-			row := fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, note.Path, d.when(note.Note, since), 1+strings.Count(note.Text[:one.start], "\n"), clip(one.line, one.at))
+			row := fmt.Sprintf("%s%s  (%s)\n%d: %s\n", mark, strconv.QuoteToGraphic(note.Path), d.when(note.Note, since), 1+strings.Count(note.Text[:one.start], "\n"), clip(one.line, one.at))
 			if shown == limit || out.Len()+len(row)+64 > maxAnswer {
 				return more(i)
 			}

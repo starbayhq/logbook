@@ -394,7 +394,7 @@ func TestAgentAsksTooMuch(t *testing.T) {
 	}
 	// A line is cut only if it does not fit in an answer of its own.
 	read := c.do("read", m{"paths": []string{"long.md", "two.md"}, "line": 32_000})
-	if strings.Contains(read, "goes on") || !strings.Contains(read, "=== two.md") {
+	if strings.Contains(read, "goes on") || !strings.Contains(read, "=== \"two.md\"") {
 		t.Fatal(read[len(read)-200:])
 	}
 	read = c.do("read", m{"paths": []string{"long.md", "two.md", "many/1.md"}, "line": 1})
@@ -489,7 +489,7 @@ func TestAgentReadsLongNotesInParts(t *testing.T) {
 	if text := c.do("read", m{"paths": []string{"long.md", "end.md"}, "line": -4}); strings.Count(text, line) != 4 || !strings.Contains(text, "lines 1199 to 1202 of 1202") || !strings.HasSuffix(text, "ahoy\n") {
 		t.Fatal(text)
 	}
-	if text := c.do("read", m{"paths": []string{"line.md", "long.md"}, "line": 1200}); !strings.Contains(text, "=== line.md: This note ends at line 1.") || !strings.Contains(text, "wave wave") {
+	if text := c.do("read", m{"paths": []string{"line.md", "long.md"}, "line": 1200}); !strings.Contains(text, "=== \"line.md\": This note ends at line 1.") || !strings.Contains(text, "wave wave") {
 		t.Fatal(text)
 	}
 }
@@ -958,7 +958,7 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 	}
 	c := start(t, files).agent(Agent{})
 	text := c.do("read", m{"paths": paths[:6], "heading": "Plan"})
-	for _, want := range []string{"sail", "anchor", "=== b.md: There is no such heading. Headings from the note: [\"B\" \"Crew\"]\n", "=== c.md: There is no such heading. The note has no headings.\n", "no note at gone.md", "=== e.md: More than one heading has this name, at lines 1, 2."} {
+	for _, want := range []string{"sail", "anchor", "=== \"b.md\": There is no such heading. Headings from the note: [\"B\" \"Crew\"]\n", "=== \"c.md\": There is no such heading. The note has no headings.\n", "no note at gone.md", "=== \"e.md\": More than one heading has this name, at lines 1, 2."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is not in %s", want, text)
 		}

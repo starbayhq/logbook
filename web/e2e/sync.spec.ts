@@ -810,6 +810,7 @@ for (const how of ['the answer arrives late', 'the answer gets lost', 'the answe
   const { page } = await harbor.signedIn()
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('intermediate')
+  await page.keyboard.press('Control+s')
   await asked
   await field(page).fill(how.includes('Undo') ? '' : 'original')
   if (how.includes('Undo')) {

@@ -619,7 +619,6 @@ test('what a closed window left does not take the place of what is typed at that
       return transaction.apply(this, args)
     }
   })
-  await page.waitForTimeout(4500)
   await expect(field(page)).toHaveValue('start and many new words!')
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toBe('start and many new words!\n')

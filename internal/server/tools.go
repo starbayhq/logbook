@@ -905,9 +905,9 @@ func (d *desk) read(in struct {
 				if bad != nil {
 					return "", bad
 				}
-				name := strings.TrimPrefix(strings.TrimSpace(p), "!") // "!" shows one note in another
-				if strings.HasPrefix(name, "[[") && strings.HasSuffix(name, "]]") {
-					name, _, _ = strings.Cut(name[2:len(name)-2], "|")
+				name := strings.TrimSpace(p)
+				if link := strings.TrimPrefix(name, "!"); strings.HasPrefix(link, "[[") && strings.HasSuffix(link, "]]") { // "!" shows one note in another
+					name, _, _ = strings.Cut(link[2:len(link)-2], "|")
 				}
 				name, part, _ = strings.Cut(name, "#")
 				if path := lead("")(name); path != "" {

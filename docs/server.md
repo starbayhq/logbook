@@ -235,8 +235,8 @@ If your app can export Markdown, unpack the export and leave the pictures and
 folders beside the notes.
 
 - In [Notion](https://www.notion.com/help/export-your-content), choose **Markdown & CSV**
-  with the subpages. A database becomes a CSV file, and the search looks only in notes.
-  Choose **Latest first** in the list to see titles instead of long file names.
+  with the subpages. A database becomes a CSV file, which your agents can search and the
+  app cannot. Choose **Latest first** in the list to see titles instead of long file names.
 - In **Joplin**, choose **Markdown + Front Matter**, which keeps the tags. A to-do of Joplin
   is a whole note, and **Open tasks** finds only lines such as `- [ ] Call Sam`.
 - In [Bear](https://bear.app/faq/export-your-notes/), choose **Markdown** and keep the
@@ -251,6 +251,12 @@ from [Apple Notes](https://obsidian.md/help/import/apple-notes) on a Mac,
 [OneNote](https://obsidian.md/help/import/onenote) from a Microsoft account or a
 `.onepkg` file. Import into an empty Obsidian vault, check the notes and copy that
 folder into Logbook’s folder.
+
+An agent that may change your notes can clean up what came. After Notion, ask it: *Use
+move to remove the long ID at the end of the names of the notes and folders in Imported.
+Keep names that are the same apart, check the links, and tell me what was lost.* If it can
+run commands too, it can also make notes from an ENEX file or a Takeout ZIP of up to 50 MB
+that you add to a note. Look at some of the notes before you delete the export.
 
 Only `.md` and `.markdown` files are notes. **Settings > Files** lists the other
 files, also outside `assets/`. In the folders you allow, an agent can read notes,

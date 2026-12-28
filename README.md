@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://logbook.starbayhq.com/">Website</a> &nbsp; ✦ &nbsp;
   <a href="#try-it">Try it</a> &nbsp; ✦ &nbsp;
+  <a href="#bring-your-notes">Bring your notes</a> &nbsp; ✦ &nbsp;
   <a href="#keys">Keys</a> &nbsp; ✦ &nbsp;
   <a href="#ai-agents">AI agents</a> &nbsp; ✦ &nbsp;
   <a href="#where-things-are-kept">Where things are kept</a> &nbsp; ✦ &nbsp;
@@ -80,6 +81,25 @@ settings for your agent. Follow the steps under the key. In a new chat, ask your
 agent *In Logbook, who flies the ship?*
 The answer is **Ines**, in `Projects/Crew.md`. Open **Settings > Agents** again
 to see **Last used** under its name.
+
+## Bring your notes
+
+A copy of an Obsidian vault opens as it is. From another app, export your notes as
+Markdown, unpack the ZIP, and leave the pictures and folders beside the notes. Then copy
+the folder into the one that **Settings > General** shows. On a server, do it as the
+user that Logbook runs as:
+
+```sh
+rsync -a ~/Notes/ you@server:/srv/notes/Imported/
+```
+
+A file manager that opens the server over SFTP does it too. The notes appear within
+seconds. If the copy keeps the dates of the files, as `rsync -a` does, **Latest first**
+has them in the right order.
+
+The [server guide](docs/server.md#come-from-another-app) has the steps for Notion, Bear,
+Joplin, Google Keep, Evernote and others, and what does not come along. For a few notes,
+paste each one into a new note.
 
 ## Keys
 

@@ -10,10 +10,10 @@
   const was = new Left()
   $effect(() => () => app.askOut(false))
 
-  void navigator.storage?.persisted?.().then(yes => { kept = yes })
+  void navigator.storage?.persisted?.().catch(() => false).then(yes => { kept = yes })
 
   async function protect() {
-    kept = await navigator.storage.persist()
+    kept = await navigator.storage.persist().catch(() => false)
     refused = !kept
   }
 
@@ -57,7 +57,7 @@
     {:else if app.shell}Ready offline.
     {:else}Getting the app ready for offline.{/if}</p>
   {#if kept === false}<p>The browser may clear the notes on this device when space runs out. <button class="link" onclick={protect}>Ask it not to</button>
-    <span role="status">{#if refused}It said no. It says yes more easily once Logbook is installed as an app.{/if}</span></p>{/if}
+    <span role="status">{#if refused}It said no. {#if app.tab}Installing Logbook as an app may help. Look in your browser’s menu.{:else}Wait for Synced before closing Logbook.{/if}{/if}</span></p>{/if}
   {#if app.out}
     <p class="warn" id="out">{left ? `${left} ${app.counts.waiting === 1 ? 'is' : 'are'} not on the server yet and would be lost.` : app.unsure ? '' : 'Every note is on the server.'}
       {app.newer ? 'Some of it is newer than a moment ago.' : ''}

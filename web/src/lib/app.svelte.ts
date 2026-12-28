@@ -445,7 +445,7 @@ export class App {
         return
       }
       this.phase = 'ready'
-      void navigator.storage?.persist?.()
+      void navigator.storage?.persist?.().catch(() => {})
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
     if (!this.quick && !this.counts.all && this.sync === 'idle') void files().then(all => { this.hasFiles = all.length > 0 }, () => {})

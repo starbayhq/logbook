@@ -276,12 +276,16 @@ test('a long name leaves Undo on the screen of a phone', async ({ harbor }) => {
 
 test('the browser does not promise to keep the notes', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
-  await device.context.addInitScript(() => { StorageManager.prototype.persisted = StorageManager.prototype.persist = async () => false })
+  await device.context.addInitScript(() => {
+    StorageManager.prototype.persisted = async () => false
+    StorageManager.prototype.persist = async () => { throw new DOMException('Not allowed') }
+  })
   const page = await device.signIn()
   await command(page, ',')
   await page.getByRole('button', { name: 'Ask it not to' }).tap()
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('It said no.')
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('browser’s menu')
   await expect(page.getByRole('dialog').getByText('It said no.')).toBeInViewport()
+  expect(device.problems).toEqual([])
 })
 
 test('a note that was too much for the browser does not open by itself again', async ({ harbor }) => {

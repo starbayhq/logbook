@@ -328,7 +328,7 @@ export class App {
         // Another device removed it, and nothing was being written in it. If somebody goes on
         // writing, that does not go into the note that would be shown next.
         if (!this.reading) this.#blank = true
-        else this.#linked = this.page?.path // to say so, or to find it by its name
+        else if (!this.#going) this.#linked = this.page?.path // to say so, or to find it by its name
         this.#sheet = { id: null }
         this.open = null
         this.page = undefined
@@ -461,7 +461,7 @@ export class App {
     this.#linked = undefined
     if (asked && !there) {
       if (!moved) this.goal = ''
-      const gone = () => this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`)
+      const gone = () => { if (!this.toast?.act) this.say(`There is no note at ${asked}.${moved ? ' This one has the same name.' : ''}`) } // Undo stays
       if (isNote(asked)) gone()
       else void files().catch(() => []).then(all => {
         if (this.#blank || this.open !== (first?.id ?? null)) return // the owner went on meanwhile

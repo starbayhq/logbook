@@ -314,8 +314,18 @@
 
   let headings = $state.raw({ all: [] as Heading[], now: 0 })
   /** The headings on this page or in a note that it shows, without those of a note shown in it. */
-  function outline(sheet: HTMLElement): Heading[] {
+  function outline(sheet: HTMLElement, through?: Node): Heading[] {
     const parts = [...sheet.querySelectorAll<HTMLElement>(app.reading ? ':is(h1, h2, h3, h4, h5, h6):not(:scope .embed *, .from *)' : '.md-heading')]
+    if (through) {
+      // A quote needs only the headings up to its first word. Comparing positions can walk thousands of siblings each time.
+      let from = 0, to = parts.length
+      while (from < to) {
+        const middle = (from + to) >> 1
+        if (through.compareDocumentPosition(parts[middle]) & Node.DOCUMENT_POSITION_FOLLOWING) to = middle
+        else from = middle + 1
+      }
+      parts.length = from
+    }
     return parts.map(part => ({ part, ...app.reading ? { name: part.textContent.trim(), level: Number(part.tagName[1]) }
       : { name: plain(part.textContent.slice(0, 1000)), level: part.firstElementChild!.textContent.length } })).filter(one => one.name)
   }
@@ -349,7 +359,7 @@
     const { start, text } = chosen, embed = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>('.embed')
     const source = embed ? app.store.all().find(one => one.path === embed.dataset.from) : about
     if (!source) return
-    const all = outline(embed ?? sheet), heading = all.findLast(({ part }) => part === start || part.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const all = outline(embed ?? sheet, start), heading = all.at(-1)
     const part = embed?.firstElementChild?.getAttribute('data-note')?.match(/#.*/)?.[0] ?? (heading && (heading !== all[0] || heading.name !== titleOf(source)) && sectionLink(all, heading))
     return { key: '>', name: 'Copy a quote with a link', quick: true, run: () => copyLink(source, part, text) }
   }

@@ -52,12 +52,20 @@ same computer and sign in. A phone needs [HTTPS](docs/server.md#https).
 again.
 
 If you lose the key, run `bin/logbook key --state tmp/state` in another terminal. It
-makes a new one, signs out every device and removes every passkey. For some notes to
-play with, run `mise exec -- node web/e2e/sample.ts tmp/notes` there.
+makes a new one, signs out every device and removes every passkey.
 
 `bin/logbook` is the whole program. It has the app inside it and needs nothing
 else on the server. To connect Claude Code, Codex or another [agent](#ai-agents), open
-**Settings > Agents** and copy what it needs.
+**Settings > Agents**.
+
+To try it with eleven sample notes, run `mise exec -- node web/e2e/sample.ts tmp/notes`
+in another terminal. When the notes appear, open **Settings > Agents** and choose
+**Add an agent**. Give it a name, leave **Only read** on and choose **Only some
+folders** and **Projects**. Enter your access key, press **Add** and copy the
+settings for your agent. Follow the steps under the key. In a new chat, ask your
+agent *In Logbook, who flies the ship?*
+The answer is **Ines**, in `Projects/Crew.md`. Open **Settings > Agents** again
+to see **Last used** under its name.
 
 ## Keys
 

@@ -355,6 +355,9 @@ export class App {
     return this.store.all().filter(note => note.trashed === undefined).concat([...this.store.missing.values()])
   }
 
+  #notes = $state.raw<Record<Scope, Note[]>>({ log: [], all: [] })
+  #latest = $derived(this.#notes[this.scope].toSorted((a, b) => b.modified - a.modified))
+
   #refresh() {
     clearTimeout(this.#listTimer)
     this.#listTimer = undefined
@@ -364,25 +367,30 @@ export class App {
     this.stuck = this.#sync.stuck().map(note => note.path)
     this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent().length + files, files }
     this.refused = [...this.store.files.values()].filter(file => file.refused)
-    this.tags = tags(this.scope === 'log' ? entries : all, this.query)
+    this.#notes = { log: entries, all }
     this.#sections.clear()
     this.pinned = pinned(all, this.#sections)
     if (this.#atPin && !this.#moving && !this.pinned.some(note => note.id === this.open)) { // the note is only in its place now
       this.#atPin = false
       this.#unseen = this.scope === 'all'
     }
+    this.#list()
+  }
+
+  #list() {
+    this.tags = tags(this.#notes[this.scope], this.query)
     this.close = []
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
-      const tree = rows(all, this.#folders, this.store.server.logs,
+      const tree = rows(this.#notes.all, this.#folders, this.store.server.logs,
         (this.store.server.empty ?? []).concat(this.store.all().filter(note => note.trashed !== undefined).map(note => folder(note.path))))
       this.rows = [...this.pins.map(note => ({ path: note.path, depth: 0, note, pin: true })), ...tree]
       this.list = tree.flatMap(row => row.note ?? [])
       return
     }
     this.rows = null
-    const list = (this.scope === 'log' ? entries : all).sort((a, b) => b.modified - a.modified)
+    const list = this.#latest
     this.list = isBlank(this.query) ? list : search(list, this.query)
     if (!this.list.length && !this.elsewhere.length) this.close = closest(list, this.query)
   }
@@ -847,7 +855,8 @@ export class App {
     this.result = undefined
     this.query = query
     this.#picked = false
-    this.#refresh()
+    if (this.#listTimer) this.#refresh()
+    else this.#list()
   }
 
   /** Whether the open note was chosen since the words in the search changed. If not, it is only there by chance. */
@@ -863,7 +872,7 @@ export class App {
   }
 
   /** A miss in Logs may still have a match in Notes. */
-  elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) ? search(this.#all(), this.query) : [])
+  elsewhere = $derived(this.scope === 'log' && !this.list.length && !isBlank(this.query) ? search(this.#notes.all, this.query) : [])
 
   /** Enter in the search: on to the note that was chosen with the arrow keys, or to the first
    *  one that was found. If there is none, or whoever asks wants it anew, the words become a new note. */

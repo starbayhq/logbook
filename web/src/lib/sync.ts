@@ -587,6 +587,7 @@ export class Sync {
       for (const { path, hash, modified } of listed.notes) {
         if (!here.has(path)) store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
       }
+      store.onchange([]) // the list can show their names already
     }
     for (const id of plan.clash) await this.#rename(id)
     const moves = new Map(plan.moved.map(one => [one.id, one]))

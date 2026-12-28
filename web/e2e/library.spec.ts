@@ -908,6 +908,14 @@ test('Enter in the search opens the first note, whichever was open', async ({ ha
   await page.keyboard.press('Enter')
   await expect(page.locator('article')).toBeFocused()
   expect(await open.textContent()).toBe(chosen)
+
+  await search.fill('receipt')
+  await expect(page.locator('.row')).toHaveCount(0)
+  await harbor.use(harbor.agent('pilot'), 'edit', { path: 'Budget.md', append: 'Keep receipts.' })
+  await expect(page.locator('.row')).toHaveCount(1)
+  await page.keyboard.press('s')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article')).toContainText('Keep receipts.')
   expect(laptop.problems).toEqual([])
 })
 

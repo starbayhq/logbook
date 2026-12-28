@@ -17,7 +17,7 @@
   let html = $state.raw('')
   let page: HTMLElement
   let ready = $state.raw<typeof shown>()
-  export function sheet() { return ready?.id === note.id ? page : undefined }
+  export function sheet() { return ready?.id === app.open ? page : undefined }
   /** Where the search or Open tasks took us, until the reader chooses another place. */
   let aim: Range | HTMLElement | undefined
   export function match(hit?: Hit) {

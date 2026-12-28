@@ -127,10 +127,16 @@
   let current = $state(0)
   const count = $derived(Math.min(matches.length, LIMIT))
 
+  // A save can replace the note while the preview is on its way, or after the reader has gone on to another match.
+  const changed = $derived.by(() => {
+    const note = app.result?.note, page = app.page
+    return note && note !== page && (page?.id !== note.id || page.path !== note.path || textOf(page) !== textOf(note))
+  })
+
   $effect(() => {
     const result = app.result
     if (!result) return
-    if (app.page !== result.note || app.query !== result.query) { app.result = undefined; return }
+    if (changed || app.query !== result.query) { app.result = undefined; return }
     const view = app.reading ? reader : editor
     const sheet = view?.sheet()
     if (!sheet) return // the preview is still on its way

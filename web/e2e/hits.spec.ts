@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { command, expect, field, status, test } from './harbor.ts'
+import { command, expect, field, hold, status, test } from './harbor.ts'
 
 const gap = 'The next day.\n\n'.repeat(35)
 const entry = 'Logs/2026-12-12-072300.md'
@@ -156,10 +156,16 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   await expect(field(page)).toBeFocused()
   expect(await caret(page)).toBe(text.indexOf('** to Friday'))
   expect(Math.abs(await middle('.paint .md-bold') - y)).toBeLessThan(1)
+  const save = hold(harbor, '/api/save')
+  await page.keyboard.type('!')
   await page.keyboard.press('Escape')
+  await save.asked
   await search.press('Enter')
   await expect(count(page)).toHaveText('1 of 2')
   await page.locator('article strong').evaluate(one => one.scrollIntoView({ block: 'center' }))
+  save.go() // saving the same words neither ends the search nor goes back to the first match
+  await expect(status(page)).toHaveText('Synced')
+  await expect(count(page)).toHaveText('1 of 2')
   await page.keyboard.press('Control+e')
   await expect(field(page)).toBeFocused()
   expect(await caret(page)).toBeGreaterThan(text.indexOf(gap))

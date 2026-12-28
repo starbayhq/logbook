@@ -382,14 +382,14 @@
   function goTo({ part }: Heading) {
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
     front()
-    const range = document.createRange()
-    range.selectNodeContents(part)
     if (app.reading) {
+      const range = document.createRange()
+      range.selectNodeContents(part)
       app.step()
       reader?.match({ range, at: 0 })
       return reader?.go(part)
     }
-    editor?.match({ range, at: editor.placeOf(part) + part.textContent.length })
+    editor?.focus(editor.placeOf(part) + part.textContent.length)
     part.scrollIntoView()
   }
 

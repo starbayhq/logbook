@@ -1273,9 +1273,11 @@ test('a file that another program changes shows up by itself', async ({ harbor }
 })
 
 test('one window waits for all, and none that is hidden', async ({ harbor }) => {
+  const path = 'Logs/2026-12-01-080000.md'
+  harbor.write(path, 'start\n')
   const laptop = await harbor.device()
   const a = await laptop.signIn()
-  const b = await laptop.window('/')
+  const b = await laptop.window('/log')
   await expect.poll(() => harbor.waits).toBe(1)
   await a.waitForTimeout(1000)
   expect(harbor.waits).toBe(1)
@@ -1285,6 +1287,13 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   }, state)
   await turn(a, 'hidden')
   await expect.poll(() => harbor.waits).toBe(1) // the other one took over
+  // A frozen window still hears of a change. Reading it before it wakes would block the next write.
+  await a.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  await field(b).fill('next')
+  await expect.poll(() => harbor.read(path)).toBe('next\n')
+  expect(await field(a).inputValue()).toBe('start')
+  await a.evaluate(() => document.dispatchEvent(new Event('resume')))
+  await expect(field(a)).toHaveValue('next')
   await turn(b, 'hidden')
   await expect.poll(() => harbor.waits).toBe(0)
   await a.waitForTimeout(1000)

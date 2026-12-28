@@ -114,20 +114,40 @@ export class Store {
     this.#db.onstale = () => this.onstale()
     this.#db.onerased = () => { this.#erased = true; this.onerased() }
     void navigator.locks.request(this.#left, () => new Promise(() => {}))
-    this.#channel.onmessage = async ({ data }: MessageEvent<Heard>) => {
+    // Chrome still delivers messages to a frozen window. A database read there cannot
+    // finish until it wakes and would hold up writes in the other windows.
+    let frozen: { ids: Set<string>; files?: boolean; server?: boolean } | undefined
+    document.addEventListener('freeze', () => { frozen ??= { ids: new Set() } })
+    document.addEventListener('resume', () => {
+      if (!frozen || this.#erased) return
+      if (frozen.files) void this.loadFiles()
+      if (frozen.server || frozen.ids.size) void this.#readChanges([...frozen.ids], frozen.server)
+      frozen = undefined
+    })
+    this.#channel.onmessage = ({ data }: MessageEvent<Heard>) => {
       if (this.#erased) return
       if (data.leave) return this.#channel.postMessage({ ids: [], typed: [this.#left, this.#leaves()] } satisfies Heard)
       if (data.typed) return this.#heard(...data.typed)
       if (data.binned) return void this.binned.set(...data.binned)
-      if (data.files) return void await this.loadFiles()
-      const found = await this.#db.run('readonly', async (notes, device) => {
-        if (data.server && !this.#know(await ask(device.get('server')) ?? this.server) && !data.ids.length) return
-        return Promise.all(data.ids.map(id => ask<Note | undefined>(notes.get(id))))
-      })
-      if (!found) return
-      data.ids.forEach((id, i) => found[i] ? this.#have(found[i]) : this.notes.delete(id))
-      this.onchange(data.ids)
+      if (frozen) {
+        for (const id of data.ids) frozen.ids.add(id)
+        frozen.server ||= data.server
+        frozen.files ||= data.files
+        return
+      }
+      if (data.files) return void this.loadFiles()
+      void this.#readChanges(data.ids, data.server)
     }
+  }
+
+  async #readChanges(ids: string[], server?: boolean) {
+    const found = await this.#db.run('readonly', async (notes, device) => {
+      if (server && !this.#know(await ask(device.get('server')) ?? this.server) && !ids.length) return
+      return Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
+    })
+    if (!found) return
+    ids.forEach((id, i) => found[i] ? this.#have(found[i]) : this.notes.delete(id))
+    this.onchange(ids)
   }
 
   /** Reads what is known about the server and the note to show first, so that it can be

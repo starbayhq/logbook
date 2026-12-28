@@ -44,6 +44,7 @@ const save = async (page: Page) => { await notice(page).waitFor(); await page.wa
 /** What the bookmark in Settings runs. */
 async function bookmark(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to browser' }).click()
   const href = await page.getByRole('link', { name: 'Save to Logbook' }).getAttribute('href')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   expect(href).toMatch(/^javascript:/)
@@ -388,6 +389,7 @@ test('sites that let no form out', async ({ harbor }) => {
 test('the bookmark does nothing inside Logbook', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to browser' }).click()
   const link = page.getByRole('link', { name: 'Save to Logbook' })
   await link.click()
   await link.click({ button: 'middle' })

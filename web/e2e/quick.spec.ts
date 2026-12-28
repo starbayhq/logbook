@@ -286,7 +286,7 @@ test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(dialog(page)).toContainText('This device')
   await expect(dialog(page)).not.toContainText('Quick Log')
-  await expect(page.getByRole('link', { name: 'Save to Logbook' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add to browser' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.locator('.row, footer .main').first().click()
   await page.getByRole('button', { name: 'Commands' }).click()

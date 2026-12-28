@@ -1,5 +1,5 @@
-// What the bookmark in Settings does in the page that is saved. It has this text in it, so
-// nothing here can use anything from elsewhere.
+// What the bookmark in Settings and the extension do in the page that is saved. The bookmark has
+// this text in it, so nothing here can use anything from elsewhere.
 
 /** The page: what is selected in it, or else its article. */
 function read() {

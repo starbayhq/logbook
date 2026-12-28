@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Logbook",
+  "version": "1",
+  "description": "Saves the page you read, or what you select in it, to your Logbook.",
+  "minimum_chrome_version": "120",
+  "icons": { "192": "icon.png" },
+  "permissions": ["activeTab", "contextMenus", "scripting"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Save to Logbook" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+L" } } }
+}

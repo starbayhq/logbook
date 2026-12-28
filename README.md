@@ -247,7 +247,10 @@ same key brings an old answer up to date.
 
 ## Save a page
 
-- **On a computer,** drag **Save to Logbook** from Settings to the bookmarks bar,
+- **In Chrome, Edge or Brave,** get the small extension from Settings, which says how
+  to add it. Press its button on a page, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>.
+  A right click on a page or a link has it too.
+- **In another browser,** drag **Save to Logbook** from Settings to the bookmarks bar,
   and press it on a page.
 - **On an Android phone,** install Logbook from the browser. Then it is in the
   share menu of other apps.
@@ -263,7 +266,7 @@ opened Logbook before. The page then goes from one to the other on the device it
 also without a connection.
 
 Some sites do not let a bookmark send anything. From most of these you still get
-the title and the address. From a few, nothing happens.
+the title and the address. From a few, nothing happens. The extension works there too.
 
 Logbook does not sum up the page. An [agent](#ai-agents) can do that later. Ask it, for
 example: *Go through the pages I saved this week and add two lines on each.* This sends
@@ -598,7 +601,7 @@ on Linux. It reads the memory of the server from `/proc`.
 | `web/src/lib/backlinks.ts` | The notes that a note is linked from |
 | `web/src/lib/diff.ts` | What differs between two versions of a note |
 | `web/src/lib/clip.ts` | A page from another site or app as a note or an entry, and the bookmark |
-| `web/extension` | What the bookmark does in the page that is saved |
+| `web/extension` | The extension for Chrome, and what it and the bookmark do in a page |
 | `web/src/lib/paste.ts` | What is copied from a website as Markdown |
 | `web/src/lib/files.ts` | Which notes use a file |
 | `web/src/lib/quick.ts` | The steps in Settings that put Quick Log on a key |

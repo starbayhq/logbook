@@ -3,6 +3,7 @@
   import type { App } from './lib/app.svelte.ts'
   import { bookmark } from './lib/clip.ts'
   import { focus, Left } from './lib/focus.ts'
+  import { label } from './lib/keys.ts'
   import { tryIt } from './lib/quick.ts'
   import page from '../extension/page.js?raw'
   import Setup from './Setup.svelte'
@@ -12,6 +13,7 @@
   let kept = $state<boolean | null>(null)
   let refused = $state(false)
   let quick = $state(false)
+  let clipper = $state(false)
   const was = new Left()
   $effect(() => () => app.askOut(false))
 
@@ -67,8 +69,13 @@
 
   <section>
     <h2>Save web pages</h2>
-    <a class="button" href={bookmark(page)} onclick={event => event.preventDefault()}>Save to Logbook</a>
-    <p>Drag this button to your bookmarks bar and press it on a page. The article becomes a note in Clippings. If you select something in it first, only that is saved, as a log.</p>
+    <button class="button" aria-expanded={clipper} onclick={() => { clipper = !clipper }}>Add to browser</button>
+    <p>The article of a page becomes a note in Clippings. If you select something in it first, only that is saved, as a log.</p>
+    {#if clipper}
+      <div class="actions"><a class="button" href="/desktop/extension.zip" download="save-to-logbook.zip">Download for Chrome</a></div>
+      <p>Also for Edge and Brave. Open <code>chrome://extensions</code>, turn on <b>Developer mode</b> and drop the file there. The button is then behind the puzzle icon beside the address. Or press {label('alt+shift+l')} on a page.</p>
+      <p>In another browser, drag <a class="link" href={bookmark(page)} onclick={event => event.preventDefault()}>Save to Logbook</a> to the bookmarks bar and press it there. Some sites, such as GitHub, give it only the title and the address.</p>
+    {/if}
   </section>
 {/if}
 
@@ -113,7 +120,8 @@
   section:focus-visible h2 { color: var(--accent); }
   section > .choices { grid-row: 1; width: 14rem; }
   .warn { margin-top: 0.5rem; }
-  a.button { cursor: grab; text-decoration: none; }
+  a.button { text-decoration: none; }
+  a[href^='javascript:'] { cursor: grab; }
   code { font: 0.8125rem/1.5 var(--mono); }
   @media (width < 40em) { section > .choices { width: 12.5rem; } }
 </style>

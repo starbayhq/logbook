@@ -1,10 +1,12 @@
 package server
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -75,7 +77,8 @@ func prepare(t *testing.T, files map[string]string) *fixture {
 		"sw.js":           {Data: []byte("//")},
 		"assets/app-1.js": {Data: []byte("//")},
 
-		"desktop/quick-log.sh": {Data: []byte("#!/bin/sh\n")},
+		"desktop/quick-log.sh":      {Data: []byte("#!/bin/sh\n")},
+		"desktop/extension/send.js": {Data: []byte("https://ADDRESS/share")},
 	}
 	inner := newServer(v, state, slog.New(slog.NewTextHandler(logs, nil)))
 	handler, err := inner.handler(app)
@@ -570,6 +573,20 @@ func TestAppFiles(t *testing.T) {
 	// A terminal has no session, and a browser shows it instead of saving it.
 	if status, _, h := f.do("GET", "/desktop/quick-log.sh", nil); status != 200 || h.Get("Content-Type") != "text/plain; charset=utf-8" || h.Get("Cache-Control") != "no-cache" {
 		t.Fatal(status, h)
+	}
+	// The extension has the address of this server.
+	answer, err := http.Get(f.url + "/desktop/extension.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer answer.Body.Close()
+	data, _ := io.ReadAll(answer.Body)
+	files, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fs.ReadFile(files, "send.js"); string(got) != f.url+"/share" {
+		t.Fatalf("the extension sends to %s", got)
 	}
 }
 

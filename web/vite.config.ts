@@ -4,17 +4,19 @@ import { join, relative } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, type Plugin } from 'vite'
 
-/** Adds the script that puts Quick Log on a key, so that every server has the one that belongs to it. It gets
- *  desktop/logbook-entry into it, as desktop/check-quick-log.sh does. */
+/** Adds what other programs run, so that every server has the one that belongs to it: the extension for Chrome, and
+ *  the script that puts Quick Log on a key. That gets desktop/logbook-entry into it, as desktop/check-quick-log.sh does. */
 function desktop(): Plugin {
   const [script, program] = ['quick-log.sh', 'logbook-entry'].map(name => readFileSync(join(import.meta.dirname, '../desktop', name), 'utf8'))
-  const parts = script.split('\n@logbook-entry@\n')
+  const parts = script.split('\n@logbook-entry@\n'), extension = join(import.meta.dirname, 'extension')
   return {
     name: 'logbook-desktop',
     apply: 'build',
     generateBundle() {
       if (parts.length !== 2 || program.includes('end of logbook-entry')) this.error('desktop/quick-log.sh has no place for logbook-entry')
       this.emitFile({ type: 'asset', fileName: 'desktop/quick-log.sh', source: parts.join('\n' + program) })
+      for (const name of readdirSync(extension)) this.emitFile({ type: 'asset', fileName: 'desktop/extension/' + name, source: readFileSync(join(extension, name)) })
+      this.emitFile({ type: 'asset', fileName: 'desktop/extension/icon.png', source: readFileSync(join(import.meta.dirname, 'public/icons/icon-192.png')) })
     },
   }
 }

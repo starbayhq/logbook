@@ -3,6 +3,8 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"cmp"
 	"compress/gzip"
 	"crypto/rand"
@@ -137,6 +139,7 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	// there yet, the app opens without it.
 	mux.HandleFunc("POST /share", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/share", http.StatusSeeOther) })
 	mux.HandleFunc("GET /api/", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusNotFound, "unknown") })
+	mux.HandleFunc("GET /desktop/extension.zip", app.extension)
 	mux.Handle("GET /", app)
 	// No other site may even try, nor another port of this host name.
 	guard := http.NewCrossOriginProtection()
@@ -783,6 +786,26 @@ func newAssets(web fs.FS) (*assets, error) {
 		return nil
 	})
 	return a, err
+}
+
+// extension packs what saves pages from Chrome. It knows the address that it came from, so nobody has to type that.
+func (a *assets) extension(w http.ResponseWriter, r *http.Request) {
+	if !plainHost.MatchString(r.Host) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	out := zip.NewWriter(w)
+	defer out.Close()
+	for name, one := range a.files {
+		if name, ok := strings.CutPrefix(name, "/desktop/extension/"); ok {
+			file, err := out.Create(name)
+			if err != nil {
+				return
+			}
+			file.Write(bytes.ReplaceAll(one.data, []byte("https://ADDRESS"), []byte(address(r))))
+		}
+	}
 }
 
 var kinds = map[string]string{

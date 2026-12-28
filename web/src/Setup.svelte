@@ -36,7 +36,7 @@
   {#each all as one (one)}
     <div class="copy">
       <code>{one}</code>
-      <button class="button" onclick={event => copy(event.currentTarget, one)}>{copied === one ? 'Copied' : 'Copy'}</button>
+      <button class="button" aria-label="{copied === one ? 'Copied' : 'Copy'}: {one}" onclick={event => copy(event.currentTarget, one)}>{copied === one ? 'Copied' : 'Copy'}</button>
     </div>
     {#if failed === one}<p class="bad" role="alert">This browser does not let Logbook copy. It is selected now, so press {label('mod+c')}.</p>{/if}
   {/each}

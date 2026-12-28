@@ -84,9 +84,8 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 // leads is noteLinks among what this agent may see, for one answer. It also counts how many have the same name.
 func (d *desk) leads() (func(from string) func(name string) string, error) {
 	if d.lead == nil {
-		notes, _, _, err := d.vault.List()
-		files, bad := d.vault.Files()
-		if err := cmp.Or(err, bad); err != nil {
+		notes, files, _, err := d.vault.All()
+		if err != nil {
 			return nil, err
 		}
 		for _, file := range files {

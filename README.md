@@ -472,7 +472,8 @@ Notes with the words in their path or first line come first. Of equal ones,
 [pinned notes](#folders) come first and logs last. If at most three notes match, an agent
 also sees the lines after each match. If no note has all the words of a longer search, it
 sees up to three that come close. A search without words shows the pinned notes, then the
-latest. As in your own search, `jose` finds José.
+latest. As in your own search, `jose` finds José. An agent also finds what is in text files
+such as CSV, up to 2 MB, and a PDF by its name.
 
 An agent can also look for a phrase in quotes, in the trash, for what changed since a day
 or a time, and for the notes that link to a note. With `- [ ]` it finds open tasks, each

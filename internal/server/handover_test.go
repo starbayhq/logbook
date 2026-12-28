@@ -505,6 +505,9 @@ func TestFilesOfALimitedAgent(t *testing.T) {
 	if got := c.do("read", m{"paths": []string{link[0]}}); strings.Contains(got, "version") || !strings.Contains(got, `=== "Projects/assets/`+link[1]+`"  (`) || !strings.HasSuffix(got, "3 lines)\n"+trips) {
 		t.Fatal(got)
 	}
+	if got := c.do("search", m{"query": "koln"}); !strings.HasPrefix(got, "1 file.\n\n\"Projects/assets/"+link[1]+"\"  (") || !strings.HasSuffix(got, ")\n2: Köln,3\n3: Kiel,2\n") {
+		t.Fatal(got)
+	}
 	if got := c.do("read", m{"paths": []string{link[1]}, "line": -2, "lines": 1}); !strings.Contains(got, "lines 2 to 2 of 3 lines)\nKöln,3\n") {
 		t.Fatal(got)
 	}
@@ -529,7 +532,16 @@ func TestFilesOfALimitedAgent(t *testing.T) {
 		t.Fatal(status, said)
 	}
 	c.file("Projects/assets/"+name[1], "pier")
-	// It can read what it added, and so can the owner.
+	// It can find and read what it added, and so can the owner.
+	if got := c.do("search", m{"query": "pier"}); !strings.HasPrefix(got, "1 file.\n\n\"Projects/assets/"+name[1]+"\"  (") || strings.Contains(got, "1: ") {
+		t.Fatal(got)
+	}
+	if got := c.do("search", m{"query": "secret"}); got != "No notes found." {
+		t.Fatal(got)
+	}
+	if got := c.do("search", m{"limit": 1}); !strings.HasPrefix(got, "1 note and 3 files. This is number 1.\n\n\"Projects/a.md\"  (") {
+		t.Fatal(got)
+	}
 	if found := c.content(nil, name[1]); len(found) != 2 {
 		t.Fatal(found)
 	}

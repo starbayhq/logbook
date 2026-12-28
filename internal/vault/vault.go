@@ -401,6 +401,16 @@ func (v *Vault) each(look func(p string, d fs.DirEntry, why string) error) error
 // All other folders can be told from the paths. The one for entries is left out,
 // because it is made again whenever it is needed.
 func (v *Vault) List() ([]Note, []Skipped, []string, error) {
+	return v.list(func(string, fs.DirEntry) {})
+}
+
+// All is List and Files in one go.
+func (v *Vault) All() (notes []Note, files []File, empty []string, err error) {
+	notes, _, empty, err = v.list(func(p string, d fs.DirEntry) { files = withFile(files, p, d) })
+	return notes, files, empty, err
+}
+
+func (v *Vault) list(other func(p string, d fs.DirEntry)) ([]Note, []Skipped, []string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	notes, skipped := make([]Note, 0, len(v.hashes)), []Skipped{}
@@ -423,6 +433,9 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 			return nil
 		}
 		if !isNote(d.Name()) {
+			if why == "" {
+				other(p, d)
+			}
 			return nil
 		}
 		if why != "" {
@@ -483,15 +496,19 @@ func (v *Vault) List() ([]Note, []Skipped, []string, error) {
 func (v *Vault) Files() ([]File, error) {
 	files := []File{}
 	err := v.each(func(p string, d fs.DirEntry, why string) error {
-		if d.IsDir() || isNote(d.Name()) || why != "" {
-			return nil
-		}
-		if info, err := d.Info(); err == nil {
-			files = append(files, File{p, info.Size(), info.ModTime().UnixMilli()})
+		if !d.IsDir() && !isNote(d.Name()) && why == "" {
+			files = withFile(files, p, d)
 		}
 		return nil
 	})
 	return files, err
+}
+
+func withFile(files []File, p string, d fs.DirEntry) []File {
+	if info, err := d.Info(); err == nil {
+		files = append(files, File{p, info.Size(), info.ModTime().UnixMilli()})
+	}
+	return files
 }
 
 // lstat looks at what is at p. It follows no symbolic links, so that everything
@@ -937,7 +954,13 @@ func (v *Vault) Read(paths []string) (notes []Content, done int, err error) {
 	return notes, done, nil
 }
 
-// Scan calls look with the text of every note, several at the same time. It
+// IsText tells whether a file that is not a note is text.
+func IsText(data []byte) bool { return utf8.Valid(data) && bytes.IndexByte(data, 0) < 0 }
+
+// Unread is the Hash of a file that Scan passes on without its text.
+const Unread = "-"
+
+// Scan calls look with the text of every note or other file, several at the same time. It
 // takes no lock, so a long search never holds up a save. The text is only good
 // during the call, because the next note is read into the same memory.
 func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
@@ -952,6 +975,10 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 		workers.Go(func() {
 			var data bytes.Buffer
 			for i := int(next.Add(1)) - 1; i < len(notes); i = int(next.Add(1)) - 1 {
+				if notes[i].Hash == Unread {
+					look(i, nil)
+					continue
+				}
 				file := openListed(dir, notes[i].Path)
 				var err error
 				if file == nil {
@@ -966,7 +993,11 @@ func (v *Vault) Scan(notes []Note, look func(i int, text []byte)) error {
 					continue // it grew since, and is no note any more
 				}
 				if err == nil {
-					look(i, data.Bytes())
+					text := data.Bytes()
+					if notes[i].Hash == "" && !IsText(text) {
+						text = nil
+					}
+					look(i, text)
 				} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrPath) {
 					problems[worker] = err
 				}

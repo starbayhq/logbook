@@ -126,7 +126,7 @@ func (d *desk) pinned(notes []vault.Note) map[string]int {
 
 var tools = []tool{
 	define("search", true,
-		`Find all words in text or path. Check decisions against other notes for conflicts. Quote phrases. Start with - [ ] for open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
+		`Find notes and other files with all words in text or path. Check decisions against other notes for conflicts. Quote phrases. Start with - [ ] for open tasks. #sea is a tag, "#sea" includes code. No query lists pins, recent notes and empty folders. For backlinks give a path in linksTo instead of query. `+careful,
 		`"query":{"type":"string"},"linksTo":{"type":"string"},"offset":{"type":"integer"},"since":{"type":"string","description":"Changed since YYYY-MM-DD or RFC 3339"},"folder":{"type":"string","description":"Use trash for deleted notes"},"limit":{"type":"integer","description":"Notes (20)"},"lines":{"type":"integer","description":"Lines per note (3)"}`,
 		[]string{}, (*desk).search),
 	define("read", true,
@@ -568,11 +568,12 @@ func (d *desk) search(in struct {
 	folder := strings.Trim(in.Folder, "/") + "/"
 	origin := d.vault.Origin(folder)
 	var notes []vault.Note
+	var files []vault.File
 	var empty []string
 	var top map[string]int
 	var err error
 	if origin == folder {
-		notes, _, empty, err = d.vault.List()
+		notes, files, empty, err = d.vault.All()
 		top = d.pinned(notes)
 	} else {
 		notes, err = d.vault.Trashed(false)
@@ -585,12 +586,32 @@ func (d *desk) search(in struct {
 		return n.Modified < since || !within(d.vault.Origin(n.Path), origin) || !d.may(n.Path)
 	})
 	empty = slices.DeleteFunc(empty, func(p string) bool { return !within(p, origin) || !d.may(p) })
-	slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) })
+	latest := func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) }
+	slices.SortStableFunc(notes, latest)
 
-	total := len(notes)
+	var others []vault.Note
+	room := int64(maxLooked)
+	for _, f := range files {
+		one, kind := vault.Note{Path: f.Path, Modified: f.Modified}, kindOf(f.Path)
+		if tasks || len(tags) > 0 || f.Modified < since || strings.HasPrefix(kind, "image/") || !within(f.Path, origin) || !d.may(f.Path) {
+			continue // a note that shows a picture has its name
+		}
+		if kind != "" || f.Size > min(room, vault.MaxNote) {
+			one.Hash = vault.Unread
+		} else {
+			room -= f.Size
+		}
+		others = append(others, one)
+	}
+	slices.SortStableFunc(others, latest)
+
+	own, total := len(notes), len(notes)+len(others)
 	if len(words) == 0 {
 		place := func(n vault.Note) int { return cmp.Or(top[n.Path], math.MaxInt) }
 		slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(place(a), place(b)) })
+	}
+	notes = append(notes, others...) // last, so that many of them leave room for the latest notes
+	if len(words) == 0 {
 		notes = notes[min(total, in.Offset):]
 		notes = notes[:min(len(notes), in.Limit)]
 	}
@@ -635,6 +656,8 @@ func (d *desk) search(in struct {
 		// Only break ties. A log about the subject still beats a note that just mentions it.
 		if top[one.Path] != 0 {
 			one.rank = 1
+		} else if i >= own {
+			one.rank = -2
 		} else if within(one.Path, logs) {
 			one.rank = -1
 		}
@@ -661,11 +684,22 @@ func (d *desk) search(in struct {
 		if best < len(words) && len(hits) > 2 { // what was said last is often the answer, and only in a log
 			slices.SortStableFunc(hits[2:], func(a, b hit) int { return cmp.Compare(b.Modified, a.Modified) })
 		}
-		total = len(hits)
+		own, total = 0, len(hits)
+		for _, one := range hits {
+			if one.rank > -2 {
+				own++
+			}
+		}
 		hits = hits[min(total, in.Offset):]
 		hits = hits[:min(len(hits), in.Limit)]
 	}
 
+	found := count(own, "note")
+	if own == 0 {
+		found = count(total, "file")
+	} else if own < total {
+		found += " and " + count(total-own, "file")
+	}
 	var out strings.Builder
 	if len(words) == 0 && len(empty) > 0 && in.Offset == 0 && in.Since == "" {
 		fmt.Fprintf(&out, "Empty folders: %s\n", inQuotes(strings.Join(empty, ", ")))
@@ -679,13 +713,13 @@ func (d *desk) search(in struct {
 	case len(hits) == 0:
 		return out.String() + "No notes found.", nil
 	case total > 1 && len(hits) == 1:
-		fmt.Fprintf(&out, "%d notes. This is number %d.\n", total, in.Offset+1)
+		fmt.Fprintf(&out, "%s. This is number %d.\n", found, in.Offset+1)
 	case in.Offset > 0:
-		fmt.Fprintf(&out, "%d notes. These are %d to %d.\n", total, in.Offset+1, in.Offset+len(hits))
+		fmt.Fprintf(&out, "%s. These are %d to %d.\n", found, in.Offset+1, in.Offset+len(hits))
 	case total > len(hits):
-		fmt.Fprintf(&out, "%d notes. These are the first %d.\n", total, len(hits))
+		fmt.Fprintf(&out, "%s. These are the first %d.\n", found, len(hits))
 	default:
-		out.WriteString(count(total, "note") + ".\n")
+		out.WriteString(found + ".\n")
 	}
 	beside := len(words) > 0 && !tasks && (total <= 3 || in.Lines > 3)
 	for i, one := range hits {
@@ -919,7 +953,7 @@ func (d *desk) look(name string) (*vault.Content, string, error) {
 		return nil, "", err
 	}
 	if what == "file" {
-		if len(data) > vault.MaxNote || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		if len(data) > vault.MaxNote || !vault.IsText(data) {
 			return nil, fmt.Sprintf("%s is not text (%s). Use download to get it.", inQuotes(p), count(len(data), "byte")), nil
 		}
 		return &vault.Content{Note: vault.Note{Path: p, Modified: info.ModTime().UnixMilli()}, Text: string(data)}, "", nil
@@ -1264,9 +1298,8 @@ func (d *desk) move(in struct{ From, To string }) (string, error) {
 	if _, err := d.charge(in.To, 0); err != nil {
 		return "", err
 	}
-	notes, _, _, err := d.vault.List()
-	files, bad := d.vault.Files()
-	if err := cmp.Or(err, bad); err != nil {
+	notes, files, _, err := d.vault.All()
+	if err != nil {
 		return "", err
 	}
 	for p := in.To; p != path.Dir(p); p = path.Dir(p) {

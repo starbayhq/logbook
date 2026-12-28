@@ -487,11 +487,14 @@ func TestADamagedStateGivesNothing(t *testing.T) {
 
 func TestFilesOfALimitedAgent(t *testing.T) {
 	f := start(t, map[string]string{"Projects/a.md": "a\n", "Private/me.pdf": "secret", "assets/plan.pdf": "secret", "Private/b.md": "b\n",
-		"Personal/me.csv": "secret", "Projects/.hidden.csv": "secret", "trash/Gone/old.csv": "secret"})
+		"Personal/me.csv": "secret", "Projects/.hidden.csv": "secret", "trash/Gone/old.csv": "secret", "Projects/port #1.csv": "Kiel\n"})
 	c := f.agent(Agent{Only: []string{"trash/Gone", "Projects", "Shared"}})
 	for _, name := range []string{"me.csv", "Personal/me.csv", ".hidden.csv", "old.csv", "none.csv"} {
 		c.refused("There is no note at "+name+".", "read", m{"paths": []string{name}})
 		c.refused("There is no file "+name+".", "download", m{"name": name})
+	}
+	if got := c.do("read", m{"paths": []string{"Projects/port #1.csv"}}); !strings.HasSuffix(got, "\nKiel\n") {
+		t.Fatal(got)
 	}
 	const trips = "port,days\nKöln,3\nKiel,2\n"
 	status, said := c.carry("PUT", c.added("Trips.csv", len(trips)), strings.NewReader(trips))

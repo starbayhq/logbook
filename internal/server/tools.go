@@ -952,6 +952,12 @@ func (d *desk) read(in struct {
 		var err error
 		var seen, part string
 		file := kindOf(p) != ""
+		if !file && !noteEnd.MatchString(p) && d.may(p) { // a whole path is clear, also with "#" in it or a note beside it
+			if f, _, err := d.vault.Open(p); err == nil {
+				f.Close()
+				file = true
+			}
+		}
 		if file {
 			note, seen, err = d.look(p)
 		} else {

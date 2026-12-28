@@ -99,6 +99,9 @@ export class App {
   /** What another site or app shared. It is only on the blank page of this window
    *  until the owner saves it or types in it. A reload keeps the text there. */
   shared = $state.raw<{ text: string; files: File[] }>()
+  /** Keys from the other app can still be on their way even if nothing arrived. */
+  #missedShare = $state(false)
+  get fromShare() { return !!this.shared || this.#missedShare }
   /** What a small screen shows. A large one has room for both. */
   show = $state<'list' | 'page'>('page')
   /** The page shows the note as it reads, not the text field. */
@@ -289,6 +292,7 @@ export class App {
         this.#fresh()
         if (shared.files && !arrived.length) this.say('The files did not arrive. Share them once more.')
         this.#share(shared.text, arrived)
+        this.#missedShare = !!(sent || came) && !this.shared
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
       } else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) {
         this.#begin(last.id)
@@ -540,6 +544,7 @@ export class App {
   #sheet: { id: string | null } = { id: null }
 
   #show(id: string | null, atPin = false) {
+    this.#missedShare = false
     if (this.open && this.reading) this.#places.set(this.open, this.depth())
     this.#sheet = { id }
     this.#atPin = atPin

@@ -386,6 +386,7 @@ test('without a connection, and a form with a file or too much text', async ({ h
   const [, name] = /\[\[(.+)\]\]/.exec(await field(whale).inputValue())!
   for (const [fill, says, name] of [['x'.repeat(600_000), 'too long'], [quotes, 'too long', 'html']]) {
     const other = await send(fill, name)
+    await other.keyboard.press('o') // meant for the other site, also when the share failed
     await expect(other.getByRole('status').filter({ hasText: says })).toBeVisible()
     await expect(field(other)).toHaveValue('')
     await expect(notice(other)).toHaveCount(0)

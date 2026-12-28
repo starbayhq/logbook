@@ -61,7 +61,7 @@
   // Ready to type as soon as there is a page. On a phone that would only open
   // the keyboard over the note, unless the owner asked for a new one.
   $effect(() => {
-    if (!editor || untrack(() => app.shared)) return
+    if (!editor || untrack(() => app.fromShare)) return
     if (seek) setTimeout(app.focusSearch)
     else if (!touch || fresh) {
       void app.reading // Back can lead from a task to what was being written
@@ -79,7 +79,7 @@
     const seeks = search && last === search, page = !touch || at !== document.body && last?.closest('article, textarea, .row[aria-current]')
     const behind = broad !== wide.current && (list ? !wide.current && !seeks && page : seeks)
     broad = wide.current
-    if (untrack(() => app.shared)) return
+    if (untrack(() => app.fromShare)) return
     if (behind) {
       app.toggleRail()
       return void tick().then(() => { if (seeks) search?.focus(); stay?.() }) // Chrome can have taken the keys out of it by now
@@ -93,7 +93,7 @@
   // comes too early begins another one, so that a key that is held, or many clicks, never get through.
   let offered = -Infinity
   let held = false // the button or the finger went down too early, however long it stays there
-  const offer = () => { if (app.shared && app.phase === 'ready') offered = performance.now() }
+  const offer = () => { if (app.fromShare && app.phase === 'ready') offered = performance.now() }
   $effect(offer)
   function early(event: Event) {
     if (event.timeStamp - offered > 1000) return
@@ -291,7 +291,7 @@
   function leaveKeys(event: MouseEvent) {
     if (touch || !(event.target as Element).closest('main > header, .scopes')) return
     event.preventDefault()
-    if (wide.current && !app.reading && !app.shared && document.activeElement?.closest('nav')) app.focusEditor() // the log that was chosen is being written
+    if (wide.current && !app.reading && !app.fromShare && document.activeElement?.closest('nav')) app.focusEditor() // the log that was chosen is being written
   }
 
   function settings(at: Section = 'General') {
@@ -590,7 +590,7 @@
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (key === 'escape' && history.state?.entry && app.scope === 'log') run(event, () => history.back())
     else if (!at.closest('textarea, input, button:not(.row)')) {
-      const writes = !app.reading && !app.shared // somebody who has clicked a log goes on in its text
+      const writes = !app.reading && !app.fromShare // somebody who has clicked a log goes on in its text
       if (event.key === '?' && !writes && inFront && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it

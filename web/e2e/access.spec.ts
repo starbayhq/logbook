@@ -615,19 +615,25 @@ test('Back on a phone, after links', async ({ harbor }) => {
 })
 
 test('Back after folding the phone shows the note where the link was followed', async ({ harbor }) => {
-  harbor.write('Harbor.md', 'Ask [[Crew]].\n')
+  harbor.write('Harbor.md', lines('the old lighthouse keeper’s winter') + '\n\nAsk [[Crew]].\n\n' + lines('the new'))
   harbor.write('Crew.md', 'They know the way.\n')
   const device = await harbor.device('fold', { ...phone, viewport: { width: 768, height: 840 } })
   const page = await device.signIn('/')
-  const link = page.locator('article a', { hasText: 'Crew' })
+  const link = page.locator('article a[data-note]')
   await page.locator('.row', { hasText: 'Harbor' }).tap()
   await link.tap()
   await expect(path(page)).toHaveText('Crew.md')
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap() // the lines wrap differently even before folding
+  await page.goBack()
+  await expect(link).toBeInViewport()
+  await page.goForward()
+  await expect(path(page)).toHaveText('Crew.md')
+  await page.getByRole('button', { name: 'Show the list' }).tap()
   await page.setViewportSize(phone.viewport)
   await expect(page.locator('aside')).toBeHidden()
   await page.goBack()
   await expect(path(page)).toHaveText('Harbor.md')
-  await expect(link).toBeVisible()
+  await expect(link).toBeInViewport()
   await page.goForward()
   await expect(page.locator('article').getByText('They know the way.')).toBeVisible()
   // The list button still leads straight to the list, and that is now where Back leads too.

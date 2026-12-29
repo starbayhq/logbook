@@ -79,6 +79,10 @@ function mayHint() {
 const idle = (run: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 }); else setTimeout(run, 50) }
 
 const narrow = () => matchMedia('(width < 40em)').matches
+function layout() {
+  const page = document.querySelector('main')
+  return page && `${page.clientWidth} ${getComputedStyle(page).fontSize}`
+}
 
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
@@ -660,7 +664,7 @@ export class App {
 
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. False: that was no key of the owner. */
   back(): boolean {
-    const { show, id, top, at, width, reading, query, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
+    const { show, id, top, at, size, reading, query, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
     if (!own) this.show = show ?? (log ? 'page' : 'list') // the list button already chose the screen
     // A phone keeps the open note behind the same list, unless a jump led away from it.
     const stays = own || narrow() && this.show === 'list' && reading === undefined && this.scope === (log ? 'log' : 'all')
@@ -679,7 +683,7 @@ export class App {
       if (note.id !== this.open) this.select(note.id, undefined, true)
       else if (this.reading && reading) this.depth(top)
       if (reading !== undefined && !this.fixed()) this.reading = reading // as it was left
-      this.top = at && width !== innerWidth ? { at } : top ?? this.top
+      this.top = at && size !== layout() ? { at } : top ?? this.top
     } else if (!stays && id === null && (this.open || this.#linked)) {
       this.#fresh()
       this.into = into
@@ -853,10 +857,10 @@ export class App {
     if (this.#stays) return addEventListener('popstate', () => this.step(id, top), { once: true }) // the list of the logs has not gone yet
     const { state } = history
     const entry = id === null
-    // A phone may fold before Back. The same number of pixels can then be several pages away.
+    // Folding a phone, hiding the list or changing the type size can move a passage by several pages before Back.
     const at = this.reading && id !== this.open && top && this.firstLine?.()
     const show = entry || narrow() ? this.show : 'page' // a link in a wide window was followed from the page
-    record('replaceState', { ...state, show, top, at, width: innerWidth, reading: this.reading, into: this.into, query: entry ? this.query : undefined })
+    record('replaceState', { ...state, show, top, at, size: at && layout(), reading: this.reading, into: this.into, query: entry ? this.query : undefined })
     record('pushState', { show: 'page', id, entry, steps: entry || this.scope === 'log' ? 0 : this.show === 'list' ? 1 : state?.steps && state.steps + 1 })
     this.show = 'page'
   }

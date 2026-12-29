@@ -88,6 +88,7 @@
     if (other && hidden) away = true
     if (field.value === next && !other) { value = next; return }
     if (other && shown) places.set(shown, here(value))
+    if (other) endComposition()
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
     const place = other ? places.get(nextId!) : here(old)
@@ -223,6 +224,7 @@
     const next = value === gone ? come : merged(gone, come, value)
     if (next === null) return onstuck(true)
     to.push(from.pop()!)
+    endComposition()
     kind = ''
     const caret = field.selectionEnd
     set(next)
@@ -545,11 +547,19 @@
   // the field itself, with the marks the keyboard puts on them. An Android
   // keyboard composes every word, and those stay in color. It does not say
   // when the last one is done.
-  function composing({ type, data }: CompositionEvent) {
-    const on = type === 'compositionupdate'
-    native = on && /[^\u0000-\u024f]/.test(data)
-    if (!on) since = performance.now()
-    oncompose(!on ? 0 : native ? 30_000 : 3000)
+  let composing = false
+  function compose({ data }: CompositionEvent) {
+    composing = true
+    native = /[^\u0000-\u024f]/.test(data)
+    oncompose(native ? 30_000 : 3000)
+  }
+
+  // Chrome can drop the word on Undo or New note without firing compositionend.
+  function endComposition() {
+    if (!composing) return
+    composing = native = false
+    since = performance.now()
+    oncompose(0)
   }
 
   /** Where a part of the painted copy begins in the text. */
@@ -610,7 +620,7 @@
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
       {...names.length ? { role: 'combobox', 'aria-expanded': true, 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
-      oncompositionstart={() => { if (field.selectionStart !== field.selectionEnd) kind = '' }} oncompositionupdate={composing} oncompositionend={composing}></textarea>
+      oncompositionstart={() => { if (field.selectionStart !== field.selectionEnd) kind = '' }} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->

@@ -611,6 +611,32 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
+test('a phone: task boxes still work when Undo or New note interrupts a composition', async ({ harbor }) => {
+  test.skip(safari, 'only Chrome can compose for a test')
+  harbor.write('Logs/Trip.md', '- [ ] Visit \n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  const devtools = await device.context.newCDPSession(page)
+  const compose = () => devtools.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 })
+  const box = page.locator('.md-box'), tools = page.getByRole('toolbar')
+  await field(page).tap()
+  await compose()
+  await expect(field(page)).toHaveValue('- [ ] Visit にほ')
+  await tools.getByRole('button', { name: 'Undo' }).tap()
+  await expect(field(page)).toHaveValue('- [ ] Visit ')
+  await expect(box).toBeVisible()
+
+  await compose()
+  await tools.getByRole('button', { name: 'New note' }).tap()
+  await expect(field(page)).toHaveValue('')
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await page.locator('.row', { hasText: 'Visit' }).tap()
+  await expect(box).toBeVisible()
+  await box.tap()
+  await expect(field(page)).toHaveValue('- [x] Visit にほ')
+  expect(device.problems).toEqual([])
+})
+
 test('copy a quote with a link while reading or writing', async ({ harbor }) => {
   harbor.write('Plan.md', '# Plan\n\nAll gates.\n\n![[Watch#South#Check]]\n\n## Plan\n\nBy dusk.\n')
   harbor.write('Watch.md', '# North\n## Check\nClose\n# South\n## Check\nOpen **both** gates.\nWait here.\n## Check\nAsk Sam.\n')

@@ -10,7 +10,7 @@ export default defineConfig({
   // Only what fails takes this long. A busy machine of GitHub can need more than the 5 seconds that are usual.
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  reporter: 'line',
+  reporter: process.env.GITHUB_ACTIONS ? [['line'], ['github']] : 'line',
   // WebKit on Linux now and then fails to keep a file. The report then calls the test flaky.
   retries: process.env.BROWSER === 'webkit' ? 1 : 0,
 })

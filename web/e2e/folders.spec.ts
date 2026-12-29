@@ -31,8 +31,9 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   const { laptop, page } = await harbor.signedIn('/note/Projects/Harbor.md')
   const other = await laptop.window('/note/Projects/Harbor.md')
   await more(other, 'Harbor').click()
-  let moves = 0
-  page.on('request', request => { if (/api\/(move|save)/.test(request.url())) moves++ })
+  const changes: string[] = []
+  // Either window can save the rewritten links.
+  harbor.before = path => { if (path === '/api/move' || path === '/api/save') changes.push(path) }
   await actions(page, 'Projects', 'Rename or move')
   await expect(name(page)).toHaveValue('Projects')
   await expect(name(page)).toBeFocused()
@@ -46,7 +47,7 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   expect(page.url()).toContain('/note/Work/Harbor.md')
   await expect.poll(() => harbor.read('Garden/Beans.md')).toBe('Ask [[Harbor]] or [them](../Work/Harbor.md)\n\n![](../Work/pier.png)\n')
   expect(harbor.files()).toEqual(['Garden/Beans.md', 'Garden/Peas.md', 'People/Crew.md', 'Work/Harbor.md', 'Work/Old/Plan.md', 'Work/pier.png'])
-  if (!safari) expect(moves).toBe(2)
+  expect(changes).toEqual(['/api/move', '/api/save'])
 
   // The other window opened the menu before the move.
   await expect(row(other, 'Work')).toBeVisible()

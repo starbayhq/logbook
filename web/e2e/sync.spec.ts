@@ -1132,6 +1132,40 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   expect(laptop.problems).toEqual([])
 })
 
+test('Keep both leaves the next words where they were written', async ({ harbor }) => {
+  harbor.write(ENTRY, 'first\n')
+  const { page } = await harbor.signedIn()
+  harbor.cut()
+  await field(page).fill('mine')
+  await expect(status(page)).toHaveText('Saved on device')
+  harbor.write(ENTRY, 'theirs\n')
+  harbor.wire = 'fine'
+  await wake(page)
+  const both = review(page).getByRole('button', { name: 'Keep both' })
+  // In the same turn, before the device can read the versions to keep.
+  await both.evaluate((button: HTMLButtonElement) => {
+    button.click()
+    const note = document.querySelector('textarea')!
+    note.value += ' again'
+    note.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
+  await expect(field(page)).toHaveValue('mine again')
+  await expect(status(page)).toHaveText('Needs review')
+  await both.evaluate((button: HTMLButtonElement) => {
+    button.click()
+    document.querySelector<HTMLButtonElement>('button[aria-label="New note"]')!.click()
+  })
+  const copy = ENTRY.replace('.md', '-2.md')
+  await expect.poll(() => harbor.files()).toContain(copy)
+  expect(harbor.read(copy)).toBe('mine again\n')
+  expect(harbor.read(ENTRY)).toBe('theirs\n')
+  await expect(field(page)).toHaveValue('')
+  await page.keyboard.type('new words')
+  await expect(field(page)).toHaveValue('new words')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(copy)).toBe('mine again\n')
+})
+
 test('another program takes a note out of the trash before this device looks', async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')

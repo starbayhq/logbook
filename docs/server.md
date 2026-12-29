@@ -179,7 +179,13 @@ curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
 logbook version                        # says which one it is, as Settings > General does
 ```
 
-What you write during the restart waits on your device. To go back:
+What you write during the restart waits on your device. On each device, open
+the list of notes and press **Update** when it appears. Other windows of the
+same browser may then offer **Reload**. If you see **Not saved**, keep the
+window open and save a copy with **Download**. Free some space, then press
+**Try again** before updating.
+
+To go back, restore the old program and restart Logbook.
 
 ```sh
 sudo mv /usr/local/bin/logbook.before /usr/local/bin/logbook

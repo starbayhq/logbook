@@ -352,10 +352,17 @@ have moved it. When you reconnect, Logbook checks whether the drafts you started
 in the old folder can follow it. If a name is taken at that point, the drafts
 stay together in the old folder.
 
-A folder goes to the trash in the same way: in one step, with everything in it,
-and Logbook says how many notes and files that were. **Trash** takes back the whole
-folder or one note of it. If its name is taken by then, it comes back as `Name-2`.
-`Logs` and `assets` do not go to the trash. An empty folder is just removed.
+If another window moves a folder while its menu or **Rename or move** is open,
+Logbook may ask you to choose the folder again. Check what is in it first. Another
+folder can have the old name by then.
+
+**Move to trash** takes the whole folder in one step. Logbook says how many notes
+and files went along. An empty folder is just removed. If a new note arrives
+while you do this, Logbook can stop the move and ask you to look again.
+
+In **Trash** you can take back the whole folder or one note from it. If its name
+is taken by then, the folder comes back as `Name-2`. `Logs` and `assets` do not go
+to the trash.
 
 ## Where things are kept
 
@@ -395,7 +402,7 @@ folder or one note of it. If its name is taken by then, it comes back as `Name-2
   comes first, then the newest ones, and the rest while you read and write.
   **Settings > General** says when a device is ready offline. If it has no room for
   the last words, **Not saved** is above the note. Keep the window open then, and save
-  a copy with **Download**.
+  a copy with **Download**. Free some space and press **Try again**.
 
 If there is room, each device keeps about the newest 500 MB of pictures and PDFs it
 has shown or added. In a full window, Logbook also tries to bring along up to 100 MB

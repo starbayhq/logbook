@@ -182,6 +182,13 @@ test('a pin to a heading goes to the first place named for that note', async ({ 
   const small = await (await harbor.device('phone', phone)).signIn('/')
   await small.locator('.pin .row').first().tap()
   await expect(stop(small)).toBeInViewport()
+
+  // Open a pin just after editing it, before the list catches up.
+  await row(page, 'Pinned').click()
+  await page.keyboard.press('Control+e')
+  await field(page).fill('[[Work/Coast#Stop 1]]')
+  await pin.click()
+  await expect(page.getByRole('heading', { name: 'Stop 1' })).toBeInViewport()
 })
 
 test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {

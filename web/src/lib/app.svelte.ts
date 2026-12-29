@@ -641,8 +641,9 @@ export class App {
     }
     remember('open', id ?? '') // a reload can come before the database has written which note is open
     this.#mark()
-    this.#unseen = this.scope === 'all' && !atPin
-    if (this.rows) this.#refresh()
+    const page = this.page, listed = !this.#listTimer && page && this.rows?.some(row => row.note === page && !!row.pin === atPin)
+    this.#unseen = this.scope === 'all' && !atPin && !listed
+    if (this.rows && !listed) this.#refresh()
   }
 
   /** The owner goes on in their own text, which is another note now. */

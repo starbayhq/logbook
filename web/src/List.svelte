@@ -81,6 +81,19 @@
     if (!row) return
     row.scrollIntoView({ block: 'nearest' })
     if (document.activeElement?.matches('.row')) row.focus({ preventScroll: true })
+
+    // Keep it in sight when the keyboard or larger text leaves less
+    // room. Scrolling away counts, hiding the list to read does not.
+    let here = true
+    const seen = new IntersectionObserver(([one]) => {
+      if (box?.checkVisibility()) here = one.isIntersecting
+    }, { root: box })
+    const resize = new ResizeObserver(() => {
+      if (here) row.scrollIntoView({ block: 'nearest' })
+    })
+    seen.observe(row)
+    resize.observe(box)
+    return () => { resize.disconnect(); seen.disconnect() }
   })
 </script>
 

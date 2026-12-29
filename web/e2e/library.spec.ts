@@ -910,7 +910,10 @@ test('Back on a phone keeps the place and names in a long list of results', asyn
     const { nodes } = await chrome.send('Accessibility.getFullAXTree')
     expect(nodes.filter(node => node.role?.value === 'button' && node.name?.value.includes('Voyage'))).toHaveLength(2 * 96)
   }
+  await page.setViewportSize({ width: 393, height: 450 })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
   const height = await list.evaluate(node => { document.documentElement.style.fontSize = '24px'; return node.scrollHeight })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
   await rows.first().focus()
   await expect(rows.first()).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('ArrowDown')

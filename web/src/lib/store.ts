@@ -50,7 +50,6 @@ export interface Server {
   turn?: string
   /** A move that was asked for. It stays here until the next list, or until the server says no. */
   moving?: Move
-  pulled?: number
 }
 
 /** A list as the server had it, and the name that it has there. The notes are one text. That is read at once,

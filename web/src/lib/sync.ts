@@ -639,7 +639,6 @@ export class Sync {
     const listed = await this.#list(everything ? undefined : server.etag, stop)
     if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take
     if (!listed) {
-      server.pulled = Date.now()
       this.partly = false // another window may have done the rest
       if (server.moving || server.turn !== nextSave) await store.setServer({ ...server, turn: nextSave, moving: undefined }, stop)
       return
@@ -733,7 +732,7 @@ export class Sync {
       return this.#take(true, stop)
     }
     this.partly = different
-    const taken = { ...next, etag: different ? undefined : listed.etag, pulled: Date.now() }
+    const taken = { ...next, etag: different ? undefined : listed.etag }
     if (move && assets) await store.takeList(taken, move, assets, stop)
     else await store.setServer(taken, stop)
     if (listed.name && this.#behind > BEHIND) { // not before this, because the notes need the room more

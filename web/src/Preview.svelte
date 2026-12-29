@@ -20,9 +20,10 @@
   export function sheet() { return ready?.id === app.open ? page : undefined }
   /** Where the search or Open tasks took us, until the reader chooses another place. */
   let aim: Range | HTMLElement | undefined
-  export function match(hit?: Hit) {
+  let following = false
+  export function match(hit?: Hit, refresh = false) {
     aim = hit?.range
-    reveal(page, aim)
+    if (!refresh || following) reveal(page, aim)
   }
   /** The note alone, without the list or what other notes say about it. */
   export function selectAll() {
@@ -93,6 +94,8 @@
       heading = lib.heading
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       const had = other ? page : document.activeElement as HTMLElement // the keys
+      // When an embed changes, follow a match still in sight, not one the reader has left.
+      following = aim instanceof Range && !!visible(aim)
       shown = now
       aim = undefined
       const before = waiting
@@ -302,11 +305,16 @@
     return y ? { ...found, y } : null
   }
 
+  function visible(target: Range | HTMLElement) {
+    const box = page.getBoundingClientRect(), line = Array.from(target.getClientRects()).at(-1)
+    if (line && line.top >= box.top && line.bottom <= box.bottom && line.right > box.left && line.left < box.right) return line
+  }
+
   /** Where the owner reads on. Null: nobody has moved since the editor had it. */
   export function sight(): [number, number] | null {
     if (aim && getSelection()?.isCollapsed && shown.id === note.id && shown.text === text) {
-      const box = page.getBoundingClientRect(), line = Array.from(aim.getClientRects()).at(-1)
-      if (line && line.top >= box.top && line.bottom <= box.bottom && line.right > box.left && line.left < box.right) {
+      const line = visible(aim)
+      if (line) {
         const at = aim instanceof Range ? app.result && place(aim.endContainer, aim.endOffset)
           : (text + '\n').indexOf('\n', Number(aim.dataset.at))
         if (at) return [at, line.top + line.height / 2]

@@ -133,7 +133,8 @@
   $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
 
   let matches = $state.raw<Hit[]>([])
-  let current = $state(0)
+  // A new result has yet to show its first match. An updated embed only replaces the ranges.
+  let current = $derived.by(() => { void app.result; return -1 })
   const count = $derived(Math.min(matches.length, LIMIT))
 
   // A save can replace the note while the preview is on its way, or after the reader has gone on to another match.
@@ -166,10 +167,12 @@
   })
 
   function step(by: number) {
-    current = by ? (current + by + count) % count : 0
+    const refresh = !by && current >= 0
+    current = current >= 0 && count ? (current + by + count) % count : 0
     const hit = matches[current]
     if (CSS.highlights && hit) CSS.highlights.set('current', new Highlight(hit.range))
-    ;(app.reading ? reader : editor)?.match(hit)
+    if (app.reading) reader?.match(hit, refresh)
+    else editor?.match(hit)
   }
 
   // One list for the menu and the keys. The letter works while the menu is open, and the keys at any

@@ -49,7 +49,7 @@ export function hits(root: HTMLElement, note: Note, match: Pattern | undefined, 
     at += one.length
     mark.lastIndex = 0
     let found = mark.exec(data)
-    if (!found || parent.closest(writing ? '.md-url' : '.embed, .from')) continue
+    if (!found || parent.closest(writing ? '.md-url' : '.embed, .from, .missing')) continue
     const alias = writing && parent.classList.contains('md-link') && parent.previousSibling?.textContent?.endsWith('[[') ? one.data.indexOf('|') : -1
     do {
       if (start + found.index >= from && start + found.index < to || found.index < alias) continue

@@ -137,7 +137,7 @@ test('a match at either end of a long line of code', async ({ harbor }) => {
 })
 
 test('Edit starts after the current match until the reader moves on', async ({ harbor }) => {
-  const text = '# Coast\n\n[Map](https://launch.example) for the launch.\n\n' + gap + 'Move the **launch** to Friday.\n\n' + gap
+  const text = '# Coast\n\n![[Launch]]\n\n[Map](https://launch.example) for the launch.\n\n' + gap + 'Move the **launch** to Friday.\n\n' + gap
   harbor.write('Coast.md', text)
   const { page } = await harbor.signedIn('/')
   const search = page.getByRole('searchbox')
@@ -145,6 +145,10 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   await search.press('Enter')
   await expect(count(page)).toHaveText('1 of 2')
   await page.keyboard.press('F3')
+  await nearTop(page, 'launch')
+  harbor.write('Launch.md', 'High tide.\n')
+  await expect(page.locator('.embed')).toContainText('High tide.')
+  await expect(count(page)).toHaveText('2 of 2')
   await nearTop(page, 'launch')
   const middle = (selector: string) => page.locator(selector).evaluate(one => {
     const box = one.getBoundingClientRect()
@@ -165,7 +169,10 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   await page.locator('article strong').evaluate(one => one.scrollIntoView({ block: 'center' }))
   save.go() // saving the same words neither ends the search nor goes back to the first match
   await expect(status(page)).toHaveText('Synced')
+  harbor.write('Launch.md', 'Low tide.\n')
+  await expect(page.locator('.embed')).toContainText('Low tide.')
   await expect(count(page)).toHaveText('1 of 2')
+  await expect(page.locator('article strong')).toBeInViewport()
   await page.keyboard.press('Control+e')
   await expect(field(page)).toBeFocused()
   expect(await caret(page)).toBeGreaterThan(text.indexOf(gap))

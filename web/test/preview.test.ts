@@ -21,14 +21,14 @@ const show = (text: string, frames = true) => render(text, 'Plans/Harbor.md', { 
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 
 test('pictures', () => {
-  const picture = (name: string, alt: string, width = '') =>
-    `<p><a href="/file/${name}?Plans/Harbor.md" target="_blank" rel="noopener"><img src="/file/${name}?Plans/Harbor.md" data-name="${name}" alt="${alt}"${width} loading="lazy"></a></p>`
+  const picture = (name: string, alt: string, width = '', href = '', label = href ? alt : '') =>
+    `<p><a href="/file/${name}?Plans/Harbor.md" target="_blank" rel="noopener"><img src="/file/${name}?Plans/Harbor.md" data-name="${name}"${href ? ` data-link="${href}"` : ''} data-label="${label}" alt="${alt}"${width} loading="lazy"></a></p>`
   let revision = 0
   const image = render('![[photo.png]]', 'Plans/Harbor.md', { ...around, frames: true, address: () => '/file?name=photo.png&revision=' + ++revision })
   assert.deepEqual(image.match(/&amp;revision=\d+/g), ['&amp;revision=1', '&amp;revision=1'])
   assert.equal(show('![[photo.png]]'), picture('photo.png', 'photo.png'))
-  assert.equal(show('![[img/Photo.JPG|300]]'), picture('img/Photo.JPG', 'Photo.JPG', ' width="300"'))
-  assert.equal(show('![[photo.png|The pier|300x200]]'), picture('photo.png', 'The pier', ' width="300"'))
+  assert.equal(show('![[img/Photo.JPG|300]]'), picture('img/Photo.JPG', 'Photo.JPG', ' width="300"', '', '300'))
+  assert.equal(show('![[photo.png|The pier|300x200]]'), picture('photo.png', 'The pier', ' width="300"', '', 'The pier|300x200'))
   // A line of its own is enough. In a sentence, in a list and in code it is what it was.
   assert.equal(show('[[photo.png]]'), picture('photo.png', 'photo.png'))
   assert.equal(show('one\n[[photo.png|300]] \ntwo').match(/<img [^>]*width="300"/g)!.length, 1)
@@ -36,9 +36,9 @@ test('pictures', () => {
   for (const text of ['see [[photo.png]]', '[[photo.png]] is it', '- [[photo.png]]', '```\n[[photo.png]]\n```', '`a\n[[photo.png]]\n`', '[[Crew]]', '[[photo.zip]]']) {
     assert.doesNotMatch(show(text), /<img|!/, text)
   }
-  assert.equal(show('![a "b"](../img/a%20b.png)'), picture('../img/a b.png', 'a &quot;b&quot;'))
-  assert.equal(show('![2024](photo.png)'), picture('photo.png', '2024'))
-  assert.equal(show('![100%](100%.png)'), picture('100%.png', '100%'))
+  assert.equal(show('![a "b"](../img/a%20b.png)'), picture('../img/a b.png', 'a &quot;b&quot;', '', '../img/a%20b.png'))
+  assert.equal(show('![2024](photo.png)'), picture('photo.png', '2024', '', 'photo.png'))
+  assert.equal(show('![100%](100%.png)'), picture('100%.png', '100%', '', '100%.png'))
   assert.match(show('[![x](a.png)](https://x.example)'), /^<p><a href="https:\/\/x\.example"[^>]*><img [^>]*><\/a><\/p>$/)
   // An address can break after a slash, and its words cannot.
   assert.match(show('https://x.example/a/b and [c/d](https://x.example/a/b)'), />https:\/\/x\.example\/<wbr>a\/<wbr>b<\/a> and <a href="https:\/\/x\.example\/a\/b"[^>]*>c\/d<\/a>/)
@@ -47,20 +47,22 @@ test('pictures', () => {
 })
 
 test('other files', () => {
-  const link = '<a href="/file/plan.pdf?Plans/Harbor.md#page=3" target="_blank" rel="noopener">'
-  assert.equal(show('![[plan.pdf#page=3]]'), `<p><span class="pdf">${link}plan.pdf</a><iframe title="plan.pdf" loading="lazy"></iframe></span></p>`)
-  assert.equal(show('![[plan.pdf#page=3]]', false), `<p><span class="pdf">${link}plan.pdf</a></span></p>`)
-  assert.equal(show('See [[plan.pdf#page=3|The plan]]'), `<p>See ${link}The plan</a></p>`)
-  assert.equal(show('[The **plan**](plan.pdf#page=3)'), `<p>${link}The <strong>plan</strong></a></p>`)
+  const link = '<a href="/file/plan.pdf?Plans/Harbor.md#page=3" target="_blank" rel="noopener"'
+  assert.equal(show('![[plan.pdf#page=3]]'), `<p><span class="pdf">${link} data-name="plan.pdf#page=3" data-label="">plan.pdf</a><iframe title="plan.pdf" loading="lazy"></iframe></span></p>`)
+  assert.equal(show('![[plan.pdf#page=3]]', false), `<p><span class="pdf">${link} data-name="plan.pdf#page=3" data-label="">plan.pdf</a></span></p>`)
+  assert.equal(show('See [[plan.pdf#page=3|The plan]]'), `<p>See ${link} data-name="plan.pdf#page=3">The plan</a></p>`)
+  assert.equal(show('[The **plan**](plan.pdf#page=3)'), `<p>${link} data-link="plan.pdf#page=3">The <strong>plan</strong></a></p>`)
   for (const text of ['![[horn.mp3]]', '[[horn.mp3]]', '[horn.mp3](horn.mp3)']) {
-    assert.equal(show(text), '<p><a href="/file/horn.mp3?Plans/Harbor.md" download="horn.mp3">horn.mp3</a></p>')
+    const original = text.includes('](') ? ' data-link="horn.mp3"' : ' data-name="horn.mp3"' + (text.startsWith('!') ? ' data-label=""' : '')
+    assert.equal(show(text), `<p><a href="/file/horn.mp3?Plans/Harbor.md" download="horn.mp3"${original}>horn.mp3</a></p>`)
   }
   assert.match(show('[[v1.2.beta]] [[2026.12.23]] [[v1.2]]'), /^<p>(?:<a href="\/" data-note="[^"]*">[^<]*<\/a> ?){3}<\/p>$/)
 })
 
 test('a .markdown file is a note, and no other file', () => {
   for (const [text, target] of [['[a](Pier.markdown)', 'Pier.markdown'], ['[a](../Pier.markdown#Top)', '../Pier.markdown#Top'], ['[[Pier.markdown|a]]', 'Pier.markdown'], ['[a](Pier.md)', 'Pier.md']]) {
-    assert.equal(show(text), `<p><a href="/" data-note="${target}">a</a></p>`)
+    const original = text.includes('](') ? ` data-link="${target}"` : ''
+    assert.equal(show(text), `<p><a href="/" data-note="${target}"${original}>a</a></p>`)
   }
 })
 
@@ -190,7 +192,7 @@ test('a note cannot bring its own HTML', () => {
     const html = show(text)
     for (const [tag] of html.matchAll(/<[^>]*>/g)) {
       const bare = tag.replace(/"[^"]*"/g, '""')
-      assert.match(bare, /^<\/?(?:p|a|img|span|iframe|mark|sup|ol|li|div|blockquote|details|summary)(?: (?:href|src|target|rel|class|id|title|alt|loading|width|open|download|data-note|data-name|aria-label)(?:="")?)*>$/, text)
+      assert.match(bare, /^<\/?(?:p|a|img|span|iframe|mark|sup|ol|li|div|blockquote|details|summary)(?: (?:href|src|target|rel|class|id|title|alt|loading|width|open|download|data-note|data-name|data-link|data-label|aria-label)(?:="")?)*>$/, text)
     }
   }
 })

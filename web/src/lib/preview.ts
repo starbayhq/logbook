@@ -139,34 +139,39 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   const footnotes = new Map<string, string>()
   const used = new Map<string, number>()
 
-  const note = (target: string, inner: string) => `<a href="/" data-note="${esc(target)}">${inner}</a>`
+  // A copy needs the Markdown address, before decoding %23 or looking up a file on this server.
+  const original = (href?: string, label?: string) =>
+    (href ? ` data-link="${esc(href)}"` : '') + (label === undefined ? '' : ` data-label="${esc(label)}"`)
+  const note = (target: string, inner: string, href?: string) => `<a href="/" data-note="${esc(target)}"${original(href)}>${inner}</a>`
   const isFile = (name: string) => PICTURE.test(name) || PDF.test(name) || ENDING.test(name) && !around.find(name, path)
 
-  const tab = (to: string, inner: string) => `<a href="${to}" target="_blank" rel="noopener">${inner}</a>`
-  function file(name: string, part: string | undefined, inner: string): string {
-    const to = esc(around.address(name, path) + (part ? '#' + part : ''))
-    if (PICTURE.test(name) || PDF.test(name)) return tab(to, inner)
-    return `<a href="${to}" download="${esc(name.slice(name.lastIndexOf('/') + 1))}">${inner}</a>`
+  const tab = (to: string, inner: string, copy = '') => `<a href="${to}" target="_blank" rel="noopener"${copy}>${inner}</a>`
+  function file(name: string, part: string | undefined, inner: string, href?: string, label?: string): string {
+    const suffix = part ? '#' + part : ''
+    const to = esc(around.address(name, path) + suffix)
+    const copy = (href ? '' : ` data-name="${esc(name + suffix)}"`) + original(href, label)
+    if (PICTURE.test(name) || PDF.test(name)) return tab(to, inner, copy)
+    return `<a href="${to}" download="${esc(name.slice(name.lastIndexOf('/') + 1))}"${copy}>${inner}</a>`
   }
 
   /** A file in the page itself, if it is one that can be shown. The label can end in a width. */
-  function shown(name: string, part: string | undefined, label: string): string {
-    const [, words, width] = /^(.*?)(?:\|\s*(\d{1,4})(?:x\d+)?\s*)?$/.exec(label)!
+  function shown(name: string, part: string | undefined, label: string, href?: string): string {
+    const [, words, width] = /^(.*?)(?:\|\s*(\d{1,4})(?:x\d+)?\s*)?$/.exec(href ? label : '|' + label)!
     const title = esc(words.replace(/^\|/, '').trim() || name.slice(name.lastIndexOf('/') + 1))
     if (PICTURE.test(name)) {
       const to = esc(around.address(name, path))
-      const picture = `<img src="${to}" data-name="${esc(name)}" alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`
+      const picture = `<img src="${to}" data-name="${esc(name)}"${original(href, label)} alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`
       return inLink ? picture : tab(to, picture)
     }
     if (inLink) return title
-    const link = file(name, part, title)
+    const link = file(name, part, title, href, label)
     return PDF.test(name) ? `<span class="pdf">${link}${around.frames ? `<iframe title="${title}" loading="lazy"></iframe>` : ''}</span>` : link
   }
 
   function wiki(embed: string, target: string, label?: string): string {
     target = target.trim()
     const [name, part] = target.split('#')
-    if (isFile(name)) return embed ? shown(name, part, '|' + (label ?? '')) : file(name, part, esc(label ?? target))
+    if (isFile(name)) return embed ? shown(name, part, label ?? '') : file(name, part, esc(label ?? target))
     const inner = esc(label?.trim() ?? target.replace(/^#/, '').replaceAll('#', ' > '))
     return embed && !around.find(target, path) ? `<span class="missing">${inner}</span>` : note(target, inner)
   }
@@ -220,15 +225,15 @@ function read(text: string, path: string, around: Around, number = 0, section = 
         inLink = false
         if ((added += href.length) > MOST) return inner
         if (WEB.test(href)) return web(href, inner)
-        if (/^(?:[^:]+\.(?:md|markdown))?(?:#[^]+)?$/i.test(href)) return note(decoded(href), inner)
+        if (/^(?:[^:]+\.(?:md|markdown))?(?:#[^]+)?$/i.test(href)) return note(decoded(href), inner, href)
         const found = local(href)
-        return found ? file(found[0], found[1], inner) : inner
+        return found ? file(found[0], found[1], inner, href) : inner
       },
       // A picture on another website is a link, because Logbook asks no other server for anything.
       image({ href, text }) {
         if ((added += href.length) > MOST) return esc(text)
         const found = local(href)
-        if (found) return shown(found[0], found[1], text)
+        if (found) return shown(found[0], found[1], text, href)
         const name = `[${esc(text || href)}]`
         return WEB.test(href) && !inLink ? web(href, name) : name
       },

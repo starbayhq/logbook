@@ -669,12 +669,12 @@
   function paste(event: ClipboardEvent) {
     const from = event.clipboardData, text = from?.getData('text/plain').trim(), files = [...from?.files ?? []]
     if (text ? !linked(text) : !files.length) {
-      const [, s, e] = at(), insert = text && !inCode(s) && (from!.getData('text/markdown') || markdown(new DOMParser().parseFromString(from!.getData('text/html'), 'text/html').body))
+      const [, s, e] = at(), insert = !inCode(s) && (from?.getData('text/markdown') || text && markdown(new DOMParser().parseFromString(from!.getData('text/html'), 'text/html').body))
       if (!insert) return
       apply({ from: s, to: e, insert, select: [s + insert.length, s + insert.length] })
     }
     event.preventDefault()
-    if (!text) onfiles(files)
+    if (!text && files.length) onfiles(files)
   }
 
   // Letters that are being composed in Chinese, Japanese or Korean are shown by

@@ -57,6 +57,15 @@ test('a picture is pasted', async ({ harbor }) => {
   expect(assets(harbor)).toEqual([`assets/${/\[\[(.*)\]\]/.exec(link)![1]}`])
   expect(bytes(harbor, assets(harbor)[0]).subarray(1, 4).toString()).toBe('PNG')
   expect(harbor.read(harbor.files().find(file => file.endsWith('.md'))!)).toBe(link + 'Nice\n')
+
+  // Just the picture has no plain text. Another note can still use the same file.
+  await page.keyboard.press('Control+e')
+  await page.locator('article img').evaluate(image => getSelection()!.selectAllChildren(image.parentElement!))
+  await page.keyboard.press('Control+c')
+  await newNote(page)
+  await page.keyboard.press('Control+v')
+  await expect(field(page)).toHaveValue('!' + link.split('\n')[1])
+  expect(assets(harbor)).toHaveLength(1)
 })
 
 test('adding a file keeps its place while the next line is written', async ({ harbor }) => {
@@ -161,6 +170,7 @@ test('what is copied from a website keeps its form', async ({ harbor }) => {
   }, html)
   const code = `<div style="white-space: pre"><div><span style="color: #569cd6">const</span><span> a = 1</span></div></div>`
   for (const [html, markdown] of [
+    ['<a href="https://a.example/" data-note="Crew" data-link="Map.md">Bay</a>', '[Bay](https://a.example/)'],
     ['<p>Watch <a href="https://a.example/watch?v=abc_">the ferry</a>.</p>', 'Watch [the ferry](https://a.example/watch?v=abc_).'],
     [`<meta charset='utf-8'><h2 style="font-weight:600">The <em>old</em> pier</h2>
       <p>It has <strong>three lamps</strong>, see <a href="https://a.example/x_(y)">the plan</a>.<sup><a href="https://a.example/#n1">[1]</a></sup><br>Second line</p>
@@ -210,10 +220,12 @@ test('what is copied from a website keeps its form', async ({ harbor }) => {
 
 test('what is copied from the page of a note is the same in another one', async ({ harbor }) => {
   const text = '# The old pier\n\nIt has **three lamps** and *one* bell, see [the plan](https://a.example/plan) and [[Crew]], or [[Crew|them]]. #sea\nSecond ~~line~~ with `code`\n\n- Paint\n  - red\n- [ ] Order the lenses\n- [ ] Wire\n\n'
+    + '[go](../Trip%232/Plan.md#Pier) [here](#Day%20one) [crew](./Crew.md) ![Map|300](assets/Pier%232.gif) ![[assets/Pier.gif|200]] [[assets/Pier.pdf#page=3|Third]]\n\n'
     + '3. Third\n4. Fourth\n\n> Red to port\n>\n> on the way in\n\n```sh\nlamp --pier 3\n  --test\n```\n\n| Lamp | Color |\n| --- | --- |\n| 1 | red |\n\n![[assets/Pier.gif]]\n\n---\n\nThe ==end=='
   harbor.write('Pier.md', text)
   harbor.write('Crew.md', 'Ada')
   harbor.write('assets/Pier.gif', Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'))
+  harbor.write('assets/Pier#2.gif', bytes(harbor, 'assets/Pier.gif'))
   const { page } = await harbor.signedIn('/note/Pier.md')
   await page.getByRole('checkbox', { name: 'Wire' }).check()
   await page.keyboard.press('Control+a')

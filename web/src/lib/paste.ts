@@ -95,6 +95,10 @@ function list(node: Element, ordered: boolean): string {
 function linked(words: string, node: Element): string {
   const to = node.getAttribute('href') ?? ''
   if (!/^(?:https?|mailto):/i.test(to) || words.startsWith('![') || to.replace(/\/$/, '') === words.replace(/\/$/, '')) return words
+  return link(words, to)
+}
+
+function link(words: string, to: string): string {
   const name = words.replace(/\s+/g, ' ').replace(/`[^`]*`|[\\[\]<`]/g, one => one[1] ? one : '\\' + one) // code stays as it is
   return `[${name}](${address(to)})`
 }
@@ -112,13 +116,20 @@ function words(node: Node): string {
   if (name === 'br') return '\n'
   if (node.matches(LINES)) return `\v${text}\v`
   if (node instanceof HTMLInputElement) return node.type !== 'checkbox' ? '' : node.checked ? '[x] ' : '[ ] '
-  if (node instanceof HTMLImageElement) return node.dataset.name ? `![[${node.dataset.name}]]` : /^https?:/.test(node.dataset.picture ?? '') ? `![${node.alt.replace(/[[\]\s]+/g, ' ').trim() || 'Picture'}](${address(node.dataset.picture)})` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
+  // Only a selection from our own page has local links. Pasted HTML is parsed in a separate document.
+  const { note, tag, link: to, name: file, label } = node.ownerDocument === document ? node.dataset : {}
+  if (label !== undefined) return to ? '!' + link(label, to) : `![[${file}${label ? '|' + label : ''}]]`
+  if (node instanceof HTMLImageElement) {
+    return /^https?:/.test(node.dataset.picture ?? '') ? `![${node.alt.replace(/[[\]\s]+/g, ' ').trim() || 'Picture'}](${address(node.dataset.picture)})` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
+  }
   const inner = text.trim(), start = text.indexOf(inner), before = text.slice(0, start), after = text.slice(start + inner.length)
   if (!inner) return text
+  if (to) return before + (node.querySelector('img') ? `[${inner}](${address(to)})` : link(inner, to)) + after
   if (node.matches(`:is(${HEADINGS}) a[href*="#"]:not([target])`)) return /[\p{L}\p{N}]/u.test(inner) ? text : '' // a heading that leads to itself
-  const { note, tag } = node.dataset, style = node.getAttribute('style') ?? '' // node.style is empty, as the app allows none in a page
+  const style = node.getAttribute('style') ?? '' // node.style is empty, as the app allows none in a page
   let mark = name === 'code' ? '`' : MARKS[name] ?? ''
   if (node.closest('[id^="docs-internal-guid"]')) // Google Docs has styles in place of marks, and puts everything in a <b> that is none
     mark = node.closest(HEADINGS) ? '' : (/weight: *700/.test(style) ? '**' : '') + (/style: *italic/.test(style) ? '*' : '')
-  return before + (note ? `[[${note}${note === inner ? '' : '|' + inner}]]` : name === 'a' && !tag ? linked(inner, node) : mark + inner + mark) + after
+  const wiki = note ?? file
+  return before + (wiki ? `[[${wiki}${wiki === inner ? '' : '|' + inner}]]` : name === 'a' && !tag ? linked(inner, node) : mark + inner + mark) + after
 }

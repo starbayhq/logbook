@@ -439,8 +439,8 @@
     }
     box.append(range.cloneContents())
     if (!event) for (const shut of box.querySelectorAll('details:not([open])')) shut.replaceChildren(...shut.querySelectorAll(':scope > summary')) // a quote has only what was in sight
-    // Some items or cells alone are no list or table.
-    for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code'); up = up.parentElement!) {
+    // Keep the link around selected words, and the list or table around its items or cells.
+    for (let up = around instanceof Element ? around : around.parentElement!; up.matches('ul, ol, table, thead, tbody, tr, pre, code') || up.closest('a[href]'); up = up.parentElement!) {
       const outer = up.cloneNode() as Element
       outer.append(...box.childNodes)
       box.append(outer)

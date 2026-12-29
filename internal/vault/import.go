@@ -151,22 +151,9 @@ type zipEntry struct {
 
 func (e *zipEntry) dir() bool { return e.file == nil || e.file.Mode().IsDir() }
 
-// A server backup can include both notes and private state. Look for the
-// server's files together, since any folder can be called State or History.
-func (e *zipEntry) hasServerState() bool {
-	file := func(name string) bool {
-		child := e.children[folded(name)]
-		return child != nil && !child.dir()
-	}
-	if file("state.json") && (file("lock") || file("changes.json")) {
-		return true
-	}
-	for _, child := range e.children {
-		if child.dir() && child.hasServerState() {
-			return true
-		}
-	}
-	return false
+func (e *zipEntry) hasFile(name string) bool {
+	child := e.children[folded(name)]
+	return child != nil && !child.dir()
 }
 
 // folded gives strings.EqualFold a map key, also for letters with more than
@@ -185,28 +172,27 @@ func drive(name string) bool {
 		('A' <= name[0] && name[0] <= 'Z' || 'a' <= name[0] && name[0] <= 'z')
 }
 
-func zipPath(name string, mode fs.FileMode) (parts []string, skip bool, err error) {
+func zipPath(name string, mode fs.FileMode) (p string, skip bool, err error) {
 	// bsdtar can include a ./ entry. With zero components it gets the
 	// usual header and duplicate checks on the root of the tree.
 	if name == "./" {
-		return nil, false, nil
+		return "", false, nil
 	}
-	p := strings.TrimSuffix(strings.TrimPrefix(name, "./"), "/")
+	p = strings.TrimSuffix(strings.TrimPrefix(name, "./"), "/")
 	if !fs.ValidPath(p) || p == "." || drive(p) || len(p) > maxPath || strings.Count(p, "/") >= maxDepth {
-		return nil, false, ErrArchive
+		return "", false, ErrArchive
 	}
-	parts = strings.Split(p, "/")
-	base := parts[len(parts)-1]
+	base := path.Base(p)
 	skip = mode&fs.ModeSymlink != 0 || mode.IsRegular() &&
 		(strings.EqualFold(base, "desktop.ini") || strings.EqualFold(base, "Thumbs.db"))
-	for _, part := range parts {
+	for part := range strings.SplitSeq(p, "/") {
 		if part[0] == '.' || strings.EqualFold(part, "__MACOSX") {
 			skip = true
 		} else if !validName(part) || strings.Contains(part, "\\") {
-			return nil, false, ErrArchive
+			return "", false, ErrArchive
 		}
 	}
-	return parts, skip, nil
+	return p, skip, nil
 }
 
 // Check the whole directory before making any files. A file and a folder
@@ -216,6 +202,7 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 		return nil, ErrImportLarge
 	}
 	root := &zipEntry{}
+	var stateFolders []*zipEntry
 	var total, packed uint64
 	count := 0
 	for _, f := range entries {
@@ -231,7 +218,7 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 		}
 		total += f.UncompressedSize64
 		mode := f.Mode()
-		parts, skip, err := zipPath(f.Name, mode)
+		p, skip, err := zipPath(f.Name, mode)
 		if err != nil {
 			return nil, err
 		}
@@ -251,7 +238,8 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 			return nil, ErrArchive
 		}
 		entry := root
-		for _, name := range parts {
+		for p != "" {
+			name, rest, _ := strings.Cut(p, "/")
 			if !entry.dir() {
 				return nil, ErrArchive
 			}
@@ -270,7 +258,10 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 			} else if child.name != name {
 				return nil, ErrArchive
 			}
-			entry = child
+			if rest == "" && mode.IsRegular() && strings.EqualFold(name, "state.json") {
+				stateFolders = append(stateFolders, entry)
+			}
+			entry, p = child, rest
 		}
 		if entry.file != nil || !mode.IsDir() && len(entry.children) != 0 {
 			return nil, ErrArchive
@@ -280,8 +271,12 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 	if len(root.children) == 0 {
 		return nil, ErrArchive
 	}
-	if root.hasServerState() {
-		return nil, ErrImportState
+	// A backup can include both notes and private state. Look for the
+	// server's files together, in either order in the ZIP.
+	for _, dir := range stateFolders {
+		if dir.hasFile("lock") || dir.hasFile("changes.json") {
+			return nil, ErrImportState
+		}
 	}
 	if float64(total) > i.v.free() {
 		return nil, syscall.ENOSPC

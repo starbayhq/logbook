@@ -199,6 +199,7 @@ func TestImportServerState(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"state.json", "lock"},
 		{"./Backup/Server/changes.json", "./Backup/Server/STATE.JSON"},
+		{"nested/ſtate.json", "nested/locK"},
 	} {
 		z := pack(t, packed{"Notes/a.md", "note", 0}, packed{pair[0], "", 0}, packed{pair[1], "", 0})
 		if i, err := v.PrepareImport(t.Context(), z); i != nil || !errors.Is(err, ErrImportState) {
@@ -209,8 +210,9 @@ func TestImportServerState(t *testing.T) {
 		packed{"./State/state.json", "data", 0},
 		packed{"State/lock/n.md", "note", 0},
 		packed{"History/changes.json", "changes", 0},
+		packed{"History/state.json/index", "index", 0},
 	))
-	if err != nil || i.Notes != 1 || i.Files != 2 {
+	if err != nil || i.Notes != 1 || i.Files != 3 {
 		t.Fatal(i, err)
 	}
 	if ok, err := i.Commit(i.Folder, agree); !ok || err != nil || get(t, dir, "Imported/State/state.json") != "data" {

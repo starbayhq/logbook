@@ -169,12 +169,15 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
 export const after = (note: Note, { text, from }: Omit<Edit, 'at'>): Note => textOf(note) === text ? note : { ...from, draft: text }
 
 /** What is still to write of an edit that a window left when it closed. Before is the one that was being
- *  written at that moment. The note tells which of them got there. Null: all of it did. */
-export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Edit, 'from'>): Edit | null {
+ *  written at that moment. The window's last receipt can outlast the edit time on the note.
+ *  Null: all of it got there. */
+export function unwritten(stored: Note | undefined, edit: Edit, before?: Omit<Edit, 'from'>, written?: number): Edit | null {
+  if (written === edit.at) return null
   if (!stored) return edit
-  const done = [before, edit].find(one => one?.at === (stored.typed ?? stored.modified))
-  if (textOf(stored) === edit.text || done?.text === edit.text) return null
-  return done ? { ...edit, from: after(stored, { ...done, from: edit.from }) } : edit
+  const latest = stored.typed ?? stored.modified
+  if (textOf(stored) === edit.text || latest === edit.at) return null
+  if (!before || before.at !== latest && before.at !== written) return edit
+  return before.text === edit.text ? null : { ...edit, from: after(stored, { ...before, from: edit.from }) }
 }
 
 /** The note as a new one, for a file that is gone. */

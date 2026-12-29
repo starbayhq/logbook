@@ -1671,6 +1671,35 @@ for (const more of ['', '\n\nCheck map']) test(`a frozen window does not repeat 
   expect(harbor.files()).toEqual([ENTRY])
 })
 
+for (const more of ['', '\n\nCheck map']) test(`reloading a second window keeps an undo${more ? ' and unwritten lines in the first' : ''}`, async ({ harbor }) => {
+  harbor.write(ENTRY, 'Pack bags\n\nCall Jo\n')
+  const { laptop, page } = await harbor.signedIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('Pack bags\n\nCall Jo')
+  await laptop.readyOffline()
+  await freezeAt(page, 'a draft')
+  await field(page).fill('Pack boots\n\nCall Jo')
+  await page.waitForFunction(() => 'committed' in window)
+  if (more) await field(page).fill('Pack boots\n\nCall Jo' + more)
+  await turn(page, 'hidden')
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  await expect(field(other)).toHaveValue('Pack boots\n\nCall Jo')
+  const next = 'Pack bags\n\nCall Sam'
+  await saveOffline(harbor, other, next)
+  await other.reload()
+  await expect(status(other)).toHaveText('Saved on device')
+  await expect(field(other)).toHaveValue(next + more)
+  await page.evaluate(() => { document.dispatchEvent(new Event('resume')); dispatchEvent(new Event('written')) })
+  harbor.wire = 'fine'
+  await wake(other)
+  await expect.poll(() => harbor.read(ENTRY)).toBe(next + more + '\n')
+  for (const tab of [page, other]) {
+    await expect(status(tab)).toHaveText('Synced')
+    await expect(field(tab)).toHaveValue(next + more)
+  }
+  expect(harbor.files()).toEqual([ENTRY])
+})
+
 test('the reply to Keep both comes after another edit was saved on this device', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const { page } = await harbor.signedIn()

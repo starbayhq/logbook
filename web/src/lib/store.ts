@@ -199,14 +199,26 @@ export class Store {
   async start(asked?: string | null): Promise<Note | undefined> {
     // One that cannot be read stays there, but Logbook has to start.
     for (const key of left()) await this.#takeOver(key).catch(error => console.error('Logbook could not read what a window left', error))
-    const { server, note } = await this.#db.run('readonly', async (notes, device) => {
-      const server = await ask<Server | undefined>(device.get('server'))
+    const { server, note, writers } = await this.#db.run('readonly', async (notes, device) => {
+      const [server, writers] = await Promise.all([
+        ask<Server | undefined>(device.get('server')),
+        ask(device.getAllKeys(IDBKeyRange.bound(LEFT, LEFT + '\uffff'))),
+      ])
       const id = asked ?? await ask<string | undefined>(device.get('open')) // where earlier versions kept it
-      return { server, note: id ? await ask<Note | undefined>(notes.get(id)) : undefined }
+      return { server, note: id ? await ask<Note | undefined>(notes.get(id)) : undefined, writers: writers as string[] }
     })
+    if (writers.length) void this.#forgetWriters(writers).catch(() => {})
     if (server) this.server = server
     if (note) this.notes.set(note.id, note)
     return note
+  }
+
+  /** Each writing window keeps one receipt. Retire it only after both window and backup are gone. */
+  async #forgetWriters(writers: string[]) {
+    const { held } = await navigator.locks.query()
+    if (!held) return
+    const gone = writers.filter(key => !held.some(lock => lock.name === key) && localStorage.getItem(key) === null)
+    if (gone.length) await this.#db.run('readwrite', async (_, device) => { for (const key of gone) device.delete(key) })
   }
 
   #have(note: Note) {
@@ -401,20 +413,22 @@ export class Store {
     const typed: Left[] = JSON.parse(left)
     if (!typed.every(one => one.from.path)) throw new Error('An older Logbook left this')
     // A hidden window can add another shared photo while we wait for the note.
-    if (!await this.#adopt(typed, () => localStorage.getItem(key) === left)) return this.#takeOver(key)
+    if (!await this.#adopt(key, typed, () => localStorage.getItem(key) === left)) return this.#takeOver(key)
     this.#taken.set(key, left)
     if (await this.flush()) this.#written()
   }
 
-  async #adopt(typed: Left[], current = () => true) {
-    const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
-      && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
+  async #adopt(key: string, typed: Left[], current = () => true) {
+    const [stored, written] = await this.#db.run('readonly', async (notes, device) => Promise.all([
+      (await ask<Server | undefined>(device.get('server')))?.vault && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))),
+      ask<Map<string, number> | undefined>(device.get(key)),
+    ]))
     if (!current()) return false
     if (!stored) return true // signed out
     // Not before this. The owner may have typed something while the notes were read.
     if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
     typed.forEach(({ id, moved, before, ...edit }, i) => {
-      const left = unwritten(stored[i], edit, before)
+      const left = unwritten(stored[i], edit, before, written?.get(id))
       if (left) this.#typed.set(id, { ...left, moved })
     })
     return true
@@ -438,7 +452,7 @@ export class Store {
     let all = others.every(one => answers.has(one))
     const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
     await this.flush()
-    for (const typed of answers.values()) await this.#adopt(typed).catch(no)
+    for (const [key, typed] of answers) await this.#adopt(key, typed).catch(no)
     for (const key of left()) if (key !== this.#left && !answers.has(key)) await this.#takeOver(key).catch(no)
     await this.flush()
     await this.load().catch(no)
@@ -474,6 +488,9 @@ export class Store {
           for (const note of next) if (note !== stored) notes.put(note)
           out.push({ id, typed, next })
         }
+        // A frozen writer can leave this batch in its backup after it reached disk.
+        // A later edit in another window replaces the note's own edit time.
+        device.put(new Map(batch.map(([id, edit]) => [id, edit.at])), this.#left)
         if (batch.some(([, { moved }]) => moved)) device.delete('moving')
         return out
       })

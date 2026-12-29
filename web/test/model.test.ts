@@ -119,6 +119,10 @@ test('what a closed window left is written only once', () => {
   const later = received(both, version('a\n- theirs\n- more\n', 99))
   assert.equal(unwritten(later, edit), null)
   assert.deepEqual(edited(later, unwritten(later, back, edit)!, id, none).map(textOf), ['a\n- theirs\n- more'])
+  // A later local edit can replace the time on the note, or remove it altogether.
+  assert.equal(unwritten({ ...later, typed: 6 }, edit, undefined, edit.at), null)
+  assert.equal(unwritten(undefined, edit, undefined, edit.at), null)
+  assert.equal(unwritten(undefined, edit), edit)
 })
 
 test('two windows of one device', () => {

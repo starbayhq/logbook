@@ -1727,18 +1727,25 @@ const middle = (page: Page, words: string) => page.locator('.paint').evaluate((p
 
 test('Back from a link keeps the passage in the editor', async ({ harbor }) => {
   const lines = 'At the harbor after sunset.\n'.repeat(180)
-  harbor.write('Route.md', lines + 'Meet [[Crew]] ashore\n' + lines)
+  harbor.write('Route.md', lines + 'Meet [[Crew]] at [Pier](Pier.md)\n' + lines)
   harbor.write('Crew.md', 'On the boat.\n')
+  harbor.write('Pier.md', 'Ashore.\n')
+  const { promise: held, resolve: go } = Promise.withResolvers<void>()
+  harbor.before = path => { if (/assets\/preview-.*\.js/.test(path)) return held }
   const { page } = await harbor.signedIn('/note/Route.md')
   await expect(page.locator('article')).toBeVisible()
   await page.keyboard.press('Control+e')
-  const link = page.locator('.paint .md-link')
+  const link = page.locator('.paint .md-link').first()
   await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
   await expect(link).toBeInViewport()
-  const { x, y } = await middle(page, 'Crew')
+  // Before the preview arrives, only the last link counts, also for Back.
   await page.keyboard.down('Control')
-  await page.mouse.click(x, y)
+  for (const name of ['Pier', 'Crew']) {
+    const { x, y } = await middle(page, name)
+    await page.mouse.click(x, y)
+  }
   await page.keyboard.up('Control')
+  go()
   await expect(page.locator('article > p')).toHaveText('On the boat.')
   await page.goBack()
   await expect(field(page)).toBeFocused()

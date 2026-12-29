@@ -252,8 +252,14 @@
 
   /** A link that was pressed while writing leads where it leads in the preview. */
   async function follow(text: string, after: string) {
-    const from = app.page?.path ?? ''
-    const { render } = await import('./lib/preview.ts')
+    const from = app.page?.path ?? '', stop = new AbortController()
+    // Back, another click or more typing can come before the preview has loaded.
+    let moved = false
+    const cancel = () => { moved = true; stop.abort() }
+    for (const event of ['pointerdown', 'click', 'keydown', 'compositionstart', 'input', 'popstate']) {
+      window.addEventListener(event, cancel, { capture: true, signal: stop.signal })
+    }
+    const { render } = await import('./lib/preview.ts').finally(() => stop.abort())
     const { address, forget } = addresses(app.store)
     const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
       find: app.finder(), text: () => '', frames: false, address,
@@ -261,8 +267,9 @@
     const [link, ...more] = links(text)
     setTimeout(forget, 60_000) // a new tab has opened it by then
     if (!link || links('x ' + after).length > more.length) return // it leads nowhere, and the first one is the next in the line
-    if (link.dataset.note) app.follow(link.dataset.note, from)
-    else document.adoptNode(link).click() // in a template it leads nowhere
+    if (link.dataset.note) {
+      if (!moved && from === (app.page?.path ?? '')) app.follow(link.dataset.note, from)
+    } else document.adoptNode(link).click() // in a template it leads nowhere
   }
 
   /** Open the same entry once, while the key still allows a new window. */

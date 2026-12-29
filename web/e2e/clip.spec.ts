@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { command, expect, field, newNote, status, test, type Device } from './harbor.ts'
+import { command, expect, field, holdNotes, newNote, phone, safari, status, test, wake, type Device } from './harbor.ts'
 
 let site: Server
 let address = ''
@@ -284,6 +284,22 @@ test('typing saves a shared page, and leaving it offers it once more', async ({ 
   expect(laptop.problems).toEqual([])
 })
 
+async function fromPhone(page: Page, url: string, title: string, text: string, files: string[][]) {
+  await page.goto(address + '/page')
+  await page.evaluate(({ to, title, text, files }) => {
+    const form = Object.assign(document.createElement('form'), { method: 'post', action: to, enctype: 'multipart/form-data' })
+    for (const [name, value] of [['title', title], ['text', text], ['url', '']]) {
+      form.append(Object.assign(document.createElement('input'), { name, value }))
+    }
+    const photos = new DataTransfer()
+    for (const [name, type, ...data] of files) photos.items.add(new File(data, name, { type }))
+    form.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, name: 'files', files: photos.files }))
+    document.body.append(form)
+    form.submit()
+  }, { to: url + '/share', title, text, files })
+  await page.waitForURL(url + '/**', { waitUntil: 'commit' }) // WebKit can lose a key while it changes sites
+}
+
 test('sharing into the window of an entry that is being written', async ({ harbor }) => {
   const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
   const page = await phone.signIn()
@@ -298,19 +314,9 @@ test('sharing into the window of an entry that is being written', async ({ harbo
       setTimeout(() => postMessage.call(this, what), 300)
     }
   })
-  await page.goto(address + '/page')
-  await page.evaluate(to => { // as Android does, with the address in the text
-    const form = Object.assign(document.createElement('form'), { method: 'post', action: to, enctype: 'multipart/form-data' })
-    for (const [name, value] of [['title', 'Whales'], ['text', 'https://example.com/whales'], ['url', '']]) {
-      form.append(Object.assign(document.createElement('input'), { name, value }))
-    }
-    const photos = new DataTransfer()
-    for (const [name, type, ...data] of [['whale 0', 'image/*', 'whale'], ['whale 1.csv', 'text/csv'], ['whale 2', 'application/pdf', 'whale']]) photos.items.add(new File(data, name, { type }))
-    form.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, name: 'files', files: photos.files }))
-    document.body.append(form)
-    form.submit()
-  }, harbor.url + '/share')
-  await page.waitForURL(harbor.url + '/**', { waitUntil: 'commit' }) // WebKit can lose a key while it changes sites
+  // Android puts the address in the text.
+  await fromPhone(page, harbor.url, 'Whales', 'https://example.com/whales',
+    [['whale 0', 'image/*', 'whale'], ['whale 1.csv', 'text/csv'], ['whale 2', 'application/pdf', 'whale']])
   while (!await notice(page).isVisible()) await page.keyboard.press('o') // meant for the other app
   await expect(page.getByText('This is not saved yet: whale 0, whale 1.csv, whale 2.')).toBeVisible()
   await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')
@@ -340,6 +346,36 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await page.reload() // all three are on the device by then
   harbor.wire = 'fine'
   await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort(), { timeout: 30_000 }).toEqual(['', 'Half a tho\n', text + '\n', 'whale', 'whale'])
+})
+
+test('shared photos reach the note even if the phone switches apps while opening the notebook', async ({ harbor }) => {
+  test.skip(safari, 'Only Chrome can discard the page here.')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await device.readyOffline()
+  await holdNotes(page) // the photos can be written before the note
+  harbor.cut()
+  await fromPhone(page, harbor.url, '', 'At the pier', [['pier.png', 'image/png', 'pier'], ['whale.png', 'image/png', 'whale']])
+  await page.evaluate(() => addEventListener('click', () => { // right after Save, before either photo is ready
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, { once: true }))
+  await save(page)
+  await expect(field(page)).toHaveValue(/^> At the pier\n\n\[\[pier-\w{4}\.png\]\]\n\[\[whale-\w{4}\.png\]\]$/)
+  const text = await field(page).inputValue()
+  // The phone discards the page without giving it another chance to save.
+  const chrome = await device.context.newCDPSession(page)
+  const gone = page.waitForEvent('crash')
+  void chrome.send('Page.crash').catch(() => {})
+  await gone
+
+  const again = await device.window()
+  await expect(field(again)).toHaveValue(text)
+  await expect(status(again)).toHaveText('Saved on device')
+  harbor.wire = 'fine'
+  await wake(again)
+  await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual([text + '\n', 'pier', 'whale'])
+  for (const name of harbor.files().slice(1)) expect(text).toContain(`[[${name.slice('assets/'.length)}]]`)
 })
 
 test('without a connection, and a form with a file or too much text', async ({ harbor }) => {

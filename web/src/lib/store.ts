@@ -288,6 +288,13 @@ export class Store {
   }
 
   #schedule() {
+    // A photo can arrive after the phone hides the app. The page can close
+    // before the next timer runs.
+    if (document.visibilityState === 'hidden') {
+      this.backup()
+      void this.#write()
+      return
+    }
     this.#timer ??= setTimeout(() => {
       this.#timer = undefined
       void this.#write()

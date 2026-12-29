@@ -86,7 +86,7 @@ test('Esc in the small window waits for both a drop and a paste', async ({ harbo
   expect(laptop.problems).toEqual([])
 })
 
-test('Ctrl+O in Quick Log takes the first file along to the full window', async ({ harbor }) => {
+for (const caption of ['', 'Light']) test('Ctrl+O in Quick Log takes the first file along ' + (caption ? 'with a caption' : 'on a blank page'), async ({ harbor }) => {
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const page = await laptop.signIn()
@@ -94,11 +94,12 @@ test('Ctrl+O in Quick Log takes the first file along to the full window', async 
   await field(small).waitFor()
   const read = await holdFile(small)
   await drop(small, { name: 'lamp.txt', type: 'text/plain', text: 'light' })
+  await small.keyboard.type(caption)
   const opened = laptop.context.waitForEvent('page'), closed = small.waitForEvent('close')
   await small.keyboard.press('Control+o')
   await read()
   const [full] = await Promise.all([opened, closed])
-  await expect(field(full)).toHaveValue(/^\[\[lamp-\w{4}\.txt\]\]\n$/)
+  await expect(field(full)).toHaveValue(caption ? /^Light\n\[\[lamp-\w{4}\.txt\]\]\n$/ : /^\[\[lamp-\w{4}\.txt\]\]\n$/)
   await full.keyboard.type('At dusk')
   await expect(waiting(full)).toHaveText('Synced')
   const notes = harbor.files().filter(path => path.endsWith('.md'))

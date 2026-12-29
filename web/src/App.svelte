@@ -264,8 +264,8 @@
     if (opening) return
     opening = true
     try {
-      if (!app.page && app.keeping) {
-        await adding // the first link gives a blank page its address
+      if (app.keeping) {
+        await adding // the new window needs the link and its file in the upload queue
         if (!app.page) return // the file could not be kept
       }
       if (!await app.store.flush()) return // it would not have the last words

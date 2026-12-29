@@ -117,6 +117,7 @@ test('highlights, comments and block marks', () => {
   const mark = (id: string) => `<span data-mark="${id}"></span>` // a link finds the text by it
   assert.equal(show('a **b** ^abc-1\nc ^d'), `<p>a <strong>b</strong>${mark('abc-1')}\n<br>c${mark('d')}</p>`)
   assert.equal(show('- a ^abc'), `<ul>\n<li>a${mark('abc')}</li>\n</ul>`)
+  assert.equal(show('a &#94;abc'), `<p>a${mark('abc')}</p>`)
   assert.equal(show('2 ^3 is 8'), '<p>2 ^3 is 8</p>')
 })
 

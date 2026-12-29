@@ -196,9 +196,11 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       },
       blockquote(text) { return Tokenizer.prototype.blockquote.call(this, part(text)) },
       table(text) {
-        const [all, , line] = this.rules.block.table.exec(text) ?? ['', '', ''], wide = cells(line)
-        for (const row of all.split('\n')) parts += wide - cells(row, wide) // marked fills up every row, so 7 KB can have a million cells
-        return parts > MANY ? undefined : Tokenizer.prototype.table.call(this, text)
+        const table = this.rules.block.table.exec(text)
+        if (!table) return
+        const wide = cells(table[2])
+        for (const row of table[0].split('\n')) parts += wide - cells(row, wide) // marked fills up every row, so 7 KB can have a million cells
+        return parts <= MANY ? false : undefined
       },
     },
     renderer: {
@@ -276,7 +278,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     // Otherwise marked looks for a heading underline again from every line of a long list item.
     underlined = /[-=][ \t]*$/m.test(text)
     let tokens: Token[] = markdown.lexer(text)
-    markdown.walkTokens(tokens, token => {
+    // Both footnotes and block marks need a ^, which marked can also read from &#94;.
+    if (/[&^]/.test(text)) markdown.walkTokens(tokens, token => {
       if (token.type === 'footnote-text') footnotes.set(token.found[1], token.found[2].replace(/\n(?: {1,4}|\t)/g, '\n'))
       else if ((token.type === 'paragraph' || token.type === 'text') && token.tokens) {
         token.tokens = token.tokens.flatMap((one, i, all) => {

@@ -51,6 +51,7 @@
    *  where a script or somebody else wrote too. */
   interface Step { was: string; from: [number, number]; is: string; to: [number, number] }
   let done: Step[] = [], undone = $state<Step[]>([])
+  let word: Step | undefined // the word the keyboard is still choosing
   export const redoes = () => undone.length > 0
   let kind = '', since = 0 // how the last of them was typed, and when
   let stood: [number, number] = [0, 0] // what was chosen before the next one
@@ -212,12 +213,26 @@
     const [is, ...to] = at(), last = done.at(-1), now = performance.now()
     if (is === value) return
     if (undone.length) undone = []
+    const part = how.includes('Composition')
+    if (part) how = 'insertText'
+    const continuing = part && last && last === word
+    // A change above or below the word belongs on both sides of its Undo step.
+    // If they cannot be told apart, keep the two steps separate.
+    if (continuing && last.is !== value) {
+      const was = merged(last.is, last.was, value)
+      if (was !== null) {
+        last.from = chosenIn(was, last.was, ...last.from)
+        last.was = was
+        last.is = value
+      }
+    }
     const more = !how ? pending : how === kind ? /^(insertText|deleteContent)/.test(how) && now - since < 1000 && last?.to[1] === from[1] : kind === 'deleteByDrag' && how === 'insertFromDrop'
-    if (more && last?.is === value) Object.assign(last, { is, to })
+    if ((more || continuing) && last?.is === value) Object.assign(last, { is, to })
     else done.push({ was: value, from, is, to })
     kind = how
     since = now
     while (done.length * is.length > 20_000_000) done.shift()
+    word = part && composing ? done.at(-1) : undefined
     typed(offer)
   }
 
@@ -484,8 +499,7 @@
   function input(event: Event) {
     if (quiet) return
     const { inputType = '' } = event as InputEvent
-    changed(stood, inputType.includes('Composition') ? 'insertText' : inputType, true)
-    if (native) since = Infinity // to choose the word can take a while
+    changed(stood, inputType, true)
     if (!pending) return
     const change = pending
     // The line break or the space is there already, just after where the caret was.
@@ -554,6 +568,11 @@
   // keyboard composes every word, and those stay in color. It does not say
   // when the last one is done.
   let composing = false
+  function startComposition() {
+    word = undefined
+    if (field.selectionStart !== field.selectionEnd) kind = ''
+  }
+
   function compose({ data }: CompositionEvent) {
     composing = true
     native = /[^\u0000-\u024f]/.test(data)
@@ -570,6 +589,7 @@
   // Chrome can drop the word on Undo or New note without firing compositionend.
   function endComposition() {
     if (!composing) return
+    word = undefined
     composing = native = false
     since = performance.now()
     oncompose(0)
@@ -633,7 +653,7 @@
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => { names = []; if (document.activeElement !== field) endComposition() }}
       {...names.length ? { 'aria-haspopup': 'listbox', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
-      oncompositionstart={() => { if (field.selectionStart !== field.selectionEnd) kind = '' }} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
+      oncompositionstart={startComposition} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->
     {#if names.length}
       <!-- The field keeps the focus, or the keyboard of a phone would close. -->

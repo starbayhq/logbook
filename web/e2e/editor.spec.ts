@@ -616,9 +616,12 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
-test('a phone: changes on both sides of a word must not interrupt a slow composition', async ({ harbor }) => {
+for (const both of [false, true]) test(`a phone: changes on ${both ? 'both sides' : 'one side'} of a word during a slow composition and Undo`, async ({ harbor }) => {
   test.skip(safari, 'only Chrome can compose for a test')
-  const path = 'Logs/Trip.md', before = 'Morning\n\nSay hello to Ravi\n\nPier', after = 'This afternoon\n\nSay नमस्ते to Ravi\n\nBoat'
+  const path = 'Logs/Trip.md', before = 'Morning\n\nSay hello to Ravi\n\nPier'
+  const edits = [{ find: 'Morning', replace: 'This afternoon' }]
+  if (both) edits.push({ find: 'Pier', replace: 'Boat' })
+  const other = edits.reduce((v, e) => v.replace(e.find, e.replace), before), after = other.replace('hello', 'नमस्ते')
   harbor.write(path, before + '\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn(), devtools = await device.context.newCDPSession(page)
@@ -628,13 +631,21 @@ test('a phone: changes on both sides of a word must not interrupt a slow composi
     const start = one.value.indexOf('hello')
     one.setSelectionRange(start, start + 'hello'.length)
   })
-  await devtools.send('Input.imeSetComposition', { text: 'नम', selectionStart: 2, selectionEnd: 2 })
-  await harbor.use(harbor.agent('pilot'), 'edit', { path, edits: [{ find: 'Morning', replace: 'This afternoon' }, { find: 'Pier', replace: 'Boat' }] })
-  await expect.poll(() => harbor.read(path)).toBe(after.replace('नमस्ते', 'नम') + '\n')
+  const text = both ? 'नम' : 'nam'
+  await devtools.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  await harbor.use(harbor.agent('pilot'), 'edit', { path, edits })
+  await expect.poll(() => harbor.read(path)).toBe(other.replace('hello', text) + '\n')
   await page.clock.fastForward(31_000) // the ordinary wait for the keyboard is over
+  await expect(field(page)).toHaveValue((both ? before : other).replace('hello', text))
   await devtools.send('Input.insertText', { text: 'नमस्ते' })
   await expect(field(page)).toHaveValue(after)
   await expect.poll(() => harbor.read(path)).toBe(after + '\n')
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue(other)
+  expect(await field(page).evaluate((one: HTMLTextAreaElement) => one.value.slice(one.selectionStart, one.selectionEnd))).toBe('hello')
+  await expect.poll(() => harbor.read(path)).toBe(other + '\n')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(field(page)).toHaveValue(after)
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(after.replace('नमस्ते', 'नमस्ते!'))
   expect(device.problems).toEqual([])

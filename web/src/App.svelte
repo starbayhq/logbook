@@ -883,9 +883,15 @@
   @media (pointer: coarse) { .status.link { padding-inline: 0.5rem; margin-inline: -0.5rem; min-height: var(--control); } }
   @media (forced-colors: active) { [aria-pressed="true"].icon { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
-  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); }
+  /* Long file names can otherwise push Save and the note off the screen. */
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem var(--side); border-block: 1px solid var(--line); background: var(--surface); max-height: 40dvh; overflow: auto; }
   .notice p { flex: 1 1 16rem; overflow-wrap: anywhere; }
   .notice.bad p { color: var(--red); }
+  /* Keep Save beside the names while they scroll, where there is room for both. */
+  @container (width >= 10rem) {
+    .notice p:has(+ .main:last-child) { flex-basis: 0; }
+    .notice .main:last-child { align-self: flex-start; position: sticky; top: 0.5rem; }
+  }
 
   /* A finger moves the buttons sideways where they do not all fit. A long answer has a row of its own. The last buttons do not move for it. */
   .tools { display: none; padding: 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }

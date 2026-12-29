@@ -300,6 +300,29 @@ async function fromPhone(page: Page, url: string, title: string, text: string, f
   await page.waitForURL(url + '/**', { waitUntil: 'commit' }) // WebKit can lose a key while it changes sites
 }
 
+test('long file names leave room to read and save a share with large text', async ({ harbor }) => {
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await device.readyOffline()
+  const files = [1, 2, 3].map(i => [`Screenshot_20261229-10351${i}_Harbor-summer-trip-day-4-final.jpg`, 'image/jpeg', 'photo'])
+  await fromPhone(page, harbor.url, '', 'At the pier', files)
+  await notice(page).waitFor()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
+  await page.setViewportSize({ width: 667, height: 320 })
+  await expect(page.locator('.paint').getByText('At the pier')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('toolbar')).toBeInViewport({ ratio: 1 })
+  await expect(button(page)).toBeInViewport({ ratio: 1 })
+  const before = await button(page).boundingBox()
+  await page.locator('.notice').evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(button(page)).toBeInViewport({ ratio: 1 })
+  expect(await button(page).boundingBox()).toEqual(before)
+  await page.waitForTimeout(1050) // the first second belongs to the app that shared the files
+  await button(page).tap()
+  await expect(notice(page)).toHaveCount(0)
+  await expect.poll(() => harbor.files().filter(name => name.endsWith('.jpg'))).toHaveLength(3)
+  expect(device.problems).toEqual([])
+})
+
 test('sharing into the window of an entry that is being written', async ({ harbor }) => {
   const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
   const page = await phone.signIn()

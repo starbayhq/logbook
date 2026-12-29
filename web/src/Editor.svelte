@@ -194,14 +194,20 @@
     field.setSelectionRange(start(part), next ? start(next) : value.length)
   }
 
+  /** Where the text ends on the screen, also when it wraps. */
+  function lastLine(from: number, to: number) {
+    const range = document.createRange()
+    range.setStart(...spot(from))
+    range.setEnd(...spot(to))
+    const lines = range.getClientRects()
+    return lines[lines.length - 1]
+  }
+
   /** Where the middle of the line with this place is on the screen. */
   function height(place: number): number {
-    const range = document.createRange()
     // The letters around it, because the caret alone may have no height.
-    range.setStart(...spot(Math.max(0, place - 1)))
-    range.setEnd(...spot(Math.min(place + 1, field.value.length)))
-    const lines = range.getClientRects(), last = lines[lines.length - 1]
-    return last ? last.top + last.height / 2 : 0
+    const line = lastLine(Math.max(0, place - 1), Math.min(place + 1, field.value.length))
+    return line ? line.top + line.height / 2 : 0
   }
 
   /** Words to show at the same height, in the preview or after a change: those at the caret, or if that is out of
@@ -538,10 +544,7 @@
   function place(list: HTMLElement) {
     $effect(() => {
       if (!names.length) return
-      const range = document.createRange()
-      range.setStart(...spot(begin - 2))
-      range.setEnd(...spot(caret))
-      const lines = range.getClientRects(), line = lines[lines.length - 1] // where the caret is if the name wraps
+      const line = lastLine(begin - 2, caret)
       if (!line) return
       const page = paper.getBoundingClientRect(), view = scroller.getBoundingClientRect()
       // The keyboard of an iPhone lies over the page.
@@ -712,16 +715,17 @@
 
   /** Where a part of the painted copy begins in the text. */
   export function placeOf(part: Element): number {
-    // Only the block with the target needs a copy. The lengths of the earlier ones are known.
     let i = 0, before = 0
     while (!paper.children[i].contains(part)) before += painted[i++].text.length
-    const range = document.createRange()
-    range.selectNodeContents(paper.children[i])
+    const block = paper.children[i], range = document.createRange()
+    range.setStart(block, 0)
     range.setEndBefore(part)
+    before += range.toString().length
     // Results before this one are not part of the text.
-    const copy = range.cloneContents()
-    copy.querySelectorAll('.hint').forEach(one => one.remove())
-    return before + copy.textContent!.length
+    for (const hint of block.querySelectorAll('.hint')) {
+      if (range.intersectsNode(hint)) before -= hint.textContent.length
+    }
+    return before
   }
 
   /** With Ctrl, a click on a link follows it. The field lies over the painted copy, which knows what is a link. */
@@ -760,17 +764,17 @@
    *  field just once. Leave the boxes and results available for a press. */
   function copy(part: Block) {
     const html = paint(part.text, part.inside)
-    if (!html.includes('class="md-box"') && !html.includes('<button ')) return { html, inert: true }
+    const hints = html.includes('<button ')
+    if (!hints && !html.includes('class="md-box"')) return { html, inert: true }
     // paint puts both kinds of control at the top level.
     const controls = /(<span class="md-box">|<button [^>]*>)([^<]*)(<\/(?:span|button)>)/g
     const split = html.replace(controls, '</span>$1<span inert>$2</span>$3<span inert>')
-    return { html: '<span inert>' + split + '</span>', inert: false }
+    return { html: '<span inert>' + split + '</span>', inert: false, fit: hints ? fit : undefined }
   }
 
   /** Hides the hints that have no room beside their line. */
   function fit(node: HTMLElement) {
     const hints = node.querySelectorAll('.hint')
-    if (!hints.length) return
     const check = () => {
       const right = node.getBoundingClientRect().right
       for (const hint of hints) hint.classList.toggle('tight', hint.getBoundingClientRect().right > right)
@@ -789,7 +793,7 @@
         {const drawing = $derived(copy(part))}
         {const defer = $derived(long && drawing.html.includes('<'))}
         <div data-lines={defer ? part.text : undefined} {@attach defer ? show : undefined}>
-          <div inert={drawing.inert} {@attach fit}>{@html drawing.html}</div>
+          <div inert={drawing.inert} {@attach drawing.fit}>{@html drawing.html}</div>
         </div>
       {/each}
     </div>

@@ -132,7 +132,7 @@ export class Store {
   /** On a clock that only goes forward. The one of the device can be set back by an hour. */
   #wrote = 0
   #writing: Promise<boolean> | null = null
-  #batch: [string, Typed][] = []
+  #batch?: [string, Typed][]
   #left = LEFT + crypto.randomUUID()
   /** What this window took over from others, by its place, and has not written yet. */
   #taken = new Map<string, string>()
@@ -348,7 +348,7 @@ export class Store {
   }
 
   #leaves(): Left[] {
-    const batch = new Map(this.#writing ? this.#batch : [])
+    const batch = new Map(this.#batch)
     return [...this.#typed].map(([id, { text, at, from, moved, links }]) => {
       const before = batch.get(id)
       return { id, text, at, from, moved, links, before: before && { text: before.text, at: before.at } }
@@ -415,6 +415,7 @@ export class Store {
   #write(): Promise<boolean> {
     this.#writing ??= this.#writeNow().finally(() => {
       this.#writing = null
+      this.#batch = undefined
       this.#wrote = performance.now()
       if (!this.#typed.size) { // or it would come back over what is newer
         localStorage.removeItem(this.#left)

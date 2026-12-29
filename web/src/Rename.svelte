@@ -120,7 +120,7 @@
       </div>
     {/if}
     {#if leading && /[#|[\]]/.test(written)}
-      <p>{leading === 1 ? 'Another note links' : `${leading} other notes link`} to this one. A link cannot have # | [ or ] in the name, so it would lead nowhere.</p>
+      <p>{leading === 1 ? 'Another note links' : `${leading} other notes link`} to this one. A wiki link cannot have # | [ or ] in the name, so it would lead nowhere.</p>
     {:else if !fresh && !(note && complete)}
       <label><input type="checkbox" bind:checked={links}><span>Update links {note ? 'in other notes ' : ''}that would lead nowhere.</span></label>
     {:else if leading}

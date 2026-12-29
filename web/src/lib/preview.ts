@@ -45,7 +45,7 @@ const cells = (row: string, wide?: number) => row.replace(/^\s*\|/, '').split(/(
 /** marked goes through a whole list or quote again and again, so it gets a very long one in parts. */
 const part = (text: string) => text.length > 100_000 ? text.slice(0, text.lastIndexOf('\n', 100_000) + 1 || undefined) : text
 
-const WEB = /^(?:https?:\/\/|mailto:)/i
+const WEB = /^(?:(?:https?:)?\/\/|mailto:)/i
 
 const WIKI = /^(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/
 const EMBED = /^ {0,3}!\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\][ \t]*(?:\n|$)/
@@ -182,7 +182,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   /** The file that an ordinary link means. */
   function local(href: string): [name: string, part?: string] | undefined {
     const [name, part] = href.split('#')
-    return !href.includes(':') && isFile(decoded(name)) ? [decoded(name), part] : undefined
+    return !href.includes(':') && !href.startsWith('//') && isFile(decoded(name)) ? [decoded(name), part] : undefined
   }
 
   function footnote(text: string): string {

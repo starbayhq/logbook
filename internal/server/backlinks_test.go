@@ -32,6 +32,25 @@ func TestLinkedFrom(t *testing.T) {
 	}
 }
 
+func TestHashInMarkdownLinks(t *testing.T) {
+	const from, to = "Trip#2/Plan#3.md", "Archive#4/Plan#3.md"
+	const keep = "- [[Plan#3]] [local](Plan%233.md) [file](../Trip%232/Plan%233.pdf)\n" +
+		"- `[code](../Trip%232/Plan%233.md)` [web](https://example.org/Plan%233.md) [site](//example.org/Plan%233.md)\n"
+	c := start(t, map[string]string{
+		from: "", "Archive#4/Here.md": "", "Logs/Plan#3.md": "", "Plan.md": "", "Trip#2/Plan#3.pdf": "",
+		"example.org/Plan#3.md": "",
+		"Logs/Home.md":          keep + "- [plan](../Trip%232/Plan%233.md#Deck)\n\n[ref]: <../Trip%232/Plan%233.md#Deck> \"Plan\"\n",
+	}).agent(Agent{})
+	if got := c.do("search", m{"linksTo": "example.org/Plan#3.md"}); got != "No notes found." {
+		t.Error(got)
+	}
+	if got := c.do("search", m{"linksTo": from}); !strings.Contains(got, "\n3: - [plan]") {
+		t.Error(got)
+	}
+	c.do("move", m{"from": from, "to": to})
+	c.file("Logs/Home.md", keep+"- [plan](../Archive%234/Plan%233.md#Deck)\n\n[ref]: <../Archive%234/Plan%233.md#Deck> \"Plan\"\n")
+}
+
 // What a link means does not depend on notes that the agent may not see.
 func TestLinkedFromOnlyHere(t *testing.T) {
 	const target = "Work/Project/Crew.md"

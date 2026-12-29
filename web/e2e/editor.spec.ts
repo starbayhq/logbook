@@ -789,7 +789,7 @@ test('a phone copies a link from a log or its row, also without headings, and gi
   await expect(page.locator('.row[aria-current]')).toContainText('Shopping')
   await page.getByRole('button', { name: 'Actions for Pier#2' }).tap()
   await copy.tap()
-  await expect(page.locator('.toast')).toContainText('No link can lead')
+  await expect(page.locator('.toast')).toContainText('Use a Markdown link')
 })
 
 test('a phone: list, page and Back', async ({ harbor }) => {

@@ -303,9 +303,9 @@ it skips is under [Limits](../README.md#limits).
 Import keeps links as written. Check links from the root of the old notebook
 and short links to files that share a name. Include the folder to tell two notes
 apart, as in `[[Projects/Crew]]`. Names under `aliases` at the top of a note do
-not work in links. In `[[…]]`, a `#` begins a heading. A picture with one in its name
-needs a Markdown link such as `![Bay](Images/Bay%20%232.png)`. No link leads to a
-note with a `#` in its name.
+not work in links. In `[[…]]`, a `#` begins a heading. For a `#` in a file or folder name,
+use `%23` in a Markdown link, as in `![Bay](Images/Bay%20%232.png)` or
+`[the pier](Plan%232.md#Pier)`.
 
 A Mac can save the é of a name as an e and a separate accent. It looks the same, but a
 link does not find that note. On a Linux server, install `convmv` and give the copy

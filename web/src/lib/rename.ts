@@ -188,7 +188,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
     const target = angle ? url.slice(1, -1) : url
-    const next = target.length < 5000 && (NOTE_LINK.test(target) || FILE_LINK.test(target)) ? change(target, true, now) : target // or it can take minutes
+    const next = target.length < 5000 && !target.startsWith('//') && (NOTE_LINK.test(target) || FILE_LINK.test(target)) ? change(target, true, now) : target // or it can take minutes
     if (next === target) return all
     const [name, part] = cut(next)
     return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
@@ -254,19 +254,27 @@ export function lastOf(note: Named): string {
 /** Notes by the end of their path, for each number of parts that a link says. */
 const endings = new WeakMap<Named[], Map<string, any[]>[]>()
 
+/** The name is already separate from the heading. Quote a literal # on both
+ *  sides so the wiki lookup never takes it for a heading. */
+function resolve<N extends Named>(name: string, from: string, notes: N[]): N | undefined {
+  if (!name.includes('#')) return linked(name, from, notes)
+  const quote = (path: string) => path.replace(/[%#]/g, encodeURIComponent)
+  return linked(quote(name), quote(from), notes.map(note => ({ path: quote(note.path), note })))?.note
+}
+
 /** linked for all links in a text, up to a limit. An agent could write thousands of them with a name that
  *  thousands of notes have. If a link says folders too, it can mean only the few that end like that. */
 export function limited(): typeof linked {
   let room = 500_000
   return (target, from, notes) => {
-    const name = target.replace(/#.*/, '').trim().replace(/^(?:\.{0,2}\/)+/, ''), parts = name.split('/').length
+    const name = target.trim().replace(/^(?:\.{0,2}\/)+/, ''), parts = name.split('/').length
     if (parts > 1) {
       if (!endings.has(notes)) endings.set(notes, [])
       const known = endings.get(notes)!
       if (!known[parts] && (room -= notes.length) >= 0) known[parts] = Map.groupBy(notes, note => bare(note.path).split('/').slice(-parts).join('/'))
       notes = known[parts]?.get(bare(name)) ?? []
     }
-    return (room -= notes.length) < 0 ? undefined : linked(target, from, notes)
+    return (room -= notes.length) < 0 ? undefined : resolve(target, from, notes)
   }
 }
 
@@ -306,12 +314,12 @@ const whole = (path: string) => path === FOR_AGENTS || hasPins({ path })
  *  Undefined: no link can say it. A .markdown file beside a .md with its name needs the whole name. */
 export function shortest(path: string, from: string, notes: Named[], plain = false): string | undefined {
   // [[Map.png]] opens a picture and [[Plan.md]] means Plan, so keep the ending in these names.
-  const stem = bare(path)
+  const stem = bare(path), markdown = plain
   if (PICTURE.test(stem) || PDF.test(stem) || noteEnd(stem)) plain = true
   const end = noteEnd(path)
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
-  const leads = (name: string) => !/[|[\]#]|\s$/.test(name) && linked(name, from, notes)?.path === path
+  const leads = (name: string) => !/[|[\]]|\s$/.test(name) && (markdown || !name.includes('#')) && resolve(name, from, notes)?.path === path
   const names = way.map((_, i) => way.slice(i).join('/'))
   if (!whole(from)) names.reverse()
   const short = ends.flatMap(end => names.map(name => name + end)).find(leads)
@@ -369,13 +377,13 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       const called = after.get(last(name)) ?? []
       if (old && !old.has(line)) {
         const original = within(goal, from) && prior?.[index] === target
-        if (!original && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
+        if (!original && (resolve(name, now(path), called) ?? findNow(name, now(path)))) return target
       }
       if (note) follows?.(note, index)
       // A link that every app can follow stays one.
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
       const longer = goal !== now(goal) && whole(now(path))
-      if (!longer && (note ? linked(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
+      if (!longer && (note ? resolve(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
       if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
       const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
       return short ? write(short) : target

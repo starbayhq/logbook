@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flushSync, tick, untrack, type ComponentProps } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import { App, remember, serviceWorker, untilNext, type Scope } from './lib/app.svelte.ts'
+  import { App, remember, serviceWorker, targetOf, untilNext, type Scope } from './lib/app.svelte.ts'
   import { ARTICLE, clipping } from './lib/clip.ts'
   import { addresses } from './lib/files.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
@@ -273,7 +273,7 @@
     setTimeout(forget, 60_000) // a new tab has opened it by then
     if (!link || after && links('x ' + after).length >= all.length) return // it leads nowhere, and the first one is the next in the line
     if (link.dataset.note) {
-      if (!moved && from === (app.page?.path ?? '')) app.follow(link.dataset.note, from)
+      if (!moved && from === (app.page?.path ?? '')) app.follow(targetOf(link), from)
     } else document.adoptNode(link).click() // in a template it leads nowhere
   }
 
@@ -404,7 +404,7 @@
     const note = page && app.store.note(page.id)
     if (!note || note.trashed !== undefined) return app.say('This note is no longer on this device.')
     const to = shortest(note.path, PINNED, app.store.all())
-    if (!to) return app.say('No link can lead to a note with # | [ or ] in its name. Rename it first.')
+    if (!to) return app.say('A wiki link cannot use # | [ or ] in a name. Use a Markdown link instead.')
     if (part === null && !quote) return app.say('Another heading before this one has the same name, and a link would lead there. Rename one of them first.')
     const label = !part && labelOf(note)
     const link = `[[${to}${part || (label ? '|' + label : '')}]]`

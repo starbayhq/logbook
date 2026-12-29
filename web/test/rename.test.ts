@@ -155,6 +155,17 @@ test('a text from after the move', () => {
   assert.equal(away('[h](Home.md)\nnew [h](Home.md)', 'A/Crew.md', '[h](Home.md)'), '[h](../A/Home.md)\nnew [h](Home.md)')
 })
 
+test('a number sign in a name stays separate from a heading', () => {
+  const from = 'Trip#2/Plan#3.md', to = 'Archive#4/Plan#3.md', home = 'Logs/Home.md'
+  const notes = [from, 'Plan.md', 'Logs/Plan#3.md', 'example.org/Plan#3.md', home].map(path => ({ path }))
+  const keep = '[[Plan#3]] [local](Plan%233.md) [site](//example.org/Plan%233.md) '
+  const link = '[plan](../Trip%232/Plan%233.md#Deck)'
+  assert.ok(leadsTo(from, notes)(link, home))
+  assert.ok(!leadsTo(from, notes)(keep, home))
+  assert.ok(!leadsTo('example.org/Plan#3.md', notes)(keep, home))
+  assert.equal(relinker(notes, from, to)(keep + link, home), keep + '[plan](../Archive%234/Plan%233.md#Deck)')
+})
+
 test('links to a .markdown file go along too', () => {
   const some = ['Projects/Harbor.markdown', 'Letters/Crew.md', 'Logs/a.md'].map(path => ({ path }))
   const to = relinker(some, 'Projects/Harbor.markdown', 'Garden/Pier.markdown')

@@ -139,6 +139,22 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   await expect(read.getByText('paint the rail')).toBeVisible() // it is still open
 })
 
+test('a %23 in a Markdown link belongs to the name, and a # goes to a heading', async ({ harbor }) => {
+  harbor.write('Trip/Logs/Home.md', '[plan](../Plan%232.md) and [pier](../Plan%232.md#Old%20pier)\n')
+  harbor.write('Trip/Plan.md', 'Another plan.\n')
+  harbor.write('Plan#2.md', 'A different trip.\n')
+  harbor.write('Trip/Plan#2.md', '# This trip\n\n## Old pier\n')
+  const { page } = await harbor.signedIn('/note/Trip/Logs/Home.md')
+  const read = page.locator('article')
+  await expect(read.getByRole('link', { name: 'plan' })).not.toHaveClass('unmade')
+  await read.getByRole('link', { name: 'plan' }).click()
+  await expect(read.getByRole('heading', { name: 'This trip' })).toBeVisible()
+  await expect(page.locator('.toast')).toHaveCount(0)
+  await page.goBack()
+  await read.getByRole('link', { name: 'pier' }).press('Enter')
+  await expect(read.getByRole('heading', { name: 'Old pier' })).toBeFocused()
+})
+
 test('the title of an embed leads to the passage it shows, even with two notes of the same name', async ({ harbor }) => {
   harbor.write('Plan.md', 'Go by ferry. ^transport\n')
   harbor.write('Trip/Plan.md', 'Go by train. ^transport\n\n![[#^transport]]\n')

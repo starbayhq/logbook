@@ -303,9 +303,6 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 			if fileLink.MatchString(name) {
 				return file(name)
 			}
-			if strings.Contains(name, "#") && noteEnd.MatchString(name) {
-				return "" // the app takes what comes after # for a place in the note
-			}
 			want := bareName(name)
 			for strings.HasPrefix(want, "/") || strings.HasPrefix(want, "./") || strings.HasPrefix(want, "../") {
 				_, want, _ = strings.Cut(want, "/")
@@ -442,10 +439,12 @@ func links(text string) iter.Seq[link] {
 				if line[from] == '<' {
 					from, to = from+1, to-1
 				}
-				if !pathLink.MatchString(line[from:to]) {
+				address := line[from:to]
+				if strings.HasPrefix(address, "//") || !pathLink.MatchString(address) {
 					return true
 				}
-				said, _, _ := strings.Cut(line[from:to], "#")
+				// Split before decoding so %23 stays part of the path.
+				said, _, _ := strings.Cut(address, "#")
 				name, err := url.PathUnescape(said)
 				if err != nil || !utf8.ValidString(name) {
 					name = said

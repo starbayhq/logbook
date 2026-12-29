@@ -1,7 +1,7 @@
 <!-- The note as it reads. Tasks can be ticked and links followed here too. -->
 <script lang="ts">
   import { tick } from 'svelte'
-  import { address as pathOf, type App } from './lib/app.svelte.ts'
+  import { address as pathOf, targetOf, type App, type Target } from './lib/app.svelte.ts'
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
   import { placeIn } from './lib/diff.ts'
@@ -185,9 +185,9 @@
   })
 
   /** The title of an embed is a link in this note. The links below it are in the other note. */
-  function destination(link: HTMLAnchorElement): [string, string] {
+  function destination(link: HTMLAnchorElement): [Target, string] {
     const embed = link.closest<HTMLElement>('[data-from]')
-    return [link.dataset.note!, embed && link !== embed.firstElementChild ? embed.dataset.from! : source]
+    return [targetOf(link), embed && link !== embed.firstElementChild ? embed.dataset.from! : source]
   }
 
   // A link to a note that is not there yet looks like one, until somebody makes the note.

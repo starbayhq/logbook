@@ -9,14 +9,14 @@ import { bytesOf, freeName, isEmptied, isEmpty, isLocal, isPlace, isWaiting, joi
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { arrived, folders, FOR_AGENTS, hasPins, last, lastOf, limited, linkChanges, moved, pathProblem, PINNED, shortest, spelled, suggested } from './rename.ts'
+import { arrived, folders, FOR_AGENTS, hasPins, last, lastOf, limited, linkChanges, meant, moved, pathProblem, PINNED, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { closest, search, tags } from './search.ts'
 import { Store, type Moving, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type NameOrder, type Row } from './tree.ts'
-import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
+import { amount, assetName, beside, decoded, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -53,6 +53,15 @@ export function why(error: unknown): string {
 export const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
 export const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
+
+export interface Target { name: string; part: string }
+
+/** Split a Markdown address before decoding it. A % in a wiki link is just a %. */
+export function targetOf(anchor: HTMLAnchorElement): Target {
+  const { link, note } = anchor.dataset
+  const target = link ?? note!, part = target.match(/#[^]*/)?.[0] ?? ''
+  return { name: meant(target, !!link), part: link ? decoded(part) : part }
+}
 
 /** Back, another tap or more typing can come before a download or a restore finishes. */
 export function untilNext(leave: (event: Event) => void, ...also: string[]) {
@@ -772,14 +781,16 @@ export class App {
   }
 
   /** The note that a link in the note at from means. #Names is a place in that note itself. */
-  linked(target: string, from: string) { return this.finder(1)(target, from) }
+  linked(target: string | Target, from: string) { return this.finder(1)(target, from) }
 
   /** One link only needs matching notes. A page can look all its names up together. */
   finder(count?: number) {
     const find = limited()
     let called: Map<string, Note[]> | undefined
-    return (target: string, from: string) => {
-      const to = target.startsWith('#') ? from : target, name = last(to.replace(/#.*/, ''))
+    return (target: string | Target, from: string) => {
+      const path = typeof target === 'string' ? meant(target, false) : target.name
+      const to = path || from, name = last(to)
+      if (!path) from = '' // a heading here, even if another folder repeats the whole path
       if (count === 1) return find(to, from, this.#all().filter(note => lastOf(note) === name))
       called ??= Map.groupBy(this.#all(), lastOf)
       return find(to, from, called.get(name) ?? [])
@@ -806,13 +817,13 @@ export class App {
   })
 
   /** Whether each of these links leads to no note. */
-  unmade(links: [target: string, from: string][]): boolean[] {
+  unmade(links: [target: Target, from: string][]): boolean[] {
     return links.map(links.length && this.#targets ? this.#leads(links.length) : () => false)
   }
 
   #leads(count: number) {
     const find = this.finder(count)
-    return ([target, from, path]: [target: string, from: string, path?: string]) => find(target, from)?.path === path
+    return ([target, from, path]: [target: string | Target, from: string, path?: string]) => find(target, from)?.path === path
   }
 
   /** What linkedFrom found last. The notes do not change without the counts. */
@@ -874,13 +885,13 @@ export class App {
   }
 
   /** Opens that note, here or apart in a window of its own. */
-  follow(target: string, from: string, apart = false) {
+  follow(target: Target, from: string, apart = false) {
     const note = this.linked(target, from)
     if (!note) {
       const can = !this.quick && this.#known && this.#pathOf(target, from)
-      return this.say(`There is no note called ${target.replace(/#.*/, '')}.`, 'Make it', can ? () => this.#make(target, from) : undefined)
+      return this.say(`There is no note called ${target.name}.`, 'Make it', can ? () => this.#make(target, from) : undefined)
     }
-    this.arrive(note, target.includes('#') ? target.slice(target.indexOf('#')) : '', apart)
+    this.arrive(note, target.part, apart)
   }
 
   /** Before another note, or another place in this one. Back leads here again. */
@@ -911,16 +922,16 @@ export class App {
   }
 
   /** Where a note belongs that only a link knows yet: beside the note with the link, but not among the logs. '': nowhere. */
-  #pathOf(target: string, from: string): string {
+  #pathOf(target: Target, from: string): string {
     const { logs } = this.store.server
-    const name = target.replace(/#.*/, '').trim(), end = noteEnd(name) || '.md'
+    const name = target.name.trim(), end = noteEnd(name) || '.md'
     const near = noteEnd(name) || name.startsWith('.') ? beside(from, name) : name.includes('/') || folder(from) === logs ? name : beside(from, name)
     const paths = this.store.paths(), every = this.folders(paths)
     const path = spelled(near.slice(0, near.length - noteEnd(near).length) + end, every, same)
     return pathProblem(path, '', paths, logs, every) ? '' : path
   }
 
-  #make(target: string, from: string) {
+  #make(target: Target, from: string) {
     const path = this.#pathOf(target, from)
     if (!path || this.linked(target, from)) return this.follow(target, from) // it came from somewhere else meanwhile
     const start = `# ${fileName(path)}\n\n`, id = this.store.create(path, start)

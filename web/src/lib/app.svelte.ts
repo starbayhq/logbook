@@ -1470,12 +1470,26 @@ export class App {
   /** The files on the server that are not notes, in the server's order. */
   files = () => this.#sync.files()
 
+  // A reload keeps the objects of unchanged notes. A new list of files can
+  // change what even an unchanged link means.
+  #uses = new WeakMap<Inventory, { notes: Note[]; used: Map<string, Note[]> }>()
+  fileUses(list: Inventory | undefined) {
+    if (!list) return new Map<string, Note[]>()
+    void this.counts // Keep the panel up to date, but check the actual notes before removal.
+    const notes = this.store.all()
+    const last = this.#uses.get(list)
+    if (last && notes.length === last.notes.length && notes.every((note, i) => note === last.notes[i])) return last.used
+    const used = uses(list.files, notes.filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
+    this.#uses.set(list, { notes, used })
+    return used
+  }
+
   /** Compare the actual notes, including drafts and conflicts, even if the count is unchanged.
    *  The server checks the files and saved notes in the same lock as the move. */
   async trashFile(list: Inventory, path: string, known: Set<string>) {
     if (!await this.store.draftsReady()) throw new Refused(409, 'drafts')
     if (!list.base || !this.store.complete || this.store.missing.size || this.#sync.partly) return
-    const now = uses(list.files, this.store.all().filter(note => note.trashed === undefined)).get(path) ?? []
+    const now = this.fileUses(list).get(path) ?? []
     if (now.length !== known.size || now.some(note => !known.has(note.id))) return
     try {
       return (await trash(this.store.server.vault!, path, list.base)).base

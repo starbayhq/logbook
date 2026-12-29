@@ -5,7 +5,7 @@
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate } from './lib/dates.ts'
-  import { sizeName, uses } from './lib/files.ts'
+  import { sizeName } from './lib/files.ts'
   import { focus, goOn, Left } from './lib/focus.ts'
   import { titleOf } from './lib/model.ts'
   import { low, words } from './lib/search.ts'
@@ -17,11 +17,7 @@
   let list = $state<HTMLElement>()
   let inventory = $state.raw<Inventory>()
   const all = $derived(inventory?.files)
-  const used = $derived.by(() => {
-    if (!all) return uses([], [])
-    void app.counts // another window may have changed a note since this list opened
-    return uses(all, app.store.all().filter(note => note.trashed === undefined).sort((a, b) => b.modified - a.modified))
-  })
+  const used = $derived(app.fileUses(inventory))
   let unused = $state(false)
   let typed = $state('')
   let limit = $state(PAGE)

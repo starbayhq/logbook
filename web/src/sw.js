@@ -88,22 +88,21 @@ async function file(event, url) {
   if (url.searchParams.has('revision')) url.searchParams.delete('revision') // only the window needs it
   const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
   const preload = event.request.headers.has('X-Logbook-Preload')
-  if (preload) {
+  if (preload && method === 'GET') {
     while (coming.size) await Promise.allSettled(coming) // it may be among them
     along = stop
   }
-  const files = await caches.open(SHOWN), own = await files.match(asked) ?? await files.match(added)
+  const files = await caches.open(SHOWN), seen = await files.match(asked)
+  // An older version kept the file without its size on the key, or another window got here first.
+  if (preload && seen) return method === 'HEAD' ? keptFile(seen) : new Response(null, { status: 204 })
+  const own = seen ?? await files.match(added)
   if (destination && !own) along?.abort() // what somebody looks at goes first
   let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
   const priority = own && destination === 'image' ? 'low' : 'auto' // a new picture goes before a check on a saved one
   const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
-    if (own && method === 'HEAD' && answer.status === 304) {
-      const head = new Response(null, own)
-      head.headers.set('X-Logbook-Kept', '1')
-      return head
-    }
+    if (own && method === 'HEAD' && answer.status === 304) return keptFile(own)
     if (answer.ok && method === 'GET') {
       // The window waits for a background download but has no use for a second copy.
       if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
@@ -153,18 +152,25 @@ async function add({ added, data }) {
   if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(files, places(url)[1], new Response(body, { headers })) // another program can have put a new one there
 }
 
+function keptFile(answer) {
+  const head = new Response(null, answer)
+  head.headers.set('X-Logbook-Kept', '1')
+  return head
+}
+
 let room = 0 // for how much, until the next look
 
 /** About the newest 500 MB of this session stay. This looks for the others when it starts, and after each 50 MB more. */
 async function keep(files, place, answer, tell) {
   try {
     const size = Number(answer.headers.get('Content-Length'))
-    await files.put(place, answer)
+    // Store the size with the address so a window can count the bytes without opening the file.
+    await files.put(new Request(place, { headers: { 'X-Logbook-Size': String(size) } }), answer)
     if (tell) (await clients.get(tell))?.postMessage({ replaced: place.slice(location.origin.length) })
     if ((room -= size) > 0) return
     room = 500e6
     for (const one of (await files.keys()).reverse()) {
-      room -= (await files.match(one)).headers.get('Content-Length')
+      room -= one.headers.get('X-Logbook-Size') ?? (await files.match(one)).headers.get('Content-Length')
       if (room < 0 || one.url.split('?')[0] !== place.split('?')[0]) await files.delete(one)
     }
     room = 50e6

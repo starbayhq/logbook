@@ -551,6 +551,7 @@ export class App {
     const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
     const skip = () => signal.aborted || connection?.saveData || connection?.type === 'cellular'
     if (skip()) return
+    const preload = { 'X-Logbook-Preload': '1' }
     const here = await caches.open('logbook-files'), week = Date.now() - 7 * 864e5
     const recent = this.#all().filter(note => note.modified > week).sort((a, b) => b.modified - a.modified).slice(0, 1000) // after an import all of them are new
     const seen = new Set<string>()
@@ -567,11 +568,12 @@ export class App {
         if (seen.has(at)) continue
         seen.add(at)
         if (skip() || (room -= 1e5) < 0) return // each costs something, so there is an end
-        const own = await here.match(at), { ok, headers } = own ?? await fetch(at, { method: 'HEAD', signal })
-        const size = Number(headers.get('Content-Length'))
-        if (ok && size <= room) {
+        const kept = (await here.keys(at))[0]?.headers.get('X-Logbook-Size')
+        const answer = kept ? null : await fetch(at, { method: 'HEAD', signal, headers: preload })
+        const size = Number(kept ?? answer?.headers.get('Content-Length'))
+        if (size <= room && (!answer || answer.ok)) {
           room -= size
-          if (!own && !headers.has('X-Logbook-Kept') && !skip()) await (await fetch(at, { signal, headers: { 'X-Logbook-Preload': '1' } })).blob()
+          if (answer && !answer.headers.has('X-Logbook-Kept') && !skip()) await (await fetch(at, { signal, headers: preload })).blob()
         }
         until = performance.now() + 8
       }

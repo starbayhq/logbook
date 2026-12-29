@@ -862,10 +862,14 @@ test('large type keeps the last tools inside the note beside its list', async ({
   await strip.evaluate(node => { node.scrollLeft = node.scrollWidth })
   const end = (await page.locator('aside').boundingBox())!
   expect((await strip.boundingBox())!.x).toBeGreaterThanOrEqual(end.x + end.width)
-  await tap('Indent')
-  await expect(field(page)).toHaveValue('  Dock')
+  // Indent stays under the finger when the first tap clears Redo.
+  const { x, y, width, height } = (await tools.getByRole('button', { name: 'Indent' }).boundingBox())!
+  for (const text of ['  Dock', '    Dock']) {
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
+    await expect(field(page)).toHaveValue(text)
+  }
   await tap('Outdent')
-  await expect(field(page)).toHaveValue('Dock')
+  await expect(field(page)).toHaveValue('  Dock')
   await page.getByRole('button', { name: /^Notes 120$/ }).tap()
   const counts = page.locator('.scopes span')
   const list = (await page.locator('aside nav').boundingBox())!

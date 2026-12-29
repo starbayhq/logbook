@@ -830,7 +830,7 @@
           </div>
           {#if answer}<button class="answer" aria-label={`Insert ${answer}`} onclick={() => editor?.insertAnswer()}>= {answer}</button>{/if}
         </div>
-        {#if editor?.redoes()}<button class="icon" aria-label="Redo" onclick={() => editor?.undo(true)}><Icon name="redo" /></button>{/if}
+        {#if editor?.redoes()}<button class="icon redo" aria-label="Redo" onclick={() => editor?.undo(true)}><Icon name="redo" /></button>{/if}
         <button class="icon" aria-label="Undo" onclick={() => editor?.undo()}><Icon name="undo" /></button>
         <button class="icon main" aria-label="New note" onclick={() => app.create()}><Icon name="plus" /></button>
       </div>
@@ -935,6 +935,8 @@
   .tools { display: none; padding: 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
   .most { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
   .strip { flex: 1 1 0; min-width: min(100%, 3 * var(--control)); display: flex; padding-inline-end: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 1.25rem); }
+  /* At the end of the strip, keep the same button under the finger when Redo goes away. */
+  .tools:not(:has(.redo)) .strip { padding-inline-end: calc(1rem + var(--control)); }
   .strip .icon:focus-visible { outline-offset: -2px; }
   .answer { min-height: 2.25rem; max-width: calc(100% - 1rem); margin-inline: 0.5rem; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   .icon.main { background: var(--accent); color: var(--background); }

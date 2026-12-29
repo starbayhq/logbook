@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed } from './api.ts'
+import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed, type TrashedFolder } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
@@ -21,6 +21,7 @@ import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePa
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
 const MISSING = 'This note is not on this device yet. Getting it needs a connection.'
+interface Restored { text?: string; open?: () => void }
 interface Toast { text: string; label?: string; act?: () => void }
 
 /** Why something that needs the server did not work, in words. */
@@ -1407,18 +1408,8 @@ export class App {
     const open = this.page?.path
     try {
       const gone = await this.#sync.trashFolder(path)
-      const undo = async () => {
-        try {
-          if (gone.path) await this.takeBackFolder(gone)
-          else {
-            await this.#sync.folder(path, true)
-            this.#reveal(path)
-          }
-          if (open && within(open, path) && !narrow()) this.visit(open)
-        } catch (error) { this.say(why(error), 'Undo', undo) }
-      }
       const all = amount(gone)
-      this.say(all ? `Moved to trash with ${all}.` : 'Empty folder removed.', 'Undo', undo)
+      this.#undo(all ? `Moved to trash with ${all}.` : 'Empty folder removed.', () => this.#takeBackFolder({ ...gone, from: path }, open))
     } catch (error) { this.say(why(error)) }
     this.#going = ''
   }
@@ -1439,23 +1430,62 @@ export class App {
   /** The text of some of it, as much as the server gives at once. */
   readTrash = (paths: string[]) => read(this.store.server.vault!, paths)
 
-  /** Takes something out of the trash. A note is opened. */
-  takeBack = (one: Trashed) => this.#takeBack(one)
-  async #takeBack({ path, from }: Pick<Trashed, 'path' | 'from'>) {
-    const to = spelled(from, this.folders(), same) // the folder may have other capitals now
-    let now: { path: string }
-    if (isNote(from)) {
-      const note = now = await this.#sync.restore(path, to)
-      this.#visit(this.store.note(note.id)!)
-    } else now = await restore(this.store.server.vault!, path, to)
-    this.say(now.path === to ? 'Taken back from the trash.' : `Its name was taken, so it is now called ${now.path.replace(/\.md$/i, '')}.`)
+  /** The panel opens the note only if it is still showing the same choice. */
+  takeBack(one: Trashed | TrashedFolder) {
+    return this.#restore(() => 'notes' in one ? this.#takeBackFolder(one) : this.#takeBack(one))
   }
 
-  /** Takes a whole folder out of the trash. */
-  async takeBackFolder({ path, from }: Trashed) {
+  /** A late answer must not replace a newer Undo, even when the connection failed. */
+  async #restore(take: () => Promise<Restored>) {
+    const toast = this.toast
+    const newer = () => this.toast !== toast && this.toast?.act && this.toast
+    try {
+      const { text, open } = await take()
+      if (newer()) return
+      if (text) this.say(text)
+      return open
+    } catch (error) {
+      const next = newer()
+      if (!next) throw error
+      this.say(`${why(error)} ${next.text}`, next.label, next.act)
+    }
+  }
+
+  /** Undo works outside the panel. A slow one must not take the next words or the next new note. */
+  #undo(text: string, take: () => Promise<Restored>) {
+    const undo = async () => {
+      const sheet = this.#sheet, stop = new AbortController()
+      // A new choice includes moving the caret before typing the first letter.
+      for (const event of ['pointerdown', 'click', 'keydown', 'select', 'compositionstart', 'input', 'popstate']) {
+        window.addEventListener(event, () => stop.abort(), { capture: true, signal: stop.signal })
+      }
+      try {
+        const open = await this.#restore(take)
+        if (!stop.signal.aborted && sheet === this.#sheet) open?.()
+      } catch (error) { this.say(why(error), 'Undo', undo) }
+      finally { stop.abort() }
+    }
+    this.say(text, 'Undo', undo)
+  }
+
+  async #takeBack({ path, from }: Pick<Trashed, 'path' | 'from'>): Promise<Restored> {
+    const to = spelled(from, this.folders(), same) // the folder may have other capitals now
+    const now = isNote(from) ? await this.#sync.restore(path, to) : await restore(this.store.server.vault!, path, to)
+    const text = now.path === to ? 'Taken back from the trash.' : `Its name was taken, so it is now called ${now.path.replace(/\.md$/i, '')}.`
+    return { text, open: 'id' in now ? () => this.#visit(this.store.note(now.id)!) : undefined }
+  }
+
+  async #takeBackFolder({ path, from }: Trashed, was?: string): Promise<Restored> {
+    if (!path) { // an empty folder was only removed
+      await this.#sync.folder(from, true)
+      return { open: () => this.#reveal(from) }
+    }
     const now = await this.#sync.restoreFolder(path, spelled(from, this.folders(), same))
-    this.#reveal(now)
-    this.say(same(now) === same(from) ? 'Taken back from the trash.' : `Its name was taken, so it is now called ${now}.`)
+    const text = same(now) === same(from) ? 'Taken back from the trash.' : `Its name was taken, so it is now called ${now}.`
+    return { text, open: () => {
+      this.#reveal(now)
+      if (was && within(was, from) && !narrow()) this.visit(moved(was, from, now))
+    } }
   }
 
   /** The agents and what they changed. Those notes come to this device now too. */
@@ -1509,19 +1539,13 @@ export class App {
   #offerUndo(text: string, id: string) {
     const from = this.store.note(id)?.path
     this.store.binned.delete(id)
-    const undo = async () => {
-      if (await this.store.untrash(id)) {
-        this.#left(this.open)
-        return this.#begin(id)
-      }
+    this.#undo(text, async () => {
+      if (await this.store.untrash(id)) return { open: () => { this.#left(this.open); this.#begin(id) } }
       // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash. If
       // its answer got lost, nobody knows under which name.
       const path = this.store.binned.get(id)
-      if (!path) return this.say('It is in the trash by now. Open the trash to take it back.')
-      try { await this.#takeBack({ path, from: from! }) }
-      catch (error) { this.say(why(error), 'Undo', undo) }
-    }
-    this.say(text, 'Undo', undo)
+      return path ? this.#takeBack({ path, from: from! }) : { text: 'It is in the trash by now. Open the trash to take it back.' }
+    })
   }
 
   say(text: string, label?: string, act?: () => void) {

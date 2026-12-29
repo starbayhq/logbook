@@ -744,6 +744,21 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('what was there before an agent came')
   expect(harbor.read('Projects/Harbor.md')).toBe('now\n')
   expect(harbor.read('Projects/Harbor-2.md')).toBe('what was there before an agent came\n')
+
+  // The rest of a sentence belongs in the new note, even if another one comes back in the middle.
+  await command(page, 'r')
+  await trash.locator('.row', { hasText: 'from JotDown' }).click()
+  const taking = hold(harbor, '/api/restore')
+  await trash.getByRole('button', { name: 'Take it back' }).click()
+  await taking.asked
+  await page.getByRole('button', { name: 'Close' }).click()
+  await newNote(page)
+  await page.keyboard.type('Just')
+  taking.go()
+  await expect(page.locator('.toast')).toHaveText('Taken back from the trash.')
+  await page.keyboard.type(' now')
+  await expect(field(page)).toHaveValue('Just now')
+  expect(harbor.read('Logs/2026-11-01-080000.md')).toBe('from JotDown\n')
   expect(laptop.problems).toEqual([])
 })
 

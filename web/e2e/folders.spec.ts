@@ -95,8 +95,15 @@ test('Delete pressed again while a folder is on its way takes neither the Undo n
   await expect(toast(page)).toContainText('Moved to trash with')
   expect(trash.count()).toBe(1)
   await expect(row(page, 'Beans')).toBeVisible()
+  const taking = hold(harbor, '/api/folder/restore')
   await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await taking.asked
+  await row(page, 'Peas').press('Delete')
+  await expect(row(page, 'Peas')).toHaveCount(0)
+  taking.go()
   await expect(row(page, 'Projects')).toBeVisible()
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, 'Peas')).toBeVisible()
   expect(laptop.problems).toEqual([])
 })
 
@@ -845,9 +852,16 @@ test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Move to trash' }).tap()
   await expect(toast(page)).toContainText('Moved to trash with 2 notes and 1 file.')
   await expect(row(page, 'Projects')).toBeHidden()
+  const taking = hold(harbor, '/api/folder/restore')
   await toast(page).getByRole('button', { name: 'Undo' }).tap()
+  await taking.asked
+  await row(page, 'Garden').tap()
+  taking.go()
   await expect(row(page, 'Projects')).toBeVisible()
-  await expect(toast(page)).toHaveText('Taken back from the trash.') // only then it shows the folder, wherever the owner is
+  await expect(toast(page)).toHaveText('Taken back from the trash.')
+  await page.getByRole('button', { name: 'New note', exact: true }).tap()
+  await expect(place(page)).toHaveText('New note in Garden')
+  await page.goBack()
   await page.getByRole('button', { name: 'Latest first' }).tap()
   await expect(more(page, 'Crew')).toBeVisible()
   await page.getByRole('button', { name: /^Logs \d/ }).tap()

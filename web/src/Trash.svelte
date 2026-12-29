@@ -59,7 +59,7 @@
     if (at !== whole && !asked) void more() // a folder was opened meanwhile
   }
 
-  const takeBack = () => work.ask(() => shown ? app.takeBack(shown) : app.takeBackFolder(whole!), onclose)
+  const takeBack = () => work.ask(() => app.takeBack((shown ?? whole)!), open => { open?.(); onclose() })
 
   function look(one: TrashedFolder) {
     before = asked

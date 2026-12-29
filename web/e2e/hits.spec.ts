@@ -271,6 +271,13 @@ test('the log has its marks behind the field and its caret at the word until the
   await expect(field(page)).toHaveValue('Other words.')
   expect(await marks(page)).toEqual([])
   await expect(count(page)).toBeEmpty()
+
+  // When only the title matches, typing after a click must not replace the old selection.
+  await field(page).press('Control+a')
+  await search.fill('Other words')
+  await page.locator('.row').click()
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue('!Other words.')
   expect(device.problems).toEqual([])
 })
 

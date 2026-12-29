@@ -173,7 +173,7 @@
 
   /** A tap or an arrow in the search must not bring up the keyboard. */
   export function match(hit?: Hit) {
-    if (hit || document.activeElement === field) field.setSelectionRange(hit?.at ?? 0, hit?.at ?? 0)
+    field.setSelectionRange(hit?.at ?? 0, hit?.at ?? 0)
     reveal(scroller, hit?.range)
     down = scroller.scrollTop
   }

@@ -387,13 +387,21 @@ test('two devices at the same time: nothing is lost', async ({ harbor }) => {
   await expect.poll(async () => (await status(a).textContent())! + (await status(b).textContent()), { timeout: 15_000 }).toMatch(/Needs review/)
   const [won, lost] = (await status(a).textContent()) === 'Needs review' ? [b, a] : [a, b]
   const mine = lost === a ? 'start laptop' : 'start phone'
-  const theirs = lost === a ? 'start phone' : 'start laptop'
+  let theirs = lost === a ? 'start phone' : 'start laptop'
   await expect(status(won)).toHaveText('Synced')
   await expect(field(lost)).toHaveValue(mine)
   expect(harbor.read(path)).toBe(theirs + '\n')
   await lost.getByRole('button', { name: 'Show what differs' }).click()
   await expect(lost.locator('pre')).toHaveText(`−\u00a0${mine}\n+\u00a0${theirs}\n`)
   await expect(lost.locator('pre b')).toHaveText([mine, theirs].map(text => text.slice(6)))
+  // A change that arrives while the button is down was not part of the choice.
+  await lost.getByRole('button', { name: 'Keep only mine' }).hover()
+  await lost.mouse.down()
+  theirs += ' again'
+  await field(won).fill(theirs)
+  await won.keyboard.press('Control+s')
+  await expect(lost.locator('pre')).toContainText(theirs)
+  await lost.mouse.up()
   // Writing goes on, and still nothing is sent.
   await field(lost).press('Control+End')
   await lost.keyboard.type('!')
@@ -1212,10 +1220,13 @@ test('a note is only said to have moved to a place that still has its old text',
   await wake(page)
   const there = review(page).getByRole('button', { name: 'It moved there' })
   await expect(there).toBeVisible()
+  await there.dispatchEvent('pointerdown', { pointerType: 'touch' })
   harbor.write('Next.md', 'something else\n')
   await wake(page)
   await expect(there).toBeHidden()
   await expect(review(page)).not.toContainText('Next.md')
+  // Chrome sends the click to the button now under the finger.
+  await review(page).getByRole('button', { name: 'Remove it here too' }).dispatchEvent('click')
   harbor.write('Next.md', 'original\n')
   await wake(page)
   await there.click()

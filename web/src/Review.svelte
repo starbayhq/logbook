@@ -2,7 +2,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
-  import { textOf, type Choice, type Note } from './lib/model.ts'
+  import { seen, textOf, type Choice, type Note } from './lib/model.ts'
   import { fullDate } from './lib/dates.ts'
   import { toEditor } from './lib/text.ts'
   import Differences from './Differences.svelte'
@@ -13,6 +13,17 @@
   /** What differs is below its button, also in a low window. */
   const reveal = () => { if (open) compare?.scrollIntoView() }
   $effect(reveal)
+
+  // A sync can change either version, suggest another destination or put a different button under the finger.
+  let pressed: { target: EventTarget | null; note: Note; place?: string } | undefined
+  function press(event: PointerEvent | KeyboardEvent) {
+    if (event instanceof KeyboardEvent && (event.repeat || event.key !== ' ' && event.key !== 'Enter')) return
+    pressed = { target: event.target, note, place: app.place?.path }
+  }
+  function check(event: MouseEvent) {
+    if (pressed && (event.target !== pressed.target || pressed.place !== app.place?.path || !seen(note, pressed.note))) event.stopPropagation()
+    pressed = undefined
+  }
 
   /** The buttons are gone afterwards, and the owner goes on in the note. */
   async function choose(choice: Choice) {
@@ -25,7 +36,8 @@
 
 <svelte:window onresize={reveal} />
 
-<section class={{ open }} aria-label="Needs review">
+<section class={{ open }} aria-label="Needs review" onpointerdown={press} onpointercancel={() => { pressed = undefined }}
+  onkeydowncapture={press} onclickcapture={check}>
   {#if other}
     <p><strong>{other.agent ? `${other.agent} also changed this note.` : 'This note was also changed somewhere else.'}</strong> Your changes do not sync until you choose. <strong>Keep both</strong> makes yours a note of its own.</p>
     <div class="actions">

@@ -142,9 +142,11 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   const note = (target: string, inner: string) => `<a href="/" data-note="${esc(target)}">${inner}</a>`
   const isFile = (name: string) => PICTURE.test(name) || PDF.test(name) || ENDING.test(name) && !around.find(name, path)
 
+  const tab = (to: string, inner: string) => `<a href="${to}" target="_blank" rel="noopener">${inner}</a>`
   function file(name: string, part: string | undefined, inner: string): string {
     const to = esc(around.address(name, path) + (part ? '#' + part : ''))
-    return `<a href="${to}" ${PICTURE.test(name) || PDF.test(name) ? 'target="_blank" rel="noopener"' : `download="${esc(name.slice(name.lastIndexOf('/') + 1))}"`}>${inner}</a>`
+    if (PICTURE.test(name) || PDF.test(name)) return tab(to, inner)
+    return `<a href="${to}" download="${esc(name.slice(name.lastIndexOf('/') + 1))}">${inner}</a>`
   }
 
   /** A file in the page itself, if it is one that can be shown. The label can end in a width. */
@@ -152,8 +154,9 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     const [, words, width] = /^(.*?)(?:\|\s*(\d{1,4})(?:x\d+)?\s*)?$/.exec(label)!
     const title = esc(words.replace(/^\|/, '').trim() || name.slice(name.lastIndexOf('/') + 1))
     if (PICTURE.test(name)) {
-      const picture = `<img src="${esc(around.address(name, path))}" data-name="${esc(name)}" alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`
-      return inLink ? picture : file(name, '', picture)
+      const to = esc(around.address(name, path))
+      const picture = `<img src="${to}" data-name="${esc(name)}" alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`
+      return inLink ? picture : tab(to, picture)
     }
     if (inLink) return title
     const link = file(name, part, title)

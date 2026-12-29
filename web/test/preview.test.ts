@@ -23,6 +23,9 @@ const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' 
 test('pictures', () => {
   const picture = (name: string, alt: string, width = '') =>
     `<p><a href="/file/${name}?Plans/Harbor.md" target="_blank" rel="noopener"><img src="/file/${name}?Plans/Harbor.md" data-name="${name}" alt="${alt}"${width} loading="lazy"></a></p>`
+  let revision = 0
+  const image = render('![[photo.png]]', 'Plans/Harbor.md', { ...around, frames: true, address: () => '/file?name=photo.png&revision=' + ++revision })
+  assert.deepEqual(image.match(/&amp;revision=\d+/g), ['&amp;revision=1', '&amp;revision=1'])
   assert.equal(show('![[photo.png]]'), picture('photo.png', 'photo.png'))
   assert.equal(show('![[img/Photo.JPG|300]]'), picture('img/Photo.JPG', 'Photo.JPG', ' width="300"'))
   assert.equal(show('![[photo.png|The pier|300x200]]'), picture('photo.png', 'The pier', ' width="300"'))

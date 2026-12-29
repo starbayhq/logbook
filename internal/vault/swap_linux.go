@@ -12,6 +12,21 @@ import (
 // exchange lets two names in one folder change places in one step. It is renameat2 with
 // RENAME_EXCHANGE, which the syscall package does not have for every processor.
 func exchange(dir *os.File, a, b string) error {
+	return renameAt(dir, a, b, 2) // RENAME_EXCHANGE
+}
+
+// publish refuses even an empty directory that appeared since the last
+// look. Both names are single components in the vault's top folder.
+func publish(root *os.Root, from, to string) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return renameAt(dir, from, to, 1) // RENAME_NOREPLACE
+}
+
+func renameAt(dir *os.File, a, b string, flags uintptr) error {
 	number := uintptr(316)
 	if runtime.GOARCH == "arm64" {
 		number = 276
@@ -24,7 +39,7 @@ func exchange(dir *os.File, a, b string) error {
 	if err != nil {
 		return err
 	}
-	_, _, failed := syscall.Syscall6(number, dir.Fd(), uintptr(unsafe.Pointer(one)), dir.Fd(), uintptr(unsafe.Pointer(other)), 2, 0)
+	_, _, failed := syscall.Syscall6(number, dir.Fd(), uintptr(unsafe.Pointer(one)), dir.Fd(), uintptr(unsafe.Pointer(other)), flags, 0)
 	runtime.KeepAlive(dir)
 	if failed != 0 {
 		return failed

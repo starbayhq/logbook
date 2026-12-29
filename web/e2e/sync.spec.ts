@@ -918,10 +918,48 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const how of ['the answer arrives late', 'the browser sends it twice', 'the browser sends it twice without a turn', 'the browser sends it twice across a restart', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
+for (const restart of [false, true]) test(`Undo cannot take back the same tick made on another device${restart ? ' across a restart' : ''}`, async ({ harbor }) => {
+  const task = '- [ ] Buy tickets', done = '- [x] Buy tickets'
+  harbor.write(ENTRY, task + '\n')
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  const { asked, go } = hold(harbor, '/api/save')
+  try {
+    await field(page).fill(done)
+    await page.keyboard.press('Control+s')
+    await asked
+    await page.keyboard.press('Control+z')
+    await expect(field(page)).toHaveValue(task)
+    await expect(status(page)).toHaveText('Saved on device')
+    harbor.before = () => {}
+    harbor.cut()
+  } finally { go() }
+  await expect(page.locator('.sync')).toHaveText(/No connection/)
+  await laptop.context.close()
+  expect(harbor.read(ENTRY)).toBe(task + '\n')
+
+  harbor.wire = 'fine'
+  const phone = await harbor.device('phone')
+  const other = await phone.signIn()
+  await field(other).fill(done)
+  await other.keyboard.press('Control+s')
+  await expect(status(other)).toHaveText('Synced')
+  expect(harbor.read(ENTRY)).toBe(done + '\n')
+  await phone.context.close()
+  if (restart) await harbor.restart()
+
+  const again = await harbor.device()
+  await again.page.goto('/log')
+  await expect(status(again.page)).toHaveText('Needs review')
+  await expect(field(again.page)).toHaveValue(task)
+  expect(harbor.read(ENTRY)).toBe(done + '\n')
+})
+
+for (const how of ['the answer arrives late', 'the browser sends it twice', 'the browser sends it twice without a turn', 'the browser sends it twice across a restart',
+  'the same edit is already there', 'the browser sends it twice and the same edit is already there', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
-  const older = how.includes('without a turn')
+  const older = how.includes('without a turn'), same = how.includes('already there')
   if (how.includes('twice')) await page.evaluate(older => {
     const send = window.fetch
     window.fetch = async (url, init) => {
@@ -943,6 +981,7 @@ for (const how of ['the answer arrives late', 'the browser sends it twice', 'the
   await page.keyboard.press('Control+s')
   await asked
   const other = older ? 'intermediate\nother\n' : 'intermediate\n'
+  if (same) harbor.write(ENTRY, other) // the server says yes without writing anything
   if (older || how.includes('restart')) harbor.before = url => {
     if (url !== '/api/save') return
     harbor.before = () => {}
@@ -962,7 +1001,7 @@ for (const how of ['the answer arrives late', 'the browser sends it twice', 'the
   if (how.includes('again')) await page.reload()
   harbor.wire = 'fine'
   await wake(page)
-  if (older || how.includes('restart')) {
+  if (same || older || how.includes('restart')) {
     // Without a receipt someone else could have written the same words.
     await expect(status(page)).toHaveText('Needs review')
     await expect(field(page)).toHaveValue('original')

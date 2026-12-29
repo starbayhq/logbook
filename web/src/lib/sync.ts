@@ -8,6 +8,9 @@ import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Moving, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, within } from './text.ts'
 
+/** A stale turn. Only a receipt can identify the earlier save as ours. */
+interface Retry { note: Note; saved?: string }
+
 export type State =
   | 'idle' | 'busy'
   | 'offline' // no answer
@@ -549,7 +552,7 @@ export class Sync {
 
   async #tryOne(id: string, stop?: AbortSignal) {
     const vault = this.#store.server.vault!
-    let retry: Note | undefined
+    let retry: Retry | undefined
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#store.stored(id, stop)
       if (!note || !isDue(note, Date.now())) return
@@ -564,7 +567,7 @@ export class Sync {
           }, stop)
           if (!asked) return
           const saved = await save(vault, this.#store.server.turn ?? '', asked.path, note.base ?? '', text, note.links, stop)
-          note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified), stop) ?? undefined
+          note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified, !!(saved.step || saved.written)), stop) ?? undefined
           const { server } = this.#store
           if (saved.step && server.etag) await this.#store.setServer({ ...server, turn: nextSave, etag: stepped(server.etag, saved.step) }, stop)
           else await this.#past({ turn: nextSave }, stop) // it was there already or there is no list yet
@@ -587,7 +590,7 @@ export class Sync {
             return { ...now, sent }
           })
           if (retry || !nextSave) throw error
-          retry = note
+          retry = { note: note!, saved: error.saved }
           await this.#store.setServer({ ...this.#store.server, turn: nextSave })
           tries--
           continue
@@ -600,17 +603,21 @@ export class Sync {
   }
 
   /** Deals with a no that is about this one note. False: it is about more. */
-  async #answer(id: string, asked: Note, error: Refused, retry?: Note, stop?: AbortSignal): Promise<boolean> {
+  async #answer(id: string, asked: Note, error: Refused, retry?: Retry, stop?: AbortSignal): Promise<boolean> {
     if (error.reason === 'conflict') {
       const current = error.current
       const now = await this.#store.stored(id, stop)
       if (!current) await this.#take(true, stop) // it is gone, or it only moved
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop)
       else {
-        const again = retry && !retry.sent && retry.path === asked.path && asked.sent?.length === 0
-        // A server without save turns can refuse the second copy of a successful save.
-        const sent = again ? textOf(retry) : !asked.sent && !error.turnChecked ? asked.draft ?? undefined : undefined
-        await this.#one(id, now => received(now, current, !!asked.sent && !again, sent))
+        // Without a checked turn the retry itself could have saved too.
+        const first = retry?.note, sameNote = first?.path === asked.path && first.base === asked.base
+        const again = sameNote && !first.sent && asked.sent?.length === 0 &&
+          (error.turnChecked || first.draft === asked.draft)
+        const sent = again ? textOf(first) : !asked.sent && !error.turnChecked ? asked.draft ?? undefined : undefined
+        await this.#one(id, now => received(now, current, {
+          open: !!asked.sent && !again, retry: sent, saved: sameNote ? retry?.saved : undefined,
+        }))
       }
       return true
     }

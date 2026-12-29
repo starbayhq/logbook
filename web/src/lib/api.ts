@@ -9,12 +9,14 @@ export class Refused extends Error {
   reason: string
   current?: (Version & { path: string }) | null
   turnChecked: boolean
-  constructor(status: number, reason: string, current?: (Version & { path: string }) | null, checked = false) {
+  saved?: string
+  constructor(status: number, reason: string, current?: (Version & { path: string }) | null, checked = false, saved?: string) {
     super(`${status} ${reason}`)
     this.status = status
     this.reason = reason
     this.current = current
     this.turnChecked = checked
+    this.saved = saved
   }
 }
 
@@ -74,7 +76,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   const problem = await answer.json().catch(() => ({}))
   // A gateway that answers for a server that is down is no answer either.
   if (!problem.error && answer.status >= 500) throw new Unreachable(String(answer.status))
-  throw new Refused(answer.status, problem.error ?? 'unknown', problem.current, answer.headers.has('X-Logbook-Save'))
+  throw new Refused(answer.status, problem.error ?? 'unknown', problem.current, answer.headers.has('X-Logbook-Save'), problem.saved)
 }
 
 /** Fails if the server does not answer. */
@@ -149,7 +151,7 @@ export const read = (vault: string, paths: string[], stop?: AbortSignal) =>
   change<{ notes: (Version & { path: string })[]; done: number }>(vault, '/api/read', { paths }, stop)
 // Only a server that gives out turns can stop a late save overtaking another.
 export const save = (vault: string, turn: string, path: string, base: string, text: string, links?: boolean, stop?: AbortSignal) =>
-  change<Listed & { step?: string }>(vault, '/api/save', { path, base, text, links, turn }, turn ? stop : undefined)
+  change<Listed & { step?: string; written?: boolean }>(vault, '/api/save', { path, base, text, links, turn }, turn ? stop : undefined)
 /** What a note said from then on, and until when. The first of them is what it says now, and has no ID. If neither is
  *  set, nobody knows who wrote it. Next is the hash of what took its place. */
 export interface Past { id?: string; modified: number; until?: number; lines: number; owner?: boolean; agent?: string; hash?: string; next?: string }

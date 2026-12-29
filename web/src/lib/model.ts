@@ -28,8 +28,7 @@ export interface Note {
   modified: number
   /** The last edit that is in it, see Edit. */
   typed?: number
-  /** Hashes that went to the server without an answer. If the server turns out
-   *  to have one of them, that is this device's own work and not a conflict.
+  /** Hashes sent without an answer. A match can also come from another device.
    *  An empty list means a retry left the outcome uncertain across a reload. */
   sent?: string[]
   /** Another version that came up while this one has a draft, or 'gone' if the
@@ -197,7 +196,13 @@ export const sending = (note: Note, hash: string): Note =>
 /** The server took this text. The owner may have written more since. The note
  *  keeps the time it was written, so the list does not change its order. If only
  *  links changed, the server says which time from before it has. */
-export function accepted(note: Note, hash: string, text: string, modified = note.modified): Note {
+export function accepted(note: Note, hash: string, text: string, modified = note.modified, written = true): Note {
+  // The server also says yes when someone else already ticked the same box.
+  // If we undid it meanwhile, that answer alone cannot undo their tick.
+  if (!written && note.base !== null && note.base !== hash && note.trashed === undefined && note.draft !== null) {
+    const sent = toEditor(text)
+    if (note.draft !== sent) return received(note, { hash, text, modified }, { open: false, retry: sent })
+  }
   const { agent: _agent, sent: _sent, source: _source, refs: _refs, ...rest } = note
   // Meanwhile the owner was asked about somebody else's words. They are in this text too, so now it is the other version.
   if (note.conflict && note.conflict !== 'gone') return { ...rest, conflict: { hash, text, modified: note.conflict.modified } }
@@ -211,9 +216,13 @@ function fromServer(note: Note, version: Version, modified = version.modified): 
 
 /** The server has this version now, whoever wrote it. Open: a save got no answer, so nobody knows whether
  *  those words are in it. */
-export function received(note: Note, version: Version, open = Boolean(note.sent), retry?: string): Note {
+export function received(note: Note, version: Version, answer: { open?: boolean; retry?: string; saved?: string } = {}): Note {
+  const { open = Boolean(note.sent), retry, saved } = answer
   if (note.base === version.hash) return note.conflict ? settled(note) : note
-  if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text, version.modified)
+  // For an edit to an existing note, a matching hash alone is no receipt.
+  if (note.sent?.includes(version.hash) && (note.base === null || note.trashed !== undefined || saved === version.hash)) {
+    return accepted(note, version.hash, version.text, version.modified)
+  }
   // Something else changed it after it was put in the trash here: keep it.
   if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.

@@ -64,7 +64,7 @@ test('a change from elsewhere', () => {
   const [mine, theirs, both] = ['A\nb', { ...version('a\nb\n\nc\n'), agent: 'pilot' }, 'A\nb\n\nc']
   const apart = synced('a.md', 'a\nb\n', { draft: mine }), one = received(apart, theirs)
   assert.deepEqual([one.base, one.draft, one.conflict, one.agent, one.rev, one.modified], [theirs.hash, both, undefined, 'pilot', 4, 9])
-  assert.deepEqual([received({ ...apart, sent: ['x'] }, theirs, false).draft, received({ ...apart, sent: ['x'] }, theirs, false).sent], [both, undefined])
+  assert.deepEqual([received({ ...apart, sent: ['x'] }, theirs, { open: false }).draft, received({ ...apart, sent: ['x'] }, theirs, { open: false }).sent], [both, undefined])
   for (const more of [{ sent: ['x'] }, { trashed: 5 }, { conflict: version('b\n') }, { conflict: 'gone' }, { draft: ' ' }] satisfies Partial<Note>[]) {
     const asks = received({ ...apart, ...more }, theirs)
     assert.deepEqual([asks.draft, asks.conflict], ['draft' in more ? more.draft : mine, theirs])
@@ -72,7 +72,7 @@ test('a change from elsewhere', () => {
   assert.deepEqual([received({ ...apart, draft: '' }, version('a\r\nb\r\n'))].map(({ draft, conflict }) => [draft, conflict]), [['', undefined]]) // the same words
 
   // The answer to a save got lost, and more was written since.
-  const lost = received(synced('a.md', 'a\n', { draft: 'mine and more', sent: ['#mine\n', '#other\n'] }), version('mine\n'))
+  const lost = received(synced('a.md', 'a\n', { draft: 'mine and more', sent: ['#mine\n', '#other\n'] }), version('mine\n'), { saved: '#mine\n' })
   assert.deepEqual([lost.base, lost.draft, lost.conflict, lost.sent], ['#mine\n', 'mine and more', undefined, undefined])
 })
 
@@ -164,7 +164,11 @@ test('back to the old text while a save is under way', () => {
   assert.deepEqual([back.draft, isWaiting(back), isDue(back, 9)], ['a', true, true])
   const stays = (note: Note) => assert.deepEqual([note.base, note.draft, note.conflict, note.sent], ['#b\n', 'a', undefined, undefined])
   stays(accepted(back, '#b\n', 'b\n'))
-  stays(received(back, version('b\n'))) // the answer was lost, and the list tells of it
+  stays(received(back, version('b\n'), { saved: '#b\n' })) // a receipt confirms the earlier write
+  for (const other of [received(back, version('b\n')), accepted(back, '#b\n', 'b\n', 2, false)]) {
+    assert.equal(other.draft, 'a')
+    assert.ok(other.conflict) // another device may have made the same change
+  }
   // It was taken back in the moment before the save went out.
   stays(accepted(sending(type(type(start, 'b'), 'a'), '#b\n'), '#b\n', 'b\n'))
   // The save never arrived. Sending the old text again settles it.
@@ -175,7 +179,7 @@ test('someone else edited what a repeated save may have written before an undo',
   const sent = 'intermediate\ntide', other = version('intermediate\nnew tide\n')
   for (const draft of ['original\ntide', 'original\ntide\nlast']) {
     const mine = synced('a.md', 'original\ntide\n', { draft, sent: ['#' + sent + '\n'] })
-    const now = received(mine, other, false, sent)
+    const now = received(mine, other, { open: false, retry: sent })
     assert.deepEqual([now.draft, now.conflict], [draft, other])
   }
 })
@@ -184,7 +188,7 @@ test('when a repeated task moves, one copy cannot stand for the one restored by 
   const first = '- Stretch\n- Run\n- Swim\n- Stretch', sent = '- Run\n- Swim\n- Stretch'
   const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
   const other = version('- Stretch\n- Run\n- Swim\n')
-  const now = received(mine, other, false, sent)
+  const now = received(mine, other, { open: false, retry: sent })
   assert.deepEqual([now.draft, now.conflict], [first, other])
 })
 
@@ -193,10 +197,10 @@ test('Undo keeps a tick off a repeated task moved and extended during a retry', 
   const first = task + '\n' + task, sent = done + '\n' + task
   const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
   const other = version(task + '\n' + done + ' today\n- [ ] Bike\n')
-  const now = received(mine, other, false, sent)
+  const now = received(mine, other, { open: false, retry: sent })
   assert.deepEqual([now.draft, now.conflict], [first, other])
-  assert.equal(received(mine, other, false).draft, null) // a checked turn ruled out a successful first save
-  assert.equal(received(mine, version(first + ' today\n'), false, sent).draft, null) // neither copy is ticked
+  assert.equal(received(mine, other, { open: false }).draft, null) // a checked turn ruled out a successful first save
+  assert.equal(received(mine, version(first + ' today\n'), { open: false, retry: sent }).draft, null) // neither copy is ticked
 })
 
 test('deleting a repeated task next to a new one while a save is unanswered', () => {
@@ -204,7 +208,7 @@ test('deleting a repeated task next to a new one while a save is unanswered', ()
   const sent = '- [ ] Book tickets\n' + first, draft = '- [ ] Book tickets\n' + task
   const mine = synced('a.md', first + '\n', { draft, sent: ['#' + sent + '\n'] })
   const other = version(sent + ' today\n')
-  const now = received(mine, other, false, sent)
+  const now = received(mine, other, { open: false, retry: sent })
   assert.deepEqual([now.draft, now.conflict], [draft, other])
 })
 
@@ -212,7 +216,7 @@ test('Undo and an independent deletion beside it still merge', () => {
   const first = '- Book tickets\n- Stretch\n- Run', sent = '- Stretch\n- Run'
   const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
   const other = version('- Book tickets\n- Run\n')
-  const now = received(mine, other, false, sent)
+  const now = received(mine, other, { open: false, retry: sent })
   assert.deepEqual([now.draft, now.raw, now.conflict], [null, other.text, undefined])
 })
 
@@ -249,7 +253,9 @@ test('emptied and put in the trash while a save is under way', () => {
   // What Undo shows stays, whatever the late answer says.
   const stays = (note: Note) => assert.deepEqual([note.base, textOf(note), note.draft, note.trashed], ['#b\n', 'a', 'a', undefined])
   stays(accepted(untrashed(kept, 6), '#b\n', 'b\n'))
-  stays(received(untrashed(kept, 6), version('b\n'))) // the answer was lost, and the list tells of it
+  stays(received(untrashed(kept, 6), version('b\n'), { saved: '#b\n' })) // the receipt confirms the earlier save
+  const waiting = received(untrashed(kept, 6), version('b\n'))
+  assert.deepEqual([textOf(waiting), waiting.conflict], ['a', version('b\n')])
   stays(received(untrashed(kept, 5 + TRASH_DELAY), version('b\n')))
 })
 

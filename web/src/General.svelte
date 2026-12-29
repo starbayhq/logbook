@@ -67,7 +67,7 @@
 <section>
   <h2>This device</h2>
   {#if !app.out}<button class="button" disabled={!app.loaded} {@attach was.back('out')} onclick={() => app.askOut(true)}>Sign out…</button>{/if}
-  <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
+  <p>{#if !app.loaded}Reading the notes on this device{:else if left && app.sync === 'idle'}{left} waiting to be sent{:else if app.sync === 'idle' && !app.complete}Getting notes{:else}{SYNC[app.sync]}{#if left}, {left} waiting to be sent{/if}{/if}.
     {#if app.shell === false}The browser could not save Logbook for offline use. Check that it trusts the server’s certificate.
     {:else if !app.complete}Not ready offline yet.
     {:else if app.shell}Ready offline.

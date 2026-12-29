@@ -47,6 +47,8 @@ export interface Server {
   hasFiles?: boolean
   /** Set once a whole list has been taken over. */
   etag?: string
+  /** A later list has notes that are not on this device yet. Saves can still go out. */
+  incomplete?: boolean
   /** Keep the turn with the list so reopening offline need not send a draft twice. */
   turn?: string
   /** A move that was asked for. It stays here until the next list, or until the server says no. */
@@ -108,7 +110,7 @@ async function readNotes(notes: IDBObjectStore): Promise<Note[]> {
 
 export class Store {
   readonly notes = new Map<string, Note>()
-  /** During the first sync: the notes that did not arrive yet, by path. They have
+  /** During a sync: the notes that did not arrive yet, by path. They have
    *  no text, so they are never kept, and nothing may be made from them. */
   readonly missing = new Map<string, Note>()
   /** Where the server has put a note in its trash, by the id that it had here. */
@@ -116,6 +118,7 @@ export class Store {
   /** By name. */
   files = new Map<string, Waiting>()
   server: Server = { logs: 'Logs', skipped: [] }
+  get complete() { return !!this.server.etag && !this.server.incomplete }
   /** The device did not take the last write. The text is only in memory. */
   failed = false
   onchange: (ids: string[]) => void = () => {}
@@ -231,9 +234,9 @@ export class Store {
   #know(server: Server): boolean {
     const before = this.server
     this.server = server
-    if (server.etag) this.missing.clear()
+    if (this.complete) this.missing.clear()
     const shown = ({ vault, folder, logs, skipped, empty, hasFiles }: Server) => JSON.stringify([vault, folder, logs, skipped, empty, hasFiles])
-    return !before.etag || !server.etag || !!before.moving || !!server.moving || shown(before) !== shown(server)
+    return !before.etag || !server.etag || before.incomplete !== server.incomplete || !!before.moving || !!server.moving || shown(before) !== shown(server)
   }
 
   /** Reads everything that is on this device, and tells what is new in this window. */

@@ -624,8 +624,9 @@ test('a new list that was taken over only in part is asked for again, also if th
   harbor.before = path => { if (path === '/api/read') harbor.cut() }
   for (const name of ['One.md', 'Two.md']) renameSync(join(harbor.notes, name), join(aside, name))
   harbor.write('Three.md', 'three\n')
-  await expect(page.locator('.row')).toHaveCount(0) // both went, and then the text of the third did not come
-  await expect(page.locator('.sync')).toContainText('No connection')
+  await expect(page.locator('.sync')).toHaveText('No connection, some notes are missing')
+  await expect(page.locator('.row .name')).toHaveText(['Three']) // both went, and only the name of the third arrived
+  expect(await kept(page)).toEqual([])
   rmSync(join(harbor.notes, 'Three.md'))
   for (const name of ['One.md', 'Two.md']) renameSync(join(aside, name), join(harbor.notes, name))
   harbor.before = () => {}
@@ -2030,7 +2031,15 @@ test('a break while getting more notes does not promise they are all here', asyn
   await page.getByRole('searchbox').fill('Buy rope')
   await expect(page.locator('.empty')).toContainText('some notes are not here yet')
   await expect(page.getByText('make it a new note')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.locator('.row[title="Home.md"]').click()
+  await page.keyboard.press('Control+e')
+  await field(page).fill('Edited offline')
+  await expect(status(page)).toHaveText('Saved on device')
   harbor.wire = 'fine'
+  await wake(page)
+  await expect.poll(() => harbor.read('Home.md')).toBe('Edited offline\n') // even if the next download never finishes
+  await page.getByRole('searchbox').fill('Buy rope')
   give(99)
   await wake(page)
   await expect(footer(page)).toHaveText('Synced')

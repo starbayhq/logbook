@@ -712,7 +712,7 @@ export class Sync {
         const { hash, modified } = byPath.get(path)!
         store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
       }
-      if (store.missing.size && store.server.etag) await store.setServer({ ...store.server, etag: undefined }, stop)
+      if (store.missing.size && store.complete) await this.#past({ incomplete: true }, stop)
       else if (store.missing.size || before.size) store.onchange([])
     }
     const shown = left.size > 20 || store.missing.size > 0

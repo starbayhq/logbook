@@ -149,7 +149,7 @@ export class App {
   sync = $state<State>('idle')
   progress = $state.raw<{ done: number; all: number } | null>(null)
   /** Every note has arrived at least once. */
-  complete = $derived.by(() => { void this.counts; return !!this.store.server.etag })
+  complete = $derived.by(() => { void this.counts; return this.store.complete })
   /** Every note on this device was read. The one that was open last is shown before that. */
   loaded = $state(false)
   /** A search can rule out a match only once this window has read all the notes. */
@@ -791,7 +791,7 @@ export class App {
   }
 
   /** Whether every note is known, at least by its name. */
-  get #known(): boolean { return this.loaded && Boolean(this.store.server.etag || this.store.missing.size) }
+  get #known(): boolean { return this.loaded && Boolean(this.store.complete || this.store.missing.size) }
 
   /** Preview need not check every link when only the words of another note changed.
    *  During the first sync a note keeps its id when its words arrive. */
@@ -1383,7 +1383,7 @@ export class App {
   async #relink() {
     const moving = this.#moving
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
-    if (!moving || !this.store.server.etag || this.#sync.partly) return
+    if (!moving || !this.store.complete || this.#sync.partly) return
     if (moving.done) { // the phone's drafts and their links went along with the list
       if (moving.changed.length && !this.toast?.act) this.say(updated(moving.changed.length).trim())
       return this.#moved()

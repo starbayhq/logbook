@@ -26,7 +26,9 @@
   let chosen = $state('')
   type Version = Past & { text: string }
   /** The one that was chosen, as soon as its text is here, and the one after it to compare with. Without that one it is the note now. */
-  let shown = $state.raw<Version & { after?: Version }>()
+  let loaded = $state.raw<Version & { after?: Version }>()
+  // Only keep the previous version in sight while the list is beside it.
+  const shown = $derived(wide.current || loaded?.id === chosen ? loaded : undefined)
   /** What took the place of that one, if it was kept. */
   const follower = (at: number) => at > 1 && all[at - 1].hash === all[at].next ? all[at - 1] : undefined
   /** Settings asks for one change of an agent, without what came after it. */
@@ -57,11 +59,21 @@
 
   $effect(() => {
     const at = all.findIndex(one => one.id && one.id === chosen)
-    if (at < 0) return void (shown = undefined)
+    if (at < 0) return void (loaded = undefined)
     let here = true
     const get = async (one: Past) => ({ ...one, text: await app.version(note.path, one.id!) })
     const next = step ? follower(at) : undefined
-    Promise.all([get(all[at]), next && get(next)]).then(([one, after]) => { if (here) shown = { ...one, after } }, error => { if (here) work.problem = why(error) })
+    const ready = untrack(() => loaded?.id === chosen ? loaded : undefined)
+    if (ready && !next) return void (loaded = { ...ready, after: undefined })
+    work.problem = ''
+    Promise.all([ready ?? get(all[at]), next && get(next)]).then(([one, after]) => {
+      if (here) loaded = { ...one, after }
+    }, error => {
+      if (!here) return
+      work.problem = why(error)
+      if (ready) step = false
+      else chosen = '' // Another press on the same row can try again.
+    })
     return () => { here = false }
   })
 
@@ -126,7 +138,7 @@
       <div class="actions">
         <button class="button main" disabled={work.busy || shown.id !== chosen} onclick={bringBack}>Bring this version back</button>
         <button class="button" onclick={() => whole = !whole}>{whole ? 'Show what differs' : 'Show all of it'}</button>
-        {#if !whole && follower(all.findIndex(one => one.id === shown!.id))}<button class="button compare" onclick={() => step = !step}>Compare with {step ? 'now' : 'the next one'}</button>{/if}
+        {#if !whole && follower(all.findIndex(one => one.id === shown!.id))}<button class="button compare" disabled={shown.id !== chosen} onclick={() => step = !step}>Compare with {step ? 'now' : 'the next one'}</button>{/if}
       </div>
     </section>
   {/if}

@@ -51,7 +51,15 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   const compare = history(page).getByRole('button', { name: 'Compare with now' }), spot = await compare.boundingBox()
   await compare.click()
   await expect(differs(page)).toContainText('Call first.')
-  expect(await history(page).getByRole('button', { name: 'Compare with the next one' }).boundingBox()).toEqual(spot)
+  const next = history(page).getByRole('button', { name: 'Compare with the next one' })
+  expect(await next.boundingBox()).toEqual(spot)
+  harbor.wire = 'cut'
+  await next.click()
+  await expect(history(page).getByRole('alert')).toBeVisible()
+  harbor.wire = 'fine'
+  await next.click()
+  await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
+  await expect(history(page).getByRole('alert')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await command(page, 'y')
@@ -65,8 +73,11 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   await rows(page).last().click()
   await asked
   await expect(page.getByRole('button', { name: 'Bring this version back' })).toBeDisabled() // the last one is still there to read
+  await page.setViewportSize(phone.viewport)
+  await expect(rows(page).last()).toBeVisible() // on a phone, keep the list until the right version arrives
   go()
   await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
+  await page.setViewportSize({ width: 1000, height: 700 })
   await page.getByRole('button', { name: 'Show all of it' }).click()
   await expect(page.getByRole('region', { name: 'All of this version' })).toHaveText(FIRST.trim())
   await page.getByRole('button', { name: 'Bring this version back' }).click()
@@ -148,8 +159,13 @@ test('on a phone, first come the versions and then one of them', async ({ harbor
   await page.getByRole('button', { name: 'History' }).tap()
   await expect(rows(page)).toHaveCount(2)
   await expect(differs(page)).toHaveCount(0)
+  harbor.wire = 'cut'
+  await rows(page).nth(1).tap()
+  await expect(history(page).getByRole('alert')).toBeVisible()
+  harbor.wire = 'fine'
   await rows(page).nth(1).tap()
   await expect(differs(page).locator('b')).toHaveText(['dusk', 'dawn'])
+  await expect(history(page).getByRole('alert')).toHaveCount(0)
   await expect(rows(page).first()).toBeHidden()
   await page.getByRole('button', { name: 'Back to all versions' }).tap()
   await expect(differs(page)).toHaveCount(0)

@@ -541,16 +541,31 @@
       const range = document.createRange()
       range.setStart(...spot(begin - 2))
       range.setEnd(...spot(caret))
-      const line = range.getBoundingClientRect(), page = paper.getBoundingClientRect(), view = scroller.getBoundingClientRect()
+      const lines = range.getClientRects(), line = lines[lines.length - 1] // where the caret is if the name wraps
+      if (!line) return
+      const page = paper.getBoundingClientRect(), view = scroller.getBoundingClientRect()
       // The keyboard of an iPhone lies over the page.
       const { offsetTop, height } = window.visualViewport!
       const above = line.top - Math.max(view.top, offsetTop), below = Math.min(view.bottom, offsetTop + height) - line.bottom
-      const under = below >= Math.min(above, ROWS * list.firstElementChild!.clientHeight)
-      list.style.maxHeight = `${(under ? below : above) - 8}px`
+      // If neither side fits a name, put it below so scrolling it into view lifts the line too.
+      const row = list.firstElementChild!.clientHeight
+      const one = Math.max(0, Math.min(row + 2, above + below - 4)) // both borders, leaving the line in sight
+      const under = above < one + 4 || below >= Math.min(above, ROWS * row)
+      const lift = Math.max(0, Math.ceil((under ? one + 4 : 0) - below))
+      const room = (under ? below : above - lift) - 8
+      list.style.paddingBlock = room < one ? '0' : ''
+      list.style.maxHeight = `${Math.max(one, room)}px`
       list.style.left = `${Math.max(8, Math.min(line.left - page.left, page.width - list.offsetWidth - 8))}px`
       list.style.top = `${(under ? line.bottom + 4 : line.top - 4 - list.offsetHeight) - page.top}px`
+      if (lift) scroller.scrollTop += lift
     })
-    $effect(() => { if (names.length) list.children[picked]?.scrollIntoView({ block: 'nearest' }) })
+    $effect(() => {
+      const item = names.length && list.children[picked] as HTMLElement
+      if (!item) return
+      const extra = item.offsetHeight - list.clientHeight
+      if (extra > 0) list.scrollTop = item.offsetTop + extra / 2 // center the text without scrolling the note
+      else item.scrollIntoView({ block: 'nearest' })
+    })
   }
 
   /** The place in the painted copy for one in the text. */
@@ -850,6 +865,7 @@
 
   .names { position: absolute; z-index: 2; width: min(26rem, 100% - 1rem); border: 1px solid transparent;
     background: linear-gradient(var(--raised) 0 0) padding-box, var(--dawn) border-box var(--raised); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
+  .names button { height: auto; min-height: min(var(--control), 44px); }
   .names small { flex: none; max-width: 45%; margin-inline-start: auto; font-size: 0.75rem; color: var(--secondary); } /* the name gives way first */
 
   @container (width < 40em) { textarea, .paint { padding-top: 0.75rem; } }

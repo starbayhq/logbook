@@ -946,6 +946,29 @@ test('a phone: names of notes, with a keyboard that composes', async ({ harbor }
   await expect(note).toHaveValue(/four\n\[\[(cre)?$/)
 })
 
+test('a phone on its side fits a link suggestion and the line being typed', async ({ harbor }) => {
+  harbor.write('Pier.md', 'Dock\n')
+  harbor.write('Old pier.md', 'Dock\n')
+  const { page } = await harbor.onPhone()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.getByRole('button', { name: 'New note' }).last().tap()
+  await page.keyboard.type('See [[pier')
+  const chosen = page.getByRole('option', { selected: true })
+  await expect(chosen).toHaveText('Pier')
+  await page.setViewportSize({ width: 568, height: 220 }) // the keyboard opens
+  await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+  await expect(chosen).toBeInViewport({ ratio: 1 })
+  expect((await chosen.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.locator('.paint > div').first()).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('ArrowDown')
+  await expect(chosen).toHaveText('Old pier')
+  await expect(chosen).toBeInViewport({ ratio: 1 })
+  await chosen.tap()
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue('See [[Old pier]]!')
+})
+
 test('ticking a task with a finger or a mouse', async ({ harbor }) => {
   const above = '2 + 2 =\n' + 'Sail south. ⛵\n'.repeat(60) + '67 miles to km\n'
   harbor.write('Logs/2026-12-01-080000.md', above + '- [ ] one\n- [x] two\n')

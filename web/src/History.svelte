@@ -38,14 +38,12 @@
   const current = $derived.by(() => { void app.counts; return app.store.note(note.id) ?? note })
   const now = $derived(textOf(current))
   const agent = $derived(shown?.after ? shown.after.agent : current.draft === null && current.agent)
-  /** What the note said when these versions came. */
-  let then = ''
   const rows = $derived(all.slice(0, limit).map((one, i) => ({ ...one, ...when(one.modified, new Date()), more: one.lines - (all[i + 1] ?? one).lines })))
   const by = (one: Past) => one.owner ? 'You' : one.agent ?? ''
 
   void work.ask(() => app.versions(note.id), async found => {
+    if (!matches(found)) return
     all = found
-    then = now
     // A move can change links long after the time in the list.
     const older = at && at !== note.modified ? found.filter(one => one.until! <= at) : found.slice(1)
     const first = at && !step && older.find(one => !one.agent) || older[0] // all that agents changed since the owner wrote
@@ -102,11 +100,17 @@
     was.leave('forget')
     leaving = false
   }
+  function matches(versions = all) {
+    const here = app.store.note(note.id)
+    if (here?.path === note.path && here.trashed === undefined && here.draft === null && here.base === versions[0]?.hash) return true
+    work.problem = 'This note changed. Open its history again.'
+    return false
+  }
   function bringBack() {
-    if (now !== then) return void (work.problem = 'This note changed. Open its history again.')
+    if (!matches()) return
     void work.ask(() => app.bringBack(note, shown!.id!), onrestore ?? onclose)
   }
-  const forget = () => work.ask(() => app.forget(note.path, all[1].id!), () => {
+  const forget = () => matches() && work.ask(() => app.forget(note.path, all[1].id!), () => {
     app.say('The earlier versions are deleted.')
     onclose()
   })

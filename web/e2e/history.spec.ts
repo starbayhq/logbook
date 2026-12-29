@@ -6,6 +6,27 @@ const history = (page: Page) => page.getByRole('dialog', { name: 'History of Har
 const rows = (page: Page) => history(page).locator('label')
 const differs = (page: Page) => history(page).getByRole('region', { name: 'What differs' })
 
+test('a change in another window while the versions are on their way', async ({ harbor }) => {
+  harbor.write(FILE, FIRST)
+  const { laptop, page } = await harbor.signedIn('/note/' + FILE)
+  const other = await laptop.window('/note/' + FILE)
+  await other.getByRole('button', { name: 'Edit', exact: true }).click()
+  const list = hold(harbor, '/api/history')
+  await command(page, 'y')
+  await list.asked
+  const save = hold(harbor, '/api/save')
+  try {
+    await field(other).fill(FIRST + 'Call first.')
+    await expect(field(page)).toHaveValue(/Call first\./)
+    list.go()
+    await expect(history(page).getByRole('alert')).toHaveText('This note changed. Open its history again.')
+  } finally { list.go(); save.go() }
+  await page.keyboard.press('Escape')
+  await expect.poll(() => harbor.read(FILE)).toBe(FIRST + 'Call first.\n')
+  await command(page, 'y')
+  await expect(rows(page).first()).toContainText('now')
+})
+
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
   harbor.write(LOG, 'A thought')

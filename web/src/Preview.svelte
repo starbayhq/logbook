@@ -1,6 +1,6 @@
 <!-- The note as it reads. Tasks can be ticked and links followed here too. -->
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { tick } from 'svelte'
   import { address as pathOf, type App } from './lib/app.svelte.ts'
   import { shown as told, sightOf, type From } from './lib/backlinks.ts'
   import { shortDate } from './lib/dates.ts'
@@ -29,7 +29,7 @@
     const all = [...page.childNodes], from = page.querySelector('.from')
     getSelection()!.setBaseAndExtent(page, 0, page, from ? all.indexOf(from) : all.length)
   }
-  untrack(() => app).depth = top => {
+  export function depth(top?: number) {
     if (page && top !== undefined) {
       aim = undefined
       page.scrollTop = top

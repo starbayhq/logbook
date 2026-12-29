@@ -1118,6 +1118,25 @@ test('the words stay where they are while an agent writes above them', async ({ 
   expect(laptop.problems).toEqual([])
 })
 
+test('the list of headings lets go of the preview when it closes', async ({ harbor }) => {
+  test.skip(safari, 'only Chrome can collect garbage for a test')
+  harbor.write('Pier.md', '# Pier\n\n## Lights\n\n- [ ] Replace the lamp\n')
+  const { laptop, page } = await harbor.signedIn('/note/Pier.md')
+  const devtools = await laptop.context.newCDPSession(page)
+  await page.locator('article h2').waitFor()
+  const preview = await page.evaluateHandle(() => new WeakRef(document.querySelector('article')!))
+  await command(page, 'h')
+  await page.getByRole('option', { name: 'Lights' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+e')
+  await field(page).waitFor()
+  await expect.poll(async () => {
+    await devtools.send('HeapProfiler.collectGarbage')
+    return preview.evaluate(ref => !ref.deref())
+  }).toBe(true)
+  await preview.dispose()
+})
+
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
   const part = (name: string) => `## ${name}\n\n${'It rained for days.\n\n'.repeat(30)}`
   harbor.write('Long.md', `  # Long\n\n${part('Lights')}#### lights!\n\n#### Lights\n\n\`\`\`\n# no heading\n\`\`\`\n\n![[Other]]\n\n${part('1. The **old** pier')}### Ropes\n\n[[#Crew]]\n\n${part('Crew')}`)

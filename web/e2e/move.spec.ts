@@ -1,7 +1,7 @@
 import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, hold, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, kept, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
@@ -760,6 +760,49 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('Just now')
   expect(harbor.read('Logs/2026-11-01-080000.md')).toBe('from JotDown\n')
   expect(laptop.problems).toEqual([])
+})
+
+test('a phone leaves the trash before the note comes back', async ({ harbor }) => {
+  for (const name of ['Wind', 'Tide', 'Fog', 'Mist']) harbor.write('trash/' + name + '.md', name + '\n')
+  const page = await (await harbor.device('phone', phone)).signIn('/log')
+  const trash = page.getByRole('tabpanel', { name: 'Trash' })
+  const take = async (name: string) => {
+    await command(page, 'r')
+    await trash.locator('.row', { hasText: name }).tap()
+    const taking = hold(harbor, '/api/restore')
+    await trash.getByRole('button', { name: 'Take it back' }).tap()
+    await taking.asked
+    return async () => {
+      taking.go()
+      await expect.poll(() => kept(page)).toContain(name + '.md')
+    }
+  }
+  const close = page.getByRole('button', { name: 'Close' })
+  const wind = await take('Wind')
+  await close.tap()
+  await field(page).fill('\n') // no note yet
+  await wind()
+  await page.keyboard.type('north')
+  await expect(field(page)).toHaveValue('\nnorth')
+
+  const tide = await take('Tide')
+  await close.tap()
+  await field(page).focus()
+  await field(page).evaluate(node => (node as HTMLTextAreaElement).setSelectionRange(1, 6))
+  await tide()
+  await page.keyboard.type('west')
+  await expect(field(page)).toHaveValue('\nwest')
+  expect(harbor.read('Wind.md')).toBe('Wind\n')
+  expect(harbor.read('Tide.md')).toBe('Tide\n')
+
+  const fog = await take('Fog')
+  const back = trash.getByRole('button', { name: 'Back to the trash' })
+  await back.tap()
+  await trash.locator('.row', { hasText: 'Mist' }).tap()
+  await fog()
+  await expect(trash.locator('pre')).toHaveText('Mist')
+  await back.tap()
+  await expect(trash.locator('.row .title')).toHaveText(['Mist'])
 })
 
 test('the trash without a connection, and with a lost answer', async ({ harbor }) => {

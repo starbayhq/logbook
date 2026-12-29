@@ -42,9 +42,16 @@
   void more()
 
   async function more() {
-    const at = whole
+    let at = whole
     await work.ask(async () => {
-      all ??= await app.trashed()
+      if (!all) {
+        all = await app.trashed()
+        if (at && whole === at) {
+          const path = at.path
+          at = whole = all.folders.find(one => one.path === path) ?? null
+          if (!whole) shown = null
+        }
+      }
       const next = list.slice(asked, asked + PAGE)
       const wanted = next.filter(one => isNote(one.path))
       if (!wanted.length) return { next, notes: [] }
@@ -59,7 +66,22 @@
     if (at !== whole && !asked) void more() // a folder was opened meanwhile
   }
 
-  const takeBack = () => work.ask(() => app.takeBack((shown ?? whole)!), open => { open?.(); onclose() })
+  async function takeBack() {
+    const one = (shown ?? whole)!
+    let refresh = false
+    await work.ask(() => app.takeBack(one), open => {
+      if (one === (shown ?? whole)) {
+        open?.()
+        onclose()
+      } else refresh = true
+    })
+    // Back may have taken the owner to another deleted note before this one came back.
+    if (refresh) {
+      all = null
+      asked = before = 0
+      await more()
+    }
+  }
 
   function look(one: TrashedFolder) {
     before = asked
@@ -76,6 +98,7 @@
     else {
       whole = null
       asked = before
+      if (!asked) void more()
     }
     return true
   }

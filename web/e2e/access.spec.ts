@@ -69,6 +69,17 @@ test('a browser that cannot save the app may have an earlier copy', async ({ har
   await device.signIn()
   await page.keyboard.press('Control+,')
   await expect(page.getByText(/could not save Logbook for offline use/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  harbor.cut()
+  await field(page).fill('Still **here**')
+  await expect(page.locator('.sync')).toContainText('No connection')
+  await command(page, 'x')
+  await expect(page.locator('.toast')).toContainText('could not load Open tasks')
+  await page.keyboard.press('Control+e') // the missing dialog has given back the keys
+  await expect(page.getByRole('article')).toHaveText('Still **here**')
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect(page.locator('article strong')).toHaveText('here')
   await page.goto('/log?install')
   await device.readyOffline()
   await page.goto('/log')

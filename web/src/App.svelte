@@ -259,9 +259,10 @@
     for (const event of ['pointerdown', 'click', 'keydown', 'compositionstart', 'input', 'popstate']) {
       window.addEventListener(event, cancel, { capture: true, signal: stop.signal })
     }
-    const { render } = await import('./lib/preview.ts').finally(() => stop.abort())
+    const lib = await import('./lib/preview.ts').finally(() => stop.abort()).catch(() => { if (!moved) app.missingPart('Preview') })
+    if (!lib) return
     const { address, forget } = addresses(app.store)
-    const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: render(text, from, {
+    const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: lib.render(text, from, {
       find: app.finder(), text: () => '', frames: false, address,
     }) }).content.querySelectorAll('a')
     const [link, ...more] = links(text)
@@ -585,6 +586,15 @@
   const scope = (to: Scope) => { app.setScope(to); app.showList(); keepKeys() }
   const order = () => { app.toggleTree(); app.showList(); keepKeys() }
 
+  /** A dialog that never opened must not keep the keys. */
+  function missingPanel(what: 'tasks' | 'history') {
+    if (panel === what || what === 'history' && change) {
+      app.missingPart(what === 'tasks' ? 'Open tasks' : 'History')
+      closed()
+    }
+    return { default: null }
+  }
+
   /** The keys go on in the note, or at a row in the list. */
   function closed(path?: string) {
     if (change) {
@@ -869,11 +879,11 @@
       if (to) how === 'copy' ? copyLink(about, sectionLink(all, to)) : goTo(to, how === 'select')
     }} />
   {:else if panel === 'tasks'}
-    {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
+    {#await import('./Tasks.svelte').catch(() => missingPanel('tasks')) then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={rowCommands} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bi`a'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
-    {#await import('./History.svelte') then { default: History }}
+    {#await import('./History.svelte').catch(() => missingPanel('history')) then { default: History }}
       <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />
     {/await}
   {/if}

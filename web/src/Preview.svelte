@@ -15,6 +15,7 @@
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
   let html = $state.raw('')
+  let plain = $state<'offline' | 'keep'>()
   let source = $state('') // the path that goes with the HTML, while the next note is on its way
   let page: HTMLElement
   let ready = $state.raw<typeof shown>()
@@ -86,12 +87,17 @@
   }
 
   $effect(() => {
+    const retry = plain && wanted.id === note.id
+    if (retry && (plain !== 'offline' || app.sync !== 'idle')) return
     void app.counts // the notes themselves tell of no change
     // What it embeds may be here only at the end of the first sync.
     const now = wanted = { id: note.id, path: note.path, text, complete: app.complete }
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async lib => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
+      // Don't replace the text under someone already reading or copying it.
+      if (retry && (page.scrollTop || !getSelection()?.isCollapsed)) { plain = 'keep'; return }
+      plain = undefined
       preview = lib
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       const had = other ? page : document.activeElement as HTMLElement // the keys
@@ -149,6 +155,10 @@
       }
       if (app.goal !== '') jump()
       ready = now
+    }, () => {
+      if (!page || now !== wanted) return
+      plain = app.sync === 'offline' ? 'offline' : 'keep'
+      app.missingPart('Preview')
     })
   })
 
@@ -376,6 +386,7 @@
 
   function place(end: Node | undefined, offset: number): number {
     if (!(end instanceof Text)) return 0 // a picture has no place in the text
+    if (plain) return offset
     // Count list markers and code labels too. They are in the file but
     // have no text node of their own. Skip whole embedded notes.
     let before = ''
@@ -485,7 +496,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
 <article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
-  {@html html}
+  {#if plain}<p style:white-space="pre-wrap">{text}</p>{:else}{@html html}{/if}
   {#if from.length}
     <section class="from" aria-labelledby="from">
       <h2 id="from">Linked from</h2>

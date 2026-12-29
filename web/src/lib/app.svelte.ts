@@ -1622,6 +1622,14 @@ export class App {
     this.#sync.retry()
   }
 
+  /** The connection can go before the whole app is here. */
+  missingPart(name: string) {
+    const text = `Logbook could not load ${name}.`
+    if (this.stale) this.say(text + ' Reload and try again.')
+    else if (!this.shell && this.sync === 'offline') this.say(text + ' Try again when you have a connection.')
+    else this.say(text, 'Reload', this.reload)
+  }
+
   reload = async () => {
     // A file can arrive while the new version takes over or the note is being saved.
     if (await this.store.flush() && !this.shared && !this.picking && !this.keeping) location.reload()

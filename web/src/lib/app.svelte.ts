@@ -152,6 +152,8 @@ export class App {
   stale = $state(false)
   /** Applies a new version of the app. */
   update = $state.raw<(() => void) | null>(null)
+  /** The server is answering again. A check for an update may have missed it. */
+  reconnected?: () => void
   /** Whether the browser could save the app itself. Undefined until it knows. */
   shell = $state<boolean>()
 
@@ -483,7 +485,9 @@ export class App {
   }
 
   #synced() {
+    const offline = this.sync === 'offline'
     this.sync = this.#sync.state
+    if (offline && this.sync === 'idle') this.reconnected?.()
     this.stuck = this.#sync.stuck().map(note => note.path)
     this.progress = this.#sync.progress
     this.complete = Boolean(this.store.server.etag)
@@ -1745,9 +1749,11 @@ export async function serviceWorker(app: App) {
   offer()
   installed.addEventListener('updatefound', () => installed.installing?.addEventListener('statechange', offer))
   let checked = Date.now()
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || Date.now() - checked < 3_600_000) return
+  const check = () => {
+    if (document.visibilityState !== 'visible' || app.sync === 'offline' || Date.now() - checked < 3_600_000) return
     checked = Date.now()
-    void installed.update().catch(() => {})
-  })
+    void installed.update().catch(() => { checked = 0 }) // try on the next return or successful connection
+  }
+  document.addEventListener('visibilitychange', check)
+  app.reconnected = check
 }

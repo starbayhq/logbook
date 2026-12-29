@@ -1328,6 +1328,20 @@ test('an update that gets the page of a different build leaves the app ready off
   expect(again.problems).toEqual([])
 })
 
+test('coming back online after an hour also checks for an update', async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  await field(page).fill('a night in port')
+  await expect(page.locator('.sync')).toContainText('No connection')
+  await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 3_601_000 })
+  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect(status(page)).toHaveText('Synced')
+  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
+})
+
 for (const full of ['Update', 'Reload']) test(`a new version of the app arrives while a note is not synced and ${full} cannot save it`, async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()

@@ -763,20 +763,23 @@ export class App {
   }
 
   /** The note that a link in the note at from means. #Names is a place in that note itself. */
-  linked(target: string, from: string) { return this.finder()(target, from) }
+  linked(target: string, from: string) { return this.finder(1)(target, from) }
 
-  /** The same for all links of a page. This looks at the notes once, and not for every link. */
-  finder() {
-    const called = Map.groupBy(this.#all(), lastOf), find = limited()
+  /** One link only needs matching notes. A page can look all its names up together. */
+  finder(count?: number) {
+    const find = limited()
+    let called: Map<string, Note[]> | undefined
     return (target: string, from: string) => {
-      const to = target.startsWith('#') ? from : target
-      return find(to, from, called.get(last(to.replace(/#.*/, ''))) ?? [])
+      const to = target.startsWith('#') ? from : target, name = last(to.replace(/#.*/, ''))
+      if (count === 1) return find(to, from, this.#all().filter(note => lastOf(note) === name))
+      called ??= Map.groupBy(this.#all(), lastOf)
+      return find(to, from, called.get(name) ?? [])
     }
   }
 
   /** Whether each of these links leads to the note at that path, or to none. */
   lead(links: [target: string, from: string, path?: string][]): boolean {
-    return !links.length || links.every(this.#leads())
+    return !links.length || links.every(this.#leads(links.length))
   }
 
   /** Whether every note is known, at least by its name. */
@@ -795,11 +798,11 @@ export class App {
 
   /** Whether each of these links leads to no note. */
   unmade(links: [target: string, from: string][]): boolean[] {
-    return links.map(links.length && this.#targets ? this.#leads() : () => false)
+    return links.map(links.length && this.#targets ? this.#leads(links.length) : () => false)
   }
 
-  #leads() {
-    const find = this.finder()
+  #leads(count: number) {
+    const find = this.finder(count)
     return ([target, from, path]: [target: string, from: string, path?: string]) => find(target, from)?.path === path
   }
 

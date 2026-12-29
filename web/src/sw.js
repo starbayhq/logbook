@@ -14,8 +14,12 @@ const shell = (name, request = name) => kept(name).then(file => file ?? fetch(re
 }))
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache =>
-    cache.addAll(FILES.map(file => new Request(file, { cache: file.startsWith('/assets/') ? 'default' : 'reload', redirect: 'error' })))))
+  const requests = FILES.map(file => new Request(file, {
+    cache: file.startsWith('/assets/') ? 'default' : 'reload', redirect: 'error',
+    // The server can change again while we install. Its new page would ask for files we don't have offline.
+    integrity: file === '/index.html' ? 'sha256-__INDEX__' : '',
+  }))
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)))
 })
 
 self.addEventListener('activate', event => {

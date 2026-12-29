@@ -53,11 +53,14 @@ function serviceWorker(): Plugin {
           const name = '/' + relative(publicDir, path)
           if (entry.isFile() && !entry.name.startsWith('.') && !name.startsWith('/licenses/')) add(name, readFileSync(path))
         }
+        const page = bundle['index.html']
+        if (page?.type !== 'asset') this.error('Missing index.html')
+        const index = createHash('sha256').update(page.source).digest('base64')
         const source = readFileSync(join(root, 'src/sw.js'), 'utf8')
         const version = hash.update(source).digest('hex').slice(0, 12)
         this.emitFile({
           type: 'asset', fileName: 'sw.js',
-          source: source.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(files.sort())),
+          source: source.replace('__VERSION__', version).replace('__INDEX__', index).replace('__FILES__', JSON.stringify(files.sort())),
         })
       },
     },

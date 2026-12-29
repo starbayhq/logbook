@@ -120,6 +120,10 @@ nginx that is `client_max_body_size 50m`. Some addresses have the name of a note
 file in them, so these show up in its log if it keeps one. It must not ask for a
 password of its own (Basic auth), because that takes the header the app needs.
 
+Let Logbook's HTML through unchanged. Compression is fine. If a proxy adds a
+script or rewrites the page, the browser cannot match it to the app it is
+installing. It keeps the previous offline copy if it has one.
+
 Passkeys need the exact address too. If the proxy changes `Host`, leaves out its
 port or does not set `X-Forwarded-Proto`, Settings says so and adds none. The
 access key works all the same. In nginx, use `proxy_set_header Host $http_host`,

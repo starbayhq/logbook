@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -1188,12 +1189,50 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
   expect(laptop.problems).toEqual([])
 })
 
+test('an update that gets the page of a different build leaves the app ready offline', async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  const other = await laptop.window()
+  // The server changed again between downloading the worker and fetching its page.
+  let changed = false
+  harbor.rewrite = (path, body) => {
+    if (path === '/sw.js') return body.replace(/logbook-[0-9a-f]+/, 'logbook-next')
+    if (path !== '/index.html') return body
+    const later = body.replace(/\/assets\/index-[^"]+\.js/, '/assets/index-later.js')
+    changed = later !== body
+    return later
+  }
+  const waiting = await other.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready
+    await registration.update()
+    while (registration.installing) await new Promise(resolve => setTimeout(resolve, 20))
+    return Boolean(registration.waiting)
+  })
+  expect(changed).toBe(true)
+  expect(waiting).toBe(false)
+  harbor.cut()
+  await field(page).fill('still on this device')
+  await expect(status(page)).toHaveText('Saved on device')
+  await laptop.context.close() // a waiting version takes over when the last window closes
+  const again = await harbor.device()
+  await again.page.goto('/log')
+  await expect(field(again.page)).toHaveValue('still on this device')
+  harbor.wire = 'fine'
+  await wake(again.page)
+  await expect(status(again.page)).toHaveText('Synced')
+  expect(harbor.read(harbor.files()[0])).toBe('still on this device\n')
+  expect(again.problems).toEqual([])
+})
+
 test('a new version of the app arrives while a note is not synced', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const page = await laptop.window()
-  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next')
-    : path === '/index.html' ? body.replace('<title>Logbook</title>', '<title>Logbook</title><meta name="next">') : body
+  const current = await page.request.get('/index.html')
+  const next = (await current.text()).replace('<title>Logbook</title>', '<title>Logbook</title><meta name="next">')
+  const integrity = 'sha256-' + createHash('sha256').update(next).digest('base64')
+  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next').replace(/sha256-[\w+/=]+/, integrity)
+    : path === '/index.html' ? next : body
   await page.keyboard.type('unsynced')
   harbor.wire = 'fine'
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })

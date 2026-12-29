@@ -80,10 +80,12 @@ function knownAs(note: Note) {
  *  the room that notes with a name of their own leave, and files what is left then.
  *  After ![[ the files come first. */
 export function names(notes: Note[], typed: string, from: string, logs: string, files?: Files, shown = false): Name[] {
-  const of = files ? fileNames(files, typed, from) : []
-  const rest = shown ? ROWS - of.length : ROWS
-  const some = noteNames(notes, typed, from, logs, rest)
-  return shown ? [...of, ...some] : [...some, ...of.slice(0, ROWS - some.length)]
+  if (shown && files) {
+    const first = fileNames(files, typed, from, ROWS)
+    return first.length === ROWS ? first : first.concat(noteNames(notes, typed, from, logs, ROWS - first.length))
+  }
+  const first = noteNames(notes, typed, from, logs, ROWS)
+  return !files || first.length === ROWS ? first : first.concat(fileNames(files, typed, from, ROWS - first.length))
 }
 
 /** Headings are the same if their letters and numbers are. */
@@ -138,13 +140,13 @@ export function headings(note: Note, typed: string): Name[] {
     .map(({ title }, i) => ({ id: 'heading-' + i, title, more: '', link: typed.slice(0, start) + title }))
 }
 
-function fileNames(files: Files, typed: string, from: string): Name[] {
+function fileNames(files: Files, typed: string, from: string, most: number): Name[] {
   const want = low(typed.trimStart())
-  const found = files.all.map(({ path }) => ({ path, order: want ? rank(low(want.includes('/') ? path : fileName(path)), want) : 0 }))
+  const found = !want ? files.all : files.all.map(({ path }) => ({ path, order: rank(low(want.includes('/') ? path : fileName(path)), want) }))
     .filter(one => one.order < 3).sort((a, b) => a.order - b.order)
   const out: Name[] = []
   for (const { path } of found) {
-    if (out.length === ROWS) break
+    if (out.length === most) break
     const link = files.link(path, from)
     if (link) out.push({ id: 'file-' + out.length, title: fileName(path), more: folder(path), link })
   }

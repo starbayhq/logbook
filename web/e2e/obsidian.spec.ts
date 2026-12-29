@@ -89,7 +89,7 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   const picture = read.getByAltText('pier.png')
   await expect(picture).toHaveJSProperty('naturalWidth', 640)
   expect((await picture.boundingBox())!.width).toBe(320)
-  await expect(read.locator('.missing')).toHaveText('img/nowhere.png')
+  await expect(read.locator('.missing')).toHaveText(['img/nowhere.png'])
   await expect(read.locator('mark')).toHaveText('spring')
   await expect(read).not.toContainText(/%%|\^|hidden|guests|not before/)
   await expect(read.locator('.callout').first()).toHaveText(/^Fog\s*Wait for the horn\.\s*test the horn\s*$/)
@@ -174,9 +174,10 @@ test('the same note without a connection, and pictures after signing out', async
 
   harbor.cut()
   await readHarbor(page)
-  await expect(read.locator('.missing')).toHaveText('img/nowhere.png')
-  await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
+  // The open note can appear before the other notes have been read from the device.
   await expect(read.locator('.embed')).toContainText('Sam and Ines.')
+  await expect(read.locator('.missing')).toHaveText(['img/nowhere.png'])
+  await expect(read.getByAltText('pier.png')).toHaveJSProperty('naturalWidth', 640)
   await expect(read.locator('.footnotes')).toContainText('If the ice is gone.')
 
   harbor.wire = 'fine'

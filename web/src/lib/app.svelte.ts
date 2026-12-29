@@ -54,6 +54,16 @@ export const updated = (count: number) => count ? ` Links updated in ${count} ${
 
 export const address = (path: string) => '/note/' + path.split('/').map(encodeURIComponent).join('/')
 
+/** Back, another tap or more typing can come before a download or a restore finishes. */
+export function untilNext(leave: (event: Event) => void, ...also: string[]) {
+  const stop = new AbortController()
+  const cancel = (event: Event) => { stop.abort(); leave(event) }
+  for (const event of ['pointerdown', 'click', 'keydown', 'compositionstart', 'input', 'popstate', ...also]) {
+    window.addEventListener(event, cancel, { capture: true, signal: stop.signal })
+  }
+  return () => stop.abort()
+}
+
 /** Safari takes only so many of these in a short time, as when a key is held in the list. Chrome then does nothing. */
 const record = (how: 'pushState' | 'replaceState', state: unknown, path?: string) => { try { history[how](state, '', path) } catch { /* see #mark */ } }
 
@@ -1474,16 +1484,14 @@ export class App {
   /** Undo works outside the panel. A slow one must not take the next words or the next new note. */
   #undo(text: string, take: () => Promise<Restored>) {
     const undo = async () => {
-      const sheet = this.#sheet, stop = new AbortController()
-      // A new choice includes moving the caret before typing the first letter.
-      for (const event of ['pointerdown', 'click', 'keydown', 'select', 'compositionstart', 'input', 'popstate']) {
-        window.addEventListener(event, () => stop.abort(), { capture: true, signal: stop.signal })
-      }
+      const sheet = this.#sheet
+      let moved = false
+      const stop = untilNext(() => { moved = true }, 'select') // even moving the caret
       try {
         const open = await this.#restore(take)
-        if (!stop.signal.aborted && sheet === this.#sheet) open?.()
+        if (!moved && sheet === this.#sheet) open?.()
       } catch (error) { this.say(why(error), 'Undo', undo) }
-      finally { stop.abort() }
+      finally { stop() }
     }
     this.say(text, 'Undo', undo)
   }

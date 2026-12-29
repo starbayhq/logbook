@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flushSync, tick, untrack, type ComponentProps } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import { App, remember, serviceWorker, type Scope } from './lib/app.svelte.ts'
+  import { App, remember, serviceWorker, untilNext, type Scope } from './lib/app.svelte.ts'
   import { ARTICLE, clipping } from './lib/clip.ts'
   import { addresses } from './lib/files.ts'
   import { hits, LIMIT, type Hit } from './lib/hits.ts'
@@ -248,16 +248,6 @@
     app.read()
     flushSync()
     if (!app.reading) editor?.focus(place, y)
-  }
-
-  /** Back, another tap or more typing can come before part of the app has loaded. */
-  function untilNext(leave: (event: Event) => void) {
-    const stop = new AbortController()
-    const cancel = (event: Event) => { stop.abort(); leave(event) }
-    for (const event of ['pointerdown', 'click', 'keydown', 'compositionstart', 'input', 'popstate']) {
-      window.addEventListener(event, cancel, { capture: true, signal: stop.signal })
-    }
-    return () => stop.abort()
   }
 
   /** A link that was pressed while writing leads where it leads in the preview. */

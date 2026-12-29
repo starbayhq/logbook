@@ -392,9 +392,11 @@ export class App {
       this.#listTimer = setTimeout(() => this.#refresh(), 250)
       return
     }
+    const change = ids.length === 1 && this.#saving(ids[0])
+    if (change === 'sending') return // The dot is already there.
     // After a spell offline, many dots can go away in a moment. Refresh the
     // list along the way and as soon as the last answer comes in.
-    if (ids.length === 1 && this.#justSaving(ids[0])) this.#listTimer ??= setTimeout(() => this.#refresh(), 80)
+    if (change === 'saved' && this.#drafts.size) this.#listTimer ??= setTimeout(() => this.#refresh(), 80)
     else this.#refresh()
   }
 
@@ -411,14 +413,14 @@ export class App {
   #drafts = new Map<string, Note>()
 
   /** Only the dot might have changed. A move, an edit or a problem needs a fresh list. */
-  #justSaving(id: string) {
-    if (this.#drafts.size < 2) return false
+  #saving(id: string) {
     const was = this.#drafts.get(id), now = this.store.note(id)
-    if (!was || !now || was.conflict || now.conflict || was.refused || now.refused) return false
-    if (was.trashed !== undefined || now.trashed !== undefined || was.path !== now.path) return false
-    if (was.rev !== now.rev || was.modified !== now.modified || was.draft !== textOf(now)) return false
-    if (now.draft === null) this.#drafts.delete(id)
-    return true
+    if (!was || !now || was.conflict || now.conflict || was.refused || now.refused) return
+    if (was.trashed !== undefined || now.trashed !== undefined || was.path !== now.path) return
+    if (was.rev !== now.rev || was.modified !== now.modified || was.draft !== textOf(now)) return
+    if (now.draft !== null) return !was.sent && now.sent && now.base === was.base ? 'sending' : undefined
+    this.#drafts.delete(id)
+    return 'saved'
   }
 
   #refresh() {

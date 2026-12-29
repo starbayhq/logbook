@@ -562,7 +562,9 @@ test('the painted copy lies exactly behind the text', async ({ harbor }) => {
   const texts = SAMPLE.map(([, , text]) => text)
   texts.push('# ' + 'wide heading words '.repeat(30) + '\n\n**' + 'bold words that wrap '.repeat(20) + '**\n' + 'x'.repeat(400) + '\n\ttab\n\n\n')
   texts.push('日本語のテキスト **太字の日本語** and 🙂 **🙂 bold** _नमस्ते_\n'.repeat(20))
-  for (const width of [360, 520, 1000]) {
+  // 30 letters fit exactly at 320px, or 335px with a scrollbar. Rounding each span can add a line.
+  texts.push('- [x] Next see _the blue sky_, yellow **sun** and sky again')
+  for (const width of [320, 335, 360, 520, 1000]) {
     await page.setViewportSize({ width, height: 700 })
     for (const text of texts) {
       const [copy, own] = await page.evaluate(async text => {

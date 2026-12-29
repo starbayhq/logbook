@@ -739,6 +739,14 @@
     font: 400 max(1rem, 16px)/1.65 var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
     font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; font-synthesis: style;
   }
+  /* Chrome rounds the width of each colored run. If a line just fits in the
+     field, leave a fraction of a letter for those roundings in both copies. */
+  @supports (width: round(down, 1ch, 1px)) {
+    textarea, .paint {
+      --columns: round(down, 100% - 2 * var(--side) + 0.1ch, 1ch);
+      padding-right: min(var(--side), 100% - var(--side) - var(--columns) - 0.1ch);
+    }
+  }
   .paint { pointer-events: none; }
   .paint > :global(:last-child::after) { content: " "; } /* room for the caret after a last line break */
   textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0;

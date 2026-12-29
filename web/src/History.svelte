@@ -77,6 +77,18 @@
     return () => { here = false }
   })
 
+  /** When the list comes back beside the text or changes size, keep the
+   *  chosen version in sight without taking the keys out of the text. */
+  function open(sheet: HTMLDialogElement) {
+    sheet.showModal()
+    const watch = new ResizeObserver(() => {
+      if (wide.current) sheet.querySelector(':checked')?.scrollIntoView({ block: 'nearest' })
+      sheet.querySelector('section :focus')?.scrollIntoView({ block: 'nearest' })
+    })
+    watch.observe(sheet)
+    return () => watch.disconnect()
+  }
+
   function back(event: Event) {
     event.preventDefault()
     if (shown && !wide.current && (!onrestore || event.type === 'click')) {
@@ -100,7 +112,7 @@
   })
 </script>
 
-<dialog class={['sheet', { one: shown, none: !chosen && !work.busy }]} bind:this={dialog} {@attach node => node.showModal()} aria-labelledby="history" {onclose} oncancel={back}
+<dialog class={['sheet', { one: shown, none: !chosen && !work.busy }]} bind:this={dialog} {@attach open} aria-labelledby="history" {onclose} oncancel={back}
   onkeydown={event => { if (event.key === 'Escape' && !event.isComposing) /* see Settings */ back(event) }} onclick={event => { if (event.target === dialog) onclose() }}>
   <header>
     <button class="icon back" aria-label="Back to all versions" onclick={back}><Icon name="back" /></button>
@@ -146,6 +158,7 @@
 
 <style>
   dialog[open] { display: grid; grid-template: auto auto minmax(0, 1fr) / 14rem minmax(0, 1fr); }
+  dialog > header, .all { --control: var(--tool); }
   .back { margin-inline-start: -0.75rem; }
   h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog > p { grid-column: 1 / -1; padding: 0.75rem 1.25rem; color: var(--red); }

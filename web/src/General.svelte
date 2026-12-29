@@ -1,9 +1,12 @@
 <script lang="ts">
+  import Import from './Import.svelte'
   import { running } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { focus, Left } from './lib/focus.ts'
 
-  let { app, onclose }: { app: App; onclose: () => void } = $props()
+  let { app, onclose, onfiles }: { app: App; onclose: () => void; onfiles: () => void } = $props()
+  let picker = $state<HTMLInputElement>()
+  let zip = $state<File>()
   let theme = $state(window.logbookTheme())
   let kept = $state<boolean | null>(null)
   let refused = $state(false)
@@ -34,6 +37,9 @@
   const WHY: Record<string, string> = { large: 'over 2 MB', encoding: 'not in UTF-8', path: 'a very long path', name: 'a name with strange characters', read: 'cannot be opened' }
 </script>
 
+{#if zip}
+  <Import {app} file={zip} {onclose} {onfiles} back={() => { was.leave('import'); zip = undefined }} />
+{:else}
 <section>
   <h2 id="theme">Theme</h2>
   <div class="choices" role="radiogroup" aria-labelledby="theme">
@@ -43,10 +49,16 @@
   </div>
 </section>
 
-<section>
-  <h2>Your notes</h2>
-  <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
-  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}. Export saves what the server has as one ZIP file, without the trash, the history and hidden files.</p>
+<section class="notes">
+  <header>
+    <h2>Your notes</h2>
+    <div class="actions">
+      <input hidden type="file" accept=".zip,application/zip,application/x-zip-compressed" bind:this={picker} onchange={event => zip = event.currentTarget.files?.[0]}>
+      <button class="button" disabled={!app.loaded || !app.store.server.vault || !!app.out} {@attach was.back('import')} onclick={() => picker?.click()}>Import</button>
+      <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
+    </div>
+  </header>
+  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{#if app.store.server.folder}, on the server in <code>{app.store.server.folder}</code>{/if}. Import a ZIP of notes and files into a new folder. Export saves what the server has in a ZIP, without trash, history or hidden files.</p>
   {#if skipped.length}
     <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>
   {/if}
@@ -83,7 +95,12 @@
   </p>
 </section>
 
+{/if}
+
 <style>
+  .notes { display: block; }
+  .notes header { margin: 0 0 0.375rem; justify-content: space-between; flex-wrap: wrap; }
+  .notes .actions { margin: 0; }
   section:first-of-type { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 0.5rem; }
   .choices { width: 14rem; }
   .warn { grid-column: 1 / -1; margin-top: 0.5rem; }

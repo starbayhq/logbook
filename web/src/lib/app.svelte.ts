@@ -1730,6 +1730,12 @@ export class App {
     if (note && !this.fixed()) save(exportName(bytesOf(note), note.path), bytesOf(note))
   }
 
+  /** Pull the new folder now and refresh file suggestions at the next [[. */
+  imported(count: number) {
+    if (count) { this.hasFiles = true; this.#asked = 0 }
+    this.#sync.soon(0, true)
+  }
+
   /** Saves all notes and files that the server has. */
   async exportAll() {
     try {

@@ -722,7 +722,7 @@
     // A small paste can finish before a larger drop. Closing waits for both.
     adding = Promise.all([adding, keep(files)]).then(() => {})
   }
-  const bring = () => app.say('To bring notes, copy them into Logbook’s folder on the server.', 'Show where', app.quick ? undefined : () => settings())
+  const bring = () => app.say('Import a ZIP in Settings or copy the notes into Logbook’s folder on the server.', 'Show where', app.quick ? undefined : () => settings())
 
   /** The files are kept on this device first. Then the note gets the links. */
   async function keep(files: File[]) {

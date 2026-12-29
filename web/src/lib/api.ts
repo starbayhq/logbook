@@ -175,16 +175,26 @@ export const restore = (vault: string, from: string, to: string) =>
 /** The largest file the server takes. */
 export const MAX_FILE = 50 << 20
 
-/** Sends a file that is not a note. The server allows half an hour for the largest. */
-export async function sendFile(vault: string, name: string, data: Blob, stop: AbortSignal): Promise<void> {
-  const { size } = await json<{ size: number }>(await reach('/api/file?path=' + encodeURIComponent('assets/' + name), {
+/** The server allows half an hour for the largest upload. */
+const upload = async <T>(vault: string, path: string, data: Blob, stop: AbortSignal) =>
+  json<T>(await reach(path, {
     method: 'POST',
     body: data,
     headers: { 'Content-Type': 'application/octet-stream', 'X-Logbook-Vault': vault },
     signal: AbortSignal.any([stop, AbortSignal.timeout(60_000 + data.size / 30)]),
   }))
+
+export async function sendFile(vault: string, name: string, data: Blob, stop: AbortSignal): Promise<void> {
+  const { size } = await upload<{ size: number }>(vault, '/api/file?path=' + encodeURIComponent('assets/' + name), data, stop)
   if (size !== data.size) throw new Unreachable('The file did not arrive as it was')
 }
+
+export interface ImportPreview {
+  id: string; folder: string; notes: number; files: number; bytes: number; empty: number; skipped: number; unreadable: number
+}
+export const previewImport = (vault: string, file: File, stop: AbortSignal) => upload<ImportPreview>(vault, '/api/import/preview', file, stop)
+export const finishImport = (vault: string, id: string, action: 'confirm' | 'discard' | 'status', folder?: string) =>
+  change<{ folder: string; checkDisk?: boolean } | null>(vault, '/api/import', { id, action, folder })
 
 /** An address that gives all notes and files once, as a ZIP file. */
 export const exported = async (vault: string) => (await change<{ address: string }>(vault, '/api/export', {})).address

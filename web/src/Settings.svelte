@@ -57,7 +57,7 @@
     {/each}
   </div>
   <div class="panel" id="section" role="tabpanel" aria-labelledby="section-{open}">
-    {#if open === 'General'}<General {app} {onclose} />
+    {#if open === 'General'}<General {app} {onclose} onfiles={() => open = 'Files'} />
     {:else if open === 'Capture'}<Capture {app} />
     {:else if open === 'Files'}<Files {app} {onclose} bind:this={inner} />
     {:else if open === 'Trash'}<Trash {app} {onclose} bind:this={inner} />

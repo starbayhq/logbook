@@ -79,6 +79,48 @@ test('the export has every note', async ({ harbor }) => {
   for (const file of harbor.files()) expect(zip.includes(file)).toBe(true)
 })
 
+test('a ZIP waits for confirmation and a lost reply cannot import it twice', async ({ harbor }) => {
+  harbor.write('Map.md', '![Port](files/port.png)\r\n')
+  harbor.write('files/port.png', Buffer.from([137, 80, 78, 71, 0, 255]))
+  const { page } = await harbor.onPhone('/')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Settings').tap()
+  const download = page.waitForEvent('download')
+  await button('Export').tap()
+  const buffer = readFileSync(await (await download).path())
+  await button('Settings').tap()
+  const pick = async () => {
+    const chooser = page.waitForEvent('filechooser')
+    await button('Import').tap()
+    await (await chooser).setFiles({ name: 'Trip.zip', mimeType: 'application/zip', buffer })
+    await expect(page.getByRole('tabpanel')).toContainText('1 note and 1 file')
+  }
+  await pick()
+  await page.keyboard.press('Escape')
+  await expect(button('Import')).toBeFocused()
+  await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])
+  await pick()
+  const folder = page.getByRole('textbox', { name: 'New folder' })
+  await folder.fill('Trip')
+  expect(harbor.read('Trip/Map.md')).toBeNull()
+  harbor.write('Trip/Map.md', 'Already here')
+  await button('Import').tap()
+  await expect(page.getByRole('tabpanel').getByRole('alert')).toBeVisible()
+  await folder.fill('Charts')
+  harbor.wire = 'lose answers'
+  await button('Import').tap()
+  await expect(button('Check import')).toBeVisible()
+  harbor.wire = 'fine'
+  await button('Check import').tap()
+  await expect(page.getByRole('tabpanel')).toContainText('Imported into Charts.')
+  expect(harbor.read('Trip/Map.md')).toBe('Already here')
+  expect(harbor.read('Charts/Map.md')).toBe(harbor.read('Map.md'))
+  expect(readFileSync(join(harbor.notes, 'Charts/files/port.png'))).toEqual(readFileSync(join(harbor.notes, 'files/port.png')))
+  expect(harbor.files()).toHaveLength(5)
+  await button('Show notes').tap()
+  await expect(row(page, 'Charts')).toBeVisible()
+})
+
 test('the address an agent gets opens that note, also for a log', async ({ harbor }) => {
   const key = harbor.agent('pilot'), path = 'Pläne & Karten/Plan 50% + #3?.md'
   const link = async (tool: string, args: object) => String(await harbor.use(key, tool, args)).split('\n').at(-1)!

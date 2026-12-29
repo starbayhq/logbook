@@ -2032,8 +2032,22 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await expect(refresh).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(find).toBeFocused()
-  await expect(list.getByRole('checkbox')).toHaveAccessibleName('Buy paper')
+  const paper = list.getByRole('checkbox')
+  await expect(paper).toHaveAccessibleName('Buy paper')
   await expect(empty).toBeEmpty()
+
+  // A new note with the same words may only look like a move. Neither a tick nor Undo belongs there.
+  await paper.check()
+  const bought = '- [x] Buy paper\n'
+  await expect.poll(() => harbor.read('Orders.md')).toBe(bought)
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  renameSync(join(harbor.notes, 'Orders.md'), join(harbor.notes, 'Supplies.md'))
+  await wake(page)
+  await expect(refresh).toBeVisible()
+  await expect(paper).toBeDisabled()
+  await page.keyboard.press('Control+z')
+  await expect(list.locator('.toast')).toHaveText('This note changed.')
+  expect(harbor.read('Supplies.md')).toBe(bought)
 })
 
 test('open tasks keep the last box under a finger when Undo appears', async ({ harbor }) => {

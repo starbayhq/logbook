@@ -924,12 +924,12 @@ export class App {
     this.#sync.typed()
   }
 
-  /** Why nobody can tick in this note any more. After a change, the places of the tasks can be those of others. */
+  /** After a change, the line may hold another task. The same text at a new path may be another note. */
   taskProblem({ note, text }: TaskGroup): string {
     void this.counts
     const now = this.store.note(note.id)
     return !now || now.trashed !== undefined ? 'This note was removed.' : now.conflict ? 'Needs review' :
-      textOf(now) !== text ? 'This note changed.' : ''
+      now.path !== note.path || textOf(now) !== text ? 'This note changed.' : ''
   }
 
   /** Ticks the task on the line that starts at this place. False: not here. */

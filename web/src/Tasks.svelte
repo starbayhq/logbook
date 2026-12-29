@@ -20,7 +20,7 @@
     void app.counts
     return app.store.all().map(note => {
       const old = kept.get(note.id)
-      return old && old.note !== note && old.note.path === note.path && !app.taskProblem(old.group) ? old.note : note
+      return old && old.note !== note && !app.taskProblem(old.group) ? old.note : note
     })
   })
   let notes = $state.raw(untrack(() => now))

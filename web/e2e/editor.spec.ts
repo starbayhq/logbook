@@ -1914,7 +1914,7 @@ test('a log that is moved while it is open in Quick Log can only be read there',
 
 test('notes open to be read, and logs to be written', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
-  harbor.write('Pier.md', '# Pier\n\n![[Boats]]\n\n![Boats](Trip(2)/Boats-1.png)\n\n[[Boats-2.png]]\n\n[Photo](Trip(2)/Boats-3.png "Boats") [Photo]( <Trip 2/Boats 4.png> )\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn\nBoats are near.\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
+  harbor.write('Pier.md', '# Pier\n\n![[Boats]]\n\n![Boats](Trip(2)/Boats-1.png)\n\n[[Boats-2.png]]\n\n[Photo](Trip(2)/Boats-3.png "Boats") [Photo]( <Trip 2/Boats 4.png> )\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn\nBoats are near.\n\n1. 1 lamp per boat\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
   harbor.write('Boats.md', 'Two boats\n')
   const { laptop, page } = await harbor.signedIn()
   const read = page.locator('article')
@@ -1939,6 +1939,9 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   const near = read.locator('p', { hasText: 'Boats are near' })
   await near.dblclick({ position: { x: 1, y: (await near.boundingBox())!.height - 8 } })
   expect(await caret()).toBe('|Boats are near.')
+  await page.keyboard.press('Escape')
+  await read.locator('li').dblclick({ position: { x: 1, y: 8 } })
+  expect(await caret()).toBe('1. |1 lamp per boat')
   await page.keyboard.press('Escape')
   const last = read.getByText('The last pier')
   await last.scrollIntoViewIfNeeded()

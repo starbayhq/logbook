@@ -91,7 +91,7 @@
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && embedded.every(same) && app.lead(asked)) return
     void import('./lib/preview.ts').then(async lib => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
-      heading = lib.heading
+      preview = lib
       const other = now.id !== shown.id, old = shown.text, held = other ? null : hold()
       const had = other ? page : document.activeElement as HTMLElement // the keys
       // When an embed changes, follow a match still in sight, not one the reader has left.
@@ -216,13 +216,13 @@
     }
   }
 
-  let heading: typeof import('./lib/preview.ts').heading
+  let preview: typeof import('./lib/preview.ts')
   function jump() {
     const { goal } = app
     app.goal = ''
     aim = undefined
     if (typeof goal === 'string') {
-      const there = heading(page, goal)
+      const there = preview.heading(page, goal)
       if (there && document.activeElement?.closest('aside')) there.scrollIntoView() // the arrows go on through the pins
       else if (there) go(there)
       else app.say(`There is no ${goal[1] === '^' ? '' : 'heading called '}${goal.slice(1).replaceAll('#', ' > ')} in this note.`)
@@ -362,12 +362,25 @@
 
   function place(end: Node | undefined, offset: number): number {
     if (!(end instanceof Text)) return 0 // a picture has no place in the text
+    // Count list markers and code labels too. They are in the file but
+    // have no text node of their own. Skip whole embedded notes.
     let before = ''
-    for (const one of words()) {
-      if (one === end) break
-      before += one.data + ' '
+    function read(node: Node): boolean {
+      for (let one = node.firstChild; one; one = one.nextSibling) {
+        if (one === end) return true
+        if (one instanceof Text) before += one.data + ' '
+        else if (one instanceof HTMLElement) {
+          if (one.className && one.matches(OTHER)) continue
+          if (one instanceof HTMLLIElement) before += (one.getAttribute('data-marker') ?? '') + ' '
+          else if (one.tagName === 'CODE' && one.className.startsWith('language-'))
+            before += one.className.slice('language-'.length) + ' '
+          if (read(one)) return true
+        }
+      }
+      return false
     }
-    return shownAt(unnamed(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
+    read(page)
+    return shownAt(preview.source(shown.text), before + end.data.slice(0, offset), end.data.slice(offset))
   }
 
   /** A mail gets the words with their form, and not the dark colors of this page, its buttons, or what leads only to this server.

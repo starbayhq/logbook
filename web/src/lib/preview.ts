@@ -1,7 +1,7 @@
 // A note as it reads, the way Obsidian shows it too. HTML in a note is shown
 // as text, never run, and only links the reader presses lead anywhere.
 import { Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type TokenizerExtension, type Tokens } from 'marked'
-import { ALONE } from './hits.ts'
+import { ALONE, unnamed } from './hits.ts'
 import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { inLink as shownIn, isHeading } from './names.ts'
@@ -229,9 +229,13 @@ function read(text: string, path: string, around: Around, number = 0, section = 
       },
       br: () => '\n<br>', // or the last word of this line and the first one of the next would be one
       checkbox: ({ checked }) => `<input type="checkbox"${checked ? ' checked' : ''} disabled aria-label="Done"> `,
-      listitem({ tokens, task }) {
+      listitem({ raw, tokens, task }) {
         const inner = this.parser.parse(tokens)
-        return `<li>${task ? inner.replace(/aria-label="Done">([^]*?)(?=<(?:[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p)\b|$)/, called) : inner}</li>\n`
+        // The browser supplies its own numbers. Keep the ones in the file
+        // and the x inside a tick for finding the same word when editing.
+        const mark = number ? null : /^\s*(?:(\d{1,9})[.)]|[-*+])(?:\s+\[([xX])\])?/.exec(raw)
+        const label = [mark?.[1], task && mark?.[2]].filter(Boolean).join(' ')
+        return `<li${label ? ` data-marker="${label}"` : ''}>${task ? inner.replace(/aria-label="Done">([^]*?)(?=<(?:[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p)\b|$)/, called) : inner}</li>\n`
       },
       blockquote({ tokens: [first, ...rest] }) {
         const start = first?.type === 'paragraph' && (first as Tokens.Paragraph).tokens[0]
@@ -306,6 +310,14 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     html += `<li>${parse(text).replace(/(?:<\/p>\s*)?$/, end => ` <a href="#${id}-from" id="${id}" aria-label="Back to the text">↑</a>${end}`)}</li>`
   }
   return html + (used.size ? '</ol>' : '')
+}
+
+/** Count only words the page shows. In code even a link address or a
+ *  comment is visible. Change punctuation to spaces to keep the offsets. */
+export function source(text: string): string {
+  if (!/\]\(|\[\[|!\[|%%|&/.test(text)) return text
+  const plain = text.replace(BEFORE, (...found) => found.at(-1).code?.replace(/[\[\]%&]/g, ' ') ?? found[0])
+  return unnamed(plain.replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g, one => ' '.repeat(one.length)))
 }
 
 const PLACE = /[\ufdd0\ufdd1]/g

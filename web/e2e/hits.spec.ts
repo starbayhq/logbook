@@ -178,6 +178,21 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   expect(await caret(page)).toBeGreaterThan(text.indexOf(gap))
 })
 
+test('Edit follows the chosen quantity past the numbers of a list', async ({ harbor }) => {
+  harbor.write('Travel.md', '1. Buy **1** ticket\n2. Buy **1** ticket\n')
+  const { page } = await harbor.signedIn('/')
+  const search = page.getByRole('searchbox')
+  await search.fill('1')
+  await search.press('Enter')
+  await expect(count(page)).toHaveText('1 of 2')
+  await page.keyboard.press('F3')
+  await page.keyboard.press('Control+e')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('0')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read('Travel.md')).toBe('1. Buy **1** ticket\n2. Buy **10** ticket\n')
+})
+
 test('only the note itself counts, up to 999, and a link or Back ends the search', async ({ harbor }) => {
   harbor.write('Map.md', '![[Bay]]\n\n' + gap + 'The **pier** is here.\n\nThe other pier. [[Crew]]\n\n' + gap)
   harbor.write('Bay.md', 'Another pier.\n')

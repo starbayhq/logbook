@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blocks, paint, tasks } from '../src/lib/markdown.ts'
 import { newNote, textOf } from '../src/lib/model.ts'
-import { openTasks, render } from '../src/lib/preview.ts'
+import { openTasks, render, source } from '../src/lib/preview.ts'
 import { relinker } from '../src/lib/rename.ts'
-import { linked } from '../src/lib/text.ts'
+import { linked, shownAt } from '../src/lib/text.ts'
 
 const notes = [
   newNote('1', 'Plans/Crew.md', '---\ntags: [x]\n---\n# Crew\n![[Harbor]] Sam[^1]\n\n## Names\n\n- [ ] Ines\n\n### More\n\nBo\n\n## Boats\n\nThree\n\n[^1]: Keeps the books', 1),
@@ -146,6 +146,16 @@ test('nothing of this inside code', () => {
   assert.equal(show('``` \n' + text + '\n```'), `<pre><code>${text}\n</code></pre>`)
   assert.equal(show('> ~~~\n> ' + text + '\n> ~~~'), `<blockquote>\n<pre><code>${text}\n</code></pre>\n</blockquote>`)
   assert.equal(show('x\n\n    ' + text), `<p>x</p>\n<pre><code>${text}\n</code></pre>`)
+})
+
+test('a word in Preview leads to its place in the file', () => {
+  const text = '[here](target) &amp; `[there](target)`\n\n~~~md\n%%target%%\n~~~\n\nTake a look.'
+  const seen = source(text)
+  assert.equal(shownAt(seen, 'here & [there](', 'target)'), text.indexOf('target)`'))
+  assert.equal(shownAt(seen, 'here & [there](target) %%', 'target%%'), text.lastIndexOf('target'))
+  assert.equal(shownAt(seen, 'here & [there](target) %%target%% Take ', 'a look.'), text.lastIndexOf('a look'))
+  const items = show('1. [x] Find x\n1. Repeat 1\n\n- [X] Find X\n- [ ] Find x')
+  assert.deepEqual([...items.matchAll(/data-marker="([^"]*)"/g)].map(one => one[1]), ['1 x', '1', 'X'])
 })
 
 test('each box knows its own line', () => {

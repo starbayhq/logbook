@@ -32,6 +32,7 @@
   --reading: "Literata", Georgia, serif;
   --display: "Fraunces", Georgia, serif;
   --control: 2rem;
+  --tool: min(var(--control), 48px);
   /* The space beside a note. Reading and writing start at the same place. */
   --side: max(1rem, min(1.5rem, 4cqi), calc((100cqi - 41rem) / 2)); /* less in a narrow window, as on a phone */
 }

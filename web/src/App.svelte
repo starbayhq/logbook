@@ -874,7 +874,6 @@
 <style>
   .app { display: grid; grid-template-columns: min(50%, clamp(14rem, 34vw, 17.5rem)) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   /* With larger text, icons that share a line would push each other out of the window. */
-  .app { --tool: min(var(--control), 48px); }
   .scopes, main > header, .tools { --control: var(--tool); }
   .norail aside { grid-area: 1 / 1; visibility: hidden; content-visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
   @supports (content-visibility: hidden) { .norail aside > :global(nav) { visibility: visible; } }

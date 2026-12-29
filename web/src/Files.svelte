@@ -115,6 +115,7 @@
 
 <style>
   .choices, .field { margin-top: 0.75rem; }
+  .field { --control: var(--tool); }
   .field input { scroll-margin-block: 1px 8.5rem; } /* Keep room above the keyboard for a match, even with its size on the next line. */
   .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   a { color: inherit; text-decoration: none; }
@@ -123,6 +124,8 @@
   ul li { padding: 0; padding-inline-end: 1.25rem; }
   li > :is(.may, .actions) { margin-inline-start: 1.25rem; }
   .actions { margin-block: 0.5rem 0.75rem; }
+  /* The list already leaves room at the end of a row. */
+  .row:has(+ .link) { padding-inline-end: 0; }
   .row:has(+ .may) { grid-column: 1 / -1; width: auto; margin-inline-end: -1.25rem; }
   @media (width < 22rem) { li > .link { margin-inline-start: 1.25rem; padding-inline-start: 0; } }
 </style>

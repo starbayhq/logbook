@@ -19,8 +19,10 @@ const importLife = 15 * time.Minute
 // device replaces the previous one. Confirmation receipts survive that.
 type imports struct {
 	sync.Mutex
-	pending *preview
-	done    []receipt
+	pending   *preview
+	done      []receipt
+	closed    bool
+	preparing sync.WaitGroup // includes canceled uploads that no longer own the slot
 }
 
 type preview struct {
@@ -39,16 +41,24 @@ type receipt struct {
 }
 
 // Close discards any unpublished import before the vault closes.
-func (s *Server) Close() { s.forgetImports("") }
+func (s *Server) Close() {
+	q := &s.imports
+	q.Lock()
+	q.closed = true
+	s.discard(q.pending)
+	q.done = nil
+	q.Unlock()
+	q.preparing.Wait() // preparation may still need the vault to remove its files
+}
 
 func (s *Server) forgetImports(device string) {
 	q := &s.imports
 	q.Lock()
 	defer q.Unlock()
-	if p := q.pending; p != nil && (device == "" || p.device == device) {
+	if p := q.pending; p != nil && p.device == device {
 		s.discard(p)
 	}
-	q.done = slices.DeleteFunc(q.done, func(d receipt) bool { return device == "" || d.device == device })
+	q.done = slices.DeleteFunc(q.done, func(d receipt) bool { return d.device == device })
 }
 
 // Called with the lock. stop interrupts either the upload or the expiry timer.
@@ -65,31 +75,62 @@ func (s *Server) discard(p *preview) {
 	}
 }
 
+// Sign-out may have won the lock since owner checked this device. A new
+// key, made outside the server, may have signed the previous one out too.
+func (s *Server) beginImport(w http.ResponseWriter, p *preview) bool {
+	q := &s.imports
+	q.Lock()
+	defer q.Unlock()
+	if q.closed {
+		fail(w, http.StatusServiceUnavailable, "server")
+		return false
+	}
+	f, err := s.state.load()
+	if err != nil {
+		s.stateFailed(w)
+		return false
+	}
+	now := s.now()
+	if old := q.pending; old != nil && (old.vault != f.Vault || f.sessionAge(digest(old.device), now) >= sessionLife) {
+		s.discard(old)
+	}
+	if f.sessionAge(digest(p.device), now) >= sessionLife {
+		fail(w, http.StatusUnauthorized, "session")
+		return false
+	}
+	if f.Vault != p.vault {
+		fail(w, http.StatusConflict, "vault")
+		return false
+	}
+	if old := q.pending; old != nil && (old.Import == nil || old.device != p.device) {
+		fail(w, http.StatusConflict, "busy")
+		return false
+	}
+	s.discard(q.pending)
+	q.pending = p
+	q.preparing.Add(1)
+	return true
+}
+
 func (s *Server) previewImport(w http.ResponseWriter, r *http.Request, id string) {
 	if r.ContentLength > maxFile {
 		fail(w, http.StatusRequestEntityTooLarge, "large")
 		return
 	}
 	q := &s.imports
-	device := pass(secret(r))
-	q.Lock()
-	if old := q.pending; old != nil && (old.Import == nil || old.device != device) {
-		q.Unlock()
-		fail(w, http.StatusConflict, "busy")
-		return
-	}
-	s.discard(q.pending)
-	body := upload(w, r, maxFile)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	p := &preview{ID: rand.Text(), device: device, vault: id, stop: cancel}
-	q.pending = p
-	q.Unlock()
+	p := &preview{ID: rand.Text(), device: pass(secret(r)), vault: id, stop: cancel}
+	if !s.beginImport(w, p) {
+		return
+	}
+	defer q.preparing.Done()
 
 	// A blocked body read would otherwise hold up sign-out or server shutdown.
+	body := upload(w, r, maxFile)
 	interrupted := make(chan struct{})
 	interrupt := context.AfterFunc(ctx, func() {
-		body.wire.SetReadDeadline(time.Now())
+		body.interrupt()
 		close(interrupted)
 	})
 	plan, err := s.vault.PrepareImport(ctx, body)
@@ -99,25 +140,31 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request, id string
 	q.Lock()
 	defer q.Unlock()
 	p.Import = plan
-	if q.pending != p || ctx.Err() != nil {
+	// A read timeout cancels the request too. Only losing the slot to
+	// sign-out means this device needs to sign in again.
+	lost, canceled := q.pending != p, ctx.Err() != nil
+	if lost || canceled || err != nil {
 		s.discard(p)
-		fail(w, http.StatusUnauthorized, "session")
-		return
-	}
-	if err != nil {
-		s.discard(p)
-		if _, large := errors.AsType[*http.MaxBytesError](err); large || errors.Is(err, vault.ErrImportLarge) {
+		_, large := errors.AsType[*http.MaxBytesError](err)
+		switch {
+		case q.closed:
+			fail(w, http.StatusServiceUnavailable, "server")
+		case lost:
+			fail(w, http.StatusUnauthorized, "session")
+		case large || errors.Is(err, vault.ErrImportLarge):
 			fail(w, http.StatusRequestEntityTooLarge, "large")
-		} else if errors.Is(err, vault.ErrImportState) {
+		case body.broken || canceled:
+			fail(w, http.StatusBadRequest, "body")
+		case errors.Is(err, vault.ErrImportState):
 			fail(w, http.StatusBadRequest, "backup")
-		} else if body.broken || errors.Is(err, vault.ErrArchive) {
+		case errors.Is(err, vault.ErrArchive):
 			fail(w, http.StatusBadRequest, "archive")
-		} else {
+		default:
 			s.problem(w, r, err)
 		}
 		return
 	}
-	if active := s.session(w, device); active != id {
+	if active := s.session(w, p.device); active != id {
 		s.discard(p)
 		if active != "" {
 			fail(w, http.StatusConflict, "vault")
@@ -184,6 +231,8 @@ func (s *Server) finishImport(w http.ResponseWriter, r *http.Request, id string)
 		case errors.Is(err, errSession):
 			s.discard(p)
 			fail(w, http.StatusUnauthorized, "session")
+		case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+			fail(w, http.StatusBadRequest, "body")
 		default:
 			s.problem(w, r, err)
 		}

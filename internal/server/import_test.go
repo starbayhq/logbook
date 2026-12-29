@@ -2,15 +2,22 @@ package server
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/starbayhq/logbook/internal/vault"
 )
 
 func archive(t *testing.T) []byte {
@@ -153,22 +160,196 @@ func TestImportReceipt(t *testing.T) {
 	})
 }
 
-func TestSignOutDuringImport(t *testing.T) {
+func TestImportAfterKeyChange(t *testing.T) {
 	f := start(t, nil)
 	f.signIn()
-	conn := f.dial("POST /api/import/preview HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 10000\r\n")
-	const ready = "HTTP/1.1 100 Continue\r\n\r\n"
-	first := make([]byte, len(ready))
-	if !reads(conn, first) || string(first) != ready {
-		t.Fatalf("%q", first)
-	}
-	f.do("DELETE", "/api/session", nil)
+	data := archive(t)
+	f.preview(bytes.NewReader(data), 200)
+	f.key, _ = f.state.NewKey()
 	f.signIn()
-	p := f.preview(bytes.NewReader(archive(t)), 200)
-	if !reads(conn, first) || !strings.HasPrefix(string(first), "HTTP/1.1 401") {
-		t.Fatalf("old upload = %q", first)
+	f.preview(bytes.NewReader(data), 200)
+	f.inner.Close()
+	if got := f.all(); len(got) != 0 {
+		t.Fatal(got)
 	}
-	if status, _, _ := f.do("POST", "/api/import", m{"id": p["id"], "action": "confirm", "folder": "Port"}); status != 200 {
-		t.Fatal(status)
+}
+
+func TestSignOutBeforeImport(t *testing.T) {
+	f := start(t, nil)
+	f.signIn()
+	data := archive(t)
+	body := bytes.NewReader(data)
+	r := httptest.NewRequest("POST", "/api/import/preview", body)
+	r.Header.Set("Authorization", "Bearer "+f.secret)
+	// The request passed owner, but sign-out won the queue lock.
+	f.do("DELETE", "/api/session", nil)
+	w := httptest.NewRecorder()
+	f.inner.previewImport(w, r, f.vault)
+	if w.Code != 401 || body.Len() != len(data) {
+		t.Fatalf("status %d, read %d bytes", w.Code, len(data)-body.Len())
 	}
+}
+
+func TestSignOutDuringImport(t *testing.T) {
+	for _, how := range []string{"sign out", "new key"} {
+		t.Run(how, func(t *testing.T) {
+			f := start(t, nil)
+			f.signIn()
+			conn := f.dial("POST /api/import/preview HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 10000\r\n")
+			const ready = "HTTP/1.1 100 Continue\r\n\r\n"
+			first := make([]byte, len(ready))
+			if !reads(conn, first) || string(first) != ready {
+				t.Fatalf("%q", first)
+			}
+			if how == "new key" {
+				f.key, _ = f.state.NewKey()
+			} else {
+				f.do("DELETE", "/api/session", nil)
+			}
+			f.signIn()
+			p := f.preview(bytes.NewReader(archive(t)), 200)
+			if !reads(conn, first) || !strings.HasPrefix(string(first), "HTTP/1.1 401") {
+				t.Fatalf("old upload = %q", first)
+			}
+			if status, _, _ := f.do("POST", "/api/import", m{"id": p["id"], "action": "confirm", "folder": "Port"}); status != 200 {
+				t.Fatal(status)
+			}
+		})
+	}
+}
+
+func TestCloseWaitsForCanceledImport(t *testing.T) {
+	waiters(t, func(t *testing.T, f *fixture) {
+		// Keep the old preparation in a read even after it loses its slot.
+		in, out := io.Pipe()
+		defer out.Close()
+		r := httptest.NewRequest("POST", "/api/import/preview", in)
+		r.Header.Set("Authorization", "Bearer "+f.secret)
+		go f.inner.previewImport(httptest.NewRecorder(), r, f.vault)
+		synctest.Wait()
+		f.do("DELETE", "/api/session", nil)
+		f.signIn()
+		start := f.all()
+		f.preview(bytes.NewReader(archive(t)), 200)
+
+		done := make(chan struct{})
+		go func() { f.inner.Close(); close(done) }()
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Error("Close returned while the old import was still preparing")
+		default:
+		}
+		f.preview(strings.NewReader("late"), 503)
+		out.Close()
+		<-done
+		f.preview(bytes.NewReader(archive(t)), 503)
+		if got := f.all(); !slices.Equal(start, got) {
+			t.Fatal(got)
+		}
+	})
+}
+
+func TestCloseRemovesStagedImport(t *testing.T) {
+	f := start(t, map[string]string{"Keep/A.md": "one"})
+	f.signIn()
+	r := httptest.NewRequest("POST", "/api/import/preview", bytes.NewReader(archive(t)))
+	r.Header.Set("Authorization", "Bearer "+f.secret)
+	prepared, closed := make(chan struct{}), make(chan struct{})
+	// Hold the vault lock so the import can unpack but cannot yet choose
+	// its destination. As in main, close the vault as soon as Close returns.
+	_, err := f.notes.TrashFolder("Keep", func(vault.Folder) bool {
+		go func() {
+			f.inner.previewImport(httptest.NewRecorder(), r, f.vault)
+			close(prepared)
+		}()
+		wait(t, "the unpacked ZIP", func() bool { return len(f.all()) == 3 })
+		go func() {
+			f.inner.Close()
+			f.notes.Close()
+			close(closed)
+		}()
+		wait(t, "the import to be canceled", func() bool {
+			q := &f.inner.imports
+			q.Lock()
+			defer q.Unlock()
+			return q.pending == nil
+		})
+		return false
+	})
+	if err != vault.ErrFull {
+		t.Fatal(err)
+	}
+	<-closed
+	<-prepared
+	if entries, err := os.ReadDir(f.dir); err != nil || len(entries) != 1 || entries[0].Name() != "Keep" {
+		t.Fatalf("after shutdown = %v, %v", entries, err)
+	}
+}
+
+type importDeadline struct {
+	http.ResponseWriter
+	set func(time.Time) error
+}
+
+func (w importDeadline) SetReadDeadline(at time.Time) error { return w.set(at) }
+
+func TestInterruptedImportDeadline(t *testing.T) {
+	var last time.Time
+	w := importDeadline{httptest.NewRecorder(), func(at time.Time) error { last = at; return nil }}
+	body := upload(w, httptest.NewRequest("POST", "/", nil), maxFile)
+	// Cancellation won just after the vault checked the context.
+	body.interrupt()
+	body.Read(make([]byte, 1))
+	if last.IsZero() || last.After(time.Now()) {
+		t.Fatal("a late read extended the deadline after cancellation")
+	}
+}
+
+func TestStalledImport(t *testing.T) {
+	f := prepare(t, nil)
+	// Make the real network read time out without waiting a minute. This
+	// cancels the request context as well as breaking the body.
+	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.inner.ServeHTTP(importDeadline{w, func(time.Time) error {
+			return http.NewResponseController(w).SetReadDeadline(time.Now())
+		}}, r)
+	})
+	f.server.Start()
+	f.url = f.server.URL
+	f.signIn()
+	conn := f.dial("POST /api/import/preview HTTP/1.1\r\nContent-Length: 10000\r\n")
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out m
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || res.StatusCode != 400 || out["error"] != "body" {
+		t.Fatalf("stalled upload = %d %v, %v", res.StatusCode, out, err)
+	}
+}
+
+func TestCanceledImportConfirmation(t *testing.T) {
+	waiters(t, func(t *testing.T, f *fixture) {
+		p := f.preview(bytes.NewReader(archive(t)), 200)
+		confirm := m{"id": p["id"], "action": "confirm", "folder": "Port"}
+		data, _ := json.Marshal(confirm)
+		ctx, cancel := context.WithCancel(t.Context())
+		r := httptest.NewRequestWithContext(ctx, "POST", "/api/import", bytes.NewReader(data))
+		r.Header.Set("Authorization", "Bearer "+f.secret)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		cancel()
+		f.inner.finishImport(w, r, f.vault)
+		if w.Code != 400 || strings.Contains(f.logs.String(), "could not") {
+			t.Fatalf("canceled confirmation = %d, %s", w.Code, f.logs)
+		}
+		if _, err := os.Stat(filepath.Join(f.dir, "Port")); !os.IsNotExist(err) {
+			t.Fatal("published after cancellation")
+		}
+		if status, _, _ := f.do("POST", "/api/import", confirm); status != 200 {
+			t.Fatal(status)
+		}
+	})
 }

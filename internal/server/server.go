@@ -657,17 +657,27 @@ func upload(w http.ResponseWriter, r *http.Request, size int64) *slowly {
 type slowly struct {
 	body   io.Reader
 	wire   *http.ResponseController
+	mu     sync.Mutex // keep a racing Read from extending an interrupted upload
 	end    time.Time
 	pause  time.Duration
 	broken bool
 }
 
+func (s *slowly) interrupt() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.end = time.Now()
+	s.wire.SetReadDeadline(s.end)
+}
+
 func (s *slowly) Read(p []byte) (int, error) {
+	s.mu.Lock()
 	next := time.Now().Add(s.pause)
 	if next.After(s.end) {
 		next = s.end
 	}
 	s.wire.SetReadDeadline(next)
+	s.mu.Unlock()
 	n, err := s.body.Read(p)
 	s.broken = err != nil && err != io.EOF
 	return n, err

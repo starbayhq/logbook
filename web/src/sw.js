@@ -92,10 +92,10 @@ async function file(event, url) {
     while (coming.size) await Promise.allSettled(coming) // it may be among them
     along = stop
   }
-  const files = await caches.open(SHOWN), seen = await files.match(asked)
+  const files = await caches.open(SHOWN), seen = await saved(files, asked)
   // An older version kept the file without its size on the key, or another window got here first.
   if (preload && seen) return method === 'HEAD' ? keptFile(seen) : new Response(null, { status: 204 })
-  const own = seen ?? await files.match(added)
+  const own = seen ?? await saved(files, added)
   if (destination && !own) along?.abort() // what somebody looks at goes first
   let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
@@ -106,14 +106,13 @@ async function file(event, url) {
     if (answer.ok && method === 'GET') {
       // The window waits for a background download but has no use for a second copy.
       if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
-      // The headers can arrive just before the connection goes. Give the whole replacement the same second.
-      if (own && destination === 'image' && !late) {
-        try { answer = new Response(await answer.blob(), answer) } catch { return own }
-      }
-      // The window got the old picture already. Tell it only when its replacement is here.
-      if (late && destination === 'image') {
-        const changed = answer.headers.get('ETag') !== own.headers.get('ETag')
-        return keep(files, asked, answer, changed && event.clientId)
+      if (own) {
+        // Give the whole replacement the same second. The window and the cache can share one blob.
+        let body
+        try { body = await answer.blob() } catch { return own }
+        const changed = destination === 'image' && answer.headers.get('ETag') !== own.headers.get('ETag')
+        after = keep(files, asked, new Response(body, answer), { tell: late && changed && event.clientId })
+        return late ? own : new Response(body, answer)
       }
       const id = event.resultingClientId, copy = answer.clone()
       after = keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy)
@@ -158,19 +157,25 @@ function keptFile(answer) {
   return head
 }
 
+// Reading a file while replacing it can lose it in WebKit. Take turns just for the write, after the download.
+const lock = place => SHOWN + new URL(place).search
+const saved = (files, place) => navigator.locks.request(lock(place), { mode: 'shared' }, () => files.match(place))
+
 let room = 0 // for how much, until the next look
 
 /** About the newest 500 MB of this session stay. This looks for the others when it starts, and after each 50 MB more. */
-async function keep(files, place, answer, tell) {
+async function keep(files, place, answer, replacement) {
   try {
     const size = Number(answer.headers.get('Content-Length'))
     // Store the size with the address so a window can count the bytes without opening the file.
-    await files.put(new Request(place, { headers: { 'X-Logbook-Size': String(size) } }), answer)
-    if (tell) (await clients.get(tell))?.postMessage({ replaced: place.slice(location.origin.length) })
+    const put = () => files.put(new Request(place, { headers: { 'X-Logbook-Size': String(size) } }), answer)
+    if (replacement) await navigator.locks.request(lock(place), put)
+    else await put()
+    if (replacement?.tell) (await clients.get(replacement.tell))?.postMessage({ replaced: place.slice(location.origin.length) })
     if ((room -= size) > 0) return
     room = 500e6
     for (const one of (await files.keys()).reverse()) {
-      room -= one.headers.get('X-Logbook-Size') ?? (await files.match(one)).headers.get('Content-Length')
+      room -= one.headers.get('X-Logbook-Size') ?? (await saved(files, one.url)).headers.get('Content-Length')
       if (room < 0 || one.url.split('?')[0] !== place.split('?')[0]) await files.delete(one)
     }
     room = 50e6

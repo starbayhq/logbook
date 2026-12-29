@@ -323,11 +323,22 @@ test('another window can keep files offline when the first one freezes', async (
   await page.reload()
   await expect.poll(() => asked).toBe(1)
   await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
-  const other = await laptop.window()
+  const other = await laptop.window('/note/Trip.md')
   try {
     await expect.poll(() => asked).toBe(2) // the other window can start before the first has an answer
   } finally { slow.resolve() }
   await expect.poll(() => kept(other)).toBe(1)
+
+  // A replacement that stops halfway leaves the saved ticket readable.
+  const ticket = () => other.locator('article a').evaluate(async link =>
+    (await fetch(link.getAttribute('href')!, { signal: AbortSignal.timeout(5000) })).text())
+  harbor.write('assets/ticket.pdf', '%PDF-1.4\nA later crossing.\n%%EOF')
+  harbor.wire = 'stall files'
+  try { expect(await ticket()).toContain('From the harbor.') } finally { harbor.cut() }
+  harbor.wire = 'fine'
+  expect(await ticket()).toContain('A later crossing.')
+  harbor.wire = 'cut'
+  expect(await ticket()).toContain('A later crossing.')
 })
 
 test('a picture is shown before it is sent', async ({ harbor }) => {
@@ -372,6 +383,12 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   await alone.goto((await page.locator('article img').nth(1).getAttribute('src'))!)
   await expect(alone.locator('svg')).toHaveCount(1)
   expect(await alone.title()).not.toBe('hacked')
+  // A navigation must not wait for the window it is about to open.
+  harbor.wire = 'fine'
+  harbor.write(assets(harbor).find(path => path.endsWith('.svg'))!, drawing.replace('width="9"', 'width="18"'))
+  await alone.reload()
+  await expect(alone.locator('svg')).toHaveAttribute('width', '18')
+  harbor.cut()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()

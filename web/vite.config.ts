@@ -3,16 +3,32 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, minifySync, normalizePath, type Plugin } from 'vite'
+
+const target = ['chrome120', 'safari17.5', 'firefox121']
+
+// These scripts run outside the module graph. Script mode preserves read and send for the bookmark.
+function minified(file: string) {
+  const { code, errors } = minifySync(file, readFileSync(file, 'utf8'), { module: false, compress: { target } })
+  if (errors.length) throw new Error(file + ': ' + errors[0].message)
+  return code
+}
 
 /** Adds what other programs run, so that every server has the one that belongs to it: the extension for Chrome, and
  *  the script that puts Quick Log on a key. That gets desktop/logbook-entry into it, as desktop/check-quick-log.sh does. */
 function desktop(): Plugin {
   const [script, program] = ['quick-log.sh', 'logbook-entry'].map(name => readFileSync(join(import.meta.dirname, '../desktop', name), 'utf8'))
   const parts = script.split('\n@logbook-entry@\n'), extension = join(import.meta.dirname, 'extension')
+  const page = normalizePath(join(extension, 'page.js'))
   return {
     name: 'logbook-desktop',
     apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      if (id !== page + '?raw') return
+      this.addWatchFile(page)
+      return 'export default ' + JSON.stringify(minified(page))
+    },
     generateBundle() {
       if (parts.length !== 2 || program.includes('end of logbook-entry')) this.error('desktop/quick-log.sh has no place for logbook-entry')
       this.emitFile({ type: 'asset', fileName: 'desktop/quick-log.sh', source: parts.join('\n' + program) })
@@ -50,13 +66,13 @@ function serviceWorker(): Plugin {
         }
         for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
           const path = join(entry.parentPath, entry.name)
-          const name = '/' + relative(publicDir, path)
+          const name = '/' + normalizePath(relative(publicDir, path))
           if (entry.isFile() && !entry.name.startsWith('.') && !name.startsWith('/licenses/')) add(name, readFileSync(path))
         }
         const page = bundle['index.html']
         if (page?.type !== 'asset') this.error('Missing index.html')
         const index = createHash('sha256').update(page.source).digest('base64')
-        const source = readFileSync(join(root, 'src/sw.js'), 'utf8')
+        const source = minified(join(root, 'src/sw.js'))
         const version = hash.update(source).digest('hex').slice(0, 12)
         this.emitFile({
           type: 'asset', fileName: 'sw.js',
@@ -68,9 +84,9 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [svelte(), desktop(), serviceWorker()],
+  plugins: [svelte({ compilerOptions: { cssHash: ({ filename, hash }) => 's' + hash(filename) } }), desktop(), serviceWorker()],
   build: {
-    target: ['chrome120', 'safari17.5', 'firefox121'],
+    target,
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0,
   },

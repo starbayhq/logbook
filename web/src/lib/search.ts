@@ -43,7 +43,11 @@ function tagsOf(note: Note): string[] {
     }
     const text = textOf(note).toLowerCase(), top = frontMatter(text)
     const listed = LISTED.exec(text.slice(0, top))?.[0].match(EACH) ?? []
-    one = [...new Set([...listed, ...Array.from(text.slice(top).replace(APART, '`').matchAll(TAG), found => found[1])])]
+    const body = text.slice(top)
+    const prose = body.includes('`') || body.includes('~~~') || body.includes('[[') ? body.replace(APART, '`') : body
+    const found = new Set(listed)
+    for (const match of prose.matchAll(TAG)) found.add(match[1])
+    one = [...found]
     tagged.set(note, one)
   }
   return one
@@ -81,6 +85,7 @@ export function search(notes: Note[], query: string): Note[] {
       notes = whole.length ? whole : notes.filter(note => tagsOf(note).some(one => one.startsWith(tag)))
     }
   }
+  if (!all.length) return notes // Tags alone keep the order of the list.
   const want = all.join(' '), typed = query.trim().toLowerCase()
   const found: Note[][] = [[], [], [], [], [], [], []]
   for (const note of notes) {

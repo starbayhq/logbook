@@ -2,7 +2,7 @@
 import { deviceAddress, fileAddress, type Asset } from './api.ts'
 import { textOf, type Note } from './model.ts'
 import type { Store } from './store.ts'
-import { beside, decoded, same } from './text.ts'
+import { beside, decoded } from './text.ts'
 
 // What may name a file. This finds everything that preview.ts takes for one,
 // and more: also in code, in comments and in HTML. A file only counts as unused
@@ -55,16 +55,36 @@ function byPath(a: Asset, b: Asset, moved: boolean): number {
   return 0
 }
 
+// Group σ and ς together. This also groups ß with ss, so check each match below.
+const key = (path: string) => last(path).toLowerCase().toUpperCase()
+
+// Find compares a suffix of the same byte length with strings.EqualFold.
+// The iu flags give the same simple case folding, without normalizing accents.
+function ending(way: string) {
+  const want = '/' + way
+  let pattern: RegExp | undefined
+  return ({ path }: Asset) => {
+    // Simple case folding preserves the number of UTF-16 units, but can change the byte count.
+    const end = ('/' + path).slice(-want.length)
+    if (end === want) return true
+    if (end.length !== want.length || encoder.encode(end).length !== encoder.encode(want).length) return false
+    pattern ??= new RegExp('^' + want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'iu')
+    return pattern.test(end)
+  }
+}
+
 /** Finds the file that the note at from means by a name, as Find in vault.go
  *  does. Files are in the order of the server. */
 export function finder(files: Asset[], moved = false): (name: string, from: string) => Asset | undefined {
   const all = new Map(files.map(file => [file.path, file]))
-  const called = Map.groupBy(files, file => same(last(file.path)))
+  const called = Map.groupBy(files, file => key(file.path))
   for (const some of called.values()) if (some.length > 1) some.sort((a, b) => byPath(a, b, moved))
   return (name, from) => {
+    // Empty parts do not give .. a folder to go back over.
+    if (name.startsWith('/') || name.includes('//')) name = name.split('/').filter(Boolean).join('/')
     const way = beside('', name)
     return all.get(beside(from, name)) ?? all.get(way) ?? all.get('assets/' + way) ??
-      called.get(same(last(way)))?.find(file => same('/' + file.path).endsWith(same('/' + way)))
+      called.get(key(way))?.find(ending(way))
   }
 }
 

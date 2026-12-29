@@ -17,6 +17,26 @@ test('a name means the file that the server finds', () => {
   })) assert.equal(find(name, here)?.path, want, name)
 })
 
+test('an imported picture has the same accent as the link, even when a shorter name looks alike', () => {
+  const find = finder(['Trip/A/e\u0301.svg', 'Trip/Long/é.svg'].map(asset))
+  assert.equal(find('é.svg', 'Trip/Map.md')?.path, 'Trip/Long/é.svg')
+  assert.equal(find('e\u0301.svg', 'Trip/Map.md')?.path, 'Trip/A/e\u0301.svg')
+})
+
+test('a suffix ignores case one letter at a time and has the same size in bytes', () => {
+  const find = finder(['A/ΟΣ.png', 'A/K.png', 'A/K/K.png', 'A/ss.png', 'Long/ος.png', 'Long/K.png'].map(asset))
+  assert.equal(find('ος.png', here)?.path, 'A/ΟΣ.png')
+  assert.equal(find('K.png', here)?.path, 'Long/K.png')
+  assert.equal(find('K/K.png', here)?.path, 'A/K/K.png')
+  assert.equal(find('ß.png', here), undefined)
+})
+
+test('a repeated slash before .. still goes up one folder', () => {
+  const find = finder(['Plans/A/π.png', 'Plans/π.png', 'π.png'].map(asset))
+  assert.equal(find('A//../π.png', here)?.path, 'Plans/π.png')
+  assert.equal(find('/../π.png', here)?.path, 'π.png')
+})
+
 test('every file that the preview shows is found', () => {
   for (const text of [
     '![[a.png]]', '[[a.png]]', 'see [[ img/a b.png |a pier]] and [[b.pdf#page=3]]', '![[a.png|300]]', '| x |\n| - |\n| ![[a.png\\|300]] |',

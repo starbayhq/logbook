@@ -135,6 +135,8 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   harbor.wire = 'fine'
   await move.tap()
   await expect(sum(page)).toContainText('298 files')
+  await find.fill('298.bin')
+  await expect(rows(page)).toHaveText(['298.bin'])
   expect(harbor.files().filter(file => file.startsWith('trash/'))).toEqual(['trash/assets/299.bin'])
 })
 

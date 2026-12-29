@@ -105,8 +105,13 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   for (const last of ['220.bin', '140.bin']) await files(page).getByRole('button', { name: `Remove ${last}` }).scrollIntoViewIfNeeded()
   await expect.poll(() => rows(page).count()).toBeGreaterThan(160)
   const find = files(page).getByRole('searchbox')
+  await find.tap()
+  await page.setViewportSize({ width: 393, height: 330 }) // the keyboard opens
   await find.fill('12.BIN assets')
   await expect(rows(page)).toHaveText(['212.bin', '112.bin', '12.bin'])
+  await expect(find).toBeInViewport({ ratio: 1 })
+  await expect(files(page).locator('.row').first()).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize(phone.viewport)
   await expect(sum(page)).toHaveText('3 files, 336 B.')
   await files(page).getByRole('radio', { name: 'Not used' }).check()
   await expect(rows(page)).toHaveText(['212.bin', '112.bin'])

@@ -1416,7 +1416,7 @@ export class App {
     this.#going = path
     const open = this.page?.path
     try {
-      const gone = await this.#sync.trashFolder(path)
+      const gone = await this.#sync.trashFolder(path, this.#notes.all)
       const all = amount(gone)
       this.#undo(all ? `Moved to trash with ${all}.` : 'Empty folder removed.', () => this.#takeBackFolder({ ...gone, from: path }, open))
     } catch (error) { this.say(why(error)) }

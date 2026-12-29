@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { command, expect, field, hold, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, field, hold, kept as onDevice, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const row = (page: Page, called: string) => page.locator('.row', { has: page.locator('.name', { hasText: new RegExp(`^${called}$`) }) })
 const rows = (page: Page) => page.locator('.row .name')
@@ -793,15 +793,29 @@ test('typing in a note while its folder goes to the trash', async ({ harbor }) =
   expect(laptop.problems).toEqual([])
 })
 
-test('a note that arrives after pressing Remove stays in its folder', async ({ harbor }) => {
-  write(harbor, { 'Cabin/Home.md': 'home\n' })
+for (const when of ['before', 'after']) test(`a note that arrives just ${when} pressing Remove stays in its folder`, async ({ harbor }) => {
+  harbor.write('Cabin/Home.md', 'home\n')
   mkdirSync(join(harbor.notes, 'Trips'))
-  const { page } = await harbor.signedIn('/')
-  const { asked, go } = hold(harbor, '/api/folder/trash')
-  await actions(page, 'Trips', 'Remove this folder')
-  await asked
-  harbor.write('Trips/Map.md', 'island\n')
-  go()
+  const { page } = await harbor.signedIn('/note/Cabin/Home.md')
+  if (when === 'before') {
+    // The list waits a moment after typing. The note can be here while the row still says Empty.
+    await page.clock.install()
+    await page.clock.pauseAt(new Date(Date.now() + 1000))
+    await page.keyboard.press('Control+e')
+    await field(page).fill('more')
+    harbor.write('Trips/Map.md', 'island\n')
+    await wake(page)
+    await page.clock.runFor(10)
+    await expect.poll(() => onDevice(page)).toContain('Trips/Map.md')
+    await actions(page, 'Trips', 'Remove this folder')
+    await page.clock.resume()
+  } else {
+    const { asked, go } = hold(harbor, '/api/folder/trash')
+    await actions(page, 'Trips', 'Remove this folder')
+    await asked
+    harbor.write('Trips/Map.md', 'island\n')
+    go()
+  }
   await expect(toast(page)).toContainText('This folder changed')
   await expect(row(page, 'Trips').getByText('Empty')).toBeHidden()
   expect(harbor.read('Trips/Map.md')).toBe('island\n')

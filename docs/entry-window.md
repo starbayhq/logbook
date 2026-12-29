@@ -10,8 +10,10 @@ key hides it again.
 - Esc saves and closes it, or first leaves a search or the preview. The key then opens a
   new one, which takes a moment longer.
   What you wrote without a connection is sent the next time Logbook is open with one.
-- Ctrl+O, or **Open in a full window** in the menu, goes on with the same page in a
-  full window, and closes this one.
+- Press Ctrl+O or choose **Open in a full window** to open the same page in a
+  full window and close this one. Quick Log saves any files you just added on
+  this computer first. If you see **The entry is ready**, press **Open in a full
+  window** beside it.
 - Whatever you start in it is an entry in Logs, also while you look at a folder.
   Your other notes can be searched, read and quoted in it, but not changed. Settings
   and all else are in the full window only.

@@ -49,16 +49,22 @@
   let native = $state(false)
   let painted: Block[] = []
   let shown: string | null | undefined // the note the field has now
+  type Choice = [start: number, end: number, way: HTMLTextAreaElement['selectionDirection']]
+  const choice = (): Choice => [field.selectionStart, field.selectionEnd, field.selectionDirection]
+  // Shift+Arrow should still move the same end of the selection after Undo.
+  function moved(next: string, old: string, [start, end, way]: Choice): Choice {
+    return [...chosenIn(next, old, start, end), way]
+  }
   /** One change that was made here: the text before and after it, and what was chosen. The browser's own Undo would lose words
    *  where a script or somebody else wrote too. */
-  interface Step { was: string; from: [number, number]; is: string; to: [number, number] }
+  interface Step { was: string; from: Choice; is: string; to: Choice }
   let done: Step[] = [], undone = $state<Step[]>([])
   let word: Step | undefined // the word the keyboard is still choosing
   export const redoes = () => undone.length > 0
   let kind = '', since = 0 // how the last of them was typed, and when
-  let stood: [number, number] = [0, 0] // what was chosen before the next one
+  let stood: Choice = [0, 0, 'none'] // what was chosen before the next one
   let quiet = false // what comes now is not typed
-  const here = (text: string) => ({ text, start: field.selectionStart, end: field.selectionEnd, way: field.selectionDirection, top: down })
+  const here = (text: string) => ({ text, chosen: choice(), top: down })
   const places = new Map<string, ReturnType<typeof here>>()
   function remember() { if (shown) places.set(shown, here(value)) }
 
@@ -140,7 +146,8 @@
     if (other) [done, undone] = [[], []]
     shown = nextId
     names = []
-    field.setSelectionRange(...place ? chosenIn(next, place.text, place.start, place.end) : [end ? next.length : 0, end ? next.length : 0] as const, place?.way)
+    if (place) field.setSelectionRange(...moved(next, place.text, place.chosen))
+    else field.setSelectionRange(end ? next.length : 0, end ? next.length : 0)
     down = place?.top ?? (end && nextId ? Infinity : 0) // what somebody shared begins with its title
     settle = () => {
       settle = null
@@ -218,9 +225,9 @@
   function apply(change: Change | null, follow = change?.select[0] === change?.select[1], takeFocus = true) {
     if (!change) return
     if (takeFocus) focus()
-    const [old, ...from] = at()
+    const old = field.value, from = choice()
     set(old.slice(0, change.from) + change.insert + old.slice(change.to))
-    field.setSelectionRange(...change.select)
+    field.setSelectionRange(...change.select, from[2])
     changed(from)
     look()
     if (follow) keepUp()
@@ -254,8 +261,8 @@
   }
 
   /** A step for Undo. What is typed without a rest is one, and so are words that go to another place. */
-  function changed(from: [number, number], how = '', offer = false) {
-    const [is, ...to] = at(), last = done.at(-1), now = performance.now()
+  function changed(from: Choice, how = '', offer = false) {
+    const is = field.value, to = choice(), last = done.at(-1), now = performance.now()
     if (is === value) return
     if (undone.length) undone = []
     const part = how.includes('Composition')
@@ -266,7 +273,7 @@
     if (continuing && last.is !== value) {
       const was = merged(last.is, last.was, value)
       if (was !== null) {
-        last.from = chosenIn(was, last.was, ...last.from)
+        last.from = moved(was, last.was, last.from)
         last.was = was
         last.is = value
       }
@@ -294,7 +301,7 @@
     kind = ''
     const caret = field.selectionEnd
     set(next)
-    field.setSelectionRange(...chosenIn(next, come, ...chosen))
+    field.setSelectionRange(...moved(next, come, chosen))
     typed()
     if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }
@@ -524,8 +531,8 @@
       if (document.activeElement === field) undo(event.inputType === 'historyRedo')
       return
     }
-    const [v, s, e] = at()
-    stood = [s, e]
+    stood = choice()
+    const v = field.value, [s, e] = stood
     if (s !== e && !event.isComposing) kind = '' // over chosen words, it is another step
     const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
     if ((enter || event.data === ' ') && inCode(s)) return

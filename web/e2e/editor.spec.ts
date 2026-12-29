@@ -229,6 +229,10 @@ test('a list ends with an empty line, several tasks change together, and code st
   await page.keyboard.type('!') // the same words are chosen
   await expect(field(page)).toHaveValue('\n- a\n- b!')
 
+  // After Undo and Redo, the same end of the selection still moves.
+  for (const key of ['Control+z', 'Control+z', 'Control+Shift+z', 'Shift+ArrowLeft', '!']) await page.keyboard.press(key)
+  await expect(field(page)).toHaveValue('\n- a\n- !')
+
   // Undo chooses nothing that somebody else wrote in between, or the next letter would take its place.
   const pilot = harbor.agent('pilot')
   const by = (find: string, replace: string) => harbor.use(pilot, 'edit', { path: harbor.files()[0], edits: [{ find, replace }] })

@@ -1073,6 +1073,20 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await page.evaluate(() => document.fonts.ready.then(() => {})) // the old place would come with the letters
   await expect(found).toBeInViewport()
   expect(laptop.problems).toEqual([])
+
+  // A browser can scroll a newly painted block into the old one's place.
+  const mobile = await harbor.device('phone', phone)
+  const small = await mobile.signIn('/note/Long.md')
+  await small.getByRole('button', { name: /show the list/i }).tap()
+  await small.getByRole('searchbox').fill('"year 1850"')
+  await small.locator('.row').first().tap()
+  for (let i = 0; i < 3; i++) {
+    await small.getByRole('button', { name: 'Edit', exact: true }).tap()
+    await small.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await expect(small.locator('.paint .md-heading', { hasText: 'Year 1850' })).toBeInViewport()
+    await small.getByRole('button', { name: 'Preview', exact: true }).tap()
+  }
+  expect(mobile.problems).toEqual([])
 })
 
 /** A tab behind another one gets no frames until it comes back. */
@@ -1174,9 +1188,9 @@ test('the words stay where they are while an agent writes above them', async ({ 
   expect(laptop.problems).toEqual([])
 })
 
-test('the list of headings lets go of the preview when it closes', async ({ harbor }) => {
+test('the list of headings and the editor let go of the last page', async ({ harbor }) => {
   test.skip(safari, 'only Chrome can collect garbage for a test')
-  harbor.write('Pier.md', '# Pier\n\n## Lights\n\n- [ ] Replace the lamp\n')
+  harbor.write('Pier.md', '# Pier\n\n## Lights\n\n' + '- [ ] Replace the lamp\n'.repeat(200))
   const { laptop, page } = await harbor.signedIn('/note/Pier.md')
   const devtools = await laptop.context.newCDPSession(page)
   await page.locator('article h2').waitFor()
@@ -1191,6 +1205,14 @@ test('the list of headings lets go of the preview when it closes', async ({ harb
     return preview.evaluate(ref => !ref.deref())
   }).toBe(true)
   await preview.dispose()
+
+  const block = await page.evaluateHandle(() => new WeakRef(document.querySelector('.paint > div')!))
+  await newNote(page)
+  await expect.poll(async () => {
+    await devtools.send('HeapProfiler.collectGarbage')
+    return block.evaluate(ref => !ref.deref())
+  }).toBe(true)
+  await block.dispose()
 })
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {

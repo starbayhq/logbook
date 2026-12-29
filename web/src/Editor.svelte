@@ -122,6 +122,7 @@
     }
     return painted = next
   })
+  const long = $derived(parts.length >= 5)
 
   // Puts text into the field that did not come from it: another note, or a
   // change to this one from another device.
@@ -717,6 +718,18 @@
     apply({ ...toggleTask(field.value, place), select: [field.selectionStart, field.selectionEnd] }, false, false)
   }
 
+  // Near the screen the colors must stay behind the selection, with
+  // only the boxes and answers in front. Containment stacks them together.
+  let ahead: IntersectionObserver
+  function nearby(rows: IntersectionObserverEntry[]) {
+    for (const row of rows) row.target.toggleAttribute('data-near', row.isIntersecting)
+  }
+  function show(node: HTMLElement) {
+    ahead ??= new IntersectionObserver(nearby, { root: node.closest('.scroll'), rootMargin: '1800px 0px' })
+    ahead.observe(node)
+    return () => ahead.unobserve(node)
+  }
+
   /** Find from the browser menu sends no key. Let the browser search the
    *  field just once. Leave the boxes and results available for a press. */
   function copy(part: Block) {
@@ -748,7 +761,10 @@
     <div class="paint" tabindex="-1" bind:this={paper} aria-hidden="true" onmousedown={event => event.preventDefault()} onclick={press}>
       {#each parts as part (part)}
         {const drawing = $derived(copy(part))}
-        <div inert={drawing.inert} {@attach fit}>{@html drawing.html}</div>
+        {const defer = $derived(long && drawing.html.includes('<'))}
+        <div data-lines={defer ? part.text : undefined} {@attach defer ? show : undefined}>
+          <div inert={drawing.inert} {@attach fit}>{@html drawing.html}</div>
+        </div>
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
@@ -786,8 +802,18 @@
       padding-right: min(var(--side), 100% - var(--side) - var(--columns) - 0.1ch);
     }
   }
-  .paint { pointer-events: none; }
-  .paint > :global(:last-child::after) { content: " "; } /* room for the caret after a last line break */
+  .paint { pointer-events: none; overflow-anchor: none; }
+  /* In a long note plain text reserves the lines. The browser can lay out
+     their colors and buttons as they come into view. */
+  @media screen {
+    @supports (content-visibility: auto) {
+      .paint [data-lines]:not(:last-child) { position: relative; }
+      .paint [data-lines]:not(:last-child)::before { content: attr(data-lines); visibility: hidden; }
+      .paint [data-lines]:not(:last-child) > div { position: absolute; inset: 0; }
+      .paint [data-lines]:not(:last-child, :global([data-near])) > div { content-visibility: auto; }
+    }
+  }
+  .paint > :last-child > div::after { content: " "; } /* room for the caret after a last line break */
   textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; outline: 0;
     color: transparent; background: none; caret-color: var(--accent); }
   .native textarea { color: var(--text); }

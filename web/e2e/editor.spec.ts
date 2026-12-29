@@ -993,14 +993,22 @@ test('a checklist can look the same again after a tap', async ({ harbor }) => {
   await box.tap()
   await expect.poll(() => harbor.read('Monday.md')).toBe('- [x] Call the crew\n')
   await page.getByRole('button', { name: /show the list/i }).tap()
+  const touch = { pointerType: 'touch', pointerId: 2, detail: 1, bubbles: true, cancelable: true }
+  const queued = await page.evaluateHandle(init => new PointerEvent('click', init), touch)
   await page.locator('.row[title="Tuesday.md"]').tap()
   await expect(page.locator('main > header .path')).toHaveText('Tuesday.md')
+  // A second tap started on the list but Chrome delivered it to the new page.
+  expect(await box.evaluate((box, tap) => { box.focus(); return box.dispatchEvent(tap) }, queued)).toBe(false)
+  await expect(page.locator('article')).toBeFocused()
   await expect(box).not.toBeChecked()
   await box.tap()
   await expect.poll(() => harbor.read('Tuesday.md')).toBe('- [x] Call the crew\n')
+  await box.dispatchEvent('pointerdown', touch)
   harbor.write('Tuesday.md', text) // opened again on another device
   await wake(page)
   await expect(field(page)).toHaveValue(text.trimEnd())
+  // This time only the press preceded the change.
+  expect(await box.evaluate((box, init) => box.dispatchEvent(new PointerEvent('click', init)), touch)).toBe(false)
   await expect(box).not.toBeChecked()
 })
 

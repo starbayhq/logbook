@@ -49,6 +49,22 @@
   /** What it asked for, and where that is. */
   let asked: [target: string, from: string, path?: string][] = []
 
+  // Chrome can deliver a whole click to a box that wasn't there when the press began.
+  // The first resize notification comes after layout, just before paint.
+  let laidOut = Infinity
+  $effect(() => {
+    if (!ready || !html.includes(' data-at=')) return
+    void app.show // Back can leave the same page behind the list.
+    laidOut = Infinity
+    const firstLayout = new ResizeObserver(() => {
+      laidOut = performance.now()
+      firstLayout.disconnect()
+    })
+    firstLayout.observe(page)
+    return () => firstLayout.disconnect()
+  })
+  let pointer: { id: number; at: number } | undefined
+
   /** The notes that link to this one, and how many of them are there at first. */
   let from = $state.raw<From[]>([])
   const FEW = 10
@@ -460,6 +476,8 @@
   /** With Ctrl or the middle button, a note opens in a window of its own, as a website does. */
   function press(event: MouseEvent) {
     aim = undefined
+    const down = pointer
+    pointer = undefined
     const target = event.target as HTMLElement
     const link = target.closest('a')
     const href = link?.getAttribute('href')
@@ -484,10 +502,12 @@
     } else if (target.matches('pre > button')) {
       void copy(target.nextElementSibling!)
     } else if (target instanceof HTMLInputElement) {
+      if (event.detail) page.focus({ preventScroll: true }) // after a click the keys are for the page again
+      const at = event instanceof PointerEvent && event.pointerId === down?.id ? down.at : event.timeStamp
+      if (event.detail && at < laidOut) return event.preventDefault()
       // The box is ticked already, so the page stays as it is, with its open callouts and PDFs.
       if (shown.id !== note.id || shown.text !== text /* the next one is not drawn yet */ || !app.tick(Number(target.dataset.at))) return event.preventDefault()
       shown.text = text
-      if (event.detail) page.focus({ preventScroll: true }) // after a click the keys are for the page again
     }
   }
 </script>
@@ -495,7 +515,8 @@
 <svelte:document onvisibilitychange={wake} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
+<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onpointerdown={event => { pointer = { id: event.pointerId, at: event.timeStamp } }} onpointercancel={() => { pointer = undefined }}
+  onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
   {#if plain}<p style:white-space="pre-wrap">{text}</p>{:else}{@html html}{/if}
   {#if from.length}
     <section class="from" aria-labelledby="from">

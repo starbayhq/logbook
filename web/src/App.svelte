@@ -126,9 +126,13 @@
   })
   /** What the header says of the page: its folder, and its name. */
   const called = $derived.by(() => {
-    const { page, into, quick } = app
-    const path = page?.path ?? app.opening?.path
-    if (!path) return ['', article ? 'New note in Clippings' : app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
+    const page = app.page, path = page?.path ?? app.opening?.path
+    if (!path) {
+      if (article) return ['', 'New note in Clippings']
+      if (logs) return ['', 'New entry']
+      const into = app.into
+      return ['', into ? `New note in ${into}` : 'New note']
+    }
     const name = path.lastIndexOf('/') + 1
     return page && !wide.current && isTimed(path) ? ['', titleOf(page)] : [path.slice(0, name), path.slice(name)]
   })
@@ -260,12 +264,14 @@
     const lib = await import('./lib/preview.ts').finally(stop).catch(() => { if (!moved) app.missingPart('Preview') })
     if (!lib) return
     const { address, forget } = addresses(app.store)
-    const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: lib.render(text, from, {
-      find: app.finder(), text: () => '', frames: false, address,
-    }) }).content.querySelectorAll('a')
-    const [link, ...more] = links(text)
+    const template = document.createElement('template')
+    const links = (text: string) => {
+      template.innerHTML = lib.render(text, from, { find: app.finder(), text: () => '', frames: false, address })
+      return template.content.querySelectorAll('a')
+    }
+    const all = links(text), link = all[0]
     setTimeout(forget, 60_000) // a new tab has opened it by then
-    if (!link || links('x ' + after).length > more.length) return // it leads nowhere, and the first one is the next in the line
+    if (!link || after && links('x ' + after).length >= all.length) return // it leads nowhere, and the first one is the next in the line
     if (link.dataset.note) {
       if (!moved && from === (app.page?.path ?? '')) app.follow(link.dataset.note, from)
     } else document.adoptNode(link).click() // in a template it leads nowhere

@@ -1683,6 +1683,8 @@ test('on a new device, the note that is asked for comes first, then the newest',
   await expect(footer(page)).toHaveText('Getting notes, 0 of 1203')
   await expect(page.getByText('Sign in to sync.')).toHaveCount(0) // that is just done
   await expect(page.getByRole('button', { name: 'Notes 1203' })).toBeVisible() // their names can be found already
+  await expect(page.locator('main .path')).toHaveText('Asked.md')
+  await expect(field(page)).toBeHidden() // typing here would make another note
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(footer(page)).toHaveText('Getting notes, 1 of 1203')

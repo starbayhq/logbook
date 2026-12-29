@@ -125,9 +125,10 @@
   /** What the header says of the page: its folder, and its name. */
   const called = $derived.by(() => {
     const { page, into, quick } = app
-    if (!page) return ['', article ? 'New note in Clippings' : app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
-    const name = page.path.lastIndexOf('/') + 1
-    return !wide.current && isTimed(page.path) ? ['', titleOf(page)] : [page.path.slice(0, name), page.path.slice(name)]
+    const path = page?.path ?? app.opening?.path
+    if (!path) return ['', article ? 'New note in Clippings' : app.scope === 'log' || quick ? 'New entry' : into ? `New note in ${into}` : 'New note']
+    const name = path.lastIndexOf('/') + 1
+    return page && !wide.current && isTimed(path) ? ['', titleOf(page)] : [path.slice(0, name), path.slice(name)]
   })
   $effect(() => { document.title = title ? `${title} – Logbook` : 'Logbook' })
 
@@ -175,6 +176,7 @@
   // time. They are the ones that most apps have on every system. Quick Log has only what says so.
   const WRITING = 't=bi`av', NOTE = 'eumcydkz>' // what needs a page to write on, and what needs a note
   const inFront = $derived(wide.current || app.show === 'page')
+  const writing = $derived(!app.reading && !app.opening)
   let quote = $state.raw<Command>()
   const linkCommand = (note?: Note): Command => ({ key: 'k', name: 'Copy a link to this note', run: () => copyLink(note ?? about) })
   const pinName = (note?: Note) => app.pinned.some(one => one.id === note?.id) ? 'Unpin' : 'Pin to the top'
@@ -219,7 +221,8 @@
     { key: 'd', name: 'Move to trash', run: () => app.trash(about) },
     ...touch ? [] : [{ key: 'q', name: 'Set up Quick Log', run: quickLog }],
     { key: ',', name: 'Settings', run: () => settings(), keys: 'mod+,' },
-  ].filter(one => (!app.reading && inFront || !WRITING.includes(one.key)) && (app.page && inFront || !NOTE.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
+  ].filter(one => (writing && inFront || !WRITING.includes(one.key)) && (app.page && inFront || !NOTE.includes(one.key))
+    && (!app.opening || !'hp'.includes(one.key)) && (app.scope === 'all' || one.key !== 'l') && (!app.quick || one.quick)))
 
   // A shortcut can arrive before the browser reports the new width and puts the search in front.
   function toggleList() {
@@ -646,7 +649,7 @@
     else if (key === 'escape' && app.quick) run(event, leave)
     else if (key === 'escape' && history.state?.entry && app.scope === 'log') run(event, () => history.back())
     else if (!at.closest('textarea, input, button:not(.row)')) {
-      const writes = !app.reading && !app.fromShare // somebody who has clicked a log goes on in its text
+      const writes = writing && !app.fromShare // somebody who has clicked a log goes on in its text
       if (event.key === '?' && !writes && inFront && event.timeStamp - typed > 2000) run(event, () => show('menu')) // but not in a sentence, or its next letters are commands
       else if (key === 'enter' && app.reading && !at.closest('.row, a, summary')) run(event, preview)
       else if (key === 'enter' && at.id === app.row && wide.current) run(event, () => app.focusEditor()) // it is open already, so this goes into it
@@ -690,7 +693,7 @@
     if (!event.dataTransfer?.types.includes('Files')) return
     event.preventDefault() // or the browser would leave Logbook to open it
     const files = [...event.dataTransfer.files]
-    if (!(event.target as Element).closest('main')) event.dataTransfer.dropEffect = 'none' // a row or a dialog takes none
+    if (app.opening || !(event.target as Element).closest('main')) event.dataTransfer.dropEffect = 'none' // a row or a dialog takes none
     else if (event.type !== 'drop' || ours || !files.length || app.phase !== 'ready') return
     else if ([...event.dataTransfer.items].some(item => item.webkitGetAsEntry()?.isDirectory)) bring()
     else void add(files)
@@ -813,10 +816,12 @@
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
-      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared?.text ?? ''} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={(wait, interrupts) => app.compose(wait, interrupts)}
+      <Editor bind:this={editor} bind:answer {finding} hidden={!writing} id={app.open} text={app.page ? textOf(app.page) : app.shared?.text ?? ''} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={(wait, interrupts) => app.compose(wait, interrupts)}
         onstuck={stuck} suggest={app.names} known={app.loaded && app.known} />
 
-      {#if !app.reading}
+      {#if app.opening}
+        <div class="notice" role="status"><p>{app.opening.text}</p><button class="button" onclick={() => app.create()}>New note</button></div>
+      {:else if !app.reading}
       <!-- Above the keyboard on a touch screen. The buttons must not take the focus, or the keyboard would close. -->
       <div class="tools" role="toolbar" aria-label="Editing" tabindex="-1" onpointerdown={event => event.preventDefault()}>
         <div class="most">

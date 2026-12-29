@@ -309,12 +309,11 @@ export class App {
         this.#missedShare = !!(sent || came) && !this.shared
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
       } else if (last && (this.#linked === undefined || this.#linked === last.path) && this.#inScope(last) && last.trashed === undefined) {
-        this.#linked = undefined
         this.#begin(last.id)
         if (this.reading && left === last.id && at && narrow() && this.show === 'list') this.#go('page')
       }
       // A link to another note must not put the keys on a blank page while we look for it.
-      const wait = !fresh && this.#linked !== undefined
+      const wait = this.#linked !== undefined
       const load = this.store.load()
       if (wait) await load
       if (this.store.server.vault) this.phase = 'ready'
@@ -334,7 +333,8 @@ export class App {
   }
 
   /** The note a link asked for. */
-  #linked: string | undefined
+  #linked = $state<string>()
+  opening = $derived(this.#linked ? { path: this.#linked, text: this.sync === 'offline' ? MISSING : COMING } : undefined)
 
   #read(path: string) {
     this.scope = path.startsWith('/log') ? 'log' : 'all'
@@ -605,6 +605,7 @@ export class App {
   #sheet: { id: string | null } = { id: null }
 
   #show(id: string | null, atPin = false) {
+    this.#linked = undefined
     this.#missedShare = false
     if (this.open && this.reading) this.#places.set(this.open, this.depth())
     this.#sheet = { id }

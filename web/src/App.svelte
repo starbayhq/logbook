@@ -787,7 +787,7 @@
       {#if app.page?.conflict && !app.fixed()}{#key app.page.id}<Review {app} note={app.page} />{/key}{/if}
 
       {#if app.reading && app.page}<Preview bind:this={reader} {app} note={app.page} onedit={edit} />{/if}
-      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared?.text ?? ''} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={wait => app.compose(wait)}
+      <Editor bind:this={editor} bind:answer {finding} hidden={app.reading} id={app.open} text={app.page ? textOf(app.page) : app.shared?.text ?? ''} atEnd={app.scope === 'log'} oninput={text => app.type(text)} onfiles={add} onlink={follow} oncompose={(wait, interrupts) => app.compose(wait, interrupts)}
         onstuck={stuck} suggest={app.names} known={app.loaded && app.known} />
 
       {#if !app.reading}

@@ -616,6 +616,30 @@ test('composing Japanese, and the words an Android keyboard composes', async ({ 
   await expect(field(page)).toHaveValue(/\] Japan\n\nBelow$/)
 })
 
+test('a phone: changes on both sides of a word must not interrupt a slow composition', async ({ harbor }) => {
+  test.skip(safari, 'only Chrome can compose for a test')
+  const path = 'Logs/Trip.md', before = 'Morning\n\nSay hello to Ravi\n\nPier', after = 'This afternoon\n\nSay नमस्ते to Ravi\n\nBoat'
+  harbor.write(path, before + '\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn(), devtools = await device.context.newCDPSession(page)
+  await page.clock.install()
+  await field(page).tap()
+  await field(page).evaluate((one: HTMLTextAreaElement) => {
+    const start = one.value.indexOf('hello')
+    one.setSelectionRange(start, start + 'hello'.length)
+  })
+  await devtools.send('Input.imeSetComposition', { text: 'नम', selectionStart: 2, selectionEnd: 2 })
+  await harbor.use(harbor.agent('pilot'), 'edit', { path, edits: [{ find: 'Morning', replace: 'This afternoon' }, { find: 'Pier', replace: 'Boat' }] })
+  await expect.poll(() => harbor.read(path)).toBe(after.replace('नमस्ते', 'नम') + '\n')
+  await page.clock.fastForward(31_000) // the ordinary wait for the keyboard is over
+  await devtools.send('Input.insertText', { text: 'नमस्ते' })
+  await expect(field(page)).toHaveValue(after)
+  await expect.poll(() => harbor.read(path)).toBe(after + '\n')
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue(after.replace('नमस्ते', 'नमस्ते!'))
+  expect(device.problems).toEqual([])
+})
+
 test('a phone: task boxes still work when Undo or New note interrupts a composition', async ({ harbor }) => {
   test.skip(safari, 'only Chrome can compose for a test')
   harbor.write('Logs/Trip.md', '- [ ] Visit \n')

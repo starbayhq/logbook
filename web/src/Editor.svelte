@@ -27,8 +27,8 @@
     onfiles: (files: File[]) => void
     /** A link was pressed. The rest of its line comes along. */
     onlink: (text: string, after: string) => void
-    /** A keyboard composes a word. Nothing may change the text before it is done, or for this many milliseconds. */
-    oncompose: (wait: number) => void
+    /** After this many milliseconds, changes that leave the word alone can come in. */
+    oncompose: (wait: number, interrupts?: (text: string) => boolean) => void
     /** Undo has nothing more, or somebody else changed the same lines since. */
     onstuck: (foreign: boolean) => void
     /** The names that fit what was typed after [[, or after ![[ to show it. */
@@ -180,17 +180,23 @@
     if (follow) keepUp()
   }
 
-  /** Makes this of the text. Chrome can take seconds to set a long one again, so a few lines go in as if they were typed. */
+  /** Chrome can take seconds to set a long text again, so a few lines go in as if they were typed. */
+  function smallChange(old: string, next: string) {
+    const [from, end] = ends(old, next)
+    const insert = next.slice(from, next.length - end)
+    if (insert.split('\n', 50).length < 50) return { from, to: old.length - end, insert }
+  }
+
   function set(next: string, other = false) {
     const old = field.value
     if (next === old) return
     // Opening another note this way would keep its lines in Chrome's Undo history.
     if (!other && document.activeElement === field) {
-      const [from, end] = ends(old, next)
-      const insert = next.slice(from, next.length - end)
-      if (insert.split('\n', 50).length < 50) {
+      const change = smallChange(old, next)
+      if (change) {
+        const { from, to, insert } = change
         quiet = true
-        field.setSelectionRange(from, old.length - end)
+        field.setSelectionRange(from, to)
         document.execCommand(insert ? 'insertText' : 'delete', false, insert)
         quiet = false
         if (field.value === next) return
@@ -551,7 +557,14 @@
   function compose({ data }: CompositionEvent) {
     composing = true
     native = /[^\u0000-\u024f]/.test(data)
-    oncompose(native ? 30_000 : 3000)
+    oncompose(native ? 30_000 : 3000, interrupts)
+  }
+
+  // Even if the words in between stay the same, replacing them drops the
+  // keyboard's composition. Its next letters would go after the first ones.
+  function interrupts(next: string) {
+    const change = smallChange(field.value, next), [from, to] = whole()
+    return !change || change.from < to && change.to > from
   }
 
   // Chrome can drop the word on Undo or New note without firing compositionend.
@@ -618,7 +631,7 @@
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
-      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => names = []}
+      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => { names = []; if (document.activeElement !== field) endComposition() }}
       {...names.length ? { 'aria-haspopup': 'listbox', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
       oncompositionstart={() => { if (field.selectionStart !== field.selectionEnd) kind = '' }} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->

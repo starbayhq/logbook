@@ -370,7 +370,8 @@ export class App {
             if (this.open === id) this.past(modified)
           })
         }
-        if (!this.#composing || this.store.isTyped(id) || textOf(page) === textOf(now)) {
+        const wait = this.#composing || this.#interrupts?.(textOf(now))
+        if (!wait || this.store.isTyped(id) || textOf(page) === textOf(now)) {
           this.page = now
           this.#mark() // it may have another path now
         }
@@ -1019,8 +1020,10 @@ export class App {
   }
 
   #composing: ReturnType<typeof setTimeout> | undefined
-  /** A keyboard composes a word. A change from elsewhere would leave half of it behind, so it waits, but no longer than this. */
-  compose(wait: number) {
+  #interrupts?: (text: string) => boolean
+  /** A keyboard composes a word. A change from elsewhere waits a while, or until the word is done if it would interrupt it. */
+  compose(wait: number, interrupts?: (text: string) => boolean) {
+    this.#interrupts = interrupts
     clearTimeout(this.#composing)
     this.#composing = setTimeout(() => {
       this.#composing = undefined

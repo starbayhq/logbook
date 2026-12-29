@@ -421,9 +421,11 @@ test('Back leads to the note with the link that was followed', async ({ harbor }
   // Also after a reload, and not to a note that is in the trash.
   await page.locator('article a', { hasText: 'Crew' }).click()
   await expect(path(page)).toHaveText('Projects/Crew.md')
+  await holdNotes(page)
   await page.reload()
   await expect(path(page)).toHaveText('Projects/Crew.md')
   await page.goBack()
+  await readAll(page) // Harbor was still on its way when Back asked for it
   await expect(path(page)).toHaveText('Projects/Harbor.md')
   await command(page, 'd')
   await expect(path(page)).not.toHaveText('Projects/Harbor.md')

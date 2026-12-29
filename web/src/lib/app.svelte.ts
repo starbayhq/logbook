@@ -275,7 +275,7 @@ export class App {
     const files = shared.files ? sentFiles() : [], came = shared.text || shared.files
     this.#read(sent || came ? '/log' : location.pathname)
     if (again && show) this.show = show
-    history.replaceState({ show: this.show, id: null, receiving: sent && !!came }, '', location.pathname + location.search)
+    history.replaceState({ show: this.show, id: again ?? null, receiving: sent && !!came }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
     this.store.onfiles = () => {
       // An upload changes the count, but none of the rows, pins or search results.
@@ -308,7 +308,7 @@ export class App {
         this.#share(shared.text, arrived)
         this.#missedShare = !!(sent || came) && !this.shared
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
-      } else if (last && (this.#linked === undefined || this.#linked === last.path) && this.#inScope(last) && last.trashed === undefined) {
+      } else if (last && !this.#returning && (this.#linked === undefined || this.#linked === last.path) && this.#inScope(last) && last.trashed === undefined) {
         this.#begin(last.id)
         if (this.reading && left === last.id && at && narrow() && this.show === 'list') this.#go('page')
       }
@@ -320,6 +320,7 @@ export class App {
       else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
       if (!wait) await load
       this.loaded = true
+      if (this.#returning) this.back()
     } catch (error) {
       console.error(error)
       this.phase = 'broken'
@@ -606,6 +607,7 @@ export class App {
 
   #show(id: string | null, atPin = false) {
     this.#linked = undefined
+    this.#returning = false
     this.#missedShare = false
     if (this.open && this.reading) this.#places.set(this.open, this.depth())
     this.#sheet = { id }
@@ -652,6 +654,8 @@ export class App {
 
   /** This went back by itself, from a page to the list or the other way, and what is open stays open. */
   #stays = false
+  /** Back asked for another note before the rest of the notebook was read. */
+  #returning = false
 
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. False: that was no key of the owner. */
   back(): boolean {
@@ -659,6 +663,8 @@ export class App {
     if (!own) this.show = show ?? (log ? 'page' : 'list') // the list button already chose the screen
     // Behind the list of a narrow window too, if a jump led away from there.
     const stays = own || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
+    this.#returning = !this.loaded && !stays && id !== undefined && !note
+    if (this.#returning) return true // leave the destination in history until then
     if (!own) {
       this.result = undefined
       if (query !== undefined) this.find(query)
@@ -672,7 +678,7 @@ export class App {
       else if (this.reading && reading) this.depth(top)
       if (reading !== undefined && !this.fixed()) this.reading = reading // as it was left
       this.top = at && width !== innerWidth ? { at } : top ?? this.top
-    } else if (!stays && id === null && this.open) {
+    } else if (!stays && id === null && (this.open || this.#linked)) {
       this.#fresh()
       this.into = into
     }

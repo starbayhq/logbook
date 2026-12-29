@@ -78,12 +78,26 @@
   const parts = $derived.by(() => {
     // Keep the properties in their own block. A change in the body must
     // never start the properties again halfway down a long note.
-    const top = frontMatter(value)
-    if (!top) return painted = blocks(value, painted)
-    const text = value.slice(0, top), body = value.slice(top), first = painted[0]
-    if (!body || frontMatter(body)) return painted = blocks(value) // a second pair of rules is ordinary text
-    const head = first?.inside === 'top' && first.text === text ? first : { text, inside: 'top' }
-    return painted = [head, ...blocks(body, painted.slice(1))]
+    const top = frontMatter(value), body = value.slice(top)
+    if (top && (!body || frontMatter(body))) return painted = blocks(value) // a second pair of rules is ordinary text
+    const old = top ? painted.slice(1) : painted, next = blocks(body, old)
+
+    // Halve just the changed block. After a few letters in one place
+    // the browser has only a few lines left to paint and lay out.
+    if (next.length === old.length) {
+      const i = next.findIndex((part, i) => part !== old[i])
+      const part = next[i], lines = part?.text.split('\n')
+      if (lines?.length > 17) { // 16 lines and a closing newline
+        const first = lines.splice(0, lines.length >> 1)
+        const inside = first.reduce((was, line) => after(line, was), part.inside)
+        next.splice(i, 1, { text: first.join('\n') + '\n', inside: part.inside }, { text: lines.join('\n'), inside })
+      }
+    }
+    if (top) {
+      const text = value.slice(0, top), first = painted[0]
+      next.unshift(first?.inside === 'top' && first.text === text ? first : { text, inside: 'top' })
+    }
+    return painted = next
   })
 
   // Puts text into the field that did not come from it: another note, or a

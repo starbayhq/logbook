@@ -539,14 +539,18 @@ test('the preview, also without a connection', async ({ harbor }) => {
 
 test('typing below the properties of a long note still continues a task', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
-  const text = '---\nstatus: ready\n---\n' + 'A long watch.\n'.repeat(50) + '- [ ] Check'
+  const text = '---\nstatus: ready\n---\n' + 'A long watch.\n'.repeat(32) + '67 miles to km\n~~~\n' + '- [ ] example\n'.repeat(16) + '~~~\n- [ ] Check'
   await field(page).fill(text)
   await page.keyboard.press('Control+End')
   await expect(page.locator('.md-box')).toHaveCount(1)
-  await page.keyboard.type(' the sail\nPack')
+  await page.keyboard.type(' the')
+  const result = await page.locator('.hint').elementHandle()
+  await page.keyboard.type(' sail\nPack')
   await expect(field(page)).toHaveValue(text + ' the sail\n- [ ] Pack')
   await expect(page.locator('.md-box')).toHaveCount(2)
   await expect(page.locator('.md-front')).toHaveCount(1)
+  await expect(page.locator('.md-codeblock')).toHaveCount(16)
+  expect(await result!.isVisible()).toBe(true) // the same result, even across Enter
 })
 
 test('the painted copy lies exactly behind the text', async ({ harbor }) => {

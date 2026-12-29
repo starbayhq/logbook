@@ -9,18 +9,23 @@ import { decoded, isBlank, NOTE_LINK } from './text.ts'
 export const START = '# Pinned\n\nThese notes are at the top of the list, in this order.'
 
 /** A line that begins with a link to a note pins it. What comes after that is a remark of the owner. */
-const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\(<?[^:()#]+\.(?:md|markdown)(?:#[^()]*)?>?\))\s*(.*)/i
+const PIN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?(?:\[\[[^[\]]+\]\]|\[[^[\]]*\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)[ \t]*\))\s*(.*)/
 
 /** The lines that pin a note, and which one. */
 function pins(text: string, notes: Note[], sections?: Map<string, string>): [line: string, note: Note][] {
   const names = new Map<string, [string, string]>()
   let seen = '' // only the first link in a line can pin a note
   changeLinks(text, (target, plain, line) => {
-    if (line !== seen && PIN.test(line) && (!plain || NOTE_LINK.test(target))) {
-      const part = target.match(/#.+/)?.[0] ?? ''
-      names.set(line, [meant(target, plain), plain ? decoded(part) : part])
-    }
+    if (line === seen) return target
     seen = line
+    const pin = PIN.exec(line)
+    if (!pin) return target
+    // The first link may be to a page or a picture, with a note in the remark.
+    const url = pin[1]
+    if (plain ? url !== target && url !== '<' + target + '>' : url) return target
+    if (plain && !NOTE_LINK.test(target.split('#', 1)[0])) return target
+    const part = target.match(/#.+/)?.[0] ?? ''
+    names.set(line, [meant(target, plain), plain ? decoded(part) : part])
     return target
   })
   const called = new Set([...names.values()].map(([name]) => last(name)))
@@ -43,7 +48,7 @@ export function pinned(notes: Note[], sections?: Map<string, string>): Note[] {
 export function toggled(text: string, note: Note, notes: Note[]): { text: string; pinned: boolean } | string {
   const lines = new Set(pins(text, notes).flatMap(([line, one]) => one.id === note.id ? line : []))
   if (lines.size) {
-    if ([...lines].some(line => PIN.exec(line)![1])) return 'There is more in the line of this pin. Take it out of the note Pinned yourself.'
+    if ([...lines].some(line => PIN.exec(line)![2])) return 'There is more in the line of this pin. Take it out of the note Pinned yourself.'
     const without = changeLinks(text, (target, _plain, line) => lines.has(line) ? '' : target).split('\n') // code can have the same line, and stays
     const rest = text.split('\n').filter((line, i) => line === without[i]).join('\n')
     return { text: isBlank(rest) ? START : rest, pinned: false }

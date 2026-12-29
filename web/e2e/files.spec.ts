@@ -60,6 +60,28 @@ test('a picture is pasted', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
+test('adding a file keeps its place while the next line is written', async ({ harbor }) => {
+  const { page } = await harbor.signedIn()
+  await page.keyboard.type('sea')
+  await page.keyboard.press('Home')
+  const read = await holdFile(page)
+  await paste(page, ['picture'])
+  await page.keyboard.type('Dock')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('?')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await read()
+  await expect(field(page)).toHaveValue(/^\[\[.*\.png\]\]\nDock\n\?sea$/)
+  const text = await field(page).inputValue()
+  await page.keyboard.press('Control+z')
+  await expect(field(page)).toHaveValue('Dock\n?sea')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(field(page)).toHaveValue(text)
+  await page.keyboard.type('Calm ')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(harbor.files().find(file => file.endsWith('.md'))!)).toBe(text.replace('?', 'Calm ') + '\n')
+})
+
 test('Esc in the small window waits for both a drop and a paste', async ({ harbor }) => {
   const laptop = await harbor.device()
   await laptop.smallWindows()

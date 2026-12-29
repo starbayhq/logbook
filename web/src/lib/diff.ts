@@ -150,8 +150,10 @@ export function placeIn(next: string, old: string, at: number, along = false): n
   return Math.min(next.length, best < first ? begin(first) : inside(best))
 }
 /** The same for the caret, which goes along with its line. It never stands inside an emoji, or between a letter and its sign. */
-export function caretIn(next: string, old: string, at: number): number {
-  const place = placeIn(next, old, at, true), letter = place && new Intl.Segmenter().segment(next).containing(place - 1)
+export function caretIn(next: string, old: string, at: number, stay = false): number {
+  // A file stays before the next words even if Enter moved its line down.
+  const place = stay && next.startsWith(old.slice(0, at)) ? at : placeIn(next, old, at, true)
+  const letter = place && new Intl.Segmenter().segment(next).containing(place - 1)
   return letter ? letter.index + letter.segment.length : place
 }
 

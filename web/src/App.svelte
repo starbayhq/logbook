@@ -674,7 +674,7 @@
   async function keep(files: File[]) {
     if (files.length > 1 && files.every(file => isNote(file.name))) return bring()
     if (app.fixed()) app.create()
-    const at = document.activeElement
+    const at = document.activeElement, place = app.quick ? undefined : editor?.at()
     const links = await app.addFiles(files)
     if (!links.length) return
     if (app.fixed()) app.create()
@@ -684,7 +684,7 @@
       app.reading = false
       app.focusEditor()
     }
-    editor?.link(links, follow)
+    editor?.link(links, follow, place)
   }
 
   // A picture that is dragged from this page itself is not a new one.

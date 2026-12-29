@@ -5,7 +5,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { clipping } from './lib/clip.ts'
-  import { chosenIn, ends, merged, placeIn } from './lib/diff.ts'
+  import { caretIn, chosenIn, ends, merged, placeIn } from './lib/diff.ts'
   import { reveal, unnamed, type Hit } from './lib/hits.ts'
   import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
@@ -327,7 +327,7 @@
     }
   }
 
-  const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
+  export const at = () => [field.value, field.selectionStart, field.selectionEnd] as const
   export function copied() {
     const [text, from, to] = at()
     if (from < to && document.activeElement === field) return { text: text.slice(from, to), start: spot(from)[0] }
@@ -412,9 +412,15 @@
     apply({ from, to: e, insert: `[[${v.slice(from, e)}]]`, select: [e + 2, e + 2] })
     look(true)
   }
-  export function link(links: string[], follow: boolean) {
-    const [v, , e] = at()
-    apply(insertLinks(v, e, links), follow, false)
+  /** Put a late file where it was added, clear of what is selected now. */
+  export function link(links: string[], follow: boolean, [old, from, to] = at()) {
+    const [v, s, e] = at(), where = old === v ? to : caretIn(v, old, to, true)
+    const change = insertLinks(v, s < where && where < e ? e : where, links)
+    if (old !== v || from !== s || to !== e) {
+      const by = change.from <= s ? change.insert.length : 0
+      change.select = [s + by, e + by]
+    }
+    apply(change, follow, false)
   }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */
   export function swap(make: (text: string) => string): boolean {

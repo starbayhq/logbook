@@ -742,7 +742,9 @@
 <svelte:document onvisibilitychange={left} />
 <svelte:window onresize={resized} onwheel={() => { moves = false }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at; app.focused = at.closest('li')?.dataset.row }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
-<input bind:this={picker} type="file" multiple hidden onchange={() => { void add([...picker!.files!]); picker!.value = '' }}>
+<input bind:this={picker} type="file" multiple hidden
+  onclick={() => { app.picking = true }} oncancel={() => { app.picking = false }}
+  onchange={() => { app.picking = false; add([...picker!.files!]); picker!.value = '' }}>
 
 {#if app.phase === 'sign-in'}
   <SignIn {app} />

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdFile, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 /** How many notes there are in each list that the server sends to this page. The last one can come while the page closes. */
 function listed(page: Page): number[] {
@@ -1328,7 +1328,7 @@ test('an update that gets the page of a different build leaves the app ready off
   expect(again.problems).toEqual([])
 })
 
-test('coming back online after an hour also checks for an update', async ({ harbor }) => {
+test('coming back online after an hour finds an update, and a picture arrives before it takes over', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   harbor.cut()
@@ -1339,7 +1339,24 @@ test('coming back online after an hour also checks for an update', async ({ harb
   harbor.wire = 'fine'
   await wake(page)
   await expect(status(page)).toHaveText('Synced')
-  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
+  const update = page.getByRole('button', { name: 'Update' })
+  await expect(update).toBeVisible()
+  const read = await holdFile(page)
+  await update.evaluate((button: HTMLElement) => new Promise<void>(resolve => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => resolve())
+    const data = new DataTransfer()
+    data.items.add(new File(['lights'], 'pier.png'))
+    button.click()
+    document.querySelector('main')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }))
+  }))
+  await expect(status(page)).toHaveText('Saving')
+  await read()
+  await expect(field(page)).toHaveValue(/^a night in port\n\[\[pier-\w{4}\.png\]\]\n$/)
+  const text = await field(page).inputValue()
+  await Promise.all([page.waitForEvent('load'), update.click()])
+  await expect(field(page)).toHaveValue(text)
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  expect(harbor.read('assets/' + /\[\[(.*)\]\]/.exec(text)![1])).toBe('lights')
 })
 
 for (const full of ['Update', 'Reload']) test(`a new version of the app arrives while a note is not synced and ${full} cannot save it`, async ({ harbor }) => {

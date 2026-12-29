@@ -1110,6 +1110,8 @@ export class App {
     return this.open
   }
 
+  /** The owner may be taking a picture while an update arrives. */
+  picking = false
   /** Files are on their way to this device. */
   keeping = $state(0)
 
@@ -1621,7 +1623,8 @@ export class App {
   }
 
   reload = async () => {
-    if (await this.store.flush()) location.reload()
+    // A file can arrive while the new version takes over or the note is being saved.
+    if (await this.store.flush() && !this.shared && !this.picking && !this.keeping) location.reload()
   }
 
   /** Without the access key, it takes a passkey. */

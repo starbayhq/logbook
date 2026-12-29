@@ -269,15 +269,25 @@ export class Sync {
   }
 
   /** Does one thing the owner waits for, while nothing else is synced. */
-  #alone<T>(work: (vault: string) => Promise<T>): Promise<T> {
-    return navigator.locks.request('logbook.sync', async () => {
+  #alone<T>(work: (vault: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return navigator.locks.request('logbook.sync', { signal }, async () => {
       if (!await this.#store.flush()) throw new Error('The device is full')
-      await this.#store.catchUp()
+      await this.#store.catchUp(signal)
       const vault = this.#store.server.vault!
       // When an answer gets lost, the browser can ask again by itself, and hears that nothing is there any more.
       // The second time, a move finds in the list that it has worked.
       return work(vault).catch(error => { if (error.reason !== 'conflict') throw error; return work(vault) })
     }).finally(() => this.soon(0, true))
+  }
+
+  /** Only the sync for a list is safe to start again after a freeze. */
+  async #prepare<T>(work: (vault: string, stop: AbortSignal) => Promise<T>): Promise<T> {
+    for (;;) {
+      const { signal } = this.#awake
+      try { return await this.#alone(vault => work(vault, signal), signal) }
+      catch (error) { if (!signal.aborted) throw error }
+      if (this.#awake.signal.aborted) await new Promise(resolve => document.addEventListener('resume', resolve, { once: true }))
+    }
   }
 
   /** Gives a note another path. An earlier try may have worked without an
@@ -294,17 +304,20 @@ export class Sync {
   }
 
   /** The note as the server has it too, or why it has not. */
-  async #agreed(id: string): Promise<Note> {
-    await this.#take()
-    await this.#sendOne(id)
-    const note = await this.#store.stored(id)
+  async #agreed(id: string, stop?: AbortSignal): Promise<Note> {
+    await this.#take(false, stop)
+    await this.#sendOne(id, stop)
+    const note = await this.#store.stored(id, stop)
     if (!note || note.trashed !== undefined || note.conflict === 'gone') throw new Refused(409, 'gone')
     if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
     return note
   }
 
   /** What the note says and what it said before. */
-  versions = (id: string): Promise<Past[]> => this.#alone(async vault => versions(vault, (await this.#agreed(id)).path))
+  async versions(id: string): Promise<Past[]> {
+    const { vault, path } = await this.#prepare(async (vault, stop) => ({ vault, path: (await this.#agreed(id, stop)).path }))
+    return versions(vault, path)
+  }
 
   /** The note says again what it said in the version with this ID, if the server still has what it says here. */
   bringBack = (note: Note, id: string): Promise<string> => this.#alone(async vault => {
@@ -401,10 +414,10 @@ export class Sync {
   }
 
   /** Sends everything, also what went to the trash here a moment ago. */
-  async #trashNow(notes: Iterable<Note>): Promise<Refused | undefined> {
+  async #trashNow(notes: Iterable<Note>, stop?: AbortSignal): Promise<Refused | undefined> {
     const ids = [...notes].filter(note => note.trashed !== undefined).map(note => note.id)
-    await this.#store.change(ids, notes => notes.map(note => note?.trashed === undefined ? note : { ...note, trashed: 1 }))
-    return this.#send()
+    await this.#store.change(ids, notes => notes.map(note => note?.trashed === undefined ? note : { ...note, trashed: 1 }), stop)
+    return this.#send(stop)
   }
 
   /** The next list is asked for as if there was none before. This comes before the change here, so that a crash
@@ -419,19 +432,17 @@ export class Sync {
 
   /** The files on the server. When they are here, every note that uses one is too. */
   files(): Promise<Asset[]> {
-    return this.#alone(async () => {
-      const all = await files()
-      await this.#take()
+    return this.#prepare(async (_, stop) => {
+      const all = await files(stop)
+      await this.#take(false, stop)
       return all
     })
   }
 
   /** What is in the trash, with what was put there a moment ago. */
-  trashed(): Promise<Trash> {
-    return this.#alone(async () => {
-      await this.#trashNow(this.#store.notes.values())
-      return trashed()
-    })
+  async trashed(): Promise<Trash> {
+    await this.#prepare((_, stop) => this.#trashNow(this.#store.notes.values(), stop))
+    return trashed()
   }
 
   /** Takes a note out of the trash. */

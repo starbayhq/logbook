@@ -1,7 +1,7 @@
 import { rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, field, phone, test, wake } from './harbor.ts'
+import { command, expect, field, hold, phone, test, wake } from './harbor.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const WIDER = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQAAAADcWUInAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==', 'base64') // two pixels
@@ -297,6 +297,23 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   }
   await page.clock.fastForward(200_000)
   expect({ here, never }).toEqual({ here: 1, never: 6 })
+})
+
+test('Files shows the picture a note uses after another window moves a folder to the trash', async ({ harbor }) => {
+  harbor.write('A/Note.md', 'A note\n')
+  harbor.write('A/x.png', PIXEL)
+  harbor.write('Long/x.png', WIDER)
+  harbor.write('Map.md', '[[x.png]]\n') // the shortest path wins until A goes to the trash
+  const { laptop, page } = await harbor.signedIn('/note/Map.md')
+  const other = await laptop.window('/note/Map.md')
+  const trash = hold(harbor, '/api/folder/trash')
+  await other.getByRole('button', { name: 'A', exact: true }).press('Delete')
+  await trash.asked
+  try {
+    await open(page)
+    await page.waitForFunction(async () => (await navigator.locks.query()).pending?.some(lock => lock.name === 'logbook.sync'))
+  } finally { trash.go() }
+  await expect(files(page).locator('.row .place')).toHaveText(['Used in Map · Long'])
 })
 
 test('a file that takes the place of another one is no longer unused', async ({ harbor }) => {

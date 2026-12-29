@@ -1664,12 +1664,22 @@ for (const part of ['a batch', 'the list']) test(`a window frozen as ${part} rea
   await expect(field(page)).toHaveValue('a map')
 })
 
-for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${path} does not hold up another window’s save`, async ({ harbor }) => {
+for (const [path, panel] of [
+  ['/api/notes'], ['/api/read'], ['/api/history', 'History'], ['/api/notes', 'History'],
+  ['/api/files', 'Files'], ['/api/notes', 'Files'], ['/api/trashed', 'Trash'],
+] as const) test(`a window frozen during ${path}${panel ? ' for ' + panel : ''} does not hold up another window’s save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
-  const { laptop, page } = await harbor.signedIn('/log')
+  if (panel === 'History') harbor.write('Map.md', 'a map\n')
+  const { laptop, page } = await harbor.signedIn(panel === 'History' ? '/note/Map.md' : '/log')
   const { asked, go } = hold(harbor, path)
-  harbor.write('Map.md', 'a map\n')
-  await wake(page)
+  if (panel === 'History') await command(page, 'y')
+  else if (panel) {
+    await page.getByRole('button', { name: 'Settings' }).first().click()
+    await page.getByRole('tab', { name: panel }).click()
+  } else {
+    harbor.write('Map.md', 'a map\n')
+    await wake(page)
+  }
   await asked
   harbor.before = () => {} // only this window is waiting for an answer
   try {
@@ -1683,8 +1693,10 @@ for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${p
     go()
     await page.evaluate(() => document.dispatchEvent(new Event('resume')))
   }
-  await expect(field(page)).toHaveValue('next')
+  await expect(field(page)).toHaveValue(panel === 'History' ? 'a map' : 'next')
   await expect(footer(page)).toHaveText('Synced')
+  if (panel === 'History') await expect(page.getByRole('dialog', { name: 'History of Map' })).toContainText('There are no earlier versions yet.')
+  else if (panel) await expect(page.getByRole('tabpanel', { name: panel })).toContainText(panel === 'Files' ? 'There are no files yet.' : 'The trash is empty.')
   expect(await kept(page)).toEqual(harbor.files())
 })
 

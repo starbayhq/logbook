@@ -440,12 +440,13 @@ export class Sync {
     const store = this.#store
     if (!this.#filesDue() || clock() < this.#filesAt) return
     this.#sending = true
-    const failed = new Set<string>()
+    let failed = false
     try {
       await navigator.locks.request('logbook.files', async () => {
-        while (!this.due().length) { // notes go before files
-          const [file] = (await store.loadFiles()).filter(file => !file.refused && !failed.has(file.name)).sort((a, b) => a.data.size - b.data.size)
-          if (!file) break
+        // Read once when it is our turn. Files added meanwhile get the next turn.
+        const waiting = (await store.loadFiles()).filter(file => !file.refused).sort((a, b) => b.data.size - a.data.size)
+        while (waiting.length && !this.due().length) { // notes go before files
+          const file = waiting.pop()!
           try {
             await sendFile(store.server.vault!, file.name, file.data)
             if (PICTURE.test(file.name) || PDF.test(file.name)) {
@@ -457,7 +458,7 @@ export class Sync {
             const reason = error instanceof Refused ? error.status === 413 ? 'large' : error.reason : ''
             if (reason === 'session' || reason === 'vault') throw error
             if (reason === 'large' || reason === 'name' || reason === 'path') await store.refuseFile(file, reason)
-            else failed.add(file.name)
+            else failed = true
             if (error instanceof Unreachable) this.#pull = true // is it this file, or the connection?
           }
         }
@@ -467,7 +468,7 @@ export class Sync {
       return this.#fail(error)
     }
     this.#sending = false
-    if (failed.size) this.#filesAt = clock() + longWait(this.#fileFailures++)
+    if (failed) this.#filesAt = clock() + longWait(this.#fileFailures++)
     if (this.#pull) this.soon()
     else if (this.#filesDue()) this.#plan(Math.max(this.#filesAt, clock() + AFTER_TYPING))
   }

@@ -273,6 +273,12 @@ export class App {
     if (again && show) this.show = show
     history.replaceState({ show: this.show, id: null, receiving: sent && !!came }, '', location.pathname + location.search)
     this.store.onchange = ids => this.#changed(ids)
+    this.store.onfiles = () => {
+      // An upload changes the count, but none of the rows, pins or search results.
+      const files = this.store.files.size
+      this.counts = { ...this.counts, files, waiting: this.counts.waiting - this.counts.files + files }
+      this.refused = [...this.store.files.values()].filter(file => file.refused)
+    }
     this.store.onsplit = (from, to) => { if (this.open === from) this.#goOn(to) }
     this.store.onstale = () => { this.stale = true }
     this.store.onerased = () => { this.#share(); location.replace('/') }
@@ -396,7 +402,6 @@ export class App {
     const files = this.store.files.size
     this.stuck = this.#sync.stuck().map(note => note.path)
     this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent(here).length + files, files }
-    this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.#notes = { log: entries, all }
     this.#sections.clear()
     this.pinned = pinned(all, this.#sections)

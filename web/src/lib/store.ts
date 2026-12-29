@@ -100,6 +100,7 @@ export class Store {
   /** The device did not take the last write. The text is only in memory. */
   failed = false
   onchange: (ids: string[]) => void = () => {}
+  onfiles = () => {}
   /** What the owner is writing continues in another note. */
   onsplit: (from: string, to: string) => void = () => {}
   onstale = () => {}
@@ -514,29 +515,34 @@ export class Store {
   async loadFiles(): Promise<Waiting[]> {
     const all = await this.#db.files('readonly', files => ask<Waiting[]>(files.getAll()))
     this.files = new Map(all.map(file => [file.name, file]))
-    this.onchange([])
+    this.onfiles()
     return all
   }
 
   /** Keeps a file here until the server has it. Fails if there is no room, or
    *  if a file with this name waits already. */
   async addFile(name: string, data: Blob): Promise<void> {
-    await this.#changeFiles(files => files.add({ name, data } satisfies Waiting))
+    const file = { name, data }
+    await this.#changeFiles(file, files => files.add(file))
   }
 
   /** The server has it. */
   async forgetFile(name: string): Promise<void> {
-    await this.#changeFiles(files => files.delete(name))
+    await this.#changeFiles(name, files => files.delete(name))
   }
 
   /** The server will not take it as it is. Without a reason, it is sent again. */
   async refuseFile({ name, data }: Waiting, refused?: string): Promise<void> {
-    await this.#changeFiles(files => files.put({ name, data, refused } satisfies Waiting))
+    const file = { name, data, refused }
+    await this.#changeFiles(file, files => files.put(file))
   }
 
-  async #changeFiles(work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
+  async #changeFiles(change: Waiting | string, work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
     await this.#db.files('readwrite', async files => { await ask(work(files)) })
-    await this.loadFiles()
+    // This window knows exactly which file changed. Only the others need to read again.
+    if (typeof change === 'string') this.files.delete(change)
+    else this.files.set(change.name, change)
+    this.onfiles()
     this.#channel.postMessage({ ids: [], files: true })
   }
 

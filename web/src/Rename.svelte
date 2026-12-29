@@ -6,6 +6,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { on } from 'svelte/events'
   import type { App } from './lib/app.svelte.ts'
   import { bytesOf, textOf, type Note } from './lib/model.ts'
   import { leadsTo, pathFor, spelled, suggested } from './lib/rename.ts'
@@ -33,6 +34,16 @@
   const complete = untrack(() => app.complete) // or the links cannot be counted
   const leads = leadsTo(from, all)
   const leading = note && complete && !fresh ? all.filter(one => one.id !== id && leads(textOf(one), one.path)).length : 0
+
+  // Another folder can take the name. Look for a note still in the same folder.
+  // Without one, we lose track if the row goes away or the window sleeps through a move.
+  const contents = note || make ? undefined : all.filter(one => within(one.path, from))
+  let gone = false
+  $effect(() => {
+    if (contents?.length !== 0 || gone) return
+    if (!app.rows?.some(row => !row.note && row.path === from)) gone = true
+    else return on(document, 'freeze', () => { gone = true })
+  })
 
   const every = untrack(() => app.folders()).filter(one => note || make || !within(one, from))
   const here = $derived(folder(written))
@@ -67,8 +78,18 @@
     if (busy) return
     const to = spelled(pathFor(written, note ? from : ''), every)
     if (!fresh && to === now()) return close()
-    const there = app.folders()
-    if (!note && !make && !there.includes(from) && there.includes(to)) return close(to) // the first try worked, but the answer got lost
+    if (contents) {
+      const there = app.folders()
+      if (!there.includes(from) && there.includes(to)) return close(to) // the first try worked, but the answer got lost
+      const same = contents.length ? contents.some(({ id, path }) => {
+        const now = app.store.note(id)
+        return now && now.trashed === undefined && folder(now.path) === folder(path)
+      }) : !gone
+      if (!same) {
+        problem = 'This folder may have moved. Choose it again.'
+        return
+      }
+    }
     problem = app.problem(now(), to, kind) ?? ''
     if (problem) return field.focus()
     busy = true

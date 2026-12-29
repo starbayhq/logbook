@@ -63,11 +63,23 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   expect(harbor.files()).toEqual(Object.keys(NOTES).sort())
   await expect(page.locator('.sync')).toHaveText('Synced')
 
+  await row(other, 'Projects').press('F2')
+  await name(other).fill('Archive')
   await newNote(page)
   await actions(page, 'Projects', 'Rename or move')
   await page.keyboard.type('Work')
   await page.keyboard.press('Enter')
   await expect(page.locator('main > header .path')).toHaveText('New note in Work') // the blank page goes along
+
+  // A subfolder takes the old name while the other window still has the dialog open.
+  await expect(row(other, 'Projects')).toBeHidden()
+  await actions(page, 'Old', 'Rename or move')
+  await name(page).fill('Projects')
+  await page.keyboard.press('Enter')
+  await expect(row(other, 'Projects')).toBeVisible()
+  await other.keyboard.press('Enter')
+  await expect(dialog(other).getByRole('alert')).toHaveText('This folder may have moved. Choose it again.')
+  expect(harbor.read('Projects/Plan.md')).toBe('old plan\n')
   expect(laptop.problems).toEqual([])
 })
 

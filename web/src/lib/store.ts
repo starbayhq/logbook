@@ -639,14 +639,14 @@ export class Store {
   }
 
   /** The server has it. */
-  async forgetFile(name: string): Promise<void> {
-    await this.#changeFiles(name, files => files.delete(name))
+  async forgetFile(name: string, stop: AbortSignal): Promise<void> {
+    await this.#changeFiles(name, files => files.delete(name), stop)
   }
 
   /** The server will not take it as it is. Without a reason, it is sent again. */
-  async refuseFile({ name, data }: Waiting, refused?: string): Promise<void> {
+  async refuseFile({ name, data }: Waiting, refused?: string, stop?: AbortSignal): Promise<void> {
     const file = { name, data, refused }
-    await this.#changeFiles(file, files => files.put(file))
+    await this.#changeFiles(file, files => files.put(file), stop)
   }
 
   async #readFile(name: string) {
@@ -661,10 +661,12 @@ export class Store {
     this.onfiles()
   }
 
-  async #changeFiles(change: Waiting | string, work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
-    await this.#db.files('readwrite', async files => { await ask(work(files)) })
+  async #changeFiles(change: Waiting | string, work: (files: IDBObjectStore) => IDBRequest, stop?: AbortSignal): Promise<void> {
+    const data: Heard = { ids: [], files: typeof change === 'string' ? change : change.name }
+    await this.#db.files('readwrite', files => ask(work(files)), stop)
+      .catch(error => this.#interrupted(error, stop, data))
     this.#file(change)
-    this.#channel.postMessage({ ids: [], files: typeof change === 'string' ? change : change.name } satisfies Heard)
+    this.#channel.postMessage(data)
   }
 
   /** What to send now, oldest first, so that the files keep that order too. Words that were taken out of a note go before it. */

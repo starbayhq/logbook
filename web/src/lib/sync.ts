@@ -491,13 +491,13 @@ export class Sync {
             if (PICTURE.test(file.name) || PDF.test(file.name)) {
               navigator.serviceWorker?.controller?.postMessage({ added: fileAddress('assets/' + file.name, ''), data: file.data })
             }
-            await store.forgetFile(file.name)
+            await store.forgetFile(file.name, signal)
             this.#fileFailures = 0
           } catch (error) {
             if (signal.aborted) throw error // another window can send the same bytes, even if they arrived
             const reason = error instanceof Refused ? error.status === 413 ? 'large' : error.reason : ''
             if (reason === 'session' || reason === 'vault') throw error
-            if (reason === 'large' || reason === 'name' || reason === 'path') await store.refuseFile(file, reason)
+            if (reason === 'large' || reason === 'name' || reason === 'path') await store.refuseFile(file, reason, signal)
             else failed = true
             if (error instanceof Unreachable) this.#pull = true // is it this file, or the connection?
           }

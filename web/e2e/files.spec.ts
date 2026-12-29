@@ -565,6 +565,47 @@ test('another window finishes an upload when the first freezes', async ({ harbor
   expect(harbor.read(assets(harbor)[0])).toBe('island')
 })
 
+for (const answer of ['accepted', 'refused']) test(`another window sends the next file when the first freezes after a file is ${answer}`, async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  const refused = answer === 'refused'
+  const sent: string[] = []
+  const held = Promise.withResolvers<void>()
+  harbor.before = (path, body) => {
+    if (!path.startsWith('/api/file?')) return
+    sent.push(body)
+    if (body === 'chart') return held.promise
+    if (refused) harbor.write(new URL(path, harbor.url).searchParams.get('path')!, 'taken')
+  }
+  await page.evaluate(refused => {
+    // The change reached disk, but Chrome has not delivered the answer yet.
+    const { put, delete: remove } = IDBObjectStore.prototype
+    const pause = (store: IDBObjectStore) => {
+      if (store.name !== 'files') return
+      Object.assign(IDBObjectStore.prototype, { put, delete: remove })
+      const tx = store.transaction, done = tx.oncomplete!
+      tx.oncomplete = event => {
+        document.addEventListener('resume', () => done.call(tx, event), { once: true })
+        document.dispatchEvent(new Event('freeze'))
+        Object.assign(window, { frozen: true })
+      }
+    }
+    if (refused) IDBObjectStore.prototype.put = function (...args) { pause(this); return put.apply(this, args) }
+    else IDBObjectStore.prototype.delete = function (key) { pause(this); return remove.call(this, key) }
+  }, refused)
+  await drop(page, { name: 'map.zip', type: '', text: 'map' }, { name: 'chart.zip', type: '', text: 'chart' })
+  await page.waitForFunction(() => 'frozen' in window)
+  const other = await laptop.window()
+  try {
+    await expect.poll(() => sent).toEqual(['map', 'chart'])
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+    // The first window must learn what reached disk before the next file changes the queue.
+    if (refused) await expect(page.getByText(/The server refused map-\w+\.zip/)).toBeVisible()
+    else await expect(waiting(page)).toHaveText('1 waiting to sync')
+  } finally { held.resolve() }
+  for (const tab of [page, other]) await expect(waiting(tab)).toHaveText(refused ? '1 waiting to sync' : 'Synced')
+  expect(sent).toEqual(['map', 'chart'])
+})
+
 // Pictures for people to look at: SHOTS=folder.
 const SHOTS = process.env.SHOTS
 test('how it looks', async ({ harbor }) => {

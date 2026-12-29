@@ -25,6 +25,7 @@ const (
 var (
 	ErrArchive     = errors.New("not a usable ZIP file")
 	ErrImportLarge = errors.New("the import is too large")
+	ErrImportState = errors.New("the ZIP contains Logbook server state")
 )
 
 // Import is a preview of a folder, already unpacked but still hidden. The
@@ -150,6 +151,24 @@ type zipEntry struct {
 
 func (e *zipEntry) dir() bool { return e.file == nil || e.file.Mode().IsDir() }
 
+// A server backup can include both notes and private state. Look for the
+// server's files together, since any folder can be called State or History.
+func (e *zipEntry) hasServerState() bool {
+	file := func(name string) bool {
+		child := e.children[folded(name)]
+		return child != nil && !child.dir()
+	}
+	if file("state.json") && (file("lock") || file("changes.json")) {
+		return true
+	}
+	for _, child := range e.children {
+		if child.dir() && child.hasServerState() {
+			return true
+		}
+	}
+	return false
+}
+
 // folded gives strings.EqualFold a map key, also for letters with more than
 // two forms, like the Greek sigma.
 func folded(s string) string {
@@ -164,6 +183,30 @@ func folded(s string) string {
 func drive(name string) bool {
 	return len(name) >= 2 && name[1] == ':' && (len(name) == 2 || name[2] != ' ') &&
 		('A' <= name[0] && name[0] <= 'Z' || 'a' <= name[0] && name[0] <= 'z')
+}
+
+func zipPath(name string, mode fs.FileMode) (parts []string, skip bool, err error) {
+	// bsdtar can include a ./ entry. With zero components it gets the
+	// usual header and duplicate checks on the root of the tree.
+	if name == "./" {
+		return nil, false, nil
+	}
+	p := strings.TrimSuffix(strings.TrimPrefix(name, "./"), "/")
+	if !fs.ValidPath(p) || p == "." || drive(p) || len(p) > maxPath || strings.Count(p, "/") >= maxDepth {
+		return nil, false, ErrArchive
+	}
+	parts = strings.Split(p, "/")
+	base := parts[len(parts)-1]
+	skip = mode&fs.ModeSymlink != 0 || mode.IsRegular() &&
+		(strings.EqualFold(base, "desktop.ini") || strings.EqualFold(base, "Thumbs.db"))
+	for _, part := range parts {
+		if part[0] == '.' || strings.EqualFold(part, "__MACOSX") {
+			skip = true
+		} else if !validName(part) || strings.Contains(part, "\\") {
+			return nil, false, ErrArchive
+		}
+	}
+	return parts, skip, nil
 }
 
 // Check the whole directory before making any files. A file and a folder
@@ -187,18 +230,10 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 			return nil, ErrArchive
 		}
 		total += f.UncompressedSize64
-		p := strings.TrimSuffix(f.Name, "/")
-		if !fs.ValidPath(p) || p == "." || drive(p) || len(p) > maxPath || strings.Count(p, "/") >= maxDepth {
-			return nil, ErrArchive
-		}
 		mode := f.Mode()
-		skip := mode&fs.ModeSymlink != 0
-		for name := range strings.SplitSeq(p, "/") {
-			if name[0] == '.' || strings.EqualFold(name, "__MACOSX") {
-				skip = true
-			} else if !validName(name) || strings.Contains(name, "\\") {
-				return nil, ErrArchive
-			}
+		parts, skip, err := zipPath(f.Name, mode)
+		if err != nil {
+			return nil, err
 		}
 		if skip {
 			if !mode.IsDir() {
@@ -216,7 +251,7 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 			return nil, ErrArchive
 		}
 		entry := root
-		for name := range strings.SplitSeq(p, "/") {
+		for _, name := range parts {
 			if !entry.dir() {
 				return nil, ErrArchive
 			}
@@ -244,6 +279,9 @@ func (i *Import) index(ctx context.Context, entries []*zip.File, size int64) (*z
 	}
 	if len(root.children) == 0 {
 		return nil, ErrArchive
+	}
+	if root.hasServerState() {
+		return nil, ErrImportState
 	}
 	if float64(total) > i.v.free() {
 		return nil, syscall.ENOSPC
@@ -425,12 +463,6 @@ func (i *Import) Commit(folder string, allow func(rename func() error) error) (p
 	if i.stage == nil {
 		return false, fs.ErrClosed
 	}
-	for _, m := range i.made {
-		info, err := i.stage.Lstat(strings.TrimSuffix(m.name, "/"))
-		if err != nil || stampOf(info) != m.file {
-			return false, ErrArchive
-		}
-	}
 	v := i.v
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -440,10 +472,17 @@ func (i *Import) Commit(folder string, allow func(rename func() error) error) (p
 	if _, err := i.destination(folder, false); err != nil {
 		return false, err
 	}
-	if err := i.here(); err != nil {
-		return false, err
-	}
 	err = allow(func() error {
+		// The preview may have changed while waiting for the state lock.
+		for _, m := range i.made {
+			info, err := i.stage.Lstat(strings.TrimSuffix(m.name, "/"))
+			if err != nil || stampOf(info) != m.file {
+				return ErrArchive
+			}
+		}
+		if err := i.here(); err != nil {
+			return err
+		}
 		err := publish(v.root, i.temp, folder)
 		published = err == nil
 		return err

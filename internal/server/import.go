@@ -108,6 +108,8 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request, id string
 		s.discard(p)
 		if _, large := errors.AsType[*http.MaxBytesError](err); large || errors.Is(err, vault.ErrImportLarge) {
 			fail(w, http.StatusRequestEntityTooLarge, "large")
+		} else if errors.Is(err, vault.ErrImportState) {
+			fail(w, http.StatusBadRequest, "backup")
 		} else if body.broken || errors.Is(err, vault.ErrArchive) {
 			fail(w, http.StatusBadRequest, "archive")
 		} else {

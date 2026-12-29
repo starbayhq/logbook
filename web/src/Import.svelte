@@ -21,6 +21,7 @@
     if (error.status === 404 || error.status === 405) return 'Update the Logbook server to import a ZIP.'
     if (error.status === 413) return 'Use up to 10,000 items, 50 MB per file and 250 MB unpacked. The ZIP can be up to 50 MB.'
     return {
+      backup: 'This looks like a server backup. Zip just the notes and their files, without the server’s state folder.',
       busy: 'Another import is open. Finish it first or try again in 15 minutes.',
       archive: 'Choose a ZIP with notes or files inside. Check for a password, damaged files or names that differ only in case.',
       full: 'There is too little space on the server.',

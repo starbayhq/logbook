@@ -177,6 +177,47 @@ func TestImportKeepsSpecialAndSeparateFolders(t *testing.T) {
 	}
 }
 
+func TestImportDotRoot(t *testing.T) {
+	v, dir := open(t, nil)
+	i, err := v.PrepareImport(t.Context(), pack(t,
+		packed{"./", "", fs.ModeDir},
+		packed{"./THUMBS.DB", "cache", 0},
+		packed{"./Trips/", "", fs.ModeDir},
+		packed{"./Trips/Desktop.ini", "settings", 0},
+		packed{"./Trips/Thumbs.db/n.md", "note", 0},
+	))
+	if err != nil || i.Folder != "Trips" || i.Notes != 1 || i.Files != 0 || i.Skipped != 2 || i.Bytes != 4 {
+		t.Fatal(i, err)
+	}
+	if ok, err := i.Commit(i.Folder, agree); !ok || err != nil || get(t, dir, "Trips/Thumbs.db/n.md") != "note" {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestImportServerState(t *testing.T) {
+	v, dir := open(t, nil)
+	for _, pair := range [][2]string{
+		{"state.json", "lock"},
+		{"./Backup/Server/changes.json", "./Backup/Server/STATE.JSON"},
+	} {
+		z := pack(t, packed{"Notes/a.md", "note", 0}, packed{pair[0], "", 0}, packed{pair[1], "", 0})
+		if i, err := v.PrepareImport(t.Context(), z); i != nil || !errors.Is(err, ErrImportState) {
+			t.Fatal(pair, i, err)
+		}
+	}
+	i, err := v.PrepareImport(t.Context(), pack(t,
+		packed{"./State/state.json", "data", 0},
+		packed{"State/lock/n.md", "note", 0},
+		packed{"History/changes.json", "changes", 0},
+	))
+	if err != nil || i.Notes != 1 || i.Files != 2 {
+		t.Fatal(i, err)
+	}
+	if ok, err := i.Commit(i.Folder, agree); !ok || err != nil || get(t, dir, "Imported/State/state.json") != "data" {
+		t.Fatal(ok, err)
+	}
+}
+
 func TestImportExportedNames(t *testing.T) {
 	v, _ := open(t, map[string]string{"Paris/👩‍💻 Notes.md": "one", "Paris/Q: Supplies.md": "two"})
 	var b bytes.Buffer
@@ -265,11 +306,23 @@ func TestImportRejectsArchives(t *testing.T) {
 	bad(strings.NewReader("not a zip"))
 	bad(pack(t))
 	bad(pack(t, packed{".only", "", 0}))
+	bad(pack(t, packed{"./", "", 0}))
+	bad(pack(t, packed{"./", "", fs.ModeSymlink}, packed{"other", "", 0}))
+	bad(pack(t, packed{"./", "", 0}, packed{"./", "", 0}, packed{"other", "", 0}))
+	// A writer won't put a body on a directory. Rename a stored file in both headers.
+	body := pack(t, packed{"xy", "data", 0}, packed{"other", "", 0})
+	bad(bytes.NewReader(bytes.ReplaceAll(body.Bytes(), []byte("xy"), []byte("./"))))
 	bad(pack(t, packed{"pipe", "", fs.ModeNamedPipe}))
-	broken := pack(t, packed{"empty/", "", 0})
-	broken.Bytes()[0] = 0
-	bad(broken)
-	for _, name := range []string{"", ".", "/absolute", "a//b", "a/./b", ".hidden/../out", "../out", "x/..", "a\\b", "C:/file", "a/b\n", "a\x00b", "x\xff", strings.Repeat("x", 256), strings.Repeat("a/", maxDepth) + "x"} {
+	for _, name := range []string{"empty/", "./"} {
+		broken := pack(t, packed{name, "", 0}, packed{"other", "", 0})
+		broken.Bytes()[0] = 0
+		bad(broken)
+	}
+	for _, name := range []string{
+		"", ".", "/absolute", "a//b", "a/./b", ".hidden/../out", "../out", "x/..", "a\\b", "C:/file",
+		"a/b\n", "a\x00b", "x\xff", strings.Repeat("x", 256), strings.Repeat("a/", maxDepth) + "x",
+		"././a", "./.", ".//a", "./../out", "./C:/file", "./a//b", "./a\\b", "./a/../Thumbs.db", "./other",
+	} {
 		bad(pack(t, packed{"other", "", 0}, packed{name, "", 0}))
 	}
 	for _, names := range [][2]string{{"a", "a"}, {"a/", "a/"}, {"a", "a/"}, {"a/b", "a"}, {"a", "a/b"}, {"x/A", "x/a"}, {"X/a", "x/b"}, {"ς/a", "σ/b"}} {
@@ -302,8 +355,10 @@ func TestImportDiscard(t *testing.T) {
 		t.Fatal(entries, err)
 	}
 	i = start()
-	put(t, dir, i.temp+"/f/a", "someone's edit")
-	if ok, err := i.Commit(i.Folder, agree); ok || err == nil {
+	if ok, err := i.Commit(i.Folder, func(rename func() error) error {
+		put(t, dir, i.temp+"/f/a", "someone's edit")
+		return rename()
+	}); ok || !errors.Is(err, ErrArchive) {
 		t.Fatal("published a changed preview")
 	}
 	if err := i.Discard(); err == nil || get(t, dir, i.temp+"/f/a") != "someone's edit" {
@@ -316,11 +371,13 @@ func TestImportDiscard(t *testing.T) {
 	}
 	i.Discard()
 	i = start()
-	if err := v.root.Rename(i.temp, "moved"); err != nil {
-		t.Fatal(err)
-	}
-	put(t, dir, i.temp+"/f/a", "someone's file")
-	if ok, err := i.Commit(i.Folder, agree); ok || err == nil {
+	if ok, err := i.Commit(i.Folder, func(rename func() error) error {
+		if err := v.root.Rename(i.temp, "moved"); err != nil {
+			t.Fatal(err)
+		}
+		put(t, dir, i.temp+"/f/a", "someone's file")
+		return rename()
+	}); ok || err == nil {
 		t.Fatal(ok, err)
 	}
 	if err := i.Discard(); err == nil || get(t, dir, i.temp+"/f/a") != "someone's file" || get(t, dir, "moved/f/a") != "a" {

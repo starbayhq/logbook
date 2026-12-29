@@ -611,6 +611,33 @@ test('Back on a phone, after links', async ({ harbor }) => {
   expect(device.problems).toEqual([])
 })
 
+test('Back after folding the phone shows the note where the link was followed', async ({ harbor }) => {
+  harbor.write('Harbor.md', 'Ask [[Crew]].\n')
+  harbor.write('Crew.md', 'They know the way.\n')
+  const device = await harbor.device('fold', { ...phone, viewport: { width: 768, height: 840 } })
+  const page = await device.signIn('/')
+  const link = page.locator('article a', { hasText: 'Crew' })
+  await page.locator('.row', { hasText: 'Harbor' }).tap()
+  await link.tap()
+  await expect(path(page)).toHaveText('Crew.md')
+  await page.setViewportSize(phone.viewport)
+  await expect(page.locator('aside')).toBeHidden()
+  await page.goBack()
+  await expect(path(page)).toHaveText('Harbor.md')
+  await expect(link).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('article').getByText('They know the way.')).toBeVisible()
+  // The list button still leads straight to the list, and that is now where Back leads too.
+  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await expect(page.locator('aside')).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('article')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('aside')).toBeVisible()
+  await expect(page.locator('.row[aria-current]')).toContainText('Crew')
+  expect(device.problems).toEqual([])
+})
+
 test('Undo brings back the version that was dropped', async ({ harbor }) => {
   harbor.write(ENTRY, lines('the old') + '\n')
   const { laptop, page } = await harbor.signedIn()

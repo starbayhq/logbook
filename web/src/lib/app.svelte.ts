@@ -605,10 +605,10 @@ export class App {
   #mark() {
     clearTimeout(this.#markTimer)
     const path = this.scope === 'log' ? '/log' : this.page ? address(this.page.path) : '/'
-    const right = () => location.pathname === path && history.state?.id === this.open
+    const right = () => location.pathname === path && history.state?.id === this.open && history.state?.show === this.show
     if (right()) return
-    const { show, steps, entry, id } = history.state ?? {}
-    record('replaceState', { show, steps, entry: entry && id === null, id: this.open }, path) // not how another note was left
+    const { steps, entry, id } = history.state ?? {}
+    record('replaceState', { show: this.show, steps, entry: entry && id === null, id: this.open }, path) // not how another note was left
     if (!right()) this.#markTimer = setTimeout(() => this.#mark(), 1000)
   }
   #markTimer: ReturnType<typeof setTimeout> | undefined
@@ -619,7 +619,7 @@ export class App {
   /** Back, or forward again: to another screen of a phone, or to the note with the link that was followed. False: that was no key of the owner. */
   back(): boolean {
     const { show, id, top, at, width, reading, query, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
-    this.show = show ?? (log ? 'page' : 'list')
+    if (!own) this.show = show ?? (log ? 'page' : 'list') // the list button already chose the screen
     // Behind the list of a narrow window too, if a jump led away from there.
     const stays = own || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
     if (!own) {
@@ -810,7 +810,8 @@ export class App {
     const entry = id === null
     // A phone may fold before Back. The same number of pixels can then be several pages away.
     const at = this.reading && id !== this.open && top && this.firstLine?.()
-    record('replaceState', { ...state, top, at, width: innerWidth, reading: this.reading, into: this.into, query: entry ? this.query : undefined })
+    const show = entry || narrow() ? this.show : 'page' // a link in a wide window was followed from the page
+    record('replaceState', { ...state, show, top, at, width: innerWidth, reading: this.reading, into: this.into, query: entry ? this.query : undefined })
     record('pushState', { show: 'page', id, entry, steps: entry || this.scope === 'log' ? 0 : this.show === 'list' ? 1 : state?.steps && state.steps + 1 })
     this.show = 'page'
   }

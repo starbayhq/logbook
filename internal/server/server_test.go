@@ -220,8 +220,53 @@ func TestALateSaveCannotUndoAnUndo(t *testing.T) {
 	}
 	save(next, "a late edit\n", 412)
 	base = digest("a new edit\n")
-	save(next, "a new edit\n", 412)  // same text, different request
-	save(last, "an old base\n", 409) // the note still has to match, too
+	save(next, "a new edit\n", 412) // same text, different request
+	if save(last, "an old base\n", 409) != last {
+		t.Fatal("a conflict must leave the turn unused")
+	}
+}
+
+func TestASaveFromAnOlderWindowAfterUpdate(t *testing.T) {
+	f := start(t, map[string]string{"Log.md": "original\n"})
+	f.signIn()
+	const header = "X-Logbook-Save"
+	_, _, list := f.do("GET", "/api/notes", nil)
+	first := list.Get(header)
+	edit := m{"path": "Log.md", "base": digest("original\n"), "text": "intermediate\n"}
+	status, saved, h := f.do("POST", "/api/save", edit)
+	next := h.Get(header)
+	if status != 200 || first == "" || next == "" || next == first {
+		t.Fatal("the older window could not save")
+	}
+
+	// Its answer got lost. Update loads the new app, and Undo restores the same base.
+	undo := m{"path": "Log.md", "base": saved["hash"], "text": "original\n", "turn": next}
+	status, _, h = f.do("POST", "/api/save", undo)
+	if status != 200 {
+		t.Fatal("could not undo the edit")
+	}
+	// A request already on its way has the cookie from before, or none at all.
+	late := *f
+	late.client = &http.Client{}
+	for _, cookie := range []string{"logbook_save=" + first, ""} {
+		status, out, again := late.do("POST", "/api/save", edit, "Cookie", cookie)
+		if status != 412 || out["error"] != "turn" || again.Get(header) != h.Get(header) {
+			t.Fatalf("a late save got %d, want 412 and the current turn", status)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(f.dir, "Log.md")); string(got) != "original\n" {
+		t.Fatal("the late save undid the undo")
+	}
+
+	// The same edit is legitimate in a still-open older window, with the new cookie.
+	status, saved, fresh := f.do("POST", "/api/save", edit)
+	if status != 200 || saved["step"] == nil {
+		t.Fatal("a fresh save from the older window did not write the note")
+	}
+	status, receipt, again := late.do("POST", "/api/save", edit, "Cookie", "logbook_save="+h.Get(header))
+	if status != 200 || again.Get(header) != fresh.Get(header) || receipt["hash"] != saved["hash"] || receipt["step"] != nil {
+		t.Fatal("the repeated save did not get the receipt")
+	}
 }
 
 func TestAWholeRoundTrip(t *testing.T) {

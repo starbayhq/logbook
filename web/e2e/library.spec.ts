@@ -336,7 +336,7 @@ test('signing out without a connection still ends the session', async ({ harbor 
   await toSignOut(page)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.locator('main')).toContainText('There is no connection')
-  expect((await laptop.context.cookies()).length).toBe(1)
+  expect((await laptop.context.cookies()).map(cookie => cookie.name).sort()).toEqual(['logbook_files', 'logbook_save'])
 
   harbor.wire = 'fine'
   await expect(page.locator('main')).toContainText('Enter the access key once', { timeout: 20_000 })

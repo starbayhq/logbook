@@ -272,11 +272,19 @@ const cookieName = "logbook_files"
 func pass(secret string) string  { return digest(secret) }
 func place(secret string) string { return "/api/file/" + digest("files " + secret)[:32] }
 
-func setCookie(w http.ResponseWriter, r *http.Request, secret string, life time.Duration) {
+func (s *Server) setCookies(w http.ResponseWriter, r *http.Request, secret string, life time.Duration) {
+	device := pass(secret)
 	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: pass(secret), Path: place(secret), MaxAge: int(life.Seconds()),
+		Name: cookieName, Value: device, Path: place(secret), MaxAge: int(life.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure(r),
 	})
+	var next string
+	if life > 0 {
+		s.saving.Lock()
+		next = s.saveTurn(device).next
+		s.saving.Unlock()
+	}
+	setSaveTurn(w, r, next)
 }
 
 // owner lets a request through if it has the secret of a good session.
@@ -388,7 +396,7 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request, session string, e
 		return
 	}
 	s.log.Info("a device signed in")
-	setCookie(w, r, session, sessionLife)
+	s.setCookies(w, r, session, sessionLife)
 	send(w, r, http.StatusOK, map[string]string{"secret": session, "files": place(session)})
 }
 
@@ -398,7 +406,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetImports(pass(secret(r)))
-	setCookie(w, r, secret(r), -time.Second)
+	s.setCookies(w, r, secret(r), -time.Second)
 	w.Header().Set("Clear-Site-Data", `"cache"`) // it has pictures from the notes
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -409,10 +417,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 		s.problem(w, r, err)
 		return
 	}
-	setCookie(w, r, secret(r), sessionLife) // so that it never gets too old, and comes back if it was lost
-	s.saving.Lock()
-	w.Header().Set("X-Logbook-Save", s.saveTurn(pass(secret(r))).next)
-	s.saving.Unlock()
+	s.setCookies(w, r, secret(r), sessionLife) // renew the one for files and replace any lost cookies
 	tag := now.tag(id)
 	w.Header().Set("ETag", tag)
 	if has(r, tag) {
@@ -479,6 +484,22 @@ func (s *Server) saveTurn(device string) saveTurn {
 	return turn
 }
 
+// Older windows send no turn in the body. Their browser can send it with
+// the request, so a late copy still has the old turn after Update. The
+// cookie grants no access. An empty turn clears it on sign-out.
+const saveCookie = "logbook_save"
+
+func setSaveTurn(w http.ResponseWriter, r *http.Request, next string) {
+	cookie := &http.Cookie{Name: saveCookie, Value: next, Path: "/api/save",
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure(r)}
+	if next == "" {
+		cookie.MaxAge = -1
+	} else {
+		w.Header().Set("X-Logbook-Save", next)
+	}
+	http.SetCookie(w, cookie)
+}
+
 // A small save can arrive after its window closes. Another window may have
 // already saved an undo. The text then has the same hash, so even a save that
 // changes nothing must end the previous window's turn.
@@ -491,13 +512,19 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	if !s.receive(w, r, &body) {
 		return
 	}
+	var used string
+	if body.Turn != nil {
+		used = *body.Turn // even an empty turn belongs to this window
+	} else if cookie, err := r.Cookie(saveCookie); err == nil {
+		used = cookie.Value
+	}
 	device := pass(secret(r))
 	s.saving.Lock()
 	turn := s.saveTurn(device)
-	if body.Turn != nil && *body.Turn != turn.next {
+	if used != turn.next {
 		s.saving.Unlock()
-		w.Header().Set("X-Logbook-Save", turn.next)
-		if turn.used != "" && *body.Turn == turn.used && body.Path == turn.note.Path && body.Links == turn.links &&
+		setSaveTurn(w, r, turn.next)
+		if turn.used != "" && used == turn.used && body.Path == turn.note.Path && body.Links == turn.links &&
 			digest(body.Base) == turn.base && digest(body.Text) == turn.note.Hash {
 			turn.note.Step = "" // ask for the list again, the change may already be in it
 			send(w, r, http.StatusOK, turn.note)
@@ -508,12 +535,12 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	note, err := s.vault.SaveBy(vault.Writer{Owner: true, Links: body.Links}, body.Path, body.Base, body.Text)
 	if err == nil {
-		receipt := saveTurn{next: rand.Text()}
-		if body.Turn != nil {
-			receipt.used, receipt.base, receipt.links, receipt.note = turn.next, digest(body.Base), body.Links, note
-		}
+		receipt := saveTurn{next: rand.Text(), used: used, base: digest(body.Base), links: body.Links, note: note}
 		s.nextSave[device] = receipt
-		w.Header().Set("X-Logbook-Save", receipt.next)
+		setSaveTurn(w, r, receipt.next)
+	} else {
+		// A conflict on this turn proves that an earlier copy of the request did not save.
+		w.Header().Set("X-Logbook-Save", turn.next)
 	}
 	s.saving.Unlock()
 	if err != nil {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { newNote, type Note } from '../src/lib/model.ts'
-import { above, near, rows } from '../src/lib/tree.ts'
+import { above, near, rows, type NameOrder } from '../src/lib/tree.ts'
 
 const notes = (...paths: string[]): Note[] => paths.map((path, i) => newNote(path, path, 'x', i))
 /** The rows as they look: a step in for each folder, + for a closed one and - for an open one. */
@@ -33,6 +33,24 @@ test('a note named after a moment has its place by what it is shown as', () => {
   const all = [['2026-12-21-080000', '# Zebra crossings'], ['2026-12-23-080000', 'Apples'], ['Budget', '# A plan'], ['2026-12-22-080000', '**Meetings**']]
     .map(([name, text]) => newNote(name, `Work/${name}.md`, text, 1))
   assert.deepEqual(drawn(all, 'Work'), ['-Work', '  2026-12-23-080000.md', '  Budget.md', '  2026-12-22-080000.md', '  2026-12-21-080000.md'])
+})
+
+test('saving keeps the order of names until one changes', () => {
+  const order: NameOrder = new Map(), open = new Set(['Work'])
+  const [ten, two, day] = notes('Work/Day 10.md', 'Work/Day 2.md', 'Work/2026-12-21-080000.md')
+  const show = (...all: Note[]) => rows(all, open, 'Logs', [], order).flatMap(row => row.note ?? [])
+  assert.deepEqual(show(ten, two, day), [two, ten, day])
+  const first = order.get('Work'), saved = { ...two, draft: null, raw: 'x\n' }
+  assert.ok(first)
+  assert.equal(show(ten, saved, day)[0], saved)
+  assert.equal(order.get('Work'), first)
+  const early = { ...day, draft: '# Arrival' }, moved = { ...ten, path: 'Work/Boat.md' }
+  assert.deepEqual(show(ten, saved, early), [early, saved, ten])
+  assert.deepEqual(show(moved, saved, early), [early, moved, saved])
+  assert.deepEqual(show(saved, early, moved), [early, moved, saved])
+  open.clear()
+  assert.deepEqual(show(saved, early, moved), [])
+  assert.equal(order.size, 0)
 })
 
 test('a folder says that a note in it needs review', () => {

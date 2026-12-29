@@ -43,9 +43,14 @@ export function above(path: string): string[] {
   return out
 }
 
+/** How the names in each open folder were sorted, without keeping the old notes. */
+export type NameOrder = Map<string, { index: number; path: string; name: string }[]>
+
 /** Folders first, then notes, by name. Only what is in open folders is sorted.
  *  More are folders that may have no notes. */
-export function rows(notes: Note[], open: Set<string>, logs: string, more: string[] = []): Row[] {
+export function rows(notes: Note[], open: Set<string>, logs: string, more: string[] = [], order?: NameOrder): Row[] {
+  const last = order && new Map(order)
+  order?.clear()
   const inside = new Map([['', { folders: [] as string[], notes: [] as Note[] }]])
   const review = new Set<string>()
   const at = (path: string) => {
@@ -73,9 +78,18 @@ export function rows(notes: Note[], open: Set<string>, logs: string, more: strin
     }
     // Entries come after the notes with a name, which nobody would find below them.
     const entries = path === logs ? notes.filter(note => isTimed(note.path)).sort((a, b) => b.modified - a.modified) : []
-    const named = (entries.length ? notes.filter(note => !isTimed(note.path)) : notes)
-      .map(note => ({ note, name: shownAs(note) })).sort((a, b) => compare(a.name, b.name) || compare(a.note.path, b.note.path))
-    for (const note of named.map(one => one.note).concat(entries)) out.push({ path: note.path, depth, note })
+    const named = entries.length ? notes.filter(note => !isTimed(note.path)) : notes
+    // Saving a note rarely changes the order. Outside the log, a note named
+    // after a moment can move when its first line changes.
+    let sorted = last?.get(path)
+    if (sorted?.length !== named.length || sorted.some(({ index, path, name }) =>
+      named[index].path !== path || isTimed(path) && shownAs(named[index]) !== name)) {
+      sorted = named.map((note, index) => ({ index, path: note.path, name: shownAs(note) }))
+        .sort((a, b) => compare(a.name, b.name) || compare(a.path, b.path))
+    }
+    if (sorted.length > 1) order?.set(path, sorted)
+    for (const { index, path } of sorted) out.push({ path, depth, note: named[index] })
+    for (const note of entries) out.push({ path: note.path, depth, note })
   }
   add('', 0)
   return out

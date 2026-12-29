@@ -15,7 +15,7 @@ import { tried } from './quick.ts'
 import { closest, search, tags } from './search.ts'
 import { Store, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
-import { above, rowId, rows, type Row } from './tree.ts'
+import { above, rowId, rows, type NameOrder, type Row } from './tree.ts'
 import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
@@ -413,18 +413,20 @@ export class App {
     this.#list()
   }
 
+  #order: NameOrder = new Map()
   #list() {
     this.tags = tags(this.#notes[this.scope], this.query)
     this.close = []
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
-      const tree = rows(this.#notes.all, this.#folders, this.store.server.logs,
-        (this.store.server.empty ?? []).concat(this.store.all().filter(note => note.trashed !== undefined).map(note => folder(note.path))))
+      const more = (this.store.server.empty ?? []).concat(this.store.all().filter(note => note.trashed !== undefined).map(note => folder(note.path)))
+      const tree = rows(this.#notes.all, this.#folders, this.store.server.logs, more, this.#order)
       this.rows = [...this.pins.map(note => ({ path: note.path, depth: 0, note, pin: true })), ...tree]
       this.list = tree.flatMap(row => row.note ?? [])
       return
     }
+    this.#order.clear()
     this.rows = null
     const list = this.#latest
     this.list = isBlank(this.query) ? list : search(list, this.query)

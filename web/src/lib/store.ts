@@ -272,7 +272,15 @@ export class Store {
 
   /** Every note, also the ones that are only in memory so far. */
   all(): Note[] {
-    if (!this.#typed.size) return [...this.notes.values()]
+    // Usually only the open note has a draft still in memory.
+    if (this.#typed.size < 2) {
+      const all = [...this.notes.values()]
+      for (const id of this.#typed.keys()) {
+        const saved = this.notes.get(id)
+        all[saved ? all.indexOf(saved) : all.length] = this.note(id)!
+      }
+      return all
+    }
     const out: Note[] = []
     for (const note of this.notes.values()) out.push(this.#typed.has(note.id) ? this.note(note.id)! : note)
     for (const id of this.#typed.keys()) if (!this.notes.has(id)) out.push(this.note(id)!)

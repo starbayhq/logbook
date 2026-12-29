@@ -902,8 +902,9 @@ export class App {
     const { logs } = this.store.server
     const name = target.replace(/#.*/, '').trim(), end = noteEnd(name) || '.md'
     const near = noteEnd(name) || name.startsWith('.') ? beside(from, name) : name.includes('/') || folder(from) === logs ? name : beside(from, name)
-    const path = spelled(near.slice(0, near.length - noteEnd(near).length) + end, this.folders(), same)
-    return pathProblem(path, '', this.store.paths(), logs, this.folders()) ? '' : path
+    const paths = this.store.paths(), every = this.folders(paths)
+    const path = spelled(near.slice(0, near.length - noteEnd(near).length) + end, every, same)
+    return pathProblem(path, '', paths, logs, every) ? '' : path
   }
 
   #make(target: string, from: string) {
@@ -1110,7 +1111,7 @@ export class App {
         return null
       }
       const paths = this.store.paths(), article = this.scope === 'log' && !this.quick && ARTICLE.test(text)
-      const path = article ? suggested(spelled('Clippings/' + entryName(new Date()), this.folders(), same), text, paths, true) + '.md' : freePath(this.#newPath(), paths)
+      const path = article ? suggested(spelled('Clippings/' + entryName(new Date()), this.folders(paths), same), text, paths, true) + '.md' : freePath(this.#newPath(), paths)
       this.#sheet.id = this.store.create(path, text)
       if (article) this.setScope('all')
       this.#show(this.#sheet.id)
@@ -1233,11 +1234,12 @@ export class App {
   }
 
   /** Every folder, also those with nothing in them. */
-  folders = () => folders([...this.store.paths(), ...(this.store.server.empty ?? []).map(path => path + '/')])
+  folders = (paths = this.store.paths()) => folders([...paths, ...(this.store.server.empty ?? []).map(path => path + '/')])
 
   /** Why the note or the folder at from cannot go to to, in words. */
   problem(from: string, to: string, kind: 'note' | 'folder') {
-    return pathProblem(to, from, this.store.paths().filter(path => path !== from), this.store.server.logs, this.folders(), kind)
+    const paths = this.store.paths()
+    return pathProblem(to, from, paths.filter(path => path !== from), this.store.server.logs, this.folders(paths), kind)
   }
 
   /** A move whose links are still to be updated. It waits here for the notes

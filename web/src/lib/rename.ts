@@ -12,7 +12,12 @@ interface Named { path: string }
 
 /** Every folder that has something in it, also the ones around it. */
 export function folders(paths: Iterable<string>): string[] {
-  return [...new Set([...paths].flatMap(above))].sort((a, b) => a.localeCompare(b))
+  const every = new Set<string>()
+  // Once a folder is known, so are the ones above it.
+  for (const path of paths) if (path.indexOf('/') > 0) {
+    for (let dir = folder(path); dir && !every.has(dir); dir = folder(dir)) every.add(dir)
+  }
+  return [...every].sort((a, b) => a.localeCompare(b))
 }
 
 /** Where a path leads after the note or the folder at from went to to. */
@@ -114,7 +119,7 @@ function targetsOf(text: string) {
 
 /** The path with its folders written as they are there already. With same, capitals may differ too. */
 export function spelled(path: string, every: string[], as = (path: string) => path.normalize()): string {
-  const near = every.filter(one => within(as(path), as(one))).sort((a, b) => b.length - a.length)[0]
+  const name = as(path), near = every.filter(one => within(name, as(one))).sort((a, b) => b.length - a.length)[0]
   return near === undefined ? path : [near, ...path.split('/').slice(near.split('/').length)].join('/')
 }
 

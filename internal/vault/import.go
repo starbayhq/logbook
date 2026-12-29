@@ -3,6 +3,7 @@ package vault
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"hash/crc32"
@@ -112,8 +113,8 @@ func (v *Vault) PrepareImport(ctx context.Context, src io.Reader) (*Import, erro
 	}
 	source := &zipIndex{disk, ctx, 8 << 20}
 	z, err := zip.NewReader(source, size)
-	if err == ErrImportLarge || ctx.Err() != nil {
-		return nil, errors.Join(err, ctx.Err())
+	if canceled := ctx.Err(); err == ErrImportLarge || canceled != nil {
+		return nil, errors.Join(err, canceled)
 	}
 	if err != nil {
 		return nil, ErrArchive
@@ -379,8 +380,8 @@ func (i *Import) extract(f *zip.File, p string, r *importReader) error {
 	n, err := io.CopyBuffer(dst, r, r.data[:])
 	if n > limit {
 		err = ErrImportLarge
-	} else if r.ctx.Err() != nil {
-		err = r.ctx.Err()
+	} else if canceled := r.ctx.Err(); canceled != nil {
+		err = canceled
 	} else if err != nil || uint64(n) != f.UncompressedSize64 || f.CRC32 == 0 && sum.Sum32() != 0 {
 		if _, system := errors.AsType[*os.PathError](err); !system {
 			err = ErrArchive
@@ -528,9 +529,7 @@ func (i *Import) Discard() error {
 		if err != nil || dir && numberOf(info) != m.file.number || !dir && stampOf(info) != m.file {
 			continue
 		}
-		if err := i.stage.Remove(m.name); err != nil && first == nil {
-			first = err
-		}
+		first = cmp.Or(first, i.stage.Remove(m.name))
 	}
 	return errors.Join(first, i.v.root.Remove(i.temp+"/"))
 }

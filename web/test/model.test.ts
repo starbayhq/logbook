@@ -122,11 +122,12 @@ test('what a closed window left is written only once', () => {
 })
 
 test('two windows of one device', () => {
-  const before = synced('a.md', 'a\n')
+  const before = synced('a.md', '\uFEFFa\r\nb')
   const other = edited(before, { text: 'other', at: 5, from: before }, id, none)[0]
-  const [kept, copy] = edited(other, { text: 'mine', at: 6, from: before }, id, () => ['a.md', 'Old/A-2.markdown'])
+  const [kept, copy] = edited(other, { text: 'mine\nb', at: 6, from: before }, id, () => ['a.md', 'Old/A-2.markdown'])
   assert.equal(textOf(kept), 'other')
-  assert.deepEqual([copy.path, copy.base, textOf(copy)], ['a-3.md', null, 'mine']) // a link to the one in the other folder still leads there
+  assert.deepEqual([copy.path, copy.base, textOf(copy)], ['a-3.md', null, 'mine\nb']) // a link to the one in the other folder still leads there
+  assert.equal(bytesOf(copy), '\uFEFFmine\r\nb')
   // In different lines, one note has both.
   const list = synced('b.md', 'a\nb\n'), [top] = edited(list, { text: 'A\nb', at: 5, from: list }, id, none)
   assert.deepEqual(edited(top, { text: 'a\nB', at: 6, from: list }, id, none).map(textOf), ['A\nB'])
@@ -269,6 +270,7 @@ test('choosing a version', () => {
   assert.deepEqual([theirs!.draft, theirs!.raw, nothing], [null, 'b\r\n', undefined])
   const [left, right] = resolved(note, 'both', id, () => ['Trips/A.markdown', 'Old/a-2.md'], 7) // these keep the links to them
   assert.deepEqual([left!.raw, right!.path, textOf(right!)], ['b\r\n', 'a-3.md', 'mine'])
+  assert.equal(bytesOf(right!), 'mine\r\n')
 })
 
 test('the trash waits a little and an emptied note is not sent', () => {

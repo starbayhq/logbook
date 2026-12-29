@@ -14,7 +14,7 @@ export interface Note {
   /** The hash of the server's version that this one started from. Null if the
    *  server has none yet. */
   base: string | null
-  /** The exact text of that version. */
+  /** The exact text of that version. A draft copied to a new file keeps it for the line endings. */
   raw: string
   /** The agent that wrote it, if it was one. */
   agent?: string
@@ -90,8 +90,8 @@ export function isDue(note: Note, now: number): boolean {
 export const freeName = (path: string, taken: Iterable<string>) =>
   freePath(path, Array.from(taken, one => beside(path, bare(one.slice(one.lastIndexOf('/') + 1)) + noteEnd(path))))
 
-export function newNote(id: string, path: string, text: string, now: number): Note {
-  return { id, path, base: null, raw: '', draft: text, rev: 0, modified: now }
+export function newNote(id: string, path: string, text: string, now: number, raw = ''): Note {
+  return { id, path, base: null, raw, draft: text, rev: 0, modified: now }
 }
 
 function clean(note: Note): Note {
@@ -156,7 +156,7 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, ...when,
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
   }
-  return [stored, newNote(newId(), freeName(from.path, taken()), text, at)]
+  return [stored, newNote(newId(), freeName(from.path, taken()), text, at, from.raw)]
 }
 
 /** Where the next edit begins, now that this one is in the note. If somebody else's words came in with it, the
@@ -283,7 +283,7 @@ export function resolved(note: Note, choice: Choice, newId: () => string, taken:
   }
   const theirs = fromServer(note, conflict)
   if (choice === 'theirs') return [theirs]
-  return [theirs, newNote(newId(), freeName(note.path, taken()), textOf(note), now)]
+  return [theirs, newNote(newId(), freeName(note.path, taken()), textOf(note), now, note.raw)]
 }
 
 /** Notes at the place of another one, by ID. What a closed window left can bring that about. Only one

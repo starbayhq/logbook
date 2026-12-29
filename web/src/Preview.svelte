@@ -126,6 +126,9 @@
         page.scrollTop = typeof top === 'object' ? 0 : top
         if (found) void document.fonts.ready.then(() => { if (page && shown === now && !aim) show({ ...found, y: page.getBoundingClientRect().top + 32 }) }) // in Safari, no line has a height before
         began = 0
+        if (page.toggleAttribute('data-returning', !!app.sight && html.includes('<img '))) {
+          for (const event of ['touchmove', 'wheel', 'keydown']) page.addEventListener(event, moved, { once: true, passive: true })
+        }
         if (app.sight) {
           show(app.sight)
           began = page.scrollTop
@@ -265,6 +268,7 @@
 
   /** How far down the page was when it opened with what was in sight in the editor. */
   let began = 0
+  const moved = () => page.removeAttribute('data-returning')
 
   /** What is on the page and not in the note itself. */
   const OTHER = '.embed, .from, .missing, .pdf'
@@ -308,7 +312,10 @@
         if (at) return [at, line.top + line.height / 2]
       }
     }
-    return Math.abs(page.scrollTop - began) < 1 ? null : first()
+    if (Math.abs(page.scrollTop - began) < 1) return null
+    // The scrollbar can move as pictures arrive while the words stay put.
+    if (app.sight && html.includes('<img ') && Math.abs((heightOf(app.sight) ?? Infinity) - app.sight.y) < 1) return null
+    return first()
   }
 
   /** The place in the text for the first line in sight, and its height. */
@@ -468,6 +475,8 @@
     padding: 1.25rem var(--side) 30vh; font: 1.125rem/1.73 var(--reading); text-wrap: pretty; }
   /* To make lines pretty, Safari weighs all of them, and that takes seconds in a long note. */
   .long { text-wrap: wrap; }
+  /* Anchor on the words from the editor until the reader moves. A picture above them is only a line high at first. */
+  article:global([data-returning]) :global(p:has(> a > img)) { overflow-anchor: none; }
   article :global {
     :is(p, ul, ol, pre, blockquote, table, hr) { margin: 0 0 1.25em; }
     :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 0.75rem; font: 560 1em/1.33 var(--display); letter-spacing: -0.015em; color: var(--heading); text-wrap: balance; outline: 0; }

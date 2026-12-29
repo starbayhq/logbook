@@ -180,6 +180,31 @@ test('a picture that did not come is there once the connection is back', async (
   expect(laptop.problems).toEqual([])
 })
 
+test('the words in sight while writing stay there as pictures load above them', async ({ harbor }) => {
+  harbor.write('Pier.md', '# Pier\n\n' + '![[sea.png|200]]\n\n'.repeat(12) + '## Breakwater\n\n' + 'The tide is in.\n\n'.repeat(40))
+  harbor.write('assets/sea.png', PIXEL)
+  const slow = Promise.withResolvers<void>()
+  harbor.before = path => path.includes('name=sea.png') && slow.promise
+  const device = await harbor.device('phone', phone), { page } = device
+  test.skip(!await page.evaluate(() => CSS.supports('overflow-anchor', 'none')), 'The browser does not anchor scrolling')
+  await device.signIn('/note/Pier.md')
+  await page.getByRole('button', { name: 'Edit', exact: true }).tap()
+  await page.locator('.paint').getByText('Breakwater').evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await field(page).evaluate((node: HTMLTextAreaElement) => { node.selectionStart = node.selectionEnd = node.value.indexOf('Breakwater') + 10 })
+  await page.getByRole('button', { name: 'Preview', exact: true }).tap()
+  const at = page.getByRole('heading', { name: 'Breakwater' })
+  await expect(at).toBeInViewport()
+  const top = await at.evaluate(node => node.getBoundingClientRect().top)
+  await at.tap()
+  slow.resolve()
+  await expect(page.locator('article img').last()).toHaveJSProperty('naturalWidth', 1)
+  expect(Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2)
+  await page.getByRole('button', { name: 'Edit', exact: true }).tap()
+  await page.keyboard.type('!')
+  await expect(field(page)).toHaveValue(/## Breakwater!\n/)
+  expect(device.problems).toEqual([])
+})
+
 test('a picture and a PDF come after their note', async ({ harbor }) => {
   harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n[![Map](late.png)](Bay.md)\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
   harbor.write('assets/here.png', PIXEL)

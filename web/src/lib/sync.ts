@@ -6,7 +6,7 @@ import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, ne
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
-import { folder, freePath, isBlank, same, within } from './text.ts'
+import { folder, freePath, isBlank, PDF, PICTURE, same, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -448,7 +448,9 @@ export class Sync {
           if (!file) break
           try {
             await sendFile(store.server.vault!, file.name, file.data)
-            navigator.serviceWorker?.controller?.postMessage({ added: fileAddress('assets/' + file.name, ''), data: file.data }) // it stays here for when there is no connection
+            if (PICTURE.test(file.name) || PDF.test(file.name)) {
+              navigator.serviceWorker?.controller?.postMessage({ added: fileAddress('assets/' + file.name, ''), data: file.data })
+            }
             await store.forgetFile(file.name)
             this.#fileFailures = 0
           } catch (error) {

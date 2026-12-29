@@ -244,6 +244,22 @@ const loads = (page: Page, src: string) => page.evaluate(src => new Promise<bool
   picture.src = src
 }), src)
 
+test('keeping pictures offline checks an upload once and gets a replacement', async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  await drop(page, { name: 'pier.png', type: 'image/png', text: 'pier' }, { name: 'boat.png', type: 'image/png', text: 'boat' },
+    { name: 'tide.csv', type: 'text/csv', text: 'tide' }) // only the pictures are kept
+  await expect.poll(() => kept(page)).toBe(2)
+  await expect(waiting(page)).toHaveText('Synced')
+  harbor.write(assets(harbor).find(path => path.includes('boat-'))!, 'another boat')
+  let pier = 0
+  harbor.before = path => { if (path.includes('name=pier-')) pier++ }
+  await page.reload()
+  await expect.poll(() => kept(page)).toBe(3) // the new boat, after checking the pier
+  expect(pier).toBe(1)
+  expect(laptop.problems).toEqual([])
+})
+
 test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
   harbor.write('Trip.md', '[[ticket.pdf]]\n')
   harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')

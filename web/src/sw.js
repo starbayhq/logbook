@@ -89,6 +89,12 @@ async function file(event, url) {
   let after
   const signal = AbortSignal.any([stop.signal, over.signal])
   const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
+    // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
+    if (own && method === 'HEAD' && answer.status === 304) {
+      const head = new Response(null, own)
+      head.headers.set('X-Logbook-Kept', '1')
+      return head
+    }
     if (answer.ok && method === 'GET') {
       // The window waits for a background download but has no use for a second copy.
       if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
@@ -118,9 +124,10 @@ function whileOpen(id) {
 
 /** What this device has just sent, with what the server says about it, such as that a drawing may run nothing. */
 async function add({ added, data }) {
+  const body = data.stream() // open it before WebKit removes the file from IndexedDB
   const files = await caches.open(SHOWN) // the one from before, so that it goes nowhere if the owner signs out meanwhile
   const url = new URL(added, location), { ok, headers } = await fetch(url, { method: 'HEAD', signal: over.signal })
-  if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(files, places(url)[1], new Response(data, { headers })) // another program can have put a new one there
+  if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(files, places(url)[1], new Response(body, { headers })) // another program can have put a new one there
 }
 
 let room = 0 // for how much, until the next look

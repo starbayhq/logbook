@@ -512,7 +512,7 @@ export class App {
         const size = Number(headers.get('Content-Length'))
         if (ok && size <= room) {
           room -= size
-          if (!own && !skip()) await (await fetch(at, { signal, headers: { 'X-Logbook-Preload': '1' } })).blob()
+          if (!own && !headers.has('X-Logbook-Kept') && !skip()) await (await fetch(at, { signal, headers: { 'X-Logbook-Preload': '1' } })).blob()
         }
         until = performance.now() + 8
       }

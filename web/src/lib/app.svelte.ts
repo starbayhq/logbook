@@ -453,17 +453,17 @@ export class App {
       this.#atPin = false
       this.#unseen = this.scope === 'all'
     }
-    this.#list()
+    this.#list(here)
   }
 
   #order: NameOrder = new Map()
-  #list() {
+  #list(here?: Note[]) {
     this.tags = tags(this.#notes[this.scope], this.query)
     this.close = []
     if (this.scope === 'all' && this.tree && isBlank(this.query)) {
       if (this.#unseen && this.page) this.#setFolders([...this.#folders, ...above(this.page.path)])
       this.#unseen = false
-      const more = (this.store.server.empty ?? []).concat(this.store.all().filter(note => note.trashed !== undefined).map(note => folder(note.path)))
+      const more = (this.store.server.empty ?? []).concat((here ?? this.store.all()).filter(note => note.trashed !== undefined).map(note => folder(note.path)))
       const tree = rows(this.#notes.all, this.#folders, this.store.server.logs, more, this.#order)
       this.rows = [...this.pins.map(note => ({ path: note.path, depth: 0, note, pin: true })), ...tree]
       this.list = tree.flatMap(row => row.note ?? [])
@@ -481,17 +481,23 @@ export class App {
     remember('folders', open.join('\n'))
   }
 
+  /** Reuse the notes unless a change is waiting to be shown. */
+  #reorder() {
+    if (this.#listTimer) this.#refresh()
+    else this.#list()
+  }
+
   /** Opens a folder or closes it. */
   toggle(path: string) {
     this.into = path
     this.#setFolders(this.#folders.has(path) ? [...this.#folders].filter(one => one !== path) : [...this.#folders, path])
-    this.#refresh()
+    this.#reorder()
   }
 
   toggleTree() {
     this.tree = !this.tree
     remember('order', this.tree ? 'folders' : 'latest')
-    this.#refresh()
+    this.#reorder()
   }
 
   #synced() {
@@ -1035,8 +1041,7 @@ export class App {
     this.result = undefined
     this.query = query
     this.#picked = false
-    if (this.#listTimer) this.#refresh()
-    else this.#list()
+    this.#reorder()
   }
 
   /** Whether the open note was chosen since the words in the search changed. If not, it is only there by chance. */

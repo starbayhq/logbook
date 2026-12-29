@@ -1358,6 +1358,8 @@ test('going to a heading, while reading, while writing and with a finger', async
   await small.locator('.md-heading', { hasText: 'Crew' }).evaluate(node => node.scrollIntoView())
   await small.getByRole('button', { name: 'Commands' }).tap()
   await small.getByRole('button', { name: 'Go to a heading' }).tap()
+  await small.setViewportSize({ width: 760, height: 393 }) // turn the phone while choosing
+  await expect(small.getByRole('option', { name: 'Crew', selected: true })).toBeInViewport({ ratio: 1 })
   await small.getByRole('combobox').tap()
   await small.setViewportSize({ width: 393, height: 380 }) // the keyboard opens for the search
   await small.getByRole('option', { name: 'Ropes' }).tap()

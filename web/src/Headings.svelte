@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { keepInView } from './lib/focus.ts'
   import { label, pressed } from './lib/keys.ts'
   import { low } from './lib/search.ts'
 
@@ -11,6 +12,7 @@
   let { all, now, writing, onclose }: { all: Heading[]; /** The one where the owner is. */ now: number; writing: boolean; onclose: (to?: Heading, how?: How) => void } = $props()
   let dialog: HTMLDialogElement
   let field: HTMLInputElement
+  let list: HTMLElement
   let typed = $state('')
   const words = $derived(low(typed).split(/\s+/))
   const found = $derived(all.filter(({ name }) => words.every(word => low(name).includes(word))))
@@ -23,7 +25,11 @@
     field.inert = false
     document.getElementById('heading-' + now)!.scrollIntoView({ block: 'center' })
   })
-  $effect(() => { void typed; document.getElementById('heading-' + picked)?.scrollIntoView({ block: 'nearest' }) })
+  $effect(() => {
+    void typed
+    const row = document.getElementById('heading-' + picked)
+    if (row) return keepInView(list, row)
+  })
 
   function close(to?: Heading, how?: How) {
     dialog.close()
@@ -44,7 +50,7 @@
 <dialog class="popup" bind:this={dialog} tabindex="-1" aria-label="Go to a heading" oncancel={event => { event.preventDefault(); close() }} onclick={event => { if (event.target === dialog) close() }}>
   <input bind:this={field} bind:value={typed} onkeydown={keys} placeholder="Go to a heading" aria-label="Heading" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
     role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="headings" aria-activedescendant={found.length ? 'heading-' + picked : undefined}>
-  <div class="options" id="headings" role="listbox" tabindex="-1" aria-label="Headings">
+  <div bind:this={list} class="options" id="headings" role="listbox" tabindex="-1" aria-label="Headings">
     {#each found as one, i (one)}
       <button id={'heading-' + i} role="option" tabindex="-1" aria-selected={i === picked} style:--level={typed ? 0 : one.level - top} onclick={() => close(one)}><span>{one.name}</span></button>
     {:else}<p>No heading has “{typed.trim()}”.</p>{/each}

@@ -4,6 +4,7 @@
   import { bytesOf, isWaiting, placeOf, type Note } from './lib/model.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, shortDate, when } from './lib/dates.ts'
+  import { keepInView } from './lib/focus.ts'
   import { parts, pattern, snippet } from './lib/search.ts'
   import { folder, isBlank, summary } from './lib/text.ts'
   import { near, rowId, type Row } from './lib/tree.ts'
@@ -79,21 +80,9 @@
   $effect(() => {
     const row = document.getElementById(app.row)
     if (!row) return
-    row.scrollIntoView({ block: 'nearest' })
+    const leave = keepInView(box, row)
     if (document.activeElement?.matches('.row')) row.focus({ preventScroll: true })
-
-    // Keep it in sight when the keyboard or larger text leaves less
-    // room. Scrolling away counts, hiding the list to read does not.
-    let here = true
-    const seen = new IntersectionObserver(([one]) => {
-      if (box?.checkVisibility()) here = one.isIntersecting
-    }, { root: box })
-    const resize = new ResizeObserver(() => {
-      if (here) row.scrollIntoView({ block: 'nearest' })
-    })
-    seen.observe(row)
-    resize.observe(box)
-    return () => { resize.disconnect(); seen.disconnect() }
+    return leave
   })
 </script>
 

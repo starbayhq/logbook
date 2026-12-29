@@ -1,6 +1,21 @@
 // What was pressed may be gone once something else takes its place, and the focus with it.
 import { flushSync } from 'svelte'
 
+/** Keep a chosen row in sight while the keyboard or larger text leaves less
+ *  room. Scrolling away counts, hiding the list to read does not. */
+export function keepInView(box: HTMLElement, row: HTMLElement) {
+  const show = () => row.scrollIntoView({ block: 'nearest' })
+  show()
+  let here = true
+  const seen = new IntersectionObserver(([one]) => {
+    if (box.checkVisibility()) here = one.isIntersecting
+  }, { root: box })
+  const resize = new ResizeObserver(() => { if (here) show() })
+  seen.observe(row)
+  resize.observe(box)
+  return () => { resize.disconnect(); seen.disconnect() }
+}
+
 /** For what takes its place. */
 export const focus = (node: HTMLElement) => node.focus()
 

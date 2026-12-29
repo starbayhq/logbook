@@ -809,11 +809,11 @@
         <button class="icon" aria-label="Commands" title="Commands ({label('mod+k')})" onpointerdown={event => event.preventDefault()} onclick={() => show('menu')}><Icon name="more" /></button>
       </header>
 
-      {#if app.stale && !app.shared && !app.keeping}
-        <div class="notice" role="alert"><p>Logbook was updated in another window.</p><button class="button" onclick={() => location.reload()}>Reload</button></div>
-      {:else if app.failed}
+      {#if app.failed}
         <div class="notice bad" role="alert"><p>This device did not save the last change. Its storage may be full. Keep this window open.</p>
           <button class="button" onclick={() => app.retry()}>Try again</button><button class="button" onclick={() => app.download()}>Download</button></div>
+      {:else if app.stale && !app.shared && !app.keeping}
+        <div class="notice" role="alert"><p>Logbook was updated in another window.</p><button class="button" onclick={app.reload}>Reload</button></div>
       {:else if app.sync === 'signed-out'}
         <div class="notice"><p>Sign in to sync. Your notes stay on this device.</p><button class="button" onclick={() => { app.phase = 'sign-in' }}>Sign in</button></div>
       {:else if app.sync === 'other-vault'}

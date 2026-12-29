@@ -77,7 +77,7 @@ function layout() {
 /** All that can be done in Quick Log: read notes, and write logs. Anything else that is asked of the App there does
  *  nothing, so what is made for the full window stays out until its name is here. */
 const QUICK: (keyof App)[] = ['start', 'focusEditor', 'focusSearch', 'become', 'showList', 'toggleRail', 'setScope', 'toggle', 'toggleTree', 'folders', 'find', 'findTag', 'found', 'move', 'select', 'back', 'fixed', 'read', 'linked', 'finder', 'lead', 'unmade', 'linkedFrom', 'names', 'follow', 'step', 'arrive', 'enlarge', 'past',
-  'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'leave', 'say', 'linger', 'depth']
+  'create', 'type', 'compose', 'tick', 'addFiles', 'resolve', 'retry', 'retryFiles', 'download', 'downloadWaiting', 'downloadFiles', 'signIn', 'reload', 'leave', 'say', 'linger', 'depth']
 
 export class App {
   phase = $state<'start' | 'sign-in' | 'ready' | 'broken'>('start')
@@ -1607,6 +1607,10 @@ export class App {
     this.#sync.retry()
   }
 
+  reload = async () => {
+    if (await this.store.flush()) location.reload()
+  }
+
   /** Without the access key, it takes a passkey. */
   async signIn(key?: string): Promise<string | null> {
     try {
@@ -1723,11 +1727,12 @@ export async function serviceWorker(app: App) {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) { app.shell = false; return }
   let had = Boolean(navigator.serviceWorker.controller)
   let asked = false
-  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!had && !asked) { had = true; return } // the first version took over
     if (!asked) { app.stale = true; app.update = null; return }
-    await app.store.flush()
-    location.reload()
+    asked = false
+    app.update = app.reload // the new version took over, even if this window cannot save yet
+    void app.reload()
   })
   void navigator.serviceWorker.ready.then(() => { app.shell = true })
   const installed = await navigator.serviceWorker.register('/sw.js').catch(() => undefined)

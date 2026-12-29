@@ -1328,7 +1328,7 @@ test('an update that gets the page of a different build leaves the app ready off
   expect(again.problems).toEqual([])
 })
 
-test('a new version of the app arrives while a note is not synced', async ({ harbor }) => {
+for (const full of ['Update', 'Reload']) test(`a new version of the app arrives while a note is not synced and ${full} cannot save it`, async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const page = await laptop.window()
@@ -1340,19 +1340,39 @@ test('a new version of the app arrives while a note is not synced', async ({ har
   await page.keyboard.type('unsynced')
   harbor.wire = 'fine'
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
-  const update = page.getByRole('button', { name: 'Update' })
-  await expect(update).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Update' })).toBeVisible()
   await page.keyboard.type(' text')
   harbor.wire = 'cut'
-  await page.keyboard.type(' more')
-  await update.click()
-  await page.waitForSelector('meta[name=next]', { state: 'attached' })
-  await expect(first.getByRole('button', { name: 'Reload' })).toBeVisible()
-  await expect(field(page)).toHaveValue('unsynced text more')
+  const install = async (tab: Page, name: string, more: string) => {
+    const button = tab.getByRole('button', { name })
+    const text = await field(tab).inputValue() + more
+    if (name === full) {
+      await button.evaluate((button: HTMLElement, text) => {
+        const { put } = IDBObjectStore.prototype, { setItem } = Storage.prototype
+        IDBObjectStore.prototype.put = Storage.prototype.setItem = () => { throw new DOMException('No room', 'QuotaExceededError') }
+        addEventListener('room', () => { IDBObjectStore.prototype.put = put; Storage.prototype.setItem = setItem })
+        const box = document.querySelector('textarea')!
+        box.value = text
+        box.dispatchEvent(new InputEvent('input', { bubbles: true }))
+        button.click() // before the device answers
+      }, text)
+      if (tab === page) await expect(first.getByRole('button', { name: 'Reload' })).toBeVisible() // the new worker took over
+      await expect(tab.getByText('This device did not save the last change')).toBeVisible()
+      await expect(field(tab)).toHaveValue(text)
+      await tab.getByRole('button', { name: 'Try again' }).evaluate((button: HTMLElement) => { dispatchEvent(new Event('room')); button.click() })
+    } else await field(tab).fill(text)
+    await button.click()
+    await expect(tab.locator('meta[name=next]')).toBeAttached()
+    await expect(field(tab)).toHaveValue(text)
+  }
+  await install(page, 'Update', ' more')
+  await first.locator('.row').click()
+  await expect(field(first)).toHaveValue('unsynced text more')
+  await install(first, 'Reload', ' here')
   harbor.wire = 'fine'
-  await wake(page)
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read(harbor.files()[0])).toBe('unsynced text more\n')
+  await wake(first)
+  await expect(status(first)).toHaveText('Synced')
+  expect(harbor.files().map(file => harbor.read(file))).toEqual(['unsynced text more here\n'])
 })
 
 test('the address has another notebook', async ({ harbor }) => {

@@ -162,13 +162,13 @@
 </dialog>
 
 <style>
-  dialog[open] { display: grid; grid-template: auto auto minmax(0, 1fr) / 14rem minmax(0, 1fr); }
+  dialog[open] { display: grid; grid-template: auto auto minmax(0, 1fr) / min(14rem, 50%) minmax(0, 1fr); }
   dialog > header, .all { --control: var(--tool); }
   .back { margin-inline-start: -0.75rem; }
   h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog > p { grid-column: 1 / -1; padding: 0.75rem 1.25rem; color: var(--red); }
-  .all { grid-row: 3; display: flex; flex-direction: column; min-height: 0; padding-bottom: 1rem; background: var(--surface); border-inline-end: 1px solid var(--line); }
-  [role="radiogroup"] { overflow: hidden auto; overscroll-behavior: contain; }
+  .all { grid-row: 3; display: flex; flex-direction: column; overflow: auto; padding-bottom: 1rem; background: var(--surface); border-inline-end: 1px solid var(--line); }
+  [role="radiogroup"] { min-height: var(--control); overflow: hidden auto; overscroll-behavior: contain; }
   h2 { padding: 0.75rem 1rem 0.125rem; font-size: 0.75rem; color: var(--secondary); }
   label { position: relative; display: grid; grid-template-columns: 3.75rem minmax(0, 1fr) auto; align-items: center; min-height: var(--control); padding-inline: 0.875rem 1rem; border-inline-start: 2px solid var(--unseen); }
   label:has(:checked) { background: var(--tint); border-color: var(--accent); }
@@ -180,7 +180,7 @@
   label span { margin-inline-end: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--heading); }
   .all :is(p, .actions) { margin: 0.75rem 1rem 0; color: var(--secondary); }
   section { grid-row: 3; display: flex; flex-direction: column; min-width: 0; padding: 0.875rem 1.25rem; overflow: auto; }
-  section :global(.raw) { flex: 1 0 min(5rem, 20dvh); }
+  section :global(.raw) { flex: 1 0 clamp(3.25rem, 20dvh, 5rem); }
   .compare { width: 13rem; } /* Leave room for both labels, or a second tap can bring a version back. */
   strong { overflow-wrap: anywhere; color: var(--heading); font-weight: 600; }
   @media (width >= 40em) { dialog { width: min(60rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 2rem)); } .back { display: none; }

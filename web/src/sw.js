@@ -40,6 +40,9 @@ self.addEventListener('message', event => {
   }
   if (event.data === 'stop') over.abort() // the next version would wait for the files that are on their way
   if (event.data.added) event.waitUntil(add(event.data))
+  if (event.data.left) for (const [stop, { client, url }] of pictures) {
+    if (client === event.source.id && event.data.left.has(url)) stop.abort()
+  }
   if (event.data !== 'files') return
   event.source.postMessage(sent.get(event.source.id) ?? [])
   sent.delete(event.source.id)
@@ -76,7 +79,7 @@ async function shared(request, id) {
 const places = ({ href, searchParams }) => [href, `${href.split('?')[0]}?added=${encodeURIComponent(searchParams.get('name').split('/').at(-1))}`]
 
 /** What is on its way to this device, how to stop all of it, and how to stop the one that nobody waits for. */
-const coming = new Set(), over = new AbortController()
+const coming = new Set(), pictures = new Map(), over = new AbortController()
 let along
 
 // The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
@@ -121,7 +124,9 @@ async function file(event, url) {
   const all = answer.then(() => after)
   event.waitUntil(all)
   coming.add(all)
-  all.catch(() => {}).then(() => coming.delete(all))
+  // A replacement for a saved picture may arrive after the window has gone on.
+  if (destination === 'image' && !own) pictures.set(stop, { client: event.clientId, url: event.request.url })
+  all.catch(() => {}).then(() => { coming.delete(all); pictures.delete(stop) })
   if (!own) return answer
   // A bad connection can take minutes to say no.
   const fallback = new Promise(resolve => setTimeout(() => { late = true; resolve(own) }, 1000))

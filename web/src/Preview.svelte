@@ -176,12 +176,20 @@
   /** The note can come before its files. Only ask again for the ones that did not come. */
   const lost = new Map<() => void, ReturnType<typeof setTimeout> | undefined>()
   const copies = new Map<string, (() => void)[]>()
-  $effect(() => {
-    void html
+  $effect.pre(() => {
+    const pictures = html.includes('<img ')
     return () => {
       for (const timer of lost.values()) clearTimeout(timer)
       lost.clear()
       copies.clear()
+      // A slow page can take every connection. Leave the pictures the next one needs alone.
+      if (!pictures || !page) return
+      const left = new Set<string>()
+      for (const picture of page.querySelectorAll('img')) if (!picture.complete) left.add(picture.src)
+      if (left.size) void tick().then(() => {
+        if (page) for (const picture of page.querySelectorAll('img')) left.delete(picture.src)
+        if (left.size) navigator.serviceWorker?.controller?.postMessage({ left })
+      })
     }
   })
   function wake() {

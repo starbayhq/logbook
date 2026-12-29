@@ -179,12 +179,12 @@ test('a picture that did not come is there once the connection is back', async (
   await page.reload()
   try {
     await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
-  } finally { slow.resolve() } // a slow reply brings a new picture after the old one is on screen
+    await page.locator('.row', { hasText: 'Bay' }).click()
+    await expect(page.locator('article')).toHaveText('The bay')
+  } finally { slow.resolve() } // a replacement for the picture we saw arrives after we leave
   await expect.poll(kept).toEqual([WIDER.length])
   harbor.before = () => {}
   harbor.cut()
-  await page.locator('.row', { hasText: 'Bay' }).click()
-  await expect(page.locator('article')).toHaveText('The bay')
   await page.locator('.row', { hasText: 'Harbor' }).click()
   await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 2)
   await page.reload()
@@ -205,6 +205,33 @@ test('a picture that did not come is there once the connection is back', async (
   await page.locator('.row', { hasText: 'Crew' }).click()
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
   expect(laptop.problems).toEqual([])
+})
+
+test('on a phone the pictures in the last note do not hold up the next one', async ({ harbor }) => {
+  harbor.write('Trip.md', '[[Pier]]\n')
+  const names = Array.from({ length: 8 }, (_, i) => `boat${i}.png`)
+  harbor.write('Pier.md', '[[Bay]]\n\n' + names.map(name => `![[${name}]]\n`).join('\n'))
+  harbor.write('Bay.md', '![[map.png]] ![[boat0.png]]\n')
+  for (const name of names) harbor.write('assets/' + name, PIXEL)
+  harbor.write('assets/map.png', WIDER)
+  for (const name of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, name), 1, 1) // no background downloads
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/note/Trip.md')
+  await device.readyOffline()
+  const slow = Promise.withResolvers<void>()
+  let asked = 0
+  harbor.before = path => { if (path.includes('name=boat')) { asked++; return slow.promise } }
+  try {
+    await page.getByRole('link', { name: 'Pier' }).tap()
+    await expect.poll(() => asked).toBeGreaterThan(0)
+    await page.getByRole('link', { name: 'Bay' }).tap()
+    await expect(page.getByAltText('map.png')).toHaveJSProperty('naturalWidth', 2)
+    await expect(page.locator('article .missing')).toHaveCount(0) // the boat on both pages is still on its way
+  } finally { slow.resolve() }
+  await expect(page.getByAltText('boat0.png')).toHaveJSProperty('naturalWidth', 1)
+  await page.goBack()
+  await expect(page.getByAltText('boat1.png')).toHaveJSProperty('naturalWidth', 1)
+  expect(device.problems).toEqual([])
 })
 
 test('the words in sight while writing stay there as pictures load above them', async ({ harbor }) => {

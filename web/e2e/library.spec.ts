@@ -868,6 +868,24 @@ test('the dots of a note removed during a tap do not open another menu', async (
 // Chrome sends this click to the button now under the finger.
 const fingerUp = (button: Locator) => button.evaluate(at => at.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', pointerId: 2, bubbles: true })))
 
+test('search excerpts follow the words and the number of matches', async ({ harbor }) => {
+  for (const name of ['North', 'South', 'West']) harbor.write(name + '.md', `# ${name}\n\nBring an extra length of rope.\nMeet at the pier.\n`)
+  const { page } = await harbor.signedIn('/')
+  const find = page.getByRole('searchbox')
+  await find.fill('rope')
+  const excerpt = row(page, 'North').locator('.preview')
+  await expect(excerpt).toHaveText('Bring an extra length of rope.')
+  const pilot = harbor.agent('pilot')
+  await harbor.use(pilot, 'write', { path: 'Rope.md', text: '# Rope\n' })
+  await expect(excerpt).toContainText('…') // four matches have shorter excerpts
+  await harbor.discard(pilot, 'Rope.md')
+  await expect(excerpt).toHaveText('Bring an extra length of rope.')
+  await find.fill('pier')
+  await expect(excerpt).toHaveText('Meet at the pier.')
+  await harbor.use(pilot, 'edit', { path: 'North.md', edits: [{ find: 'the pier', replace: 'the south pier' }] })
+  await expect(excerpt).toHaveText('Meet at the south pier.')
+})
+
 test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
   for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
   const { page } = await harbor.signedIn('/')

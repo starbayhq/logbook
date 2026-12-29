@@ -45,17 +45,20 @@
     }
   }
 
-  // Editing one note leaves the other rows alone. Pins and search results depend on what is in the other notes.
-  const ordinary = $derived.by(() => { void today; void app.scope; return new WeakMap<Note, ReturnType<typeof line>>() })
+  // Only pins depend on other notes. A short list of matches has room for longer excerpts.
+  const ordinary = $derived.by(() => {
+    void today; void app.scope; void app.query; void few
+    return new WeakMap<Note, ReturnType<typeof line>>()
+  })
   const rows = $derived.by(() => {
-    const now = new Date(today), { pins, close } = app
+    const now = new Date(today), { pins, close } = app, cache = ordinary
     let last = ''
     return pins.concat(app.list, close).slice(0, limit).map((note, i) => {
-      const pin = i < pins.length, keep = !pin && !searching
-      let one = keep && ordinary.get(note)
+      const pin = i < pins.length
+      let one = !pin && cache.get(note)
       if (!one) {
         one = line(note, pin, pins, now)
-        if (keep) ordinary.set(note, one)
+        if (!pin) cache.set(note, one)
       }
       const heading = close.length && !i ? 'Close matches' : !searching && one.group !== last ? one.group : ''
       last = one.group

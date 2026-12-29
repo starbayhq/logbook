@@ -308,17 +308,29 @@ export function overlap(old: string, one: string, two: string): boolean {
     const from = Math.min(head, lines.length - back, next.length - back)
     const added = next.slice(head, next.length - tail), removed = lines.slice(head, lines.length - tail)
     // A single task that was just ticked or extended is still there.
-    if (added.length === 1 && removed.length === 1 && keeps(unticked(removed[0]), unticked(added[0]))) removed.length = 0
-    return { from, to: lines.length - tail, longer: next.length > lines.length, added, removed }
+    const kept = added.length === 1 && removed.length === 1 && keeps(unticked(removed[0]), unticked(added[0]))
+    return { from, to: lines.length - tail, longer: next.length > lines.length, added, removed, kept }
   }
   const a = range(one), b = range(two)
   const gap = Math.max(a.from, b.from) - Math.min(a.to, b.to)
-  if (gap < 0 || gap === 0 && a.longer && b.longer || share(a.added, b.added) || share(a.removed, b.removed)) return true
-  // A new task can have gained words and lost its neighbor in the other copy.
-  if (!a.longer && !b.longer) return false
-  const edge = a.from === b.from ? 0 : -1
-  const x = a.added.at(edge), y = b.added.at(edge)
-  return !!x && !!y && !isBlank(x) && !isBlank(y) && keeps(unticked(x), unticked(y))
+  if (gap < 0 || gap === 0 && a.longer && b.longer || share(a.added, b.added)) return true
+  // The same task can have moved, changed indentation and gained words.
+  const repeated = share(a.removed, b.removed)
+  if (repeated && !a.kept && !b.kept) return true
+  if (!repeated && !a.longer && !b.longer) return false
+  const label = (line: string) => unticked(line).trim().toLowerCase().replace(/^(?:[-*+]|\d+[.)])\s+\[ \]\s+/, '')
+  const was = repeated ? label((a.kept ? a : b).removed[0]) : undefined
+  const [here, there] = [a, b].map(part => part.added.filter(line => !isBlank(line)))
+  if (here.length * there.length > 10_000) return true // ask before comparing whole lists word by word
+  let left = MOST
+  for (const x of here) for (const y of there) {
+    if ((left -= x.length + y.length) < 0) return true
+    const p = label(x), q = label(y)
+    // Undoing a tick has nothing to undo if the task is already back as it was.
+    if ((p === was || q === was) && (x === unticked(x)) !== (y === unticked(y))) continue
+    if (alike(p, q) || keeps(p, q)) return true
+  }
+  return false
 }
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */

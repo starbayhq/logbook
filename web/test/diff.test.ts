@@ -20,10 +20,20 @@ test('a repeated task is missing at opposite ends after a move', () => {
   assert.ok(!overlap(list, sent, list + ' today'))
 })
 
+test('a repeated task can keep the words or tick that Undo took back', () => {
+  const task = '- [ ] Stretch', done = '- [x] Stretch', list = task + '\n' + task
+  const moved = task + '\n- [ ] Swim\n'
+  assert.ok(overlap(list, done + '\n' + task, moved + '  * [X] Stretch today'))
+  assert.ok(overlap(list, task + ' today\n' + task, moved + done + ' today after lunch'))
+  assert.ok(!overlap(list, done + '\n' + task, moved + task + ' today'))
+  assert.ok(!overlap(list, task + ' today\n' + task, task + '\n' + done))
+})
+
 test('a new task can have gained words while its neighbor went away', () => {
   const list = '- Call Ada\n- Buy milk', sent = '- Pay rent\n' + list
   assert.ok(overlap(list, sent, '- Pay rent today\n- Buy milk'))
   assert.ok(overlap(list, sent, list + '\n- Pay rent today'))
+  assert.ok(overlap(list, sent, list + '\n- Pay rent today\n'))
   assert.ok(!overlap(list, sent, '- Call Ada today\n- Buy milk'))
 })
 

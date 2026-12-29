@@ -119,9 +119,15 @@ export function settled(note: Note): Note {
 }
 
 /** What was written here and somewhere else, in one text. Null: the owner has to choose. */
-function together(old: string, mine: string, theirs: string): string | null {
+function together(old: string, mine: string, theirs: string, retry?: string): string | null {
   if (theirs === old) return mine
-  const both = isBlank(mine) || isBlank(theirs) ? null : merged(old, mine, theirs)
+  if (isBlank(mine) || isBlank(theirs)) return null
+  // The first save might have arrived. Keep both versions if Undo touched
+  // its lines or merging from the two possible starting points would disagree.
+  const unsure = retry !== undefined && mine !== retry && overlap(old, retry, theirs)
+  if (unsure && overlap(retry, old, mine)) return null
+  const both = merged(old, mine, theirs)
+  if (both !== null && unsure && both !== merged(retry, mine, theirs)) return null
   return both === null || isBlank(both) ? null : both
 }
 
@@ -211,11 +217,8 @@ export function received(note: Note, version: Version, open = Boolean(note.sent)
   // Something else changed it after it was put in the trash here: keep it.
   if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
-  const theirs = toEditor(version.text), base = toEditor(note.raw)
-  // The first copy may have saved before an undo. A repeated line in the result
-  // cannot tell us whether it came back or moved. Keep both versions if in doubt.
-  const unsure = retry !== undefined && retry !== note.draft && overlap(retry, base, note.draft) && overlap(base, retry, theirs)
-  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open || unsure ? null : together(base, note.draft, theirs)
+  const theirs = toEditor(version.text)
+  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs, retry)
   if (both !== null) {
     return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
   }

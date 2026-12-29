@@ -188,6 +188,34 @@ test('when a repeated task moves, one copy cannot stand for the one restored by 
   assert.deepEqual([now.draft, now.conflict], [first, other])
 })
 
+test('Undo keeps a tick off a repeated task moved and extended during a retry', () => {
+  const task = '- [ ] Stretch', done = '- [x] Stretch'
+  const first = task + '\n' + task, sent = done + '\n' + task
+  const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
+  const other = version(task + '\n' + done + ' today\n- [ ] Bike\n')
+  const now = received(mine, other, false, sent)
+  assert.deepEqual([now.draft, now.conflict], [first, other])
+  assert.equal(received(mine, other, false).draft, null) // a checked turn ruled out a successful first save
+  assert.equal(received(mine, version(first + ' today\n'), false, sent).draft, null) // neither copy is ticked
+})
+
+test('deleting a repeated task next to a new one while a save is unanswered', () => {
+  const task = '- [ ] Stretch', first = task + '\n' + task
+  const sent = '- [ ] Book tickets\n' + first, draft = '- [ ] Book tickets\n' + task
+  const mine = synced('a.md', first + '\n', { draft, sent: ['#' + sent + '\n'] })
+  const other = version(sent + ' today\n')
+  const now = received(mine, other, false, sent)
+  assert.deepEqual([now.draft, now.conflict], [draft, other])
+})
+
+test('Undo and an independent deletion beside it still merge', () => {
+  const first = '- Book tickets\n- Stretch\n- Run', sent = '- Stretch\n- Run'
+  const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
+  const other = version('- Book tickets\n- Run\n')
+  const now = received(mine, other, false, sent)
+  assert.deepEqual([now.draft, now.raw, now.conflict], [null, other.text, undefined])
+})
+
 test('back to the old text while there is something to choose', () => {
   for (const conflict of ['gone' as const, version('b\n')]) {
     const asked = synced('a.md', 'a\n', { draft: 'mine', conflict })

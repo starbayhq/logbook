@@ -190,7 +190,7 @@ export const exported = async (vault: string) => (await change<{ address: string
 
 /** A file on the server that is not a note. */
 export interface Asset { path: string; size: number; modified: number }
-export const files = async () => (await json<{ files: Asset[] }>(await call('GET', '/api/files'))).files
+export const files = async (stop?: AbortSignal) => (await json<{ files: Asset[] }>(await call('GET', '/api/files', undefined, {}, stop))).files
 
 /** A note or another file in the trash, and where it was. */
 export interface Trashed { path: string; from: string; modified: number }

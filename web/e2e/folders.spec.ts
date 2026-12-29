@@ -404,8 +404,10 @@ test('a folder has other capitals by the time a new note arrives, or one comes b
   expect(harbor.read('Harbor/Gone.md')).toBe('gone\n')
 })
 
-test('a new note in a folder that only the server knows says so, and does not try forever', async ({ harbor }) => {
-  harbor.write('Pictures/a.png', 'png')
+for (const blocked of [false, true]) test(blocked
+  ? 'a draft stops trying if a file blocks the folder'
+  : 'a folder with only pictures keeps its capitals when a draft arrives', async ({ harbor }) => {
+  harbor.write(blocked ? 'Pictures' : 'Pictures/a.png', 'png')
   harbor.write('Old.md', 'old\n')
   const { page } = await harbor.signedIn('/note/Old.md')
   harbor.cut()
@@ -424,10 +426,18 @@ test('a new note in a folder that only the server knows says so, and does not tr
   harbor.wire = 'fine'
   await page.evaluate(() => (window as unknown as { done(): void }).done())
   await wake(page)
+  if (!blocked) {
+    await expect.poll(() => harbor.read('Pictures/New.md')).toBe('from the boat\n')
+    await expect(status(page)).toHaveText('Synced')
+    expect(harbor.read('Pictures/a.png')).toBe('png')
+    expect(harbor.read('pictures/New.md')).toBeNull()
+    return
+  }
   await expect(status(page)).toHaveText('Cannot sync this name')
-  const tried = harbor.saves.length
+  expect(harbor.read('Pictures')).toBe('png')
+  expect(harbor.saves).toHaveLength(1)
   await page.waitForTimeout(2500)
-  expect(harbor.saves).toHaveLength(tried)
+  expect(harbor.saves).toHaveLength(1)
   await page.locator('.row[aria-current]').press('F2')
   await name(page).fill('New')
   await page.keyboard.press('Enter')

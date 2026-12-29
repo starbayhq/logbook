@@ -565,7 +565,13 @@ export class Sync {
     }
     if (error.reason === 'name' && asked.base === null) {
       await this.#take(false, stop) // a folder may have other capitals now
-      if (this.#store.notes.get(id)?.path === asked.path) await this.#rename(id)
+      if (this.#store.notes.get(id)?.path !== asked.path) return true
+      // A folder with only photos has no entry in the notes list.
+      const dir = same(folder(asked.path)), assets = dir ? await files(stop) : []
+      if (assets.some(file => within(dir, same(file.path)))) {
+        // No name for the note can turn a file into a folder.
+        await this.#one(id, now => now.base === null && now.path === asked.path ? refuse(now, 'path') : now, stop)
+      } else await this.#rename(id, assets)
       return true
     }
     if (error.reason === 'name' || error.reason === 'path' || error.reason === 'text') {
@@ -577,10 +583,11 @@ export class Sync {
   }
 
   /** A new note gets another name if its own is taken, or its folder as the server writes it. */
-  async #rename(id: string) {
+  async #rename(id: string, assets: Asset[] = []) {
     const { notes, server } = this.#store
     const all = this.#store.all(), paths = this.#store.paths()
-    const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path).concat((server.empty ?? []).map(path => path + '/')))
+    const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path)
+      .concat((server.empty ?? []).map(path => path + '/'), assets.map(one => one.path)))
     let was = ''
     const note = await this.#one(id, now => {
       was = now.path

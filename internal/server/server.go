@@ -210,12 +210,12 @@ func receive(w http.ResponseWriter, r *http.Request, into any) bool {
 		fail(w, http.StatusUnsupportedMediaType, "json")
 		return false
 	}
-	err := json.NewDecoder(r.Body).Decode(into)
+	body, err := io.ReadAll(r.Body) // limited by handler, including the end of the request
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		fail(w, http.StatusRequestEntityTooLarge, "text")
 		return false
 	}
-	if err != nil {
+	if err != nil || json.Unmarshal(body, into) != nil {
 		fail(w, http.StatusBadRequest, "json")
 		return false
 	}

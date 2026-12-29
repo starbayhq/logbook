@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/iotest"
 	"time"
 
 	"github.com/starbayhq/logbook/internal/vault"
@@ -569,6 +570,22 @@ func TestTooManyGuesses(t *testing.T) {
 		t.Fatalf("%d", status)
 	}
 	f.signIn() // nobody can keep the owner out this way
+}
+
+func TestReceiveWaitsForTheWholeBody(t *testing.T) {
+	// A phone can disconnect just after the closing brace, before the
+	// promised length or the last chunk arrives.
+	for _, body := range []io.Reader{
+		io.MultiReader(strings.NewReader("{}"), iotest.ErrReader(io.ErrUnexpectedEOF)),
+		strings.NewReader("{} {}"),
+	} {
+		r := httptest.NewRequest("POST", "/api/import", body)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		if receive(w, r, &struct{}{}) || w.Code != 400 {
+			t.Fatalf("incomplete or extra input = %d", w.Code)
+		}
+	}
 }
 
 func TestLimits(t *testing.T) {

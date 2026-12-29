@@ -767,9 +767,20 @@ export class App {
   /** Whether every note is known, at least by its name. */
   get #known(): boolean { return this.loaded && Boolean(this.store.server.etag || this.store.missing.size) }
 
+  /** Preview need not check every link when only the words of another note changed.
+   *  During the first sync a note keeps its id when its words arrive. */
+  #paths = new Map<string, string>()
+  #targets = $derived.by(() => {
+    const { all } = this.#notes
+    if (!this.#known) return
+    if (all.length !== this.#paths.size || all.some(note => this.#paths.get(note.id) !== note.path))
+      this.#paths = new Map(all.map(note => [note.id, note.path]))
+    return this.#paths
+  })
+
   /** Whether each of these links leads to no note. */
   unmade(links: [target: string, from: string][]): boolean[] {
-    return links.map(links.length && this.#known ? this.#leads() : () => false)
+    return links.map(links.length && this.#targets ? this.#leads() : () => false)
   }
 
   #leads() {

@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
@@ -752,7 +752,8 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
 test('a note that is shown in another one changes there too', async ({ harbor }) => {
   harbor.write('Home.md', '![[Gate]]\n\n> [!note]- More\n> inside\n')
   harbor.write('Gate.md', 'Open at dawn\n')
-  harbor.write('Else.md', 'x\n')
+  const other = '2026-12-01-080000.md'
+  harbor.write(other, 'Else\n')
   const laptop = await harbor.device()
   const a = await laptop.signIn('/note/Home.md')
   const b = await laptop.window('/note/Gate.md')
@@ -761,11 +762,16 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   await expect(read.locator('.embed')).toContainText('Open at dawn')
   await read.locator('summary').click()
 
-  // Another note leaves the page as it is, with what was unfolded.
-  harbor.write('Else.md', 'changed\n')
-  await expect(a.locator('.row', { hasText: 'Else' })).toBeVisible()
-  await a.evaluate(() => dispatchEvent(new Event('focus')))
-  await a.waitForTimeout(500)
+  // An edit elsewhere leaves the callout open and the links untouched.
+  const touched = await read.locator('.embed a').evaluateHandle(link => {
+    let changed = false
+    new MutationObserver(() => { changed = true }).observe(link, { attributes: true })
+    return () => changed
+  })
+  harbor.write(other, 'Changed elsewhere\n')
+  await wake(a)
+  await expect(row(a, 'Changed elsewhere')).toBeVisible()
+  expect(await touched.evaluate(check => check())).toBe(false)
   await expect(read.getByText('inside')).toBeVisible()
 
   await field(b).fill('Closed until noon')

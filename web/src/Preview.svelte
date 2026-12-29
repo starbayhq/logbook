@@ -15,6 +15,7 @@
   let { app, note, onedit }: { app: App; note: Note; onedit: (place: number, y: number) => void } = $props()
   const text = $derived(textOf(note))
   let html = $state.raw('')
+  let source = $state('') // the path that goes with the HTML, while the next note is on its way
   let page: HTMLElement
   let ready = $state.raw<typeof shown>()
   export function sheet() { return ready?.id === app.open ? page : undefined }
@@ -97,6 +98,7 @@
       // When an embed changes, follow a match still in sight, not one the reader has left.
       following = aim instanceof Range && !!visible(aim)
       shown = now
+      source = now.path
       aim = undefined
       const before = waiting
       waiting = addresses(app.store)
@@ -159,12 +161,11 @@
   /** The title of an embed is a link in this note. The links below it are in the other note. */
   function destination(link: HTMLAnchorElement): [string, string] {
     const embed = link.closest<HTMLElement>('[data-from]')
-    return [link.dataset.note!, embed && link !== embed.firstElementChild ? embed.dataset.from! : note.path]
+    return [link.dataset.note!, embed && link !== embed.firstElementChild ? embed.dataset.from! : source]
   }
 
   // A link to a note that is not there yet looks like one, until somebody makes the note.
   $effect(() => {
-    void app.counts
     void html
     const links = [...page.querySelectorAll<HTMLAnchorElement>('a[data-note]')]
     app.unmade(links.map(destination)).forEach((none, i) => {

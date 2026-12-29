@@ -346,6 +346,16 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await page.reload() // all three are on the device by then
   harbor.wire = 'fine'
   await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort(), { timeout: 30_000 }).toEqual(['', 'Half a tho\n', text + '\n', 'whale', 'whale'])
+
+  // With no caption the next words go below all the photos.
+  await fromPhone(page, harbor.url, '', '', [['one.png', 'image/png', 'one'], ['two.png', 'image/png', 'two']])
+  await save(page)
+  await expect(field(page)).toHaveValue(/^\[\[one-\w{4}\.png\]\]\n\[\[two-\w{4}\.png\]\]\n$/)
+  await field(page).focus()
+  await page.keyboard.type('At the pier')
+  await expect(status(page)).toHaveText('Synced')
+  await page.reload()
+  await expect(field(page)).toHaveValue(/\[\[two-\w{4}\.png\]\]\nAt the pier$/)
 })
 
 test('shared photos reach the note even if the phone switches apps while opening the notebook', async ({ harbor }) => {

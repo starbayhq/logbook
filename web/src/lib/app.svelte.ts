@@ -1062,8 +1062,11 @@ export class App {
     /** To the note that was open then. The one that is open now stays as it is. */
     const put = (text: string, gap = '\n') => {
       const note = sheet.id && this.store.note(sheet.id)
-      if (note && !this.fixed(note.path)) this.store.edit(note.id, textOf(note) + gap + text)
-      else sheet.id = this.store.create(freePath(path || this.#newPath(), this.store.paths()), text + '\n')
+      if (note && !this.fixed(note.path)) {
+        const before = textOf(note)
+        // With no caption, keep the empty line for writing below the last file.
+        this.store.edit(note.id, before + (gap === '\n' && before.endsWith('\n') ? text + '\n' : gap + text))
+      } else sheet.id = this.store.create(freePath(path || this.#newPath(), this.store.paths()), text + '\n')
       if (!this.open && sheet === this.#sheet) this.#show(sheet.id)
       this.#sync.typed()
     }

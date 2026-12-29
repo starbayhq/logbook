@@ -45,6 +45,16 @@ test('a period beside a link leaves it pointing at the same plan', () => {
   assert.equal(relink(note.draft!, note.path, undefined, { keep }), 'Here: [[Plan-2]] and there: [[Plan]].')
 })
 
+test('a draft remembers link positions saved when web links beginning with // were counted', () => {
+  const raw = '[site](//example.org/read.md)\n[mine](New/Plan.md)\n[theirs](New/Plan.md)'
+  const note = { ...newNote('2', 'Links.md', raw, 1, raw), base: '#links', rev: 2 }
+  const refs = { [note.id]: { rev: 2, at: [1], base: note.base } }
+  const draft = { ...newNote('1', 'New/Plan.md', 'mine', 1), refs }
+  const relink = relinker([note, draft], draft.path, 'New/Plan-2.md')
+  const keep = keepLinks(draft, note)
+  assert.equal(relink(raw, note.path, undefined, { keep }), raw.replace('New/Plan.md', 'New/Plan-2.md'))
+})
+
 test('the name that is offered', () => {
   assert.equal(suggested('Projects/Harbor.md', '# Something else\n', []), 'Projects/Harbor')
   assert.equal(suggested('Logs/2026-12-23-101530.md', 'Fog until ten: no/yes\n', []), 'Logs/Fog until ten no yes')
@@ -164,6 +174,14 @@ test('a number sign in a name stays separate from a heading', () => {
   assert.ok(!leadsTo(from, notes)(keep, home))
   assert.ok(!leadsTo('example.org/Plan#3.md', notes)(keep, home))
   assert.equal(relinker(notes, from, to)(keep + link, home), keep + '[plan](../Archive%234/Plan%233.md#Deck)')
+})
+
+test('a shorter folder can take a Markdown link even if its name needs escaping', () => {
+  const notes = ['Longer/Plan#3.md', 'BBB/Plan#3.md'].map(path => ({ path }))
+  const move = relinker(notes, 'Longer', 'A#')
+  for (const from of ['Home.md', 'Pinned.md']) {
+    assert.equal(move('[dock](Plan%233.md#Old%20pier)', from), '[dock](BBB/Plan%233.md#Old%20pier)')
+  }
 })
 
 test('links to a .markdown file go along too', () => {

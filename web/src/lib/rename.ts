@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
-import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
+import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
 import { freeName, textOf, type Move, type Note, type References } from './model.ts'
 import type { Moving, Server } from './store.ts'
 import { above } from './tree.ts'
@@ -113,7 +113,8 @@ export function keepLinks(draft: Note, note: Note) {
 
 function targetsOf(text: string) {
   const targets: string[] = []
-  changeLinks(text, target => { targets.push(target); return target })
+  const record = (target: string) => { targets.push(target); return target }
+  changeLinks(text, record, record)
   return targets
 }
 
@@ -182,13 +183,19 @@ const PROPERTY = /(?<=")\[\[([^[\]|"\n]+)(?=(?:\|[^[\]"\n]+)?\]\]")/g
 const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
 
 /** The text with every link to a note or a file changed. Code stays as it is. */
-export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string): string {
+export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string, skipSite?: (target: string) => void): string {
   if (!/\[\[|\][(:]/.test(text)) return text
   let now = ''
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
     const target = angle ? url.slice(1, -1) : url
-    const next = target.length < 5000 && !target.startsWith('//') && (NOTE_LINK.test(target) || FILE_LINK.test(target)) ? change(target, true, now) : target // or it can take minutes
+    if (target.length >= 5000 || !(NOTE_LINK.test(target) || FILE_LINK.test(target))) return all // or it can take minutes
+    if (target.startsWith('//')) {
+      // Drafts saved by older versions count this address in their link positions.
+      skipSite?.(target)
+      return all
+    }
+    const next = change(target, true, now)
     if (next === target) return all
     const [name, part] = cut(next)
     return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
@@ -254,17 +261,34 @@ export function lastOf(note: Named): string {
 /** Notes by the end of their path, for each number of parts that a link says. */
 const endings = new WeakMap<Named[], Map<string, any[]>[]>()
 
-/** The name is already separate from the heading. Quote a literal # on both
- *  sides so the wiki lookup never takes it for a heading. */
+/** Like linked, but # is in the name. Rank the original paths in one pass. */
 function resolve<N extends Named>(name: string, from: string, notes: N[]): N | undefined {
-  if (!name.includes('#')) return linked(name, from, notes)
-  const quote = (path: string) => path.replace(/[%#]/g, encodeURIComponent)
-  return linked(quote(name), quote(from), notes.map(note => ({ path: quote(note.path), note })))?.note
+  name = name.trim()
+  if (PICTURE.test(name) || PDF.test(name)) return
+  const end = noteEnd(name).toLowerCase(), here = folder(from)
+  const exact = end || name.startsWith('.') ? bare(beside(from, name)) : ''
+  const want = bare(name.replace(/^(?:\.{0,2}\/)+/, '')), suffix = '/' + want
+  const earlier = (a: string, b: string) => a.length === b.length ? a < b : a.length < b.length
+  let best: N | undefined, place = Infinity
+  for (const note of notes) {
+    const { path } = note, stem = bare(path)
+    if (stem !== want && !stem.endsWith(suffix)) continue
+    const ext = noteEnd(path).toLowerCase()
+    if (end && end !== ext) continue
+    const near = stem === exact ? 0 : stem === want ? 1 : folder(path) === here ? 2 : 3
+    const rank = near + (end || ext === '.md' ? 0 : 4)
+    if (!rank) return note
+    if (!best || rank < place || rank === place && near === 3 && earlier(path, best.path)) {
+      best = note
+      place = rank
+    }
+  }
+  return best
 }
 
-/** linked for all links in a text, up to a limit. An agent could write thousands of them with a name that
+/** Resolve all links in a text, up to a limit. An agent could write thousands of them with a name that
  *  thousands of notes have. If a link says folders too, it can mean only the few that end like that. */
-export function limited(): typeof linked {
+export function limited(): typeof resolve {
   let room = 500_000
   return (target, from, notes) => {
     const name = target.trim().replace(/^(?:\.{0,2}\/)+/, ''), parts = name.split('/').length
@@ -387,6 +411,6 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
       const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
       return short ? write(short) : target
-    })
+    }, () => { index++ })
   }
 }

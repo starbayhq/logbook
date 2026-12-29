@@ -154,7 +154,7 @@
     }
   }
   li > button { grid-area: 2 / 1; }
-  .more { place-self: center end; }
+  .more { place-self: center end; z-index: 0; } /* content-visibility gives the row its own stacking context */
   h2 { padding: 0.75rem 1rem 0.125rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; color: var(--secondary); }
   .row { display: grid; grid-template-columns: 3.375rem 1fr auto; align-items: baseline; padding: var(--pad) 1rem var(--pad) 0.875rem; }
   .pin .row { grid-template-columns: 3.375rem 1fr minmax(0, auto) auto; }

@@ -916,6 +916,8 @@ test('Back on a phone keeps the place and names in a long list of results', asyn
   await page.keyboard.press('ArrowDown')
   await expect(rows.nth(1)).toBeFocused()
   expect(await list.evaluate(node => node.scrollHeight)).toBe(height)
+  await list.locator('.more').nth(1).tap()
+  await expect(page.getByRole('dialog', { name: /Actions for Voyage/ })).toBeVisible()
 })
 
 test('a search after a long way down the list begins with few notes', async ({ harbor }) => {

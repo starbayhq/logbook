@@ -231,7 +231,6 @@
     setAt(old.slice(0, change.from) + change.insert + old.slice(change.to), change.select[0])
     field.setSelectionRange(...change.select, from[2])
     changed(from)
-    look()
     if (follow) keepUp()
   }
 
@@ -288,10 +287,11 @@
   }
 
   /** A step for Undo. What is typed without a rest is one, and so are words that go to another place. */
-  function changed(from: Choice, how = '', offer = false) {
+  function changed(from: Choice, event?: InputEvent) {
     const is = field.value, to = choice(), last = done.at(-1), now = performance.now()
-    if (is === value) return
+    if (is === value) return event ? undefined : look() // a command can move just the selection
     if (undone.length) undone = []
+    let how = event?.inputType ?? ''
     const part = how.includes('Composition')
     if (part) how = 'insertText'
     const continuing = part && last && last === word
@@ -312,7 +312,7 @@
     since = now
     while (done.length * is.length > 20_000_000) done.shift()
     word = part && composing ? done.at(-1) : undefined
-    typed(offer)
+    typed(!!event)
   }
 
   /** Takes back what was changed here last, also if somebody else has changed other lines since. Again: does it once more. */
@@ -437,7 +437,7 @@
   export function linkNote() {
     const [v, s, e] = at(), words = v.slice(s, e), from = /[[\]|\n]/.test(words) ? e : s
     apply({ from, to: e, insert: `[[${v.slice(from, e)}]]`, select: [e + 2, e + 2] })
-    look(true)
+    offerNames()
   }
   /** Put a late file where it was added, clear of what is selected now. */
   export function link(links: string[], follow: boolean, [old, from, to] = at()) {
@@ -586,8 +586,7 @@
 
   function input(event: Event) {
     if (quiet) return
-    const { inputType = '' } = event as InputEvent
-    changed(stood, inputType, true)
+    changed(stood, event as InputEvent)
     if (!pending) return
     const change = pending
     // The line break or the space is there already, just after where the caret was.

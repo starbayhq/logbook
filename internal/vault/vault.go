@@ -755,7 +755,9 @@ func (v *Vault) Export(to io.Writer) error {
 		for done[name] {
 			name = "_" + name
 		}
-		into, err := out.Create(name)
+		entry := &zip.FileHeader{Name: name, Modified: time.Now(), Method: zip.Deflate}
+		entry.SetMode(0o600)
+		into, err := out.CreateHeader(entry)
 		if err != nil {
 			return err
 		}
@@ -789,7 +791,12 @@ func (v *Vault) export(out *zip.Writer, done, closed map[string]bool, left map[s
 		name := strings.ReplaceAll(escaped.ReplaceAllString(p, "%25${1}"), `\`, "%5C")
 		if d.IsDir() {
 			done[p] = true
-			_, err := out.Create(name + "/")
+			entry := &zip.FileHeader{Name: name + "/"}
+			entry.SetMode(fs.ModeDir | 0o700)
+			if info, err := d.Info(); err == nil && info.IsDir() {
+				entry.Modified = info.ModTime()
+			}
+			_, err := out.CreateHeader(entry)
 			return err
 		}
 		v.mu.Lock()
@@ -808,6 +815,7 @@ func (v *Vault) export(out *zip.Writer, done, closed map[string]bool, left map[s
 		defer file.Close()
 		done[p] = true
 		entry := &zip.FileHeader{Name: name, Modified: info.ModTime(), Method: zip.Store} // most files are packed already
+		entry.SetMode(0o600)
 		if isNote(p) {
 			entry.Method = zip.Deflate
 		}

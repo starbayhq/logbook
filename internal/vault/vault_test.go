@@ -830,6 +830,42 @@ func (d *during) Write(p []byte) (int, error) {
 	return d.Buffer.Write(p)
 }
 
+func TestExportKeepsDatesAndUsesPrivateModes(t *testing.T) {
+	v, _ := open(t, map[string]string{"Trip/a.md": "a", "Trip/map.png": "map"})
+	if err := errors.Join(
+		v.root.Mkdir("Trip/Empty", 0o755),
+		v.root.Chmod("Trip/map.png", 0o755),
+		v.root.Symlink("Trip", "Alias"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]struct {
+		at   int64
+		mode fs.FileMode
+	}{
+		"Trip/":        {1_700_000_001, fs.ModeDir | 0o700},
+		"Trip/Empty/":  {1_700_000_003, fs.ModeDir | 0o700},
+		"Trip/a.md":    {1_700_000_005, 0o600},
+		"Trip/map.png": {1_700_000_007, 0o600},
+	}
+	for name, one := range want {
+		at := time.Unix(one.at, 0)
+		if err := v.root.Chtimes(strings.TrimSuffix(name, "/"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range exportReader(t, v, nil).File {
+		one, ok := want[f.Name]
+		if !ok || f.Mode() != one.mode || f.ModifiedDate == 0 || f.Modified.Unix() != one.at {
+			t.Errorf("%q: %v, %v", f.Name, f.Mode(), f.Modified)
+		}
+		delete(want, f.Name)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing %v", want)
+	}
+}
+
 func TestAnExportHasWhatMovesMeanwhile(t *testing.T) {
 	v, _ := open(t, map[string]string{"A/a.bin": strings.Repeat("x", 1<<20), "Z/Only.md": "only", "Z/Deep/pier.png": "png", "Zone.md": "zone"})
 	got := exported(t, v, func() {
@@ -926,8 +962,7 @@ func TestALongPathIsNotLeftOutInSilence(t *testing.T) {
 	}
 }
 
-// exported is what an export has if this work is done in the middle of it.
-func exported(t *testing.T, v *Vault, work func()) map[string]string {
+func exportReader(t *testing.T, v *Vault, work func()) *zip.Reader {
 	t.Helper()
 	out := &during{work: work}
 	if err := v.Export(out); err != nil {
@@ -937,8 +972,14 @@ func exported(t *testing.T, v *Vault, work func()) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return packed
+}
+
+// exported is what an export has if this work is done in the middle of it.
+func exported(t *testing.T, v *Vault, work func()) map[string]string {
+	t.Helper()
 	all := map[string]string{}
-	for _, one := range packed.File {
+	for _, one := range exportReader(t, v, work).File {
 		file, err := one.Open()
 		if err != nil {
 			t.Fatal(err)

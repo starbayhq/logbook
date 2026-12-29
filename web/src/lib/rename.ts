@@ -4,7 +4,8 @@ import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
 import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
-import { freeName } from './model.ts'
+import { freeName, textOf, type Note } from './model.ts'
+import type { Moving } from './store.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -16,6 +17,34 @@ export function folders(paths: Iterable<string>): string[] {
 
 /** Where a path leads after the note or the folder at from went to to. */
 export const moved = (path: string, from: string, to: string) => within(path, from) ? to + path.slice(from.length) : path
+
+/** Whether the server has the folder at its new place only. */
+export const arrived = (paths: string[], from: string, to: string) =>
+  !paths.some(path => within(path, from)) && paths.some(path => within(path, to))
+
+/** Which links need to be updated after this move. */
+export function linkChanges({ id, from, to, links, files, undone, old, was }: Moving, notes: Note[]) {
+  const changed: Moving['changed'] = []
+  // Until the answer was missed, others went on. What came since is not what the links were about, not even at the
+  // old path. And in a note that somebody else changed since, there can be new links.
+  const known = was && old ? was : undefined
+  const at = new Map(Object.values(known ?? {}).map(one => [one.path, one]))
+  const here = notes.filter(note => note.trashed === undefined)
+  const all = here.flatMap(note => {
+    const path = moved(note.path, to, from)
+    const same = known?.[note.id], then = same ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
+    return known && !then ? [] : { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
+  })
+  const relink = relinker(all, from, to, files, here)
+  for (const { note, path, before } of all) {
+    if (!links && note.id !== id) continue
+    const text = textOf(note)
+    const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
+    const after = undo ? undo.before : relink(text, path, before)
+    if (after !== text) changed.push({ id: note.id, before: text, after })
+  }
+  return changed
+}
 
 /** The path with its folders written as they are there already. With same, capitals may differ too. */
 export function spelled(path: string, every: string[], as = (path: string) => path.normalize()): string {

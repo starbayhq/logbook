@@ -15,6 +15,24 @@ export interface Waiting {
   refused?: string
 }
 
+/** A note or a folder on its way, and the notes whose links went along. Without links, those in other notes stay as they are. */
+export interface Moving extends Move {
+  key: string
+  id?: string
+  links: boolean
+  files: Asset[]
+  changed: { id: string; before: string; after: string }[]
+  undone?: Moving
+  /** Nobody heard how it went: the answer got lost, or it began before this start. */
+  old?: boolean
+  /** The notes are at their new place, and the links lead there. */
+  done?: boolean
+  /** Every note as it was then, by id. Not if some were still to come. */
+  was?: Record<string, Was>
+}
+/** What the server had of a note, and which text that was here. The text itself is only kept if a link in it has to change. */
+interface Was { path: string; base: string | null; rev: number; text?: string }
+
 /** What this device knows about the server. */
 export interface Server {
   vault?: string
@@ -527,10 +545,10 @@ export class Store {
   }
 
   /** A move whose links are still to be updated. The app can be closed before that is done. */
-  async setMoving(moving: unknown): Promise<void> {
+  async setMoving(moving: Moving | null): Promise<void> {
     await this.#db.run('readwrite', async (_, device) => { moving ? device.put(moving, 'moving') : device.delete('moving') })
   }
-  moving = <T>(): Promise<T | undefined> => this.#db.run('readonly', async (_, device) => ask<T | undefined>(device.get('moving')))
+  moving = (): Promise<Moving | undefined> => this.#db.run('readonly', async (_, device) => ask<Moving | undefined>(device.get('moving')))
 
   /** The server has put a note in its trash. Undo may be asked for in another window. */
   bin(id: string, path: string) {

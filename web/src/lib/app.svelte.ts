@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Asset, type Trashed, type TrashedFolder } from './api.ts'
+import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Trashed, type TrashedFolder } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
@@ -9,11 +9,11 @@ import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, reso
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { folders, FOR_AGENTS, hasPins, last, lastOf, limited, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
+import { arrived, linkChanges, folders, FOR_AGENTS, hasPins, last, lastOf, limited, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { closest, search, tags } from './search.ts'
-import { Store, type Waiting } from './store.ts'
+import { Store, type Moving, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, type NameOrder, type Row } from './tree.ts'
 import { amount, assetName, beside, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
@@ -48,17 +48,6 @@ export function why(error: unknown): string {
     refused: 'The server does not take this note as it is, so its name has to stay too.',
   }[error.reason] ?? 'The server has a problem. Try again later.'
 }
-
-/** A note or a folder on its way, and the notes whose links went along. Without links, those in other notes stay as they are. */
-interface Moving { key: string; id?: string; from: string; to: string; links: boolean; files: Asset[]; changed: { id: string; before: string; after: string }[]; undone?: Moving
-  /** Nobody heard how it went: the answer got lost, or it began before this start. */
-  old?: boolean
-  /** The notes are at their new place, and the links lead there. */
-  done?: boolean
-  /** Every note as it was then, by id. Not if some were still to come. */
-  was?: Record<string, Was> }
-/** What the server had of a note, and which text that was here. The text itself is only kept if a link in it has to change. */
-interface Was { path: string; base: string | null; rev: number; text?: string }
 
 export const updated = (count: number) => count ? ` Links updated in ${count} ${count === 1 ? 'note' : 'notes'}.` : ''
 
@@ -1220,7 +1209,7 @@ export class App {
 
   /** The move that is not finished, if there is one. The device knows, as another window can finish it. */
   async #unfinished(): Promise<Moving | null> {
-    const kept = await this.store.moving<Moving>(), mine = this.#moving
+    const kept = await this.store.moving(), mine = this.#moving
     if (!kept || kept.key === this.#done) return this.#moving = null
     return this.#moving = { ...mine?.key === kept.key ? mine : kept, old: true }
   }
@@ -1340,7 +1329,7 @@ export class App {
     const moving = this.#moving
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
     if (!moving || !this.store.server.etag || this.#sync.partly) return
-    const { id, from, to, links, files, changed, undone, old, was } = moving
+    const { id, from, to, old } = moving
     if (old) {
       if (this.store.server.moving) return // the next list tells how it went
       this.#changed(await this.store.reload()) // another window may have that list, and what it tells arrives here in any order
@@ -1352,34 +1341,16 @@ export class App {
     this.#moving = null
     this.#done = moving.key
     moving.done = true
-    // Until the answer was missed, others went on. What came since is not what the links were about, not even at the
-    // old path. And in a note that somebody else changed since, there can be new links.
-    const known = was && old ? was : undefined
-    const at = new Map(Object.values(known ?? {}).map(one => [one.path, one]))
-    const here = this.store.all().filter(note => note.trashed === undefined)
-    const all = here.flatMap(note => {
-      const path = moved(note.path, to, from)
-      const same = known?.[note.id], then = same ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
-      return known && !then ? [] : { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
-    })
-    const relink = relinker(all, from, to, files, here)
-    for (const { note, path, before } of all) {
-      if (!links && note.id !== id) continue
-      const text = textOf(note)
-      const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
-      const after = undo ? undo.before : relink(text, path, before)
-      if (after !== text) changed.push({ id: note.id, before: text, after })
-    }
+    const changed = moving.changed = linkChanges(moving, this.store.all())
     if (!changed.length) return this.#moved()
     this.store.editAll(changed.map(one => [one.id, one.after]), true)
     this.say(updated(changed.length).trim())
     this.#sync.soon(0)
   }
 
-  /** Whether the server has the folder at its new place only. */
   #arrived(from: string, to: string) {
     const there = [...this.store.notes.values()].filter(note => note.base !== null).map(note => note.path).concat(this.store.server.empty ?? [])
-    return !there.some(path => within(path, from)) && there.some(path => within(path, to))
+    return arrived(there, from, to)
   }
 
   /** Shows a folder in the list, with what is in it. */

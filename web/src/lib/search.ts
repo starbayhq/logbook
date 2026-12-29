@@ -112,12 +112,23 @@ export function search(notes: Note[], query: string): Note[] {
 export function closest(notes: Note[], query: string): Note[] {
   const all = terms(query)
   if (all.length < 2 || all.length > 8 || all.some(one => one.tag !== undefined)) return [] // each word costs a look through all notes
-  const close = notes.map(note => {
-    const { name, text } = fold(note), count = (is: (word: string) => boolean) => all.filter(one => is(one.word)).length
-    return { note, has: count(word => name.includes(word) || text.includes(word)), named: count(word => name.includes(word)) }
-  })
-  const most = close.reduce((most, { has }) => Math.max(most, has), Math.max(Math.min(2, all.length - 1), Math.ceil(all.length / 3))) // one word of many says nothing
-  return close.filter(({ has }) => has === most).sort((a, b) => b.named - a.named).slice(0, 3).map(({ note }) => note)
+  // Group ties by how many words the name has. Only the first three in each can be shown.
+  let most = Math.max(Math.min(2, all.length - 1), Math.ceil(all.length / 3)) // one word of many says nothing
+  const close: Note[][] = []
+  for (const note of notes) {
+    const { name, text } = fold(note)
+    let has = 0, named = 0
+    for (const { word } of all) {
+      if (name.includes(word)) named++
+      else if (!text.includes(word)) continue
+      has++
+    }
+    if (has < most) continue
+    if (has > most) { most = has; close.length = 0 }
+    const group = close[named] ??= []
+    if (group.length < 3) group.push(note)
+  }
+  return close.reverse().flat().slice(0, 3)
 }
 
 export type Pattern = (text: string) => RegExp

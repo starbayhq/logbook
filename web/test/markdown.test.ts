@@ -178,6 +178,17 @@ test('adding letters ranks matches anew and keeps ties in list order', () => {
   assert.deepEqual(search([added, ...notes], 'harbor'), [added, recent, old])
 })
 
+test('close matches favor more words, then more in the name, then list order', () => {
+  const query = 'harbor light fog rain'
+  const fewer = newNote('1', 'Harbor light.md', '', 1)
+  const body = newNote('2', 'Plan.md', 'harbor light fog', 1)
+  const tied = ['3', '4', '5', '6'].map(id => newNote(id, `Harbor ${id}.md`, 'light fog', 1))
+  const notes = [fewer, body, ...tied]
+  assert.deepEqual(closest(notes, query), tied.slice(0, 3))
+  const added = newNote('7', 'Fog light.md', 'harbor', 1)
+  assert.deepEqual(closest([...notes, added], query), [added, tied[0], tied[1]])
+})
+
 test('a longer tag can switch to other matches and a new draft can join a search', () => {
   const a = newNote('1', 'A.md', 'harbor #sea', 3)
   const b = newNote('2', 'B.md', 'harbor #seaside', 2)

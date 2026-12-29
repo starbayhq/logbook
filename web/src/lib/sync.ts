@@ -361,15 +361,24 @@ export class Sync {
 
   /** Moves a folder to the trash with everything in it. Without an answer it looks
    *  whether that worked. */
-  trashFolder(path: string): Promise<TrashedFolder> {
+  async trashFolder(path: string): Promise<TrashedFolder> {
+    // A last sync can bring in a note the owner did not see. Give the server
+    // the same check, in case another one comes just after that.
+    const store = this.#store, known = new Set<string>()
+    const add = (name: string) => { if (within(name, path)) known.add(name.slice(path.length + 1)) }
+    for (const note of store.all()) if (note.trashed === undefined && !isEmpty(note)) add(note.path)
+    for (const name of store.missing.keys()) add(name)
+    for (const { path, reason } of store.server.skipped) if (reason !== 'path' && reason !== 'name' && isNote(path)) add(path)
+    const seen = await hashOf([...known].sort().join('\n'))
     return this.#alone(async vault => {
-      const store = this.#store
       const inside = () => [...store.notes.values()].filter(note => within(note.path, path))
       await this.#take()
-      const no = await this.#trashNow(inside()) ?? this.stuck().filter(note => within(note.path, path)).map(note => this.#stuck.get(note.id)!.error)[0]
+      const notes = inside()
+      if (notes.some(note => note.trashed === undefined && !isEmpty(note) && !known.has(note.path.slice(path.length + 1)))) throw new Refused(409, 'inside')
+      const no = await this.#trashNow(notes) ?? this.stuck().filter(note => within(note.path, path)).map(note => this.#stuck.get(note.id)!.error)[0]
       if (no) throw no // the trash would get an older text
       if (inside().some(note => note.conflict || note.refused)) throw new Refused(409, 'review')
-      const gone = await trashFolder(vault, path).catch(async error => {
+      const gone = await trashFolder(vault, path, seen).catch(async error => {
         if (!(error instanceof Unreachable)) throw error
         await this.#take()
         if (inside().some(note => note.base !== null) || store.server.empty?.some(one => within(one, path))) throw error

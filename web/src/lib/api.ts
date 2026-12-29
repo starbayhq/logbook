@@ -165,7 +165,8 @@ export const makeFolder = (vault: string, path: string) => change<{ path: string
 /** Only one with nothing in it. */
 export const removeFolder = (vault: string, path: string) => change<{ path: string }>(vault, '/api/folder/remove', { path })
 /** Everything in it goes along. One with nothing in it is removed, and has no path then. */
-export const trashFolder = (vault: string, path: string) => change<TrashedFolder>(vault, '/api/folder/trash', { path })
+export const trashFolder = (vault: string, path: string, seen: string) =>
+  change<TrashedFolder>(vault, '/api/folder/trash', { path, seen })
 /** The path is another one if there is a folder at to. */
 export const restoreFolder = (vault: string, from: string, to: string) => change<{ path: string }>(vault, '/api/folder/restore', { from, to })
 export const restore = (vault: string, from: string, to: string) =>

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { readdirSync, renameSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { command, expect, field, hold, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
 
@@ -779,6 +779,22 @@ test('typing in a note while its folder goes to the trash', async ({ harbor }) =
   await expect.poll(() => harbor.read('Projects/Old/Plan.md')).toBe('old plan, two, three\n')
   await expect(status(b)).toHaveText('Synced')
   expect(laptop.problems).toEqual([])
+})
+
+test('a note that arrives after pressing Remove stays in its folder', async ({ harbor }) => {
+  write(harbor, { 'Cabin/Home.md': 'home\n' })
+  mkdirSync(join(harbor.notes, 'Trips'))
+  const { page } = await harbor.signedIn('/')
+  const { asked, go } = hold(harbor, '/api/folder/trash')
+  await actions(page, 'Trips', 'Remove this folder')
+  await asked
+  harbor.write('Trips/Map.md', 'island\n')
+  go()
+  await expect(toast(page)).toContainText('This folder changed')
+  await expect(row(page, 'Trips').getByText('Empty')).toBeHidden()
+  expect(harbor.read('Trips/Map.md')).toBe('island\n')
+  await actions(page, 'Trips', 'Move to trash')
+  await expect(toast(page)).toContainText('Moved to trash with 1 note.')
 })
 
 test('a folder whose last note went to the trash a moment ago, and folders that stay', async ({ harbor }) => {

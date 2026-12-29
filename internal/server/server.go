@@ -564,8 +564,9 @@ func (s *Server) folder(change func(string) error) http.HandlerFunc {
 	})
 }
 
-func (s *Server) trashFolder(body struct{ Path string }) (vault.Folder, error) {
-	return s.bin(body.Path, func(vault.Folder) bool { return true })
+func (s *Server) trashFolder(body struct{ Path, Seen string }) (vault.Folder, error) {
+	// A note may have arrived between the last look and this request. Older apps send only the folder.
+	return s.bin(body.Path, func(all vault.Folder) bool { return body.Seen == "" || all.Names == body.Seen })
 }
 
 func (s *Server) restoreFolder(body struct{ From, To string }) (map[string]string, error) {

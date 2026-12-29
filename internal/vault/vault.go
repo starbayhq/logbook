@@ -34,6 +34,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -148,6 +149,8 @@ type Folder struct {
 	Modified int64  `json:"modified"` // when it went there, in Unix milliseconds
 	Notes    int    `json:"notes"`
 	Files    int    `json:"files"`
+	// Hash of the note paths, only while deciding whether to move the folder.
+	Names string `json:"-"`
 }
 
 // Skipped is a Markdown file Logbook leaves alone, or a folder that it may not
@@ -893,7 +896,7 @@ func (v *Vault) TrashedFolders() ([]Folder, error) {
 		if entries, err := (tree{v.root}).ReadDir(p); err != nil && !closed(err) {
 			return err
 		} else if len(entries) > 0 {
-			one, err := v.inside(p)
+			one, err := v.inside(p, false)
 			if err != nil {
 				return err
 			}
@@ -905,7 +908,8 @@ func (v *Vault) TrashedFolders() ([]Folder, error) {
 }
 
 // inside counts what is in a folder.
-func (v *Vault) inside(dir string) (Folder, error) {
+func (v *Vault) inside(dir string, moving bool) (Folder, error) {
+	var paths []string
 	all := Folder{Path: dir, From: v.Origin(dir), Modified: binnedAt(dir).UnixMilli()}
 	err := fs.WalkDir(tree{v.root}, dir, func(p string, d fs.DirEntry, err error) error {
 		if closed(err) {
@@ -916,11 +920,21 @@ func (v *Vault) inside(dir string) (Folder, error) {
 		}
 		if d.Type().IsRegular() && validNote(p) {
 			all.Notes++
+			if moving {
+				paths = append(paths, p[len(dir)+1:])
+			}
 		} else {
 			all.Files++
 		}
 		return nil
 	})
+	if moving {
+		// The app sorts the paths as UTF-16. None has a line break.
+		slices.SortFunc(paths, func(a, b string) int {
+			return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+		})
+		all.Names = hashOf([]byte(strings.Join(paths, "\n")))
+	}
 	return all, err
 }
 
@@ -1628,11 +1642,13 @@ func (v *Vault) TrashFolder(p string, sure func(Folder) bool) (Folder, error) {
 	if err != nil || strings.EqualFold(p, assetsDir) || isNote(p) {
 		return Folder{}, ErrFolder
 	}
-	gone, err := v.inside(p)
+	gone, err := v.inside(p, true)
 	if err != nil {
 		return Folder{}, err
 	}
-	if !sure(gone) {
+	ok := sure(gone)
+	gone.Names = ""
+	if !ok {
 		return gone, ErrFull
 	}
 	gone.Path, err = v.bin(p, to, info)

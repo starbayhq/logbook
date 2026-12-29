@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -366,6 +367,8 @@ func TestAFolderInTheTrash(t *testing.T) {
 	if status, _, _ := f.do("POST", "/api/folder/trash", m{"path": "P"}, "X-Logbook-Vault", "OTHER"); status != 409 {
 		t.Fatal(status)
 	}
+	// A different note, even with the same count. Older clients send no list.
+	f.checkPost("/api/folder/trash", m{"path": "P", "seen": fmt.Sprintf("%x", sha256.Sum256([]byte("B.md")))}, 409, "inside")
 	status, gone, _ := f.do("POST", "/api/folder/trash", m{"path": "P"})
 	if status != 200 || gone["from"] != "P" || gone["notes"] != 1.0 || gone["files"] != 2.0 {
 		t.Fatal(status, gone)

@@ -133,6 +133,7 @@ export class Store {
   #writing: Promise<boolean> | null = null
   #batch?: [string, Typed][]
   #left = LEFT + crypto.randomUUID()
+  #backed?: Map<string, Typed>
   /** What this window took over from others, by its place, and has not written yet. */
   #taken = new Map<string, string>()
   #heard = (_window: string, _typed: Left[]) => {}
@@ -350,7 +351,10 @@ export class Store {
   backup(): boolean {
     if (this.#erased || !this.#typed.size) return true
     try {
-      localStorage.setItem(this.#left, JSON.stringify(this.#leaves()))
+      const leaves = this.#leaves()
+      if (!leaves.length) return true
+      localStorage.setItem(this.#left, JSON.stringify(leaves))
+      this.#backed = new Map(this.#typed)
       this.#written()
       return true
     } catch { return false }
@@ -363,11 +367,25 @@ export class Store {
   }
 
   #leaves(): Left[] {
+    this.#handedOver()
     const batch = new Map(this.#batch)
     return [...this.#typed].map(([id, { text, at, from, moved, links }]) => {
       const before = batch.get(id)
       return { id, text, at, from, moved, links, before: before && { text: before.text, at: before.at } }
     })
+  }
+
+  // While we wait for a write, another window can take over our backup,
+  // remove it (see #written) and go on editing. Only later typing is still ours.
+  #handedOver() {
+    if (!this.#backed || localStorage.getItem(this.#left) !== null) return
+    for (const [id, edit] of this.#backed) {
+      const latest = this.#typed.get(id)
+      if (latest === edit) this.#typed.delete(id)
+      else if (latest?.from === edit.from) latest.from = { ...edit.from, draft: edit.text }
+    }
+    this.#receive({ ids: [...this.#backed.keys()] })
+    this.#backed = undefined
   }
 
   /** What was taken over is in the notes now, or among what this window leaves itself. A window
@@ -433,6 +451,7 @@ export class Store {
       this.#batch = undefined
       this.#wrote = performance.now()
       if (!this.#typed.size) { // or it would come back over what is newer
+        this.#backed = undefined
         localStorage.removeItem(this.#left)
         this.#written()
       }
@@ -442,6 +461,7 @@ export class Store {
   }
 
   async #writeNow(): Promise<boolean> {
+    this.#handedOver()
     const batch = this.#batch = [...this.#typed]
     if (!batch.length) return true
     let written: { id: string; typed: Typed; next: Note[] }[]
@@ -466,13 +486,21 @@ export class Store {
       return false
     }
     this.failed = false
+    this.#handedOver()
     const ids: string[] = []
     for (const { id, typed, next } of written) {
-      for (const note of next) { this.notes.set(note.id, note); ids.push(note.id) }
+      const latest = this.#typed.get(id)
+      for (const note of next) {
+        if (latest || note.id !== id) this.notes.set(note.id, note)
+        ids.push(note.id)
+      }
       const now = next[next.length - 1]
-      const latest = this.#typed.get(id)!
       this.#typed.delete(id)
-      if (latest !== typed) this.#typed.set(now.id, { text: latest.text, at: latest.at, from: after(now, typed), moved: latest.moved, links: latest.links })
+      if (latest && latest !== typed) {
+        // After a handover the next words already start from a later edit.
+        if (latest.from === typed.from) latest.from = after(now, typed)
+        this.#typed.set(now.id, latest)
+      }
       if (now.id !== id) this.onsplit(id, now.id)
     }
     this.#tell(ids)

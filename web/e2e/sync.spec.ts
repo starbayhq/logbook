@@ -1635,6 +1635,42 @@ for (const when of ['sync', 'History']) test(`another window can save when ${whe
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([])
 })
 
+for (const more of ['', '\n\nCheck map']) test(`a frozen window does not repeat an edit another window undid offline${more ? ', even if typing continues' : ''}`, async ({ harbor }) => {
+  harbor.write(ENTRY, 'Pack bags\n\nCall Jo\n')
+  const { laptop, page } = await harbor.signedIn()
+  await freezeAt(page, 'a draft')
+  await field(page).fill('Pack boots\n\nCall Jo')
+  await page.waitForFunction(() => 'committed' in window)
+  await field(page).fill('Pack\n\nCall Jo')
+  await turn(page, 'hidden')
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('Pack\n\nCall Jo')
+  await expect(status(other)).toHaveText('Synced')
+  expect(harbor.read(ENTRY)).toBe('Pack\n\nCall Jo\n')
+  await saveOffline(harbor, other, 'Pack boots\n\nCall Sam')
+  await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+  await kept(page) // the other window's edit arrives before the reply to the first write
+  if (more) await field(page).fill('Pack\n\nCall Jo' + more)
+  await page.evaluate(() => dispatchEvent(new Event('written')))
+  const next = 'Pack boots\n\nCall Sam' + more
+  for (const tab of [page, other]) {
+    await expect(status(tab)).toHaveText('Saved on device')
+    await expect(field(tab)).toHaveValue(next)
+  }
+
+  harbor.wire = 'fine'
+  await wake(other)
+  await expect.poll(() => harbor.read(ENTRY)).toBe(next + '\n')
+  for (const tab of [page, other]) {
+    await tab.reload()
+    await expect(status(tab)).toHaveText('Synced')
+    await expect(field(tab)).toHaveValue(next)
+  }
+  expect(harbor.files()).toEqual([ENTRY])
+})
+
 test('the reply to Keep both comes after another edit was saved on this device', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const { page } = await harbor.signedIn()

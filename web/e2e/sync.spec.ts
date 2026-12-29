@@ -1163,9 +1163,13 @@ test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
   }
   await page.reload()
   await expect(status(page)).toHaveText('Not up to date')
+  await other.getByRole('button', { name: 'Settings' }).first().click()
+  const skipped = other.getByText('Logbook leaves out')
+  await expect(skipped).toContainText('not in UTF-8')
   harbor.write(ENTRY, 'two\n')
   await wake(page)
   await expect(field(page)).toHaveValue('two')
+  await expect(skipped).toHaveCount(0)
   await expect(status(page)).toHaveText('Synced')
   expect(laptop.problems).toEqual([])
 })

@@ -72,12 +72,21 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
   const { page } = await harbor.signedIn('/')
   harbor.write('New.md', '[[new.png]]\n')
   harbor.write('assets/new.png', 'x')
-  harbor.write('Large.md', 'x'.repeat(3 << 20))
   await open(page)
   await expect(files(page).locator('.row .place')).toHaveText(['Used in New · assets'])
   await files(page).getByRole('radio', { name: 'Not used' }).check()
   await expect(files(page)).toContainText('Every file is used in a note.')
+  await expect(sum(page)).toHaveText('0 files that no note uses, 0 B.')
+
+  // The link moves to a note this device cannot read while Files is open.
+  harbor.write('New.md', 'No picture.\n')
+  harbor.write('Large.md', '[[new.png]]\n' + 'x'.repeat(3 << 20))
+  await wake(page)
+  await expect(rows(page)).toHaveText(['new.png'])
   await expect(sum(page)).toContainText('Logbook could not read one note or folder, which may use some of them.')
+  harbor.write('Large.md', '[[new.png]]\n')
+  await wake(page)
+  await expect(sum(page)).toHaveText('0 files that no note uses, 0 B.')
 })
 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {

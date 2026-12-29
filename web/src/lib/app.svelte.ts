@@ -219,10 +219,13 @@ export class App {
     return [...this.store.notes.values()].find(note => isPlace(note, page) && !this.fixed(note.path))
   })
 
+  /** The server can skip a file or read it again without a change to any of the notes. */
+  skipped = $derived.by(() => { void this.counts; return this.store.server.skipped })
+
   /** Why Logbook cannot read the file of the open note any more. The note still has the text from before. */
   unreadable = $derived.by((): string | undefined => {
     const { page } = this
-    return page && this.counts.all ? this.store.server.skipped.find(({ path }) => path === page.path || path.endsWith('/') && page.path.startsWith(path))?.reason : undefined
+    return page && this.skipped.find(({ path }) => path === page.path || path.endsWith('/') && page.path.startsWith(path))?.reason
   })
 
   /** The notes that the server did not take, by path. All others are synced. */

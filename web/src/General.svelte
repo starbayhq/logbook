@@ -26,7 +26,7 @@
     idle: 'Everything is synced', busy: 'Syncing', offline: 'No connection', trouble: 'The server has a problem',
     'signed-out': 'Signed out', 'other-vault': 'This address has another notebook now',
   }
-  const skipped = $derived(app.store.server.skipped)
+  const skipped = $derived(app.skipped)
   const WHY: Record<string, string> = { large: 'over 2 MB', encoding: 'not in UTF-8', path: 'a very long path', name: 'a name with strange characters', read: 'cannot be opened' }
 </script>
 

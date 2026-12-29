@@ -360,7 +360,10 @@
     apply({ from, to: e, insert: `[[${v.slice(from, e)}]]`, select: [e + 2, e + 2] })
     look(true)
   }
-  export const link = (links: string[]) => { const [v, , e] = at(); apply(insertLinks(v, e, links)) }
+  export function link(links: string[], follow: boolean) {
+    const [v, , e] = at()
+    apply(insertLinks(v, e, links), follow, false)
+  }
   /** The chosen words leave, and what this makes of them takes their place. False if there are none. */
   export function swap(make: (text: string) => string): boolean {
     const [v, s, e] = at(), text = v.slice(s, e).trim()

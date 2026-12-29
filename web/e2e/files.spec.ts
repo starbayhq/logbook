@@ -408,6 +408,23 @@ test('there is no room for a file', async ({ harbor }) => {
   expect(await kept(page)).toBe(0)
 })
 
+test('a late file leaves the next letters in the search', async ({ harbor }) => {
+  const { page, laptop } = await harbor.signedIn()
+  await page.keyboard.type('Dock')
+  const read = await holdFile(page)
+  await drop(page, { name: 'chart.zip', type: '', text: 'here' })
+  await page.keyboard.press('Control+Shift+f')
+  await page.keyboard.type('har')
+  await read()
+  await expect(field(page)).toHaveValue(/chart-/)
+  await page.keyboard.type('bor')
+  expect(await page.getByRole('searchbox').inputValue()).toBe('harbor')
+  await expect(waiting(page)).toHaveText('Synced')
+  const notes = harbor.files().filter(path => path.endsWith('.md'))
+  expect(notes.map(path => harbor.read(path))).toEqual([expect.stringMatching(/^Dock\n\[\[chart-\w{4}\.zip\]\]\n+$/)])
+  expect(laptop.problems).toEqual([])
+})
+
 for (const words of ['newer\n', '']) test('another note is opened before the file ' + (words ? 'is stored' : 'on a blank page is stored'), async ({ harbor }) => {
   const older = 'Logs/2026-12-01-080000.md'
   harbor.write(older, 'older\n')

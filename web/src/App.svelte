@@ -652,12 +652,17 @@
   async function keep(files: File[]) {
     if (files.length > 1 && files.every(file => isNote(file.name))) return bring()
     if (app.fixed()) app.create()
+    const at = document.activeElement
     const links = await app.addFiles(files)
     if (!links.length) return
     if (app.fixed()) app.create()
-    app.reading = false
-    app.focusEditor()
-    editor?.link(links)
+    // The next letters may already belong to the search or another field.
+    const follow = inFront && document.activeElement === at && at !== search
+    if (follow) {
+      app.reading = false
+      app.focusEditor()
+    }
+    editor?.link(links, follow)
   }
 
   // A picture that is dragged from this page itself is not a new one.

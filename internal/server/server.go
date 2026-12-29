@@ -527,10 +527,19 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	if used != turn.next {
 		s.saving.Unlock()
 		setSaveTurn(w, r, turn.next)
-		if turn.used != "" && used == turn.used && body.Path == turn.note.Path && body.Links == turn.links &&
-			digest(body.Base) == turn.base && digest(body.Text) == turn.note.Hash {
+		same := turn.used != "" && used == turn.used && body.Path == turn.note.Path && digest(body.Base) == turn.base
+		if same && body.Links == turn.links && digest(body.Text) == turn.note.Hash {
+			written := turn.note.Step != ""
 			turn.note.Step = "" // ask for the list again, the change may already be in it
-			send(w, r, http.StatusOK, turn.note)
+			send(w, r, http.StatusOK, struct {
+				vault.Note
+				Written bool `json:"written,omitempty"`
+			}{turn.note, written})
+			return
+		}
+		// A later draft can be an undo. Confirm only a save that changed the file.
+		if same && turn.note.Step != "" {
+			send(w, r, http.StatusPreconditionFailed, map[string]string{"error": "turn", "saved": turn.note.Hash})
 			return
 		}
 		fail(w, http.StatusPreconditionFailed, "turn")

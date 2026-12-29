@@ -183,14 +183,18 @@ func TestALateSaveCannotUndoAnUndo(t *testing.T) {
 	first := h.Get(header)
 	save := func(turn, text string, want int) string {
 		t.Helper()
-		status, _, h := f.do("POST", "/api/save", m{"path": "Log.md", "base": base, "text": text, "turn": turn})
+		status, reply, h := f.do("POST", "/api/save", m{"path": "Log.md", "base": base, "text": text, "turn": turn})
 		if status != want {
 			t.Fatalf("save got %d, want %d", status, want)
+		}
+		if reply["saved"] != nil || reply["written"] != nil {
+			t.Fatalf("unexpected receipt for %q: %v", text, reply)
 		}
 		return h.Get(header)
 	}
 	// The second window saved the original words. The base is still the same.
 	next := save(first, "original\n", 200)
+	save(first, "original\n", 200) // repeating a no-op cannot confirm a write
 	if got := save(first, "a late edit\n", 412); first == "" || next == first || got != next {
 		t.Fatal("the late save did not get the next turn")
 	}
@@ -212,13 +216,16 @@ func TestALateSaveCannotUndoAnUndo(t *testing.T) {
 	}
 	repeat := m{"path": "Log.md", "base": base, "text": "a new edit\n", "turn": next}
 	status, receipt, h := f.do("POST", "/api/save", repeat)
-	if status != 200 || h.Get(header) != last || receipt["hash"] != digest("a new edit\n") || receipt["step"] != nil {
+	if status != 200 || h.Get(header) != last || receipt["hash"] != digest("a new edit\n") || receipt["step"] != nil || receipt["written"] != true {
 		t.Fatal("a retry should confirm the save without taking another turn or repeating the step")
 	}
 	if got, _ := os.ReadFile(filepath.Join(f.dir, "Log.md")); string(got) != "another writer\n" {
 		t.Fatal("a retry overwrote a later change")
 	}
-	save(next, "a late edit\n", 412)
+	repeat["text"] = "a late edit\n"
+	if status, reply, _ := f.do("POST", "/api/save", repeat); status != 412 || reply["saved"] != digest("a new edit\n") {
+		t.Fatal("a different draft should learn which version this turn wrote")
+	}
 	base = digest("a new edit\n")
 	save(next, "a new edit\n", 412) // same text, different request
 	if save(last, "an old base\n", 409) != last {

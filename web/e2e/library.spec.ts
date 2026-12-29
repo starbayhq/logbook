@@ -1026,6 +1026,11 @@ test('folders on a phone', async ({ harbor }) => {
   await expect(last).toBeHidden()
   await page.goBack()
   await expect(last).toBeInViewport()
+  await page.goBack()
+  await expect(field(page)).toHaveValue(/^Harbor launch/)
+  await page.goForward()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+  await expect(field(page)).toHaveValue('x') // the note behind the list
   expect(device.problems).toEqual([])
 })
 

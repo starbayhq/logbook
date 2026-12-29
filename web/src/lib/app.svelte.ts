@@ -662,8 +662,9 @@ export class App {
   back(): boolean {
     const { show, id, top, at, width, reading, query, into = null } = history.state ?? {}, log = location.pathname.startsWith('/log'), own = this.#stays
     if (!own) this.show = show ?? (log ? 'page' : 'list') // the list button already chose the screen
-    // Behind the list of a narrow window too, if a jump led away from there.
-    const stays = own || narrow() && this.show === 'list' && reading === undefined, note = stays ? undefined : this.store.note(id)
+    // A phone keeps the open note behind the same list, unless a jump led away from it.
+    const stays = own || narrow() && this.show === 'list' && reading === undefined && this.scope === (log ? 'log' : 'all')
+    const note = stays ? undefined : this.store.note(id)
     this.#returning = !this.loaded && !stays && id !== undefined && !note
     if (this.#returning) return true // leave the destination in history until then
     if (!own) {

@@ -1,7 +1,7 @@
 // What a note is on this device, and every way it may change. All of it is
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
-import { merged } from './diff.ts'
+import { merged, overlap } from './diff.ts'
 import { bare, beside, fileName, folder, freePath, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
@@ -211,11 +211,12 @@ export function received(note: Note, version: Version, open = Boolean(note.sent)
   // Something else changed it after it was put in the trash here: keep it.
   if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
-  const theirs = toEditor(version.text)
-  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs)
-  // A browser retry may have followed a successful save. If somebody edited that version,
-  // the merge has to keep what the owner changed since, including an undo.
-  if (both !== null && (retry === undefined || both === note.draft || together(retry, note.draft, both) === both)) {
+  const theirs = toEditor(version.text), base = toEditor(note.raw)
+  // The first copy may have saved before an undo. A repeated line in the result
+  // cannot tell us whether it came back or moved. Keep both versions if in doubt.
+  const unsure = retry !== undefined && retry !== note.draft && overlap(retry, base, note.draft) && overlap(base, retry, theirs)
+  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open || unsure ? null : together(base, note.draft, theirs)
+  if (both !== null) {
     return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
   }
   const { trashed: _trashed, sent: _sent, ...rest } = note

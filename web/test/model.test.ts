@@ -180,6 +180,14 @@ test('someone else edited what a repeated save may have written before an undo',
   }
 })
 
+test('when a repeated task moves, one copy cannot stand for the one restored by Undo', () => {
+  const first = '- Stretch\n- Run\n- Swim\n- Stretch', sent = '- Run\n- Swim\n- Stretch'
+  const mine = synced('a.md', first + '\n', { draft: first, sent: ['#' + sent + '\n'] })
+  const other = version('- Stretch\n- Run\n- Swim\n')
+  const now = received(mine, other, false, sent)
+  assert.deepEqual([now.draft, now.conflict], [first, other])
+})
+
 test('back to the old text while there is something to choose', () => {
   for (const conflict of ['gone' as const, version('b\n')]) {
     const asked = synced('a.md', 'a\n', { draft: 'mine', conflict })

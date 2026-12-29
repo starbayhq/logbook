@@ -11,6 +11,22 @@ test('a repeated save can undo a restoration even when an adjacent task was tick
   assert.ok(!overlap(list, sent, '- Book a table\n' + list))
 })
 
+test('a repeated task is missing at opposite ends after a move', () => {
+  const stretch = '- [ ] Stretch', run = '- [ ] Run', list = [stretch, run, stretch].join('\n')
+  const sent = [run, stretch].join('\n')
+  assert.ok(overlap(list, sent, [stretch, run].join('\n')))
+  assert.ok(overlap(list, sent, [stretch, '- [x] Run'].join('\n')))
+  assert.ok(overlap(list, sent, [stretch, run, '- [ ] Swim'].join('\n')))
+  assert.ok(!overlap(list, sent, list + ' today'))
+})
+
+test('a new task can have gained words while its neighbor went away', () => {
+  const list = '- Call Ada\n- Buy milk', sent = '- Pay rent\n' + list
+  assert.ok(overlap(list, sent, '- Pay rent today\n- Buy milk'))
+  assert.ok(overlap(list, sent, list + '\n- Pay rent today'))
+  assert.ok(!overlap(list, sent, '- Call Ada today\n- Buy milk'))
+})
+
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))
 

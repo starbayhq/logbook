@@ -44,9 +44,9 @@
   // The dialog is only taken away. After its own close(), Chrome loses the
   // caret of the note behind it.
   let open = true
+  $effect(() => () => { open = false }) // Back can take it away before the server answers
   function close(path = from) {
     if (open) onclose(path)
-    open = false
   }
 
   /** Selects the name, without the folder. */

@@ -800,6 +800,31 @@ test('renaming and the trash on a phone', async ({ harbor }) => {
   expect(device.problems).toEqual([])
 })
 
+test('after Back on a phone, a slow rename leaves the next name alone', async ({ harbor }) => {
+  harbor.write('Pier.md', 'Berths\n')
+  harbor.write('Crew.md', 'Deck hands\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/')
+  await page.locator('.row', { hasText: 'Pier' }).tap()
+  await path(page).tap()
+  await name(page).fill('Wharf')
+  const move = hold(harbor, '/api/move')
+  await dialog(page).getByRole('button', { name: 'Save' }).tap()
+  await move.asked
+  await page.goBack()
+  await page.getByRole('button', { name: 'Actions for Crew' }).tap()
+  await page.getByRole('button', { name: 'Rename or move' }).tap()
+  await name(page).fill('Deck')
+  move.go()
+  await expect(page.locator('.toast')).toContainText('Renamed to Wharf.')
+  await page.keyboard.type(' hands') // at the dots, Space opens the menu and d moves Crew to the trash
+  await expect(name(page)).toHaveValue('Deck hands')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeHidden()
+  expect(harbor.files()).toEqual(['Deck hands.md', 'Wharf.md'])
+  expect(device.problems).toEqual([])
+})
+
 test('a new name is only for the name that was shown', async ({ harbor }) => {
   const laptop = await harbor.device()
   const a = await laptop.signIn()

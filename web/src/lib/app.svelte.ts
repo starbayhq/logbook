@@ -1064,7 +1064,10 @@ export class App {
       const files = this.shared?.files
       this.#share()
       if (files?.length) void this.addFiles(files, true)
-      if (isBlank(text)) return null
+      if (isBlank(text)) {
+        this.#blank = true // Even a first line break keeps a late note from taking its place.
+        return null
+      }
       const paths = this.store.paths(), article = this.scope === 'log' && !this.quick && ARTICLE.test(text)
       const path = article ? suggested(spelled('Clippings/' + entryName(new Date()), this.folders(), same), text, paths, true) + '.md' : freePath(this.#newPath(), paths)
       this.#sheet.id = this.store.create(path, text)

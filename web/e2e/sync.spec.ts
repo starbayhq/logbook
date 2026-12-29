@@ -184,6 +184,25 @@ for (const hidden of [false, true]) test(`words typed before all notes were read
   expect(laptop.problems).toEqual([])
 })
 
+test('a line break in Quick Log starts an entry even before the logs arrive', async ({ harbor }) => {
+  harbor.write(ENTRY, 'earlier\n')
+  harbor.write('Pier.md', 'a note\n')
+  const { laptop, page } = await harbor.signedIn('/note/Pier.md') // the last page was not a log
+  await laptop.smallWindows()
+  await holdNotes(page)
+  await page.goto('/log?small')
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await readAll(page)
+  await expect(page.locator('.row')).toContainText('earlier')
+  await page.keyboard.type('a thought')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.read(ENTRY)).toBe('earlier\n')
+  const added = harbor.files().filter(path => path !== ENTRY && path !== 'Pier.md')
+  expect(added.map(path => harbor.read(path))).toEqual(['\na thought\n'])
+  expect(laptop.problems).toEqual([])
+})
+
 test('what a window left does not come back over what was written later', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   await page.keyboard.type('One')

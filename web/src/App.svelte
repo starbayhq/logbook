@@ -250,16 +250,22 @@
     if (!app.reading) editor?.focus(place, y)
   }
 
-  /** A link that was pressed while writing leads where it leads in the preview. */
-  async function follow(text: string, after: string) {
-    const from = app.page?.path ?? '', stop = new AbortController()
-    // Back, another click or more typing can come before the preview has loaded.
-    let moved = false
-    const cancel = () => { moved = true; stop.abort() }
+  /** Back, another tap or more typing can come before part of the app has loaded. */
+  function untilNext(leave: (event: Event) => void) {
+    const stop = new AbortController()
+    const cancel = (event: Event) => { stop.abort(); leave(event) }
     for (const event of ['pointerdown', 'click', 'keydown', 'compositionstart', 'input', 'popstate']) {
       window.addEventListener(event, cancel, { capture: true, signal: stop.signal })
     }
-    const lib = await import('./lib/preview.ts').finally(() => stop.abort()).catch(() => { if (!moved) app.missingPart('Preview') })
+    return () => stop.abort()
+  }
+
+  /** A link that was pressed while writing leads where it leads in the preview. */
+  async function follow(text: string, after: string) {
+    const from = app.page?.path ?? ''
+    let moved = false
+    const stop = untilNext(() => { moved = true })
+    const lib = await import('./lib/preview.ts').finally(stop).catch(() => { if (!moved) app.missingPart('Preview') })
     if (!lib) return
     const { address, forget } = addresses(app.store)
     const links = (text: string) => Object.assign(document.createElement('template'), { innerHTML: lib.render(text, from, {
@@ -587,12 +593,23 @@
   const order = () => { app.toggleTree(); app.showList(); keepKeys() }
 
   /** A dialog that never opened must not keep the keys. */
-  function missingPanel(what: 'tasks' | 'history') {
-    if (panel === what || what === 'history' && change) {
-      app.missingPart(what === 'tasks' ? 'Open tasks' : 'History')
-      closed()
-    }
-    return { default: null }
+  function loadPanel<T>(what: 'tasks' | 'history', part: Promise<T>) {
+    const stop = untilNext(event => {
+      if (panel === what) panel = null
+      else if (what === 'history' && change) change = undefined
+      else return
+      if (event instanceof KeyboardEvent && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    })
+    return part.finally(stop).catch(() => {
+      if (panel === what || what === 'history' && change) {
+        app.missingPart(what === 'tasks' ? 'Open tasks' : 'History')
+        closed()
+      }
+      return { default: null }
+    })
   }
 
   /** The keys go on in the note, or at a row in the list. */
@@ -879,11 +896,11 @@
       if (to) how === 'copy' ? copyLink(about, sectionLink(all, to)) : goTo(to, how === 'select')
     }} />
   {:else if panel === 'tasks'}
-    {#await import('./Tasks.svelte').catch(() => missingPanel('tasks')) then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
+    {#await loadPanel('tasks', import('./Tasks.svelte')) then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={rowCommands} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bi`a'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
-    {#await import('./History.svelte').catch(() => missingPanel('history')) then { default: History }}
+    {#await loadPanel('history', import('./History.svelte')) then { default: History }}
       <History {app} at={change?.at ?? since} onclose={() => closed()} onrestore={change && (() => { change = undefined; closed() })} />
     {/await}
   {/if}

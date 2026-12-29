@@ -732,12 +732,20 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   const laptop = await harbor.device('laptop', { serviceWorkers: 'block' })
   const page = await laptop.signIn()
   const { promise: held, resolve: go } = Promise.withResolvers<void>()
-  await page.route(/assets\/preview-.*\.js/, async route => { await held; await route.continue() })
+  await page.route(/assets\/(preview|Tasks)-.*\.js/, async route => { await held; await route.continue() })
   const asked = page.waitForRequest(/assets\/preview-.*\.js/)
   await page.goto('/note/Projects/Crew.md')
   await asked
   await page.keyboard.press('Control+Shift+o')
   await expect(field(page)).toBeFocused()
+  // Escape also leaves a dialog that is still on its way. The next command belongs to Search.
+  const tasks = page.waitForRequest(/assets\/Tasks-.*\.js/)
+  await command(page, 'x')
+  await tasks
+  await page.keyboard.press('Escape')
+  await command(page, 'f')
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
+  await page.keyboard.press('Escape')
   const came = page.waitForResponse(/assets\/preview-.*\.js/)
   go()
   await (await came).finished()

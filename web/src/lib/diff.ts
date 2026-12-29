@@ -296,17 +296,26 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
   }
 }
 
-/** Do the changes touch any of the same lines, or insert at the same place? */
+/** Only skip checking a retry if the two edits are on separate lines.
+ *  A repeated line might have changed at either end of the run. */
 export function overlap(old: string, one: string, two: string): boolean {
+  if (one === old || two === old) return false
+  if (one === two) return true
   const lines = old.split('\n')
-  const edits = (text: string) => changes(lines, text.split('\n'))
-    .flatMap(({ from, to, said }) => from === to ? [from, ...said] : [...said])
-  const first = new Set(edits(one))
-  return edits(two).some(edit => first.has(edit))
+  function range(text: string) {
+    const next = text.split('\n'), [head, tail] = ends(lines, next)
+    const [, back] = ends(lines, next, 0) // allow the matching ends to overlap
+    const from = Math.min(head, lines.length - back, next.length - back)
+    return { from, to: lines.length - tail, longer: next.length > lines.length, added: next.slice(head, next.length - tail) }
+  }
+  const a = range(one), b = range(two)
+  const gap = Math.max(a.from, b.from) - Math.min(a.to, b.to)
+  return gap < 0 || gap === 0 && a.longer && b.longer || share(a.added, b.added)
 }
 
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
+  if (mine === old) return theirs
   const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n'))
   // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const known = places(lines), [here, there] = [one, two].map(side => {

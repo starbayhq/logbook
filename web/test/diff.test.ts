@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { caretIn, chosenIn, compare, merged, placeIn } from '../src/lib/diff.ts'
+import { caretIn, chosenIn, compare, merged, overlap, placeIn } from '../src/lib/diff.ts'
+
+test('a repeated save can undo a restoration even when an adjacent task was ticked', () => {
+  const list = '- Pay rent\n- [ ] Call Ada\n- Book hotel', sent = '- [ ] Call Ada\n- Book hotel'
+  assert.ok(overlap(list, sent, sent.replace('[ ]', '[x]')))
+  assert.ok(overlap(sent, list, list.replace('[ ]', '[x]')))
+  assert.ok(overlap(sent, list, '- Pay rent\n- Book hotel')) // the next line went too
+  assert.ok(!overlap(list, sent, list.replace('Ada', 'Ada today'))) // two independent changes
+  assert.ok(!overlap(list, sent, '- Book a table\n' + list))
+})
 
 /** Each line with its sign, and *stars* around the words that differ. */
 const said = (mine: string, other: string) => compare(mine, other).map(({ kind, parts }) => kind + parts.map(([text, differs]) => differs ? `*${text}*` : text).join(''))

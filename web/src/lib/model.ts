@@ -29,7 +29,8 @@ export interface Note {
   /** The last edit that is in it, see Edit. */
   typed?: number
   /** Hashes that went to the server without an answer. If the server turns out
-   *  to have one of them, that is this device's own work and not a conflict. */
+   *  to have one of them, that is this device's own work and not a conflict.
+   *  An empty list means a retry left the outcome uncertain across a reload. */
   sent?: string[]
   /** Another version that came up while this one has a draft, or 'gone' if the
    *  note was removed. Nothing is sent until the owner has chosen. */
@@ -204,7 +205,7 @@ function fromServer(note: Note, version: Version, modified = version.modified): 
 
 /** The server has this version now, whoever wrote it. Open: a save got no answer, so nobody knows whether
  *  those words are in it. */
-export function received(note: Note, version: Version, open = Boolean(note.sent)): Note {
+export function received(note: Note, version: Version, open = Boolean(note.sent), retry?: string): Note {
   if (note.base === version.hash) return note.conflict ? settled(note) : note
   if (note.sent?.includes(version.hash)) return accepted(note, version.hash, version.text, version.modified)
   // Something else changed it after it was put in the trash here: keep it.
@@ -212,7 +213,11 @@ export function received(note: Note, version: Version, open = Boolean(note.sent)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
   const theirs = toEditor(version.text)
   const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs)
-  if (both !== null) return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
+  // A browser retry may have followed a successful save. If somebody edited that version,
+  // the merge has to keep what the owner changed since, including an undo.
+  if (both !== null && (retry === undefined || both === note.draft || together(retry, note.draft, both) === both)) {
+    return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
+  }
   const { trashed: _trashed, sent: _sent, ...rest } = note
   return { ...rest, conflict: version }
 }

@@ -545,7 +545,7 @@ export class Sync {
 
   async #tryOne(id: string, stop?: AbortSignal) {
     const vault = this.#store.server.vault!
-    let refreshed = false
+    let retry: Note | undefined
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#store.stored(id, stop)
       if (!note || !isDue(note, Date.now())) return
@@ -574,20 +574,21 @@ export class Sync {
         return
       } catch (error) {
         if (error instanceof Refused && error.status === 412 && error.reason === 'turn') {
-          // Only this save did not happen. Undo of the trash may have added
-          // another hash since. Keep that one and the earlier unanswered saves.
+          // The browser may have repeated a successful save, or the first one
+          // never got through. Its text alone cannot tell us who wrote it.
+          // Keep earlier unanswered saves and any hash added by Undo meanwhile.
           await this.#one(id, now => {
             if (!now.sent?.includes(hash)) return now
             const sent = [...before ?? [], ...now.sent.slice(now.sent.indexOf(hash) + 1)]
-            return { ...now, sent: sent.length ? sent : undefined }
+            return { ...now, sent }
           })
-          if (refreshed || !nextSave) throw error
+          if (retry || !nextSave) throw error
+          retry = note
           await this.#store.setServer({ ...this.#store.server, turn: nextSave })
-          refreshed = true
           tries--
           continue
         }
-        if (!(error instanceof Refused) || !await this.#answer(id, note!, error, stop)) throw error
+        if (!(error instanceof Refused) || !await this.#answer(id, note!, error, retry, stop)) throw error
       }
     }
     // No name was free, so it is a folder that only the server knows. The owner has to choose another.
@@ -595,13 +596,16 @@ export class Sync {
   }
 
   /** Deals with a no that is about this one note. False: it is about more. */
-  async #answer(id: string, asked: Note, error: Refused, stop?: AbortSignal): Promise<boolean> {
+  async #answer(id: string, asked: Note, error: Refused, retry?: Note, stop?: AbortSignal): Promise<boolean> {
     if (error.reason === 'conflict') {
       const current = error.current
       const now = await this.#store.stored(id, stop)
       if (!current) await this.#take(true, stop) // it is gone, or it only moved
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop)
-      else await this.#one(id, now => received(now, current, Boolean(asked.sent))) // this save has its answer
+      else {
+        const again = retry && !retry.sent && retry.path === asked.path && asked.sent?.length === 0
+        await this.#one(id, now => received(now, current, !!asked.sent && !again, again ? textOf(retry) : undefined))
+      }
       return true
     }
     if (error.reason === 'name' && asked.base === null) {

@@ -171,6 +171,15 @@ test('back to the old text while a save is under way', () => {
   assert.equal(accepted(back, '#a\n', 'a\n').draft, null)
 })
 
+test('someone else edited what a repeated save may have written before an undo', () => {
+  const sent = 'intermediate\ntide', other = version('intermediate\nnew tide\n')
+  for (const draft of ['original\ntide', 'original\ntide\nlast']) {
+    const mine = synced('a.md', 'original\ntide\n', { draft, sent: ['#' + sent + '\n'] })
+    const now = received(mine, other, false, sent)
+    assert.deepEqual([now.draft, now.conflict], [draft, other])
+  }
+})
+
 test('back to the old text while there is something to choose', () => {
   for (const conflict of ['gone' as const, version('b\n')]) {
     const asked = synced('a.md', 'a\n', { draft: 'mine', conflict })

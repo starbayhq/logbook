@@ -918,13 +918,25 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const how of ['the answer arrives late', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
+for (const how of ['the answer arrives late', 'the browser sends it twice', 'the browser sends it twice across a restart', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
+  if (how.includes('twice')) await page.evaluate(() => {
+    const send = window.fetch
+    window.fetch = async (url, init) => {
+      if (url === '/api/save') { window.fetch = send; await send(url, init) } // only the retry gets an answer
+      return send(url, init)
+    }
+  })
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('intermediate')
   await page.keyboard.press('Control+s')
   await asked
+  if (how.includes('restart')) harbor.before = url => {
+    if (url !== '/api/save') return
+    harbor.before = () => {}
+    return harbor.restart()
+  }
   await field(page).fill(how.includes('Undo') ? '' : 'original')
   if (how.includes('Undo')) {
     await page.keyboard.press('Control+Shift+o')
@@ -938,10 +950,18 @@ for (const how of ['the answer arrives late', 'the answer gets lost', 'the answe
   if (how.includes('again')) await page.reload()
   harbor.wire = 'fine'
   await wake(page)
-  await expect.poll(() => harbor.read(ENTRY)).toBe('original\n')
-  await expect(field(page)).toHaveValue('original')
+  if (how.includes('restart')) {
+    // The server forgot the receipt. Someone else could have written the same words.
+    await expect(status(page)).toHaveText('Needs review')
+    await expect(field(page)).toHaveValue('original')
+    expect(harbor.read(ENTRY)).toBe('intermediate\n')
+    await review(page).getByRole('button', { name: 'Keep only mine' }).click()
+  }
   await expect(status(page)).toHaveText('Synced')
+  await expect(field(page)).toHaveValue('original')
+  expect(harbor.read(ENTRY)).toBe('original\n')
   expect(harbor.saves[0].text).toBe('intermediate\n')
+  if (how.includes('twice')) expect(harbor.saves[1].text).toBe('intermediate\n')
   expect(harbor.files()).toEqual([ENTRY])
 })
 

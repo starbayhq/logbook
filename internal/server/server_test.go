@@ -207,6 +207,20 @@ func TestALateSaveCannotUndoAnUndo(t *testing.T) {
 	save(other, "original\n", 200)
 	f.secret = device
 	last := save(next, "a new edit\n", 200)
+	if _, err := f.notes.Save("Log.md", digest("a new edit\n"), "another writer\n"); err != nil {
+		t.Fatal(err)
+	}
+	repeat := m{"path": "Log.md", "base": base, "text": "a new edit\n", "turn": next}
+	status, receipt, h := f.do("POST", "/api/save", repeat)
+	if status != 200 || h.Get(header) != last || receipt["hash"] != digest("a new edit\n") || receipt["step"] != nil {
+		t.Fatal("a retry should confirm the save without taking another turn or repeating the step")
+	}
+	if got, _ := os.ReadFile(filepath.Join(f.dir, "Log.md")); string(got) != "another writer\n" {
+		t.Fatal("a retry overwrote a later change")
+	}
+	save(next, "a late edit\n", 412)
+	base = digest("a new edit\n")
+	save(next, "a new edit\n", 412)  // same text, different request
 	save(last, "an old base\n", 409) // the note still has to match, too
 }
 

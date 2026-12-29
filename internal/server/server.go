@@ -71,9 +71,9 @@ type Server struct {
 	turns     map[string]chan bool // by the hash of the agent's key, one for each call at work
 
 	saving   sync.Mutex
-	nextSave map[string]string // one turn per signed-in device
-	moves    sync.Mutex        // held while a folder moves, until the limits of agents have followed
-	links    sync.Mutex        // held while an agent moves something, until the links have followed
+	nextSave map[string]saveTurn // one turn per signed-in device
+	moves    sync.Mutex          // held while a folder moves, until the limits of agents have followed
+	links    sync.Mutex          // held while an agent moves something, until the links have followed
 	waiting  waiting
 	imports  imports
 	zone     atomic.Pointer[time.Location] // where the owner is, as their device last said
@@ -99,7 +99,7 @@ func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
 		log.Error("the state folder could not be read or written")
 	}
 	return &Server{vault: v, state: state, log: log, now: time.Now, tickets: map[string]ticket{}, used: map[string]int64{}, seal: rand.Text(), handovers: map[string]handover{},
-		spent: map[string]spent{}, free: v.Free, turns: map[string]chan bool{}, nextSave: map[string]string{}}
+		spent: map[string]spent{}, free: v.Free, turns: map[string]chan bool{}, nextSave: map[string]saveTurn{}}
 }
 
 func (s *Server) handler(web fs.FS) (http.Handler, error) {
@@ -411,7 +411,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	setCookie(w, r, secret(r), sessionLife) // so that it never gets too old, and comes back if it was lost
 	s.saving.Lock()
-	w.Header().Set("X-Logbook-Save", s.saveTurn(pass(secret(r))))
+	w.Header().Set("X-Logbook-Save", s.saveTurn(pass(secret(r))).next)
 	s.saving.Unlock()
 	tag := now.tag(id)
 	w.Header().Set("ETag", tag)
@@ -458,16 +458,25 @@ func (s *Server) sign(note *vault.Content) {
 	note.Agent = s.vault.WrittenBy(note.Path, note.Hash).Agent
 }
 
+// The browser can repeat a POST after losing the reply. Remember one receipt per
+// device so it can recover the answer, even after somebody else edited the note.
+type saveTurn struct {
+	next, used, base string
+	links            bool
+	note             vault.Note
+}
+
 // With saving held. A restart or a forgotten turn makes the device ask again.
-func (s *Server) saveTurn(device string) string {
-	if turn := s.nextSave[device]; turn != "" {
+func (s *Server) saveTurn(device string) saveTurn {
+	if turn, ok := s.nextSave[device]; ok {
 		return turn
 	}
 	if len(s.nextSave) >= 1024 {
 		clear(s.nextSave)
 	}
-	s.nextSave[device] = rand.Text()
-	return s.nextSave[device]
+	turn := saveTurn{next: rand.Text()}
+	s.nextSave[device] = turn
+	return turn
 }
 
 // A small save can arrive after its window closes. Another window may have
@@ -484,16 +493,27 @@ func (s *Server) save(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	device := pass(secret(r))
 	s.saving.Lock()
-	if turn := s.saveTurn(device); body.Turn != nil && *body.Turn != turn {
+	turn := s.saveTurn(device)
+	if body.Turn != nil && *body.Turn != turn.next {
 		s.saving.Unlock()
-		w.Header().Set("X-Logbook-Save", turn)
+		w.Header().Set("X-Logbook-Save", turn.next)
+		if turn.used != "" && *body.Turn == turn.used && body.Path == turn.note.Path && body.Links == turn.links &&
+			digest(body.Base) == turn.base && digest(body.Text) == turn.note.Hash {
+			turn.note.Step = "" // ask for the list again, the change may already be in it
+			send(w, r, http.StatusOK, turn.note)
+			return
+		}
 		fail(w, http.StatusPreconditionFailed, "turn")
 		return
 	}
 	note, err := s.vault.SaveBy(vault.Writer{Owner: true, Links: body.Links}, body.Path, body.Base, body.Text)
 	if err == nil {
-		s.nextSave[device] = rand.Text()
-		w.Header().Set("X-Logbook-Save", s.nextSave[device])
+		receipt := saveTurn{next: rand.Text()}
+		if body.Turn != nil {
+			receipt.used, receipt.base, receipt.links, receipt.note = turn.next, digest(body.Base), body.Links, note
+		}
+		s.nextSave[device] = receipt
+		w.Header().Set("X-Logbook-Save", receipt.next)
 	}
 	s.saving.Unlock()
 	if err != nil {

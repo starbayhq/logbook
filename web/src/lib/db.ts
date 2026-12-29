@@ -51,8 +51,8 @@ export class Db {
     return this.#open
   }
 
-  run<T>(mode: IDBTransactionMode, work: (notes: IDBObjectStore, device: IDBObjectStore) => Promise<T>): Promise<T> {
-    return this.#run(['notes', 'device'], mode, tx => work(tx.objectStore('notes'), tx.objectStore('device')))
+  run<T>(mode: IDBTransactionMode, work: (notes: IDBObjectStore, device: IDBObjectStore) => Promise<T>, stop?: AbortSignal): Promise<T> {
+    return this.#run(['notes', 'device'], mode, tx => work(tx.objectStore('notes'), tx.objectStore('device')), stop)
   }
 
   /** Apart from the notes, which do not wait until a large file is written. */
@@ -60,7 +60,7 @@ export class Db {
     return this.#run(['files'], mode, tx => work(tx.objectStore('files')))
   }
 
-  async #run<T>(...all: [tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>]): Promise<T> {
+  async #run<T>(...all: [tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>, stop?: AbortSignal]): Promise<T> {
     try {
       return await this.#once(...all)
     } catch (error) {
@@ -71,7 +71,8 @@ export class Db {
 
   /** Runs work in one transaction. Once this returns, a change is on the disk
    *  and not only on its way there. */
-  async #once<T>(tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  async #once<T>(tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>, stop?: AbortSignal): Promise<T> {
+    stop?.throwIfAborted()
     let tx: IDBTransaction
     const begin = async () => (await this.#connect()).transaction(tables, mode, { durability: mode === 'readwrite' ? 'strict' : 'default' })
     try {
@@ -81,9 +82,16 @@ export class Db {
       this.#open = null // the browser had closed the connection
       tx = await begin()
     }
+    let cancel: (() => void) | undefined
     const done = new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error ?? new DOMException('Aborted', 'AbortError'))
+      // A background sync must give up its turn before Chrome stops delivering
+      // database events. It starts over on resume, including this read.
+      if (stop) {
+        cancel = () => reject(stop.reason)
+        stop.addEventListener('abort', cancel)
+      }
     })
     done.catch(() => {})
     // A frozen window cannot finish a read, so a writer in another window would
@@ -93,10 +101,10 @@ export class Db {
       try { tx.abort() } catch { return } // already done
       resumed = new Promise(resolve => document.addEventListener('resume', () => resolve(), { once: true }))
     }
-    if (mode === 'readonly') document.addEventListener('freeze', pause, { once: true })
+    if (mode === 'readonly' && !stop) document.addEventListener('freeze', pause, { once: true })
     try {
-      const result = await work(tx)
-      await done
+      stop?.throwIfAborted()
+      const [result] = await Promise.all([work(tx), done])
       return result
     } catch (error) {
       if (resumed) {
@@ -106,6 +114,7 @@ export class Db {
       try { tx.abort() } catch { /* it has already ended */ }
       throw tx.error ?? error
     } finally {
+      if (cancel) stop?.removeEventListener('abort', cancel)
       document.removeEventListener('freeze', pause)
     }
   }

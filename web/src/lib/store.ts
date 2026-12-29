@@ -191,9 +191,9 @@ export class Store {
   }
 
   /** Reads everything that is on this device, and tells what is new in this window. */
-  async reload(): Promise<string[]> {
+  async reload(stop?: AbortSignal): Promise<string[]> {
     const { server, all } = await this.#db.run('readonly', async (notes, device) =>
-      ({ server: await ask<Server | undefined>(device.get('server')), all: await readNotes(notes) }))
+      ({ server: await ask<Server | undefined>(device.get('server')), all: await readNotes(notes) }), stop)
     if (server) this.#know(server)
     const had = new Map(this.notes), added: string[] = []
     this.notes.clear()
@@ -208,13 +208,13 @@ export class Store {
   }
 
   /** Another window may have taken over a list, and this one did not hear of it yet. */
-  async catchUp(): Promise<void> {
-    const server = await this.#db.run('readonly', async (_, device) => ask<Server | undefined>(device.get('server')))
+  async catchUp(stop?: AbortSignal): Promise<void> {
+    const server = await this.#db.run('readonly', async (_, device) => ask<Server | undefined>(device.get('server')), stop)
     if (server?.etag && server.etag !== PAST && server.etag === this.server.etag && !server.moving && !this.server.moving) {
       this.server.turn = server.turn
       return
     }
-    this.onchange(await this.reload())
+    this.onchange(await this.reload(stop))
   }
 
   async load(): Promise<void> {
@@ -461,7 +461,8 @@ export class Store {
 
   /** A list that the server sent, so that the next one can build on it. It is not always the latest. If the device
    *  cannot read or write it, the server sends everything. */
-  last = (): Promise<Last | undefined> => this.#db.run('readonly', async (_, device) => ask<Last | undefined>(device.get('list'))).catch(() => undefined)
+  last = (stop?: AbortSignal): Promise<Last | undefined> =>
+    this.#db.run('readonly', async (_, device) => ask<Last | undefined>(device.get('list')), stop).catch(() => { stop?.throwIfAborted(); return undefined })
   async setLast(name: string, notes: Listed[]): Promise<void> {
     const last: Last = { name, notes: JSON.stringify(notes) }
     await this.#db.run('readwrite', async (_, device) => { device.put(last, 'list') }).catch(() => {})

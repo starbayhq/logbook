@@ -1360,22 +1360,38 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await expect.poll(() => harbor.waits).toBe(1)
 })
 
-test('a window frozen while reading the notes on this device lets another window save', async ({ harbor }) => {
+for (const when of ['opening', 'syncing']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('start')
-  await holdNotes(page)
-  await page.reload()
-  await expect(field(page)).toHaveValue('start')
-  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  if (when === 'opening') {
+    await holdNotes(page)
+    await page.reload()
+    await expect(field(page)).toHaveValue('start')
+    await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  } else {
+    // Once this window has the turn to sync, freeze it before the first read finishes.
+    await page.evaluate(() => new Promise<void>(resolve => {
+      const { get } = IDBObjectStore.prototype
+      IDBObjectStore.prototype.get = function (key) {
+        const result = get.call(this, key)
+        if (this.name === 'device' && key === 'server' && this.transaction.mode === 'readonly') {
+          IDBObjectStore.prototype.get = get
+          queueMicrotask(() => { document.dispatchEvent(new Event('freeze')); resolve() })
+        }
+        return result
+      }
+      dispatchEvent(new Event('online'))
+    }))
+  }
   try {
     await field(other).fill('next')
     await other.keyboard.press('Control+s')
     await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
     await expect(field(page)).toHaveValue('start')
   } finally {
-    await readAll(page)
+    if (when === 'opening') await readAll(page)
     await page.evaluate(() => document.dispatchEvent(new Event('resume')))
   }
   await expect(field(page)).toHaveValue('next')

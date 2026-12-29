@@ -168,7 +168,7 @@ export class Sync {
         await this.#store.flush()
         // A new note that is sent into nowhere cannot get another path here, as the server may know it.
         if (this.state === 'offline' || !navigator.onLine) await knock(signal)
-        await this.#store.catchUp()
+        await this.#store.catchUp(signal)
         // The first list says which vault this is, and nothing is sent before that. After a move
         // without an answer, it says where the notes are, and which of them somebody else has changed.
         const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
@@ -576,7 +576,7 @@ export class Sync {
 
   /** Asks for the server's list. If it still knows the last one, it sends only what is different since. */
   async #list(etag?: string, stop?: AbortSignal): Promise<List | null> {
-    const last = this.#last ??= await this.#store.last() ?? { name: '', notes: [] }
+    const last = this.#last ??= await this.#store.last(stop) ?? { name: '', notes: [] }
     const now = await list(etag, last.name, stop)
     const { vault } = this.#store.server
     if (now && vault && vault !== now.vault) throw new Refused(409, 'vault')
@@ -638,7 +638,7 @@ export class Sync {
         return move ? followed(note, move) : settled(note)
       }))
       if (late) { // another window changed one, and this one did not hear of it yet, so the plan was wrong
-        await store.reload()
+        await store.reload(stop)
         return this.#take(everything, stop)
       }
     }

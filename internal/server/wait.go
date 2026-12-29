@@ -46,6 +46,7 @@ type look struct {
 	notes   []vault.Note
 	skipped []vault.Skipped
 	empty   []string
+	files   bool
 	mark    string
 	number  int
 	name    string // of the list, for a device that wants to know what is different later, see since
@@ -69,12 +70,18 @@ func (s *Server) look(now bool) (look, error) {
 		return s.waiting.last, nil
 	}
 	begun := time.Now()
-	notes, skipped, empty, err := s.vault.List()
+	notes, skipped, empty, hasFiles, err := s.vault.List()
 	if err != nil {
 		return look{}, err
 	}
 	next := look{at: time.Now(), took: time.Since(begun), changed: changed, notes: notes, skipped: skipped, empty: empty,
 		mark: vault.Fingerprint(s.vault.Logs(), notes, skipped, empty)}
+	// The first and last file change the hint on an empty note list.
+	// Keep it separate from the last 32 digits, which a note save updates.
+	if hasFiles {
+		next.files = true
+		next.mark = "f" + next.mark
+	}
 	s.waiting.add(&next)
 	return next, nil
 }

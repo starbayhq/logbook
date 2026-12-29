@@ -232,7 +232,7 @@ func TestADeviceGetsOnlyWhatChanged(t *testing.T) {
 
 // A save says what it does to the tag, so that a device knows its own.
 func TestStepOfASave(t *testing.T) {
-	f := start(t, map[string]string{"A.md": "one"})
+	f := start(t, map[string]string{"Map.pdf": "one"}) // also the first note in a folder of files
 	f.signIn()
 	id := len(f.tag()) - 33 // the part before the step, which stays
 	stepped := func(tag, step string) string {

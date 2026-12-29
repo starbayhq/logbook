@@ -67,7 +67,7 @@ func files(t *testing.T, dir string) []string {
 
 func paths(t *testing.T, v *Vault) []string {
 	t.Helper()
-	notes, _, _, err := v.List()
+	notes, _, _, _, err := v.List()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestListShowsNotesAndChangesNothing(t *testing.T) {
 	if got := paths(t, v); !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
 	}
-	_, skipped, _, _ := v.List()
+	_, skipped, _, _, _ := v.List()
 	if len(skipped) != 2 || skipped[0] != (Skipped{"Big.md", "large"}) || skipped[1] != (Skipped{"Latin.md", "encoding"}) {
 		t.Fatalf("skipped %v", skipped)
 	}
@@ -136,7 +136,7 @@ func TestSaveRefusesAStaleBase(t *testing.T) {
 	v, dir := open(t, map[string]string{"A.md": "one"})
 	base := hashOf([]byte("one"))
 	// Same size, and well inside the clock's resolution, so only the bytes tell.
-	if _, _, _, err := v.List(); err != nil {
+	if _, _, _, _, err := v.List(); err != nil {
 		t.Fatal(err)
 	}
 	put(t, dir, "A.md", "two")
@@ -149,7 +149,7 @@ func TestSaveRefusesAStaleBase(t *testing.T) {
 			t.Fatalf("the other edit was lost: %q", got)
 		}
 	}
-	notes, _, _, _ := v.List()
+	notes, _, _, _, _ := v.List()
 	if notes[0].Hash != hashOf([]byte("two")) {
 		t.Fatal("the list has an old hash")
 	}
@@ -496,13 +496,13 @@ func TestListSeesNotesThatChangePlaces(t *testing.T) {
 	for _, p := range []string{"Mon.md", "Fri.md"} {
 		os.Chtimes(filepath.Join(dir, p), time.Unix(1e9, 0), time.Unix(1e9, 0))
 	}
-	before, _, _, _ := v.List()
+	before, _, _, _, _ := v.List()
 	for _, move := range [][2]string{{"Fri.md", "x.md"}, {"Mon.md", "Fri.md"}, {"x.md", "Mon.md"}} {
 		if err := v.Move(move[0], move[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
-	after, _, _, _ := v.List()
+	after, _, _, _, _ := v.List()
 	if after[0].Hash != hashOf([]byte("mon")) || after[1].Hash != hashOf([]byte("fri")) || Fingerprint("", before, nil, nil) == Fingerprint("", after, nil, nil) {
 		t.Fatal(after)
 	}
@@ -727,14 +727,14 @@ func TestEmptyFolders(t *testing.T) {
 	os.MkdirAll(filepath.Join(dir, "trash/empty"), 0o755)
 	empty := func() []string {
 		t.Helper()
-		_, _, empty, err := v.List()
+		_, _, empty, _, err := v.List()
 		if err != nil {
 			t.Fatal(err)
 		}
 		return empty
 	}
 	mark := func() string {
-		notes, skipped, empty, _ := v.List()
+		notes, skipped, empty, _, _ := v.List()
 		return Fingerprint("Logs", notes, skipped, empty)
 	}
 	first := mark()
@@ -950,7 +950,7 @@ func TestALongPathIsNotLeftOutInSilence(t *testing.T) {
 	if len(fits) != maxPath || len(long) <= maxPath {
 		t.Fatal(len(fits), len(long))
 	}
-	notes, skipped, _, err := v.List()
+	notes, skipped, _, _, err := v.List()
 	if err != nil || len(notes) != 1 || notes[0].Path != fits || !slices.Equal(skipped, []Skipped{{long, "path"}}) {
 		t.Fatal(notes, skipped, err)
 	}
@@ -1004,7 +1004,7 @@ func TestAStrangeNameIsNotLeftOutInSilence(t *testing.T) {
 			t.Skip("this disk takes no such name: ", err)
 		}
 	}
-	notes, skipped, empty, err := v.List()
+	notes, skipped, empty, _, err := v.List()
 	want := []Skipped{{"Caf\xe9.md", "name"}, {"R/line\nb.md", "name"}, {"R/tab\tb.md", "name"}, {"R\xe9sum\xe9s/b.md", "name"}}
 	if err != nil || len(notes) != 2 || !slices.Equal(skipped, want) || len(empty) > 0 {
 		t.Fatalf("%v %q %q %v", notes, skipped, empty, err)
@@ -1051,7 +1051,7 @@ func TestWhatNobodyCanReadHoldsUpNothing(t *testing.T) {
 			os.Chmod(filepath.Join(dir, p), 0o700)
 		}
 	})
-	notes, skipped, empty, err := v.List()
+	notes, skipped, empty, _, err := v.List()
 	want := []Skipped{{"Dark/", "read"}, {"Names/", "read"}, {"Shut.md", "read"}}
 	if err != nil || len(notes) != 1 || !slices.Equal(skipped, want) || len(empty) > 0 {
 		t.Fatal(notes, skipped, empty, err)

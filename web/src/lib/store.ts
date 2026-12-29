@@ -44,6 +44,7 @@ export interface Server {
   skipped: Skipped[]
   /** Folders with nothing in them. */
   empty?: string[]
+  hasFiles?: boolean
   /** Set once a whole list has been taken over. */
   etag?: string
   /** Keep the turn with the list so reopening offline need not send a draft twice. */
@@ -231,7 +232,7 @@ export class Store {
     const before = this.server
     this.server = server
     if (server.etag) this.missing.clear()
-    const shown = ({ vault, folder, logs, skipped, empty }: Server) => JSON.stringify([vault, folder, logs, skipped, empty])
+    const shown = ({ vault, folder, logs, skipped, empty, hasFiles }: Server) => JSON.stringify([vault, folder, logs, skipped, empty, hasFiles])
     return !before.etag || !server.etag || !!before.moving || !!server.moving || shown(before) !== shown(server)
   }
 

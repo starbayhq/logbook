@@ -453,7 +453,7 @@ func TestListSeesAChangeWithTheSameTime(t *testing.T) {
 			set := func(text string) string {
 				save(t, dir, "a.md", text)
 				os.Chtimes(filepath.Join(dir, "a.md"), stamp, stamp)
-				notes, _, _, err := v.List()
+				notes, _, _, _, err := v.List()
 				if err != nil {
 					t.Fatal(err)
 				}

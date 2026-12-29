@@ -111,6 +111,7 @@ export async function signOut() {
 }
 
 export interface List {
+  hasFiles?: boolean
   vault: string; folder: string; logs: string; notes: Listed[]; skipped: Skipped[]; empty: string[] | null; etag: string
   /** What the server calls this list. An older server gives no name. */
   name?: string

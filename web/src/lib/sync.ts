@@ -666,7 +666,7 @@ export class Sync {
       return
     }
     // Without the tag, a list that is only half taken over is asked for again.
-    const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
+    const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [], hasFiles: listed.hasFiles }
     if (!server.vault) await store.setServer(next, stop)
     else if (server.etag) await this.#past({}, stop) // and the same if this ends halfway and the server then has the old list again
     await whileAwake(() => store.flush(), stop)

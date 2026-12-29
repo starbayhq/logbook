@@ -117,7 +117,7 @@ func TestImportMixed(t *testing.T) {
 	if got := files(t, dir); len(got) != len(want)+2 || get(t, dir, "tRips/old") != "existing" {
 		t.Error(got)
 	}
-	notes, skipped, empty, err := v.List()
+	notes, skipped, empty, _, err := v.List()
 	if err != nil || len(notes) != 3 || len(skipped) != 2 || !slices.Equal(empty, []string{"My Trips/Empty"}) {
 		t.Error(notes, skipped, empty, err)
 	}

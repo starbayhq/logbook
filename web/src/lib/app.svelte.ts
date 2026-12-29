@@ -144,7 +144,7 @@ export class App {
   /** The files on the server, since a link was typed in this window. */
   known = $state.raw<Files | undefined>()
   #asked = 0
-  hasFiles = $state(false)
+  hasFiles = $derived.by(() => { void this.counts; return this.store.server.hasFiles })
 
   sync = $state<State>('idle')
   progress = $state.raw<{ done: number; all: number } | null>(null)
@@ -517,7 +517,7 @@ export class App {
       void navigator.storage?.persist?.().catch(() => {})
     }
     if (!this.open && !this.#blank && (this.sync === 'idle' || this.store.missing.size)) this.#showFirst()
-    if (!this.quick && !this.counts.all && this.sync === 'idle') void files().then(all => { this.hasFiles = all.length > 0 }, () => {})
+    if (!this.quick && !this.counts.all && this.sync === 'idle' && this.store.server.hasFiles === undefined) void files().then(all => { this.hasFiles = all.length > 0 }, () => {})
     if (!this.quick && this.sync === 'idle' && navigator.serviceWorker?.controller && performance.now() - this.#brought > 600_000) void this.#bring().catch(() => { this.#brought = -Infinity })
     const wish = this.#wish, note = wish && this.store.note(wish.id)
     if (note) wish.goal === undefined ? this.select(note.id, wish.pin ? 'pin' : undefined) : this.arrive(note, wish.goal)

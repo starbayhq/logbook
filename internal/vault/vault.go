@@ -402,9 +402,11 @@ func (v *Vault) each(look func(p string, d fs.DirEntry, why string) error) error
 
 // List returns every note, sorted by path, and the folders with nothing in them.
 // All other folders can be told from the paths. The one for entries is left out,
-// because it is made again whenever it is needed.
-func (v *Vault) List() ([]Note, []Skipped, []string, error) {
-	return v.list(func(string, fs.DirEntry) {})
+// because it is made again whenever it is needed. Notice other files on
+// the same walk, without reading their sizes or dates.
+func (v *Vault) List() (notes []Note, skipped []Skipped, empty []string, hasFiles bool, err error) {
+	notes, skipped, empty, err = v.list(func(string, fs.DirEntry) { hasFiles = true })
+	return
 }
 
 // All is List and Files in one go.

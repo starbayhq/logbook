@@ -419,7 +419,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	list := map[string]any{"vault": id, "folder": s.vault.Dir(), "logs": s.vault.Logs(), "notes": now.notes, "skipped": now.skipped, "empty": now.empty, "name": now.name}
+	list := map[string]any{"vault": id, "folder": s.vault.Dir(), "logs": s.vault.Logs(), "notes": now.notes, "skipped": now.skipped, "empty": now.empty, "hasFiles": now.files, "name": now.name}
 	if notes, gone, known := s.waiting.since(r.Header.Get("X-Logbook-List"), now); known {
 		list["notes"], list["gone"], list["sum"] = notes, gone, now.sum()
 	}

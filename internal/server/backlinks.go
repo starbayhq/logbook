@@ -24,7 +24,7 @@ import (
 // linkedFrom is the app's "Linked from", on request. Resolve among all the
 // agent's notes, even when only links from one folder are wanted.
 func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64) (string, error) {
-	notes, _, _, err := d.vault.List()
+	notes, _, _, _, err := d.vault.List()
 	if err != nil {
 		return "", err
 	}

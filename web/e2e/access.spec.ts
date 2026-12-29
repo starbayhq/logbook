@@ -319,6 +319,8 @@ test('a note that was too much for the browser does not open by itself again', a
 })
 
 test('an empty notebook leads straight to the first note', async ({ harbor }) => {
+  let lists = 0
+  harbor.before = path => { if (path === '/api/files') lists++ }
   const { page } = await harbor.onPhone('/')
   const start = page.getByRole('button', { name: 'Write your first note' })
   const files = page.getByRole('button', { name: 'Settings > Files' })
@@ -326,8 +328,10 @@ test('an empty notebook leads straight to the first note', async ({ harbor }) =>
   harbor.write('Packing.txt', 'Rope and gloves')
   await wake(page)
   await expect(page.locator('nav')).toContainText('Markdown notes (.md or .markdown)')
+  expect(lists).toBe(0) // the note list already says whether there are other files
   await files.tap()
   await expect(page.getByRole('dialog')).toContainText('Packing.txt')
+  expect(lists).toBe(1)
   await page.getByRole('button', { name: 'Close' }).tap()
   await start.tap()
   await expect(field(page)).toBeFocused()

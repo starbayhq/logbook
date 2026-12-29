@@ -22,22 +22,30 @@
   const kind = note ? 'note' : 'folder'
   /** Where it is now. A note can move while this is open. */
   const now = () => fresh ? '' : id && app.store.note(id)?.path || from
+  const notes = untrack(() => app.store.all())
+  const paths = untrack(() => app.store.paths(notes))
   let written = $state(untrack(() => {
-    const others = app.store.paths().filter(path => path !== now())
-    return note ? suggested(from, bytesOf(note), others, copy) : from + (make && from ? '/' : '')
+    if (!note) return from + (make && from ? '/' : '')
+    const current = now()
+    return suggested(from, bytesOf(note), copy ? paths : paths.filter(path => path !== current), copy)
   }))
   let links = $state(true)
   let problem = $state('')
   let busy = $state(false)
 
-  const all = untrack(() => app.store.all()).filter(one => one.trashed === undefined)
   const complete = untrack(() => app.complete) // or the links cannot be counted
-  const leads = leadsTo(from, all)
-  const leading = note && complete && !fresh ? all.filter(one => one.id !== id && leads(textOf(one), one.path)).length : 0
+  const leading = untrack(() => {
+    if (!note || !complete || fresh) return 0
+    const all = notes.filter(one => one.trashed === undefined)
+    const leads = leadsTo(from, all)
+    let count = 0
+    for (const one of all) if (one.id !== id && leads(textOf(one), one.path)) count++
+    return count
+  })
 
   // Another folder can take the name. Look for a note still in the same folder.
   // Without one, we lose track if the row goes away or the window sleeps through a move.
-  const contents = note || make ? undefined : all.filter(one => within(one.path, from))
+  const contents = note || make ? undefined : notes.filter(one => one.trashed === undefined && within(one.path, from))
   let gone = false
   $effect(() => {
     if (contents?.length !== 0 || gone) return
@@ -45,7 +53,7 @@
     else return on(document, 'freeze', () => { gone = true })
   })
 
-  const every = untrack(() => app.folders()).filter(one => note || make || !within(one, from))
+  const every = untrack(() => app.folders(paths)).filter(one => note || make || !within(one, from))
   const here = $derived(folder(written))
   /** Every folder, or those that fit what is written before the last slash. */
   const offered = $derived(['', ...every.includes(here) ? every : every.filter(one => one.toLowerCase().includes(here.toLowerCase()))].filter(one => one !== here))

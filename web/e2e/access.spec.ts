@@ -89,8 +89,7 @@ test('a browser that cannot save the app may have an earlier copy', async ({ har
 
 test('an open note says when there is no connection, also while writing', async ({ harbor }) => {
   harbor.write(ENTRY, 'At sea\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   harbor.cut()
   await page.keyboard.press('Control+s')
   await expect(page.locator('.sync')).toContainText('No connection')
@@ -137,8 +136,7 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
 
 test('a long comparison leaves room for the note above the keyboard', async ({ harbor }) => {
   harbor.write(ENTRY, lines('the old') + '\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await review(harbor, page)
   const mine = page.getByRole('button', { name: 'Keep only mine' }), show = page.getByRole('button', { name: 'Show what differs' })
   await page.setViewportSize({ width: 760, height: 393 })
@@ -243,7 +241,7 @@ test('the colors of the system', async ({ harbor }) => {
 
 test('everything has room at twice the text size', async ({ harbor }) => {
   harbor.write(ENTRY, 'the old plan\n')
-  const page = await (await harbor.device('phone', phone)).signIn()
+  const { page } = await harbor.onPhone()
   await review(harbor, page, 3)
   await page.getByRole('button', { name: 'Show what differs' }).click()
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
@@ -269,8 +267,7 @@ test('everything has room at twice the text size', async ({ harbor }) => {
 
 test('a long name leaves Undo on the screen of a phone', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'x\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/note/Projects/Harbor.md')
+  const { page } = await harbor.onPhone('/note/Projects/Harbor.md')
   await path(page).tap()
   await page.getByRole('textbox', { name: 'Folder and name' }).fill('Projects/Harbor' + 'Signal'.repeat(20))
   await page.getByRole('button', { name: 'Save' }).tap()
@@ -322,8 +319,7 @@ test('a note that was too much for the browser does not open by itself again', a
 })
 
 test('an empty notebook leads straight to the first note', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   const start = page.getByRole('button', { name: 'Write your first note' })
   const files = page.getByRole('button', { name: 'Settings > Files' })
   await expect(files).toBeHidden()
@@ -496,8 +492,7 @@ test('a note with very many links to it shows the latest first', async ({ harbor
     harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] and friends, for the ${i}th time\n`)
     utimesSync(join(harbor.notes, `Trips/Trip ${i}.md`), 1e9 + i, 1e9 + i)
   }
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/note/Crew.md')
+  const { page } = await harbor.onPhone('/note/Crew.md')
   const links = page.getByRole('region', { name: 'Linked from' }).getByRole('link')
   await expect(links).toHaveCount(10)
   await expect(links.first()).toContainText('Trip 39')
@@ -588,8 +583,7 @@ test('Back on a phone, after links', async ({ harbor }) => {
   harbor.write('Harbor.md', 'Ask [[Crew]].\n')
   harbor.write('Crew.md', 'They know [[Pier]].\n')
   harbor.write('Pier.md', 'The end.\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   const link = (name: string) => page.locator('article a', { hasText: name })
   const list = page.locator('aside')
   await page.locator('.row', { hasText: 'Harbor' }).tap()
@@ -729,8 +723,7 @@ test('Undo with the keys, and in time', async ({ harbor }) => {
 test('Undo of the trash says where the note is if the answer got lost', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   harbor.write('trash/' + ENTRY, 'long ago\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   const undo = page.getByRole('button', { name: 'Undo' })
   await expect(field(page)).toHaveValue('one')
   await page.clock.install()
@@ -819,8 +812,7 @@ test('the keys in the trash, where Esc goes back one step at a time', async ({ h
 
 test('after the settings a phone goes on at the button', async ({ harbor }) => {
   harbor.write('Harbor.md', 'one\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   for (const name of ['Settings', 'New folder']) {
     await page.getByRole('button', { name, exact: true }).tap()
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap()
@@ -843,8 +835,7 @@ test('a phone on its side can scroll to the last section of Settings', async ({ 
 
 test('large type keeps the last tools inside the note beside its list', async ({ harbor }) => {
   for (let i = 0; i < 120; i++) harbor.write(`Logs/Day ${i}.md`, 'Crew\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await field(page).fill('Dock')
   const tools = page.getByRole('toolbar')
   const tap = (name: string) => tools.getByRole('button', { name, exact: true }).tap()
@@ -877,8 +868,7 @@ test('large type keeps the last tools inside the note beside its list', async ({
 })
 
 test('a finger can hit the words that are buttons', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { device, page } = await harbor.onPhone('/')
   await device.readyOffline()
   harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
@@ -918,8 +908,7 @@ test('the whole result can be read on a small phone', async ({ harbor }) => {
 })
 
 test('a new note on a phone goes by its title', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await field(page).fill('# Harbor and tides\n\nAt sea.')
   await expect(path(page)).toHaveText('Harbor and tides')
   await path(page).tap()
@@ -932,8 +921,7 @@ test('a new note on a phone goes by its title', async ({ harbor }) => {
 test('the end of a long path stays on the screen of a phone', async ({ harbor }) => {
   const note = 'Projects/Harbor/Lights/Pier 3/Relays/Suppliers/Lens and housing.md'
   harbor.write(note, 'one\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn(`/note/${note}`)
+  const { page } = await harbor.onPhone(`/note/${note}`)
   await expect(path(page)).toHaveText(note)
   const [folders, name] = await path(page).locator('span').evaluateAll(all => all.map(one => one.scrollWidth > one.clientWidth))
   expect([folders, name]).toEqual([true, false])

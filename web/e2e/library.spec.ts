@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
@@ -69,7 +69,7 @@ test('another app at the same host name gets nothing to sign in with', async ({ 
 
 test('the export has every note', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const page = await (await harbor.device()).signIn()
+  const { page } = await harbor.signedIn()
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('dialog')).toContainText(harbor.notes)
   const download = page.waitForEvent('download')
@@ -453,7 +453,7 @@ test('a double click or Enter twice does not say yes to what nobody has read yet
 })
 
 test('a double click on a phone only asks', async ({ harbor }) => {
-  const page = await (await harbor.device('phone', phone)).signIn('/')
+  const { page } = await harbor.onPhone('/')
   await page.getByRole('button', { name: 'Settings' }).click()
   await twice(page.getByRole('button', { name: 'Sign out…' }), { x: 9, y: 9 })
   await expect(page.getByRole('dialog')).toContainText('Every note is on the server.')
@@ -675,8 +675,7 @@ test('there is always a note to show', async ({ harbor }) => {
 
 test('the keys in the folders', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await command(page, 'o')
   await page.getByRole('button', { name: 'Latest first' }).press('Tab')
   await expect(row(page, 'Garden')).toBeFocused() // the open log is in a closed folder
@@ -755,8 +754,7 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   harbor.write('Gate.md', 'Open at dawn\n')
   const other = '2026-12-01-080000.md'
   harbor.write(other, 'Else\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn('/note/Home.md')
+  const { laptop, page: a } = await harbor.signedIn('/note/Home.md')
   const b = await laptop.window('/note/Gate.md')
   const read = a.locator('article')
   for (const page of [a, b]) if (await field(page).isVisible() === (page === a)) await page.keyboard.press('Control+e')
@@ -847,7 +845,7 @@ test('the latest notes first', async ({ harbor }) => {
 
 test('a new match under a finger does not take the tap', async ({ harbor }) => {
   for (const name of ['North', 'South', 'West']) harbor.write(name + '.md', `# ${name}\n\nBring an extra length of rope.\n`)
-  const page = await (await harbor.device('phone', phone)).signIn('/')
+  const { page } = await harbor.onPhone('/')
   await page.getByRole('searchbox').fill('rope')
   const first = page.locator('.row').first()
   const name = await first.locator('.title').innerText()
@@ -861,7 +859,7 @@ test('a new match under a finger does not take the tap', async ({ harbor }) => {
 
 test('the dots of a note removed during a tap do not open another menu', async ({ harbor }) => {
   for (const name of ['North', 'South']) harbor.write(name + '.md', `# ${name}\n`)
-  const page = await (await harbor.device('phone', phone)).signIn('/')
+  const { page } = await harbor.onPhone('/')
   const dots = page.locator('li .more').first()
   await expect(dots).toHaveAccessibleName('Actions for North')
   await dots.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 })
@@ -897,8 +895,7 @@ test('search excerpts follow the words and the number of matches', async ({ harb
 
 test('Back on a phone keeps the place and names in a long list of results', async ({ harbor }) => {
   for (let i = 0; i < 96; i++) harbor.write(`Trips/${i}.md`, `# Voyage ${i}${i % 2 ? ' at sea' : '\n\nStill at sea.'}\n`)
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { device, page } = await harbor.onPhone('/')
   await page.getByRole('searchbox').fill('sea')
   const list = page.locator('nav[aria-label="Notes"]'), rows = list.locator('.row')
   await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBe(96)
@@ -1015,8 +1012,7 @@ test('folders on a phone', async ({ harbor }) => {
   writeSample(harbor.notes)
   const deep = 'Projects/Harbor/Lights/Pier 3/Relays/Suppliers/2026/Quotes/October'
   harbor.write(`${deep}/Lens and housing from the works in Aberdeen.md`, 'x\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   await page.getByRole('button', { name: /^Notes/ }).tap()
   for (const name of deep.split('/')) await row(page, name).first().tap()
@@ -1111,8 +1107,7 @@ test('tags, from the search and from a note', async ({ harbor }) => {
   await search.fill('#harbor') // from the list at the top of the note
   await expect(page.locator('.row')).toContainText('Harbor')
 
-  const device = await harbor.device('phone', phone)
-  const small = await device.signIn()
+  const { page: small } = await harbor.onPhone()
   await small.goto('/note/Projects/Orbit.md')
   await small.locator('article').getByRole('link', { name: '#pilot' }).tap()
   await expect(small.locator('aside')).toBeVisible()

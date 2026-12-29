@@ -37,7 +37,7 @@ test('the calculator beside the text', async ({ harbor }) => {
 
 test('the number of words follows the writing and the open note', async ({ harbor }) => {
   harbor.write('Harbor.md', 'one two\n')
-  const page = await (await harbor.device()).signIn('/')
+  const { page } = await harbor.signedIn('/')
   const words = page.locator('header .words:not(.idle)')
   await expect(words).toHaveText('2 words')
   await page.keyboard.press('ControlOrMeta+Shift+O')
@@ -489,8 +489,7 @@ test('on a Mac the keys have Command, and Ctrl still moves the caret', async ({ 
 test('the preview, also without a connection', async ({ harbor }) => {
   harbor.write('Projects/Crew.md', '# Crew\n')
   harbor.write('Projects/Harbor.md', '---\ntags: [x]\n---\n# Harbor\n\n**New** pier <img src=x onerror=alert(1)>\nsecond line\n\n- [ ] **lenses**\n  - [x] relay\n\n```\n- [ ] not a task\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSee [[Crew]], [[Nobody|no one]], [bad](javascript:alert(1)) and ![map](https://pics.example/a.png)\n\n> [!note]+ Hotel\n> Room 4\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   await page.getByRole('button', { name: 'Latest first' }).click()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await expect(page.getByText('Ready offline.')).toBeVisible()
@@ -652,8 +651,7 @@ for (const both of [false, true]) test(`a phone: changes on ${both ? 'both sides
   if (both) edits.push({ find: 'Pier', replace: 'Boat' })
   const other = edits.reduce((v, e) => v.replace(e.find, e.replace), before), after = other.replace('hello', 'नमस्ते')
   harbor.write(path, before + '\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn(), devtools = await device.context.newCDPSession(page)
+  const { device, page } = await harbor.onPhone(), devtools = await device.context.newCDPSession(page)
   await page.clock.install()
   await field(page).tap()
   await field(page).evaluate((one: HTMLTextAreaElement) => {
@@ -682,8 +680,7 @@ for (const both of [false, true]) test(`a phone: changes on ${both ? 'both sides
 test('a phone: task boxes, Undo and New note during a composition', async ({ harbor }) => {
   test.skip(safari, 'only Chrome can compose for a test')
   harbor.write('Logs/Trip.md', '- [ ] Visit \n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { device, page } = await harbor.onPhone()
   const devtools = await device.context.newCDPSession(page)
   const compose = () => devtools.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 })
   const box = page.locator('.md-box'), tools = page.getByRole('toolbar')
@@ -749,7 +746,7 @@ test('copy a quote with a link while reading or writing', async ({ harbor }) => 
   await page.keyboard.press('Shift+Home')
   await command(page, '>')
   await expect(page.locator('.toast')).toHaveText('Copied [[Watch]]') // a link to the third Check would lead to the second
-  const small = await (await harbor.device('phone', phone)).signIn('/note/Plan.md')
+  const { page: small } = await harbor.onPhone('/note/Plan.md')
   if (!safari) await small.context().grantPermissions(['clipboard-write'])
   for (const [where, link] of [['.embed p', '[[Watch#South#Check]]'], ['article > h2', '[[Plan#Plan#Plan]]'], ['article > h1 + p', '[[Plan]]'], ['article > h2 + p', '[[Plan#Plan#Plan]]']]) { // what is below the title comes from the note
     await small.locator(where).evaluate(node => getSelection()!.selectAllChildren(node))
@@ -763,8 +760,7 @@ test('a phone copies a link from a log or its row, also without headings, and gi
   harbor.write('Logs/2026-12-28-004953.md', 'Shopping\n\nBread\n')
   harbor.write('Logs/Plan.md', 'Harbor\n')
   harbor.write('Logs/Pier#2.md', 'West\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await page.evaluate(() => {
     navigator.clipboard.writeText = async text => { document.title = text }
     Object.defineProperty(navigator, 'share', { value: async ({ title, text }: ShareData) => { document.title = `${title}: ${text}` } })
@@ -798,8 +794,7 @@ test('a phone copies a link from a log or its row, also without headings, and gi
 
 test('a phone: list, page and Back', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await expect(field(page)).toHaveValue(/^Harbor launch/)
   const boxes = page.locator('.md-box'), box = (await boxes.nth(1).boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 3)
@@ -863,8 +858,7 @@ test('a phone: list, page and Back', async ({ harbor }) => {
 })
 
 test('a phone: the result above the keyboard, and the buttons keep the focus', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await page.getByRole('button', { name: 'New note' }).last().tap()
   await expect(field(page)).toBeFocused()
   const tap = async (name: string, text: string) => {
@@ -916,8 +910,7 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
 
 test('a phone: names of notes, with a keyboard that composes', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { device, page } = await harbor.onPhone()
   const note = page.getByLabel('Note', { exact: true })
   const names = page.getByRole('option')
   await page.getByRole('button', { name: 'New note' }).last().tap()
@@ -972,8 +965,7 @@ test('ticking a task with a finger or a mouse', async ({ harbor }) => {
 test('a checklist can look the same again after a tap', async ({ harbor }) => {
   const text = '- [ ] Call the crew\n'
   for (const name of ['Monday.md', 'Tuesday.md']) harbor.write(name, text)
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/note/Monday.md')
+  const { page } = await harbor.onPhone('/note/Monday.md')
   const box = page.locator('article input')
   await box.tap()
   await expect.poll(() => harbor.read('Monday.md')).toBe('- [x] Call the crew\n')
@@ -1110,8 +1102,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(found).toBeInViewport()
 
   // A browser can scroll a newly painted block into the old one's place.
-  const mobile = await harbor.device('phone', phone)
-  const small = await mobile.signIn('/note/Long.md')
+  const { page: small } = await harbor.onPhone('/note/Long.md')
   await small.getByRole('button', { name: /show the list/i }).tap()
   await small.getByRole('searchbox').fill('"year 1850"')
   await small.locator('.row').first().tap()
@@ -1353,7 +1344,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect(field(page)).toHaveValue('Ahoy')
   await expect(status(page)).toHaveText('Synced') // the list of headings comes back if the note changes meanwhile
 
-  const small = (await (await harbor.device('phone', phone)).signIn('/note/Long.md'))
+  const { page: small } = await harbor.onPhone('/note/Long.md')
   await small.getByRole('button', { name: 'Commands' }).tap()
   await small.getByRole('button', { name: 'Go to a heading' }).tap()
   await expect(small.getByRole('combobox')).not.toBeFocused() // the keyboard would cover the list
@@ -1397,8 +1388,7 @@ test('going to a heading, while reading, while writing and with a finger', async
 test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
   const path = 'Logs/2026-12-01-080000.md'
   harbor.write(path, Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   const { x, y } = await middle(page, 'line 299')
   await page.touchscreen.tap(x, y)
   // A change came in while the phone was away. The keyboard opens before the first frame back.
@@ -2162,7 +2152,7 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
 test('open tasks keep the last box under a finger when Undo appears', async ({ harbor }) => {
   const tasks = '- [ ] Pack the bags\n'.repeat(99) + '- [ ] ' + 'Water '.repeat(320) + '\n- [ ] Feed the cat\n- [ ] Lock the door\n'
   harbor.write('Trip.md', tasks)
-  const page = await (await harbor.device('phone', phone)).signIn('/note/Trip.md')
+  const { page } = await harbor.onPhone('/note/Trip.md')
   await page.getByRole('button', { name: 'Commands' }).tap()
   await page.getByRole('button', { name: 'Open tasks' }).tap()
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })

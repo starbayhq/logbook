@@ -1,7 +1,7 @@
 import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, type Harbor, hold, kept, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
+import { command, ENTRY, expect, field, type Harbor, hold, kept, newNote, NO_ROUTE, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
@@ -517,8 +517,7 @@ test('two moves right after each other, and both have their links', async ({ har
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Plan.md', 'See [[Crew]]\n')
   harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
-  const laptop = await harbor.device()
-  const one = await laptop.signIn('/note/Crew.md')
+  const { laptop, page: one } = await harbor.signedIn('/note/Crew.md')
   const two = await laptop.window('/note/Plan.md')
   await Promise.all([rename(one, 'Work/Harbor'), rename(two, 'Work/Route')])
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]] and [[Route]]\n')
@@ -566,8 +565,7 @@ test('trying again after a lost answer', async ({ harbor }) => {
 
 for (const twice of [false, true]) test(`typing in another window during the move${twice ? ', and the browser asks for it twice' : ''}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window()
   await expect(field(b)).toHaveValue('one')
   const { asked, go } = hold(harbor, '/api/move')
@@ -843,7 +841,7 @@ test('the trash: looking and taking back', async ({ harbor }) => {
 
 test('a phone leaves the trash before the note comes back', async ({ harbor }) => {
   for (const name of ['Wind', 'Tide', 'Fog', 'Mist']) harbor.write('trash/' + name + '.md', name + '\n')
-  const page = await (await harbor.device('phone', phone)).signIn('/log')
+  const { page } = await harbor.onPhone('/log')
   const trash = page.getByRole('tabpanel', { name: 'Trash' })
   const take = async (name: string) => {
     await command(page, 'r')
@@ -886,8 +884,7 @@ test('a phone leaves the trash before the note comes back', async ({ harbor }) =
 
 test('the trash without a connection, and with a lost answer', async ({ harbor }) => {
   harbor.write('trash/' + ENTRY, 'Fog until ten\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/')
+  const { page } = await harbor.signedIn('/')
   harbor.wire = 'cut'
   await command(page, 'r')
   await expect(page.getByRole('alert')).toContainText('needs a connection')
@@ -910,8 +907,7 @@ test('renaming and the trash on a phone', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'See [[2026-12-01-080000]]\n')
   harbor.write('trash/Projects/Old.md', 'old\n'.repeat(200))
   for (let i = 0; i < 12; i++) harbor.write(`Trips ${i}/Plan.md`, 'April\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await path(page).tap()
   await page.setViewportSize({ width: 393, height: 330 }) // the keyboard opens
   await expect(name(page)).toBeFocused()
@@ -939,8 +935,7 @@ test('renaming and the trash on a phone', async ({ harbor }) => {
 test('after Back on a phone, a slow rename leaves the next name alone', async ({ harbor }) => {
   harbor.write('Pier.md', 'Berths\n')
   harbor.write('Crew.md', 'Deck hands\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   await page.locator('.row', { hasText: 'Pier' }).tap()
   await path(page).tap()
   await name(page).fill('Wharf')
@@ -961,8 +956,7 @@ test('after Back on a phone, a slow rename leaves the next name alone', async ({
 })
 
 test('a new name is only for the name that was shown', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   await laptop.readyOffline()
   await laptop.context.setOffline(true)
   await newNote(a)

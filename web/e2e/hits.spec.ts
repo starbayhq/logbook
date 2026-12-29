@@ -33,8 +33,7 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   harbor.write('Home.md', 'Start here.\n')
   harbor.write('Plan.md', '---\nowner: Sam\n---\n# Rope\n\n' + gap + 'Bring **ROPE** to the boat. #bay\n\n' + gap + 'A little _rope_ too.\n\n' + gap)
   harbor.write('Trip.md', gap + 'Get **Rope**. #bay\n\n' + gap)
-  const device = await harbor.device()
-  const page = await device.signIn('/note/Home.md')
+  const { page } = await harbor.signedIn('/note/Home.md')
   const search = page.getByRole('searchbox')
   await page.keyboard.press('Control+e') // the first result switches from writing to reading
   await search.fill('#bay rope')
@@ -198,8 +197,7 @@ test('only the note itself counts, up to 999, and a link or Back ends the search
   harbor.write('Walk.md', 'Find the pier on the [[Map]].\n')
   harbor.write('Crew.md', 'Also sails.\n')
   harbor.write('Chart.md', 'A buoy\n'.repeat(1200))
-  const device = await harbor.device()
-  const page = await device.signIn('/')
+  const { page } = await harbor.signedIn('/')
   const search = page.getByRole('searchbox')
   await search.fill('pier')
   await page.locator('.row', { has: page.locator('.title', { hasText: 'Map' }) }).click()
@@ -221,8 +219,7 @@ test('only the note itself counts, up to 999, and a link or Back ends the search
 
 test('a title, a folder, an address or a tag alone opens at the start', async ({ harbor }) => {
   harbor.write('West/Map.md', '# [[Region|Islands]]\n\nCove by the cove.\n\n' + gap + 'A [chart](https://coast.example) and [[Coast|another]]. #bay\n\n' + gap)
-  const device = await harbor.device()
-  const page = await device.signIn('/')
+  const { page } = await harbor.signedIn('/')
   const search = page.getByRole('searchbox')
   await search.fill('cove')
   await search.press('Enter')
@@ -245,8 +242,7 @@ test('the log has its marks behind the field and its caret at the word until the
   const text = 'At sea\n\n[Map](https://pier.example)\n\n2 + 2 =\n\n' + gap + '**Pier**\n\n' + gap + '_' + pier + '_\n\n' + gap
   harbor.write(entry, text)
   harbor.write('Logs/Another.md', 'Other text.\n')
-  const device = await harbor.device()
-  const page = await device.signIn()
+  const { page } = await harbor.signedIn()
   const search = page.getByRole('searchbox')
   await search.fill('pier')
   await search.press('Enter')

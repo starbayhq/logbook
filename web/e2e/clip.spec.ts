@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { command, expect, field, holdNotes, newNote, phone, safari, status, test, wake, type Device } from './harbor.ts'
+import { command, expect, field, holdNotes, newNote, safari, status, test, wake, type Device } from './harbor.ts'
 
 let site: Server
 let address = ''
@@ -70,8 +70,7 @@ async function clip(device: Device, code: string, path = '/page', from = path ==
 }
 
 test('a page is saved only when the owner says so', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   await first.keyboard.type('Still writing')
   await expect(status(first)).toHaveText('Synced')
@@ -147,8 +146,7 @@ test('a Hatchway draft waits for review and saves as a new log with the original
 })
 
 test('with nothing selected, the article becomes a note, or only a link to it an entry', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const code = await bookmark(first), page = await clip(laptop, code, '/whales,_a_guide')
   const day = await page.evaluate(() => new Date().toLocaleDateString('sv'))
@@ -207,8 +205,7 @@ From a part of its own
 })
 
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const page = await clip(laptop, (await bookmark(first)).replace('/share', '/share?search')) // a site can add what gives the keys to the search
   await notice(page).waitFor()
@@ -242,8 +239,7 @@ test('keys and clicks that go on from another site do not save a shared page', a
 })
 
 test('typing saves a shared page, and leaving it offers it once more', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const code = await bookmark(first)
   const page = await clip(laptop, code)
@@ -298,8 +294,7 @@ async function fromPhone(page: Page, url: string, title: string, text: string, f
 }
 
 test('long file names leave room to read and save a share with large text', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { device, page } = await harbor.onPhone()
   await device.readyOffline()
   const files = [1, 2, 3].map(i => [`Screenshot_20261229-10351${i}_Harbor-summer-trip-day-4-final.jpg`, 'image/jpeg', 'photo'])
   await fromPhone(page, harbor.url, '', 'At the pier', files)
@@ -383,8 +378,7 @@ test('sharing into the window of an entry that is being written', async ({ harbo
 
 test('shared photos reach the note even if the phone switches apps while opening the notebook', async ({ harbor }) => {
   test.skip(safari, 'Only Chrome can discard the page here.')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { device, page } = await harbor.onPhone()
   await device.readyOffline()
   await holdNotes(page) // the photos can be written before the note
   harbor.cut()
@@ -423,8 +417,7 @@ test('shared photos reach the note even if the phone switches apps while opening
 })
 
 test('without a connection, and a form with a file or too much text', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const code = await bookmark(first)
   harbor.cut()
@@ -517,8 +510,7 @@ test('signed out, and before the app is on the device', async ({ harbor }) => {
 })
 
 test('sites that let no form out', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const first = await laptop.signIn()
+  const { laptop, page: first } = await harbor.signedIn()
   await laptop.readyOffline()
   const code = await bookmark(first)
   const page = await clip(laptop, code, '/strict')

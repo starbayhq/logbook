@@ -138,8 +138,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
 test('on a phone, first come the versions and then one of them', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
   await harbor.use(harbor.agent('pilot'), 'edit', { path: FILE, edits: [{ find: 'at dusk', replace: 'at dawn' }] })
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/note/' + FILE)
+  const { page } = await harbor.onPhone('/note/' + FILE)
   await page.getByRole('button', { name: 'Commands' }).tap()
   await page.getByRole('button', { name: 'Settings' }).tap()
   await page.getByRole('tab', { name: 'Agents' }).tap()

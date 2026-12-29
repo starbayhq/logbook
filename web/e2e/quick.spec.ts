@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command, expect, field, phone, safari, status, test, type Harbor } from './harbor.ts'
+import { command, expect, field, safari, status, test, type Harbor } from './harbor.ts'
 
 const hint = (page: Page) => page.getByRole('region', { name: 'Quick Log' }).filter({ hasText: 'Capture a thought from anywhere' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' })
@@ -110,7 +110,7 @@ test('a hint that nobody could see still comes', async ({ harbor }) => {
 })
 
 test('a window that has not heard of the other one yet looks before it shows the hint', async ({ harbor }) => {
-  const page = await (await harbor.device()).signIn('/')
+  const { page } = await harbor.signedIn('/')
   await page.evaluate(() => localStorage.setItem('logbook.hint', 'seen')) // which tells other windows, but not this one
   await page.getByRole('group', { name: 'Which notes' }).getByRole('button', { name: /^Logs/ }).click()
   await expect(page).toHaveURL(/\/log/)
@@ -269,8 +269,7 @@ test('the steps for macOS are there at once on a Mac', async ({ harbor }) => {
 })
 
 test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await expect(hint(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Hide or show the list' }).click()
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
@@ -313,7 +312,7 @@ if grep -q logbook-entry '${settings}'; then echo bind; echo '	modmask: 8'; echo
 
 test('the commands from Settings put Quick Log on a key, and take it off again', async ({ harbor }) => {
   test.skip(process.platform !== 'linux')
-  const page = await (await harbor.device()).signIn()
+  const { page } = await harbor.signedIn()
   await openSetup(page)
   await choose(page, 'Omarchy')
   const [add, remove] = await section(page).locator('code').allTextContents()

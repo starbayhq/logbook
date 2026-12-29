@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { command, expect, field, hold, kept as onDevice, newNote, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, field, hold, kept as onDevice, newNote, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const row = (page: Page, called: string) => page.locator('.row', { has: page.locator('.name', { hasText: new RegExp(`^${called}$`) }) })
 const rows = (page: Page) => page.locator('.row .name')
@@ -179,7 +179,7 @@ test('a pin to a heading goes to the first place named for that note', async ({ 
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('article')).toHaveText('At home.')
   await expect(toast(page)).toHaveText('There is no heading called Front door in this note.')
-  const small = await (await harbor.device('phone', phone)).signIn('/')
+  const { page: small } = await harbor.onPhone('/')
   await small.locator('.pin .row').first().tap()
   await expect(stop(small)).toBeInViewport()
 
@@ -555,8 +555,7 @@ test('another device has unsent words in a note whose links were changed too', a
 
 for (const lost of [false, true]) test(`typing in a note while its folder moves${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const a = await laptop.signIn('/note/Projects/Harbor.md')
+  const { laptop, page: a } = await harbor.signedIn('/note/Projects/Harbor.md')
   const b = await laptop.window('/note/Projects/Old/Plan.md')
   await b.keyboard.press('Control+e')
   const { asked, go } = hold(harbor, '/api/move')
@@ -624,8 +623,7 @@ test('only with the keyboard', async ({ harbor }) => {
 
 test('on a phone', async ({ harbor }) => {
   write(harbor)
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   await expect(more(page, 'Garden')).toBeVisible()
   await more(page, 'Projects').tap()
   const menu = page.getByRole('dialog', { name: 'Actions for Projects' })
@@ -764,8 +762,7 @@ test('words that were not sent yet, and a folder that goes to the trash', async 
 
 test('typing in a note while its folder goes to the trash', async ({ harbor }) => {
   write(harbor)
-  const laptop = await harbor.device()
-  const a = await laptop.signIn('/')
+  const { laptop, page: a } = await harbor.signedIn('/')
   const b = await laptop.window('/note/Projects/Old/Plan.md')
   await b.keyboard.press('Control+e')
   const { asked, go } = hold(harbor, '/api/folder/trash')
@@ -905,8 +902,7 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
 
 test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/')
+  const { page } = await harbor.onPhone('/')
   await more(page, 'Projects').tap()
   harbor.write('Projects/Map.md', 'island\n')
   await wake(page)

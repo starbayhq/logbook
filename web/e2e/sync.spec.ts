@@ -444,8 +444,7 @@ test('a note is removed somewhere else while it is written, and the next words d
   const entry = 'Logs/2026-12-01-080000.md'
   harbor.write(entry, '\uFEFFone\r\ntwo\r\n')
   utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1, 1)
-  const laptop = await harbor.device()
-  const page = await laptop.signIn()
+  const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('one\ntwo')
   await field(page).press('Control+End')
   await page.keyboard.type(' and after')
@@ -474,8 +473,7 @@ test('a note is removed somewhere else while it is written, and the next words d
 
 test('two windows of one device', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window('/')
   await expect(field(b)).toHaveValue('start')
   await field(a).press('Control+End')
@@ -740,8 +738,7 @@ async function deaf(laptop: Awaited<ReturnType<Harbor['device']>>) {
 
 for (const lost of [false, true]) test(`writing in one window while the other moves the note to the trash${lost ? ', and the answer gets lost' : ''}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window()
   await expect(field(b)).toHaveValue('before')
   const { asked, go } = hold(harbor, '/api/trash')
@@ -797,8 +794,7 @@ for (const how of ['the server puts it there', 'the server puts it there and the
 
 test('more is written while the last words are saved for the trash', async ({ harbor }) => {
   harbor.write(ENTRY, 'before\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window()
   await expect(field(b)).toHaveValue('before')
   harbor.cut()
@@ -990,8 +986,7 @@ for (const lost of [false, true]) test(`a note that is emptied during a save goe
 
 for (const moved of [false, true]) test(`a window cannot trash ${moved ? 'a note that may have moved' : 'words'} without having heard of it`, async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const { b, busy } = await deaf(laptop)
   await expect(field(b)).toHaveValue('template')
   await busy(true)
@@ -1011,8 +1006,7 @@ for (const moved of [false, true]) test(`a window cannot trash ${moved ? 'a note
 
 test('a window that did not hear of it does not write into the note that another may have become', async ({ harbor }) => {
   harbor.write(ENTRY, 'template\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const { b, busy } = await deaf(laptop)
   await expect(field(b)).toHaveValue('template')
   await expect(b.locator('.sync')).toHaveText('Synced')
@@ -1040,8 +1034,7 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   harbor.write('Logs/2026-12-02-080000.md', 'other\n')
   harbor.write(ENTRY, ' \n')
   utimesSync(join(harbor.notes, 'Logs/2026-12-02-080000.md'), 1, 1)
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const blank = a.locator('main > header .path')
   await expect(blank).toHaveText(ENTRY)
   await a.keyboard.press('Alt+ArrowDown')
@@ -1077,8 +1070,7 @@ async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string
 
 test('a window that did not hear of a choice does not settle the next one', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   await conflict(harbor, a, 'mine', 'second')
   const { b, busy } = await deaf(laptop)
   await expect(status(b)).toHaveText('Needs review')
@@ -1491,8 +1483,7 @@ const turn = (page: Page, state: string) => page.evaluate(state => {
 test('one window waits for all, and none that is hidden', async ({ harbor }) => {
   const path = 'Logs/2026-12-01-080000.md'
   harbor.write(path, 'start\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window('/log')
   await expect.poll(() => harbor.waits).toBe(1)
   await a.waitForTimeout(1000)
@@ -1835,8 +1826,7 @@ test('a note that is removed while a new device asks for it holds nothing up', a
 test('what a note embeds is always what its link leads to', async ({ harbor }) => {
   harbor.write('Team/Home.md', '![[Crew.md #Night watch]]\n\n![[Plan]]\n')
   harbor.write('Other/Plan.md', 'By Drew\n')
-  const laptop = await harbor.device()
-  const page = await laptop.signIn('/note/Team/Home.md')
+  const { page } = await harbor.signedIn('/note/Team/Home.md')
   await expect(page.locator('.embed')).toContainText(['By Drew'])
   harbor.write('Crew.md', 'Everyone\n\n## Night watch\n\nSam\n')
   await wake(page)
@@ -1994,8 +1984,7 @@ test('a note put back just after the device asked for it is still downloaded', a
 
 test('a stale window cannot accept a list that is missing a restored note here', async ({ harbor }) => {
   harbor.write(ENTRY, 'first thought\n')
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const { b, busy } = await deaf(laptop)
   await expect(field(b)).toHaveValue('first thought')
   await busy(true)

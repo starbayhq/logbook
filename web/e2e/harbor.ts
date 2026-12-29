@@ -147,8 +147,12 @@ export class Harbor {
   /** A laptop on the first page of a test. */
   async signedIn(path?: string) {
     const laptop = await this.device()
-    const page = await laptop.signIn(path)
-    return { laptop, page }
+    return { laptop, page: await laptop.signIn(path) }
+  }
+
+  async onPhone(path?: string) {
+    const device = await this.device('phone', phone)
+    return { device, page: await device.signIn(path) }
   }
 
   async stop() {

@@ -91,8 +91,7 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {
   for (let i = 0; i < 300; i++) harbor.write(`assets/${i}.bin`, 'x'.repeat(i))
   harbor.write('Map.md', '[[12.bin]]\n')
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn()
+  const { page } = await harbor.onPhone()
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   harbor.wire = 'cut'
   await open(page)
@@ -212,8 +211,7 @@ test('on a phone the pictures in the last note do not hold up the next one', asy
   for (const name of names) harbor.write('assets/' + name, PIXEL)
   harbor.write('assets/map.png', WIDER)
   for (const name of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, name), 1, 1) // no background downloads
-  const device = await harbor.device('phone', phone)
-  const page = await device.signIn('/note/Trip.md')
+  const { device, page } = await harbor.onPhone('/note/Trip.md')
   await device.readyOffline()
   const slow = Promise.withResolvers<void>()
   let asked = 0

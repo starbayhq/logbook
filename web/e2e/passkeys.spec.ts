@@ -88,7 +88,7 @@ test('a passkey is added, signs in, and is removed', async ({ harbor }) => {
 
 test('an address made of numbers has no passkeys', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const page = await (await harbor.device()).signIn()
+  const { page } = await harbor.signedIn()
   await open(page)
   await expect(panel(page)).toContainText('You cannot add one here.')
   await expect(panel(page).getByRole('button', { name: 'Add a passkey…' })).toHaveCount(0)

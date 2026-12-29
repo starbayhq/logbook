@@ -527,8 +527,7 @@ test('the largest file', async ({ harbor }) => {
 })
 
 test('two windows send a file once', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  const a = await laptop.signIn()
+  const { laptop, page: a } = await harbor.signedIn()
   const b = await laptop.window()
   const sent: string[] = []
   for (const page of [a, b]) page.on('request', request => { if (request.url().includes('/api/file?')) sent.push(request.url()) })

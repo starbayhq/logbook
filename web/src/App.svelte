@@ -456,6 +456,7 @@
     const { part, level } = to
     if (!part.isConnected) return contents() // somebody else changed the note in the meantime
     front()
+    lookAnew() // The keyboard can change height again before the scroll tells us where we went.
     if (app.reading) {
       const range = document.createRange()
       range.selectNodeContents(part)

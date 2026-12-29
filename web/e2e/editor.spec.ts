@@ -1355,11 +1355,15 @@ test('going to a heading, while reading, while writing and with a finger', async
   await small.goBack()
   await expect(small.locator('article h1').first()).toBeInViewport()
   await small.getByRole('button', { name: 'Edit', exact: true }).tap()
+  await small.locator('.md-heading', { hasText: 'Crew' }).evaluate(node => node.scrollIntoView())
   await small.getByRole('button', { name: 'Commands' }).tap()
   await small.getByRole('button', { name: 'Go to a heading' }).tap()
+  await small.getByRole('combobox').tap()
+  await small.setViewportSize({ width: 393, height: 380 }) // the keyboard opens for the search
   await small.getByRole('option', { name: 'Ropes' }).tap()
   await expect(field(small)).toBeFocused()
-  await small.setViewportSize({ width: 393, height: 420 }) // the keyboard opens
+  await small.setViewportSize({ width: 393, height: 420 }) // and changes height for the note
+  await small.evaluate(() => new Promise(requestAnimationFrame))
   await expect.poll(() => below(small.locator('.md-heading', { hasText: 'Ropes' }))).toBeCloseTo(16, -1)
   await small.keyboard.press('Enter')
   await small.keyboard.type('Coil')

@@ -2,7 +2,7 @@
 <script lang="ts" module>
   const SECTIONS = ['General', 'Capture', 'Files', 'Trash', 'Agents', 'Passkeys'] as const
   export type Section = typeof SECTIONS[number]
-  export interface Edit { at: number; row: HTMLButtonElement }
+  export interface Edit { at: number; row: HTMLButtonElement; problem: (text: string) => void }
 </script>
 
 <script lang="ts">

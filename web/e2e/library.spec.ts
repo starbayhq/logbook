@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, phone, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
@@ -753,6 +754,17 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   await expect(status(page)).toHaveText('Synced')
   await row(page, 'Crew').click()
   await expect(page.getByRole('article')).toBeVisible()
+
+  // While History loads, a sync opens a different note.
+  const past = Promise.withResolvers<void>()
+  await page.route(/assets\/History-.*\.js/, async route => { await past.promise; await route.continue() })
+  await command(page, 'y')
+  rmSync(join(harbor.notes, 'Projects/Crew.md'))
+  await wake(page)
+  await expect(row(page, 'Crew')).toHaveCount(0)
+  past.resolve()
+  await expect(page.locator('.toast')).toHaveText('The note you chose is no longer open.')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   // Without a service worker the app has another problem, which is not the question here.
   expect(laptop.problems.filter(one => /path/.test(one))).toEqual([])
 })

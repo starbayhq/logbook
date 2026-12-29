@@ -593,7 +593,8 @@
   const order = () => { app.toggleTree(); app.showList(); keepKeys() }
 
   /** A dialog that never opened must not keep the keys. */
-  function loadPanel<T>(what: 'tasks' | 'history', part: Promise<T>) {
+  async function loadPanel<T>(what: 'tasks' | 'history', part: Promise<T>) {
+    const id = untrack(() => app.page?.id)
     const stop = untilNext(event => {
       if (panel === what) panel = null
       else if (what === 'history' && change) change = undefined
@@ -603,13 +604,17 @@
         event.stopPropagation()
       }
     })
-    return part.finally(stop).catch(() => {
-      if (panel === what || what === 'history' && change) {
-        app.missingPart(what === 'tasks' ? 'Open tasks' : 'History')
-        closed()
-      }
-      return { default: null }
-    })
+    const loaded = await part.finally(stop).catch(() => null)
+    // A sync can remove this note and open the next one while History loads.
+    if (loaded && (what !== 'history' || id && app.page?.id === id)) return loaded
+    if (panel === what || what === 'history' && change) {
+      const gone = 'The note you chose is no longer open.'
+      if (change) change.problem(loaded ? gone : 'Logbook could not load History. Try again in a moment.')
+      else if (loaded) app.say(gone)
+      else app.missingPart(what === 'tasks' ? 'Open tasks' : 'History')
+      closed()
+    }
+    return { default: null }
   }
 
   /** The keys go on in the note, or at a row in the list. */

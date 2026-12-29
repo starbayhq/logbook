@@ -105,8 +105,10 @@
   }
 
   function visit({ path, did, at }: Change, row: HTMLButtonElement) {
+    work.problem = ''
+    const problem = (text: string) => { work.problem = text }
     if (did === 'added') open(fileAddress(path, ''), '_blank', 'noopener')
-    else if (app.visit(path)) onclose(did === 'edited' && app.page?.path === path ? { at: Date.parse(at), row } : undefined) // it can be still to come
+    else if (app.visit(path)) onclose(did === 'edited' && app.page?.path === path ? { at: Date.parse(at), row, problem } : undefined) // it can be still to come
     else if (did.startsWith('trashed')) ontrash()
     else work.problem = `${path} is not there any more. It may have another name now, or be in the trash.`
   }

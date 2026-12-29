@@ -380,10 +380,16 @@ export class App {
       if (this.fixed()) this.reading = true // it was moved out of the logs while it was open here
     }
     if (!this.loaded) return // start fills the list once the notes and files are here
-    if (!this.typing) return this.#refresh()
-    // The list waits for a rest.
-    clearTimeout(this.#listTimer)
-    this.#listTimer = setTimeout(() => this.#refresh(), 250)
+    if (this.typing) {
+      // The list waits for a rest.
+      clearTimeout(this.#listTimer)
+      this.#listTimer = setTimeout(() => this.#refresh(), 250)
+      return
+    }
+    // After a spell offline, many dots can go away in a moment. Refresh the
+    // list along the way and as soon as the last answer comes in.
+    if (ids.length === 1 && this.#justSaving(ids[0])) this.#listTimer ??= setTimeout(() => this.#refresh(), 80)
+    else this.#refresh()
   }
 
   /** The notes that are not in the trash, also those that are not here yet. Only what
@@ -395,6 +401,20 @@ export class App {
   #notes = $state.raw<Record<Scope, Note[]>>({ log: [], all: [] })
   #latest = $derived(this.#notes[this.scope].toSorted((a, b) => b.modified - a.modified))
 
+  /** Which drafts in the last count are still waiting. */
+  #drafts = new Map<string, Note>()
+
+  /** Only the dot might have changed. A move, an edit or a problem needs a fresh list. */
+  #justSaving(id: string) {
+    if (this.#drafts.size < 2) return false
+    const was = this.#drafts.get(id), now = this.store.note(id)
+    if (!was || !now || was.conflict || now.conflict || was.refused || now.refused) return false
+    if (was.trashed !== undefined || now.trashed !== undefined || was.path !== now.path) return false
+    if (was.rev !== now.rev || was.modified !== now.modified || was.draft !== textOf(now)) return false
+    if (now.draft === null) this.#drafts.delete(id)
+    return true
+  }
+
   #refresh() {
     clearTimeout(this.#listTimer)
     this.#listTimer = undefined
@@ -402,7 +422,9 @@ export class App {
     const entries = all.filter(note => folder(note.path) === this.store.server.logs)
     const files = this.store.files.size
     this.stuck = this.#sync.stuck().map(note => note.path)
-    this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent(here).length + files, files }
+    this.#drafts.clear()
+    for (const note of this.store.unsent(here)) this.#drafts.set(note.id, note)
+    this.counts = { log: entries.length, all: all.length, waiting: this.#drafts.size + files, files }
     this.#notes = { log: entries, all }
     this.#sections.clear()
     this.pinned = pinned(all, this.#sections)

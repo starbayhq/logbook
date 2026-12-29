@@ -76,6 +76,42 @@ test('writing without a connection, and the app is killed', async ({ harbor }) =
   expect(second.problems).toEqual([])
 })
 
+test('the waiting dots catch up between saves while a new note is written', async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  harbor.cut()
+  const notes = ['Boat', 'Pier', 'Tide', 'Crew']
+  for (const text of notes) {
+    await newNote(page)
+    await page.keyboard.type(text)
+    await expect(status(page)).toHaveText('Saved on device')
+  }
+  await page.reload()
+  await expect(page.locator('.row .dot')).toHaveCount(4)
+  const other = await laptop.window()
+  await expect(other.locator('.row .dot')).toHaveCount(4)
+  const resume = Promise.withResolvers<void>()
+  let sent = 0
+  harbor.before = url => {
+    if (url === '/api/save' && ++sent > 1) return resume.promise
+  }
+  harbor.wire = 'fine'
+  try {
+    await wake(page)
+    await expect.poll(() => sent).toBe(2)
+    for (const view of [page, other]) await expect(view.locator('.row .dot')).toHaveCount(3)
+    await newNote(other)
+    await other.keyboard.type('Arrived')
+    await expect(other.locator('.row .dot')).toHaveCount(4)
+  } finally { resume.resolve() }
+  for (const view of [page, other]) {
+    await expect(view.locator('.sync')).toHaveText('Synced')
+    await expect(view.locator('.row .dot')).toHaveCount(0)
+  }
+  expect(harbor.files().map(path => harbor.read(path)).sort()).toEqual([...notes, 'Arrived'].map(text => text + '\n').sort())
+  expect(laptop.problems).toEqual([])
+})
+
 test('closing before a full device can say no warns about the last words', async ({ harbor }) => {
   test.skip(safari, 'WebKit does not show a beforeunload dialog here.')
   harbor.write(ENTRY, 'one\n')

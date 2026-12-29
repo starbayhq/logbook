@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -184,7 +185,7 @@ func send(w http.ResponseWriter, r *http.Request, status int, value any) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Add("Vary", "Accept-Encoding")
-	if len(data) < 1024 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+	if len(data) < 1024 || compression(r, false) == "" {
 		w.WriteHeader(status)
 		w.Write(data)
 		return
@@ -791,8 +792,8 @@ func (s *Server) pack(w http.ResponseWriter, _ *http.Request, _ string) {
 type assets struct{ files map[string]asset }
 
 type asset struct {
-	kind, cache string
-	data, small []byte
+	kind, cache     string
+	data, small, br []byte
 }
 
 func appRoute(p string) bool {
@@ -802,7 +803,7 @@ func appRoute(p string) bool {
 func newAssets(web fs.FS) (*assets, error) {
 	a := &assets{map[string]asset{}}
 	err := fs.WalkDir(web, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") || strings.HasSuffix(p, ".br") {
 			return err
 		}
 		data, err := fs.ReadFile(web, p)
@@ -823,6 +824,10 @@ func newAssets(web fs.FS) (*assets, error) {
 			z.Close()
 			if b.Len() < len(data) {
 				one.small = []byte(b.String())
+				// The build does the slower compression once, for scripts and styles.
+				if br, err := fs.ReadFile(web, p+".br"); err == nil && len(br) > 0 && len(br) < b.Len() {
+					one.br = br
+				}
 			}
 		}
 		a.files["/"+p] = one
@@ -858,6 +863,42 @@ var kinds = map[string]string{
 	".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8", ".sh": "text/plain; charset=utf-8",
 }
 
+// Prefer Brotli when the browser asks for both. Only the built app has it.
+func compression(r *http.Request, brotli bool) string {
+	q := map[string]float64{}
+	for _, line := range r.Header.Values("Accept-Encoding") {
+		for item := range strings.SplitSeq(line, ",") {
+			name, params, weighted := strings.Cut(item, ";")
+			name = strings.ToLower(strings.TrimSpace(name))
+			if name != "br" && name != "gzip" && name != "identity" && name != "*" {
+				continue
+			}
+			weight := 1.0
+			if weighted {
+				key, value, _ := strings.Cut(params, "=")
+				n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+				if !strings.EqualFold(strings.TrimSpace(key), "q") || err != nil || !(n >= 0 && n <= 1) {
+					continue
+				}
+				weight = n
+			}
+			q[name] = weight
+		}
+	}
+	for _, name := range []string{"gzip", "br"} {
+		if _, explicit := q[name]; !explicit {
+			q[name] = q["*"]
+		}
+	}
+	if brotli && q["br"] > 0 && q["br"] >= max(q["gzip"], q["identity"]) {
+		return "br"
+	}
+	if q["gzip"] > 0 && q["gzip"] >= q["identity"] {
+		return "gzip"
+	}
+	return ""
+}
+
 func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Path
 	if appRoute(name) {
@@ -874,7 +915,11 @@ func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	data := one.data
 	if one.small != nil {
 		h.Add("Vary", "Accept-Encoding")
-		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		switch compression(r, one.br != nil) {
+		case "br":
+			h.Set("Content-Encoding", "br")
+			data = one.br
+		case "gzip":
 			h.Set("Content-Encoding", "gzip")
 			data = one.small
 		}

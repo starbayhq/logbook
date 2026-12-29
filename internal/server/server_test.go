@@ -585,6 +585,48 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func TestAppCompression(t *testing.T) {
+	code := strings.Repeat("let x = 1;\n", 80)
+	app, err := newAssets(fstest.MapFS{
+		"assets/app.js":     {Data: []byte(code)},
+		"assets/app.js.br":  {Data: []byte("from the build")},
+		"sw.js":             {Data: []byte(code)},
+		"assets/tiny.js":    {Data: []byte("x")},
+		"assets/tiny.js.br": {Data: []byte("too big")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := app.files["/assets/app.js.br"]; ok {
+		t.Fatal("the compressed copy has its own address")
+	}
+	if tiny := app.files["/assets/tiny.js"]; tiny.br != nil || tiny.small != nil {
+		t.Fatal("compressed a file that was already smaller")
+	}
+	for _, test := range []struct{ file, accept, want string }{
+		{"assets/app.js", "gzip, deflate, br, zstd", "br"},
+		{"assets/app.js", "BR", "br"},
+		{"assets/app.js", "gzip, br;q=0.4", "gzip"},
+		{"assets/app.js", "br;q=0, *;q=1", "gzip"},
+		{"assets/app.js", "gzip;q=0, br;q=0", ""},
+		{"assets/app.js", "identity, gzip;q=0.5", ""},
+		{"assets/app.js", "", ""},
+		{"sw.js", "br, gzip", "gzip"},
+		{"sw.js", "br", ""},
+	} {
+		r := httptest.NewRequest("GET", "/"+test.file, nil)
+		r.Header.Set("Accept-Encoding", test.accept)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		if got := w.Header().Get("Content-Encoding"); got != test.want || w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Errorf("%s for %q got %q, want %q", test.file, test.accept, got, test.want)
+		}
+		if test.want == "br" && w.Body.String() != "from the build" || test.want == "" && w.Body.String() != code {
+			t.Errorf("wrong body for %q", test.accept)
+		}
+	}
+}
+
 func TestAppFiles(t *testing.T) {
 	f := start(t, nil)
 	for p, want := range map[string]int{

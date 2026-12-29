@@ -1,8 +1,7 @@
 // Measures what Logbook promises to be fast at: pnpm speed
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
-import { gzipSync } from 'node:zlib'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { brotliDecompressSync, gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 import { field, Harbor } from './harbor.ts'
 
@@ -24,8 +23,15 @@ try {
   harbor.write('Logs/2026-12-01-080000.md', lines(900) + '\n')
 
   const dist = join(import.meta.dirname, '../dist/assets')
-  const code = readdirSync(dist).filter(name => /\.(js|css)$/.test(name)).reduce((sum, name) => sum + gzipSync(readFileSync(join(dist, name))).length, 0)
-  say('App code to download', code / 1024, 'KB', 150)
+  let gzip = 0, brotli = 0
+  for (const name of readdirSync(dist).filter(name => /\.(js|css)$/.test(name))) {
+    const code = readFileSync(join(dist, name)), br = readFileSync(join(dist, name + '.br'))
+    if (!brotliDecompressSync(br).equals(code)) throw new Error('The compressed copy differs from ' + name)
+    gzip += gzipSync(code).length
+    brotli += br.length
+  }
+  say('App code to download with gzip', gzip / 1024, 'KB', 150)
+  say('App code to download with Brotli', brotli / 1024, 'KB', 150)
   say('The program', statSync(join(import.meta.dirname, '../../bin/logbook')).size / 1048576, 'MB', 30)
 
   for (const [name, rate, slack] of [['laptop', 1, 1], ['slow phone', 4, 1.5]] as const) {

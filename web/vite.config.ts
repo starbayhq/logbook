@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -39,7 +40,14 @@ function serviceWorker(): Plugin {
           files.push(name)
           hash.update(name).update(data)
         }
-        for (const file of Object.values(bundle)) add('/' + file.fileName, file.type === 'chunk' ? file.code : file.source)
+        for (const file of Object.values(bundle)) {
+          const data = file.type === 'chunk' ? file.code : file.source
+          add('/' + file.fileName, data)
+          // The server can send this copy under the same name. The worker needs only the original URL.
+          if (/^assets\/.*\.(js|css)$/.test(file.fileName)) {
+            this.emitFile({ type: 'asset', fileName: file.fileName + '.br', source: brotliCompressSync(data) })
+          }
+        }
         for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
           const path = join(entry.parentPath, entry.name)
           const name = '/' + relative(publicDir, path)

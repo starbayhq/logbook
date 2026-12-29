@@ -147,7 +147,15 @@ export class Store {
     void navigator.locks.request(this.#left, () => new Promise(() => {}))
     // Chrome still delivers messages to a frozen window. A database read there cannot
     // finish until it wakes and would hold up writes in the other windows.
-    document.addEventListener('freeze', () => { this.#frozen ??= { ids: new Set() } })
+    document.addEventListener('freeze', () => {
+      this.#frozen ??= { ids: new Set() }
+      if (!this.#batch?.length) return
+      // A draft may already be on disk. Other windows can read it now.
+      // Check again here after the reply, as they may have written more.
+      const data = { ids: this.#batch.map(([id]) => id) }
+      this.#channel.postMessage(data)
+      void this.#writing?.then(() => this.#receive(data))
+    })
     document.addEventListener('resume', () => {
       const frozen = this.#frozen
       this.#frozen = undefined

@@ -1571,16 +1571,69 @@ const freezeAt = (page: Page, when: string) => page.evaluate(when => {
     IDBObjectStore.prototype.put = function (...args) {
       const result = put.apply(this, args)
       const pause = when === 'the list' ? this.name === 'device' && args[1] === 'server'
+        : when === 'a draft' ? this.name === 'notes' && args[0].draft !== null
         : this.name === 'notes' && (when === 'a batch' ? args[0].path === 'Map.md' : args[0].draft === null)
       if (pause) {
         IDBObjectStore.prototype.put = put
         const tx = this.transaction, done = tx.oncomplete!
-        tx.oncomplete = event => freeze(() => done.call(tx, event))
+        tx.oncomplete = event => {
+          if (when !== 'a draft') return freeze(() => done.call(tx, event))
+          // Wait for the other window to queue before freezing, and answer after waking.
+          addEventListener('written', () => done.call(tx, event), { once: true })
+          Object.assign(window, { committed: true })
+        }
       }
       return result
     }
   }
 }, when)
+
+for (const when of ['sync', 'History']) test(`another window can save when ${when} waits for a local draft in a frozen window`, async ({ harbor }) => {
+  harbor.write('Pier.md', 'start\n\nlast\n')
+  const { laptop, page } = await harbor.signedIn('/note/Pier.md')
+  const open = when === 'sync' ? await laptop.window('/note/Pier.md') : undefined
+  if (open) await expect(open.locator('.sync')).toHaveText('Synced')
+  await page.keyboard.press('Control+e')
+  await freezeAt(page, 'a draft')
+  // Only the action below gets the lock, before the ordinary typing timer.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await field(page).fill('mine\n\nlast')
+  if (when === 'History') await command(page, 'y')
+  else await wake(page)
+  await page.clock.runFor(250)
+  await page.waitForFunction(async () => 'committed' in window && (await navigator.locks.query()).held?.some(lock => lock.name === 'logbook.sync'))
+  await page.clock.resume()
+  if (when === 'sync') await field(page).fill('mine too\n\nlast') // still only in memory
+  await turn(page, 'hidden')
+  const other = open ?? await laptop.window('/note/Pier.md') // takes over the backup
+  const queued = () => other.evaluate(async () => (await navigator.locks.query()).pending?.some(lock => lock.name === 'logbook.sync'))
+  await wake(other)
+  await expect.poll(queued).toBe(true)
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  try {
+    await expect.poll(queued).toBe(false)
+    await expect(field(other)).toHaveValue('mine\n\nlast')
+    await other.keyboard.press('Control+e')
+    await field(other).fill('mine\n\ntheirs')
+    await other.keyboard.press('Control+s')
+    await expect.poll(() => harbor.read('Pier.md')).toBe('mine\n\ntheirs\n')
+    await expect(status(other)).toHaveText('Synced')
+  } finally {
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+    await kept(page) // the first window can hear about the other edit before its own
+    await page.evaluate(() => dispatchEvent(new Event('written')))
+  }
+  const result = when === 'sync' ? 'mine too\n\ntheirs' : 'mine\n\ntheirs'
+  for (const tab of [page, other]) {
+    await expect(field(tab)).toHaveValue(result)
+    await expect(status(tab)).toHaveText('Synced')
+  }
+  if (when === 'History') await expect(page.getByRole('radiogroup', { name: 'Versions' })).toContainText('now')
+  expect(harbor.read('Pier.md')).toBe(result + '\n')
+  expect(harbor.files()).toEqual(['Pier.md'])
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([])
+})
 
 test('the reply to Keep both comes after another edit was saved on this device', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')

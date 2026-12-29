@@ -31,15 +31,21 @@ const longWait = (failures: number, first = 5000) => Math.min(first * 2 ** failu
 /** The clock for waits. The one of the device can be set back by an hour. */
 const clock = () => performance.now()
 
-async function hashOf(text: string, stop?: AbortSignal): Promise<string> {
+// Chrome can pause a reply while this window has the turn to sync. Stop
+// waiting, but let the store finish writing and account for every edit.
+function whileAwake<T>(start: () => Promise<T>, stop?: AbortSignal): Promise<T> {
   stop?.throwIfAborted()
-  // Chrome can also pause the answer here while this window has the turn to sync.
-  const sum = await new Promise<ArrayBuffer>((resolve, reject) => {
-    const result = crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-    const cancel = () => reject(stop?.reason)
-    stop?.addEventListener('abort', cancel)
-    result.then(resolve, reject).finally(() => stop?.removeEventListener('abort', cancel))
+  const result = start()
+  if (!stop) return result
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(stop.reason)
+    stop.addEventListener('abort', cancel)
+    result.then(resolve, reject).finally(() => stop.removeEventListener('abort', cancel))
   })
+}
+
+async function hashOf(text: string, stop?: AbortSignal): Promise<string> {
+  const sum = await whileAwake(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)), stop)
   return Array.from(new Uint8Array(sum), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
@@ -182,7 +188,7 @@ export class Sync {
       await navigator.locks.request('logbook.sync', { signal }, async () => {
         if (this.state !== 'offline' && this.state !== 'signed-out') this.#set('busy')
         if (leaving()) await signOut()
-        await this.#store.flush()
+        await whileAwake(() => this.#store.flush(), signal)
         // A new note that is sent into nowhere cannot get another path here, as the server may know it.
         if (this.state === 'offline' || !navigator.onLine) await knock(signal)
         await this.#store.catchUp(signal)
@@ -271,7 +277,7 @@ export class Sync {
   /** Does one thing the owner waits for, while nothing else is synced. */
   #alone<T>(work: (vault: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
     return navigator.locks.request('logbook.sync', { signal }, async () => {
-      if (!await this.#store.flush()) throw new Error('The device is full')
+      if (!await whileAwake(() => this.#store.flush(), signal)) throw new Error('The device is full')
       await this.#store.catchUp(signal)
       const vault = this.#store.server.vault!
       // When an answer gets lost, the browser can ask again by itself, and hears that nothing is there any more.
@@ -580,7 +586,7 @@ export class Sync {
       const current = error.current
       const now = await this.#store.stored(id, stop)
       if (!current) await this.#take(true, stop) // it is gone, or it only moved
-      else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id)
+      else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop)
       else await this.#one(id, now => received(now, current, Boolean(asked.sent))) // this save has its answer
       return true
     }
@@ -592,7 +598,7 @@ export class Sync {
       if (assets.some(file => within(dir, same(file.path)))) {
         // No name for the note can turn a file into a folder.
         await this.#one(id, now => now.base === null && now.path === asked.path ? refuse(now, 'path') : now, stop)
-      } else await this.#rename(id, assets)
+      } else await this.#rename(id, assets, stop)
       return true
     }
     if (error.reason === 'name' || error.reason === 'path' || error.reason === 'text') {
@@ -604,13 +610,13 @@ export class Sync {
   }
 
   /** A new note gets another name if its own is taken, or its folder as the server writes it. */
-  async #rename(id: string, assets: Asset[] = []) {
+  async #rename(id: string, assets: Asset[], stop?: AbortSignal) {
     const store = this.#store, { notes, server } = store
     const before = notes.get(id)
     if (!before || before.base !== null) return
     const sources = Object.keys(before.refs ?? {})
     if (before.source) sources.push(before.source)
-    await store.flush()
+    await whileAwake(() => store.flush(), stop)
     const all = store.all(), paths = store.paths(all)
     // A pin or a link may have been added while the first save was waiting.
     // In those notes only follow links in lines written here.
@@ -663,7 +669,7 @@ export class Sync {
     const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
     if (!server.vault) await store.setServer(next, stop)
     else if (server.etag) await this.#past({}, stop) // and the same if this ends halfway and the server then has the old list again
-    await store.flush()
+    await whileAwake(() => store.flush(), stop)
     this.partly = true
 
     for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freeName(now.path, store.paths()) }, stop)
@@ -680,7 +686,7 @@ export class Sync {
       }
       store.onchange([]) // the list can show their names already
     }
-    for (const id of plan.clash) await this.#rename(id)
+    for (const id of plan.clash) await this.#rename(id, [], stop)
     const moves = new Map(plan.moved.map(one => [one.id, one]))
     const gone = new Set(plan.gone)
     const ids = [...moves.keys(), ...plan.over, ...gone]

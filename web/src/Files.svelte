@@ -93,9 +93,10 @@
   {#if all}
     <ul>
       {#each rows.slice(0, limit) as { path, size, modified } (path)}
+        {const preview = $derived(PICTURE.test(path) || PDF.test(path))}
         <li>
           <a class="row" href={fileAddress(path, '')} title={`${path}, ${fullDate(modified)}`} onclick={event => visit(event, path)}
-            {...PICTURE.test(path) || PDF.test(path) ? { target: '_blank', rel: 'noopener' } : { download: name(path) }}>
+            target={preview ? '_blank' : undefined} rel={preview ? 'noopener' : undefined} download={preview ? undefined : name(path)}>
             <span class="title">{name(path)}</span><span>{sizeName(size)}</span>
             <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{folder(path) && ` · ${folder(path)}`}</span>
           </a>

@@ -781,7 +781,8 @@
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
       onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={selected} onblur={() => { names = []; if (document.activeElement !== field) endComposition() }}
-      {...names.length ? { 'aria-haspopup': 'listbox', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
+      aria-haspopup={names.length ? 'listbox' : undefined} aria-autocomplete={names.length ? 'list' : undefined}
+      aria-controls={names.length ? 'names' : undefined} aria-activedescendant={names.length ? 'name-' + names[picked].id : undefined}
       oncompositionstart={startComposition} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->
     {#if names.length}

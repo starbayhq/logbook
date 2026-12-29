@@ -684,6 +684,12 @@
     apply({ ...toggleTask(field.value, place), select: [field.selectionStart, field.selectionEnd] }, false, false)
   }
 
+  /** Without a focusable target WebKit can send a tap on a box to the field behind it.
+   *  Like the calculator results, the boxes stay out of the tab order. */
+  function copy(part: Block) {
+    return paint(part.text, part.inside).replaceAll('<span class="md-box">', '<span class="md-box" tabindex="-1">')
+  }
+
   /** Hides the hints that have no room beside their line. */
   function fit(node: HTMLElement) {
     const hints = node.querySelectorAll('.hint')
@@ -702,7 +708,7 @@
   <div class={['editor', { native }]}>
     <div class="paint" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
       {#each parts as part (part)}
-        <div {@attach fit}>{@html paint(part.text, part.inside)}</div>
+        <div {@attach fit}>{@html copy(part)}</div>
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"

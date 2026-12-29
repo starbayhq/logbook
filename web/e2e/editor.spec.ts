@@ -777,6 +777,9 @@ test('a phone: list, page and Back', async ({ harbor }) => {
   const boxes = page.locator('.md-box'), box = (await boxes.nth(1).boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 3)
   await expect(boxes).toHaveText(['[x]', '[x]', '[ ]'])
+  await boxes.first().tap({ position: { x: 12, y: 3 } }) // near the blank line above
+  await expect(boxes).toHaveText(['[ ]', '[x]', '[ ]'])
+  await expect(field(page)).not.toBeFocused()
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   await expect(page.locator('main > header')).toBeHidden()
   await page.locator('.row', { hasText: 'Paint for the hull' }).tap()

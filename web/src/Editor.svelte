@@ -577,11 +577,12 @@
       return
     }
     stood = choice()
-    const v = field.value, [s, e] = stood
+    const [s, e] = stood
     if (s !== e && !event.isComposing) kind = '' // over chosen words, it is another step
-    const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType)
-    if ((enter || event.data === ' ') && inCode(s)) return
-    const change = s !== e ? null : enter && offered() ? putName(v, begin, s, names[picked]) : event.data === ' ' ? typedBox(v, s) : enter ? continueList(v, s) : null
+    const enter = /^insert(?:LineBreak|Paragraph)$/.test(event.inputType), space = event.data === ' '
+    if (s !== e || !(enter || space) || inCode(s)) return
+    const v = field.value
+    const change = enter && offered() ? putName(v, begin, s, names[picked]) : space ? typedBox(v, s) : continueList(v, s)
     if (!change) return
     // After the last item comes an empty line, or the next words would still belong to it.
     if (enter && !change.insert && change.from && isListLine(v, s) && isListLine(v, change.from - 1)) {

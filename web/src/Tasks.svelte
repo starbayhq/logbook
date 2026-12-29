@@ -3,6 +3,7 @@
   import { untrack, type Snippet } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
+  import { keepInView } from './lib/focus.ts'
   import { placeOf, textOf, titleOf, type Note } from './lib/model.ts'
   import { openTasks, type TaskGroup } from './lib/preview.ts'
   import { low, words } from './lib/search.ts'
@@ -12,6 +13,7 @@
   let dialog: HTMLDialogElement
   let field: HTMLInputElement
   let list: HTMLElement
+  let following = $state(false)
   let typed = $state('')
   let picked = $state(0)
   // A tick here belongs to the same list, also after the server takes it. Keep its box and its Undo.
@@ -74,6 +76,10 @@
     dialog.showModal()
     if (!matchMedia('(pointer: coarse)').matches) field.focus()
   })
+  // Follow a choice made with the keys. Tapping the field or loading the next page leaves the list in place.
+  $effect(() => {
+    if (following && groups[0]) return keepInView(list, document.getElementById('task-' + picked)!)
+  })
 
   function find(text: string) {
     if (changed) {
@@ -81,6 +87,7 @@
       all = openTasks(notes, app.pinned)
       seen.length = 0
     }
+    following = document.activeElement === field
     typed = text
     groups = []
     enter = false
@@ -102,8 +109,8 @@
     const rows = list.querySelectorAll('button')
     if (!rows.length) { enter = !by && !done; return } // the first match may be in a note still to come
     if (!by) return rows[picked].click()
+    following = true
     picked = (picked + by + rows.length) % rows.length
-    rows[picked].scrollIntoView({ block: 'nearest' })
   }
 
   function open(group: TaskGroup, at: number) {
@@ -122,7 +129,7 @@
   </header>
   <div class="field dawn">
     <input bind:this={field} type="search" value={typed} oninput={event => find(event.currentTarget.value)} placeholder="Find a task, note or heading" aria-label="Find a task"
-      enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="task-list" aria-activedescendant={groups.length ? 'task-' + picked : undefined}>
+      onblur={() => following = false} enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="task-list" aria-activedescendant={groups.length ? 'task-' + picked : undefined}>
   </div>
   <div class="tasks" id="task-list" bind:this={list}>
     {#each groups as { group, rows, start }, i (group.note.id)}

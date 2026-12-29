@@ -437,9 +437,9 @@
     stay?.()
     look()
     if (!at?.closest('aside, dialog')) return
-    // What has the keys, or is chosen with them.
-    const one = document.getElementById(at === search ? app.row : at.getAttribute('aria-activedescendant') ?? '') ?? at, { top, bottom } = one.getBoundingClientRect()
-    if (top > 0 && bottom <= before) one.scrollIntoView({ block: 'nearest' })
+    // Each list looks after its chosen row, unless the owner scrolled away.
+    const { top, bottom } = at.getBoundingClientRect()
+    if (top > 0 && bottom <= before) at.scrollIntoView({ block: 'nearest' })
   }
 
   /** When the app goes away, it keeps where the owner is, to open there again. With the list in front there is no such place. */

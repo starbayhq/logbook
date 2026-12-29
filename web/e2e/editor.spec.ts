@@ -2178,10 +2178,22 @@ test('open tasks keep the last box under a finger when Undo appears', async ({ h
   await expect(last).not.toBeChecked()
   await expect.poll(() => harbor.read('Trip.md')).toBe(tasks)
 
-  // The search field brings up a landscape keyboard.
+  const find = dialog.getByRole('searchbox')
+  await find.tap()
+  await expect(last).toBeInViewport() // The keyboard alone leaves the list where it is.
+
+  // The arrow keys choose the last task. Larger text leaves less room for it.
+  await find.press('ArrowUp')
   await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
+  await expect(last).toBeInViewport({ ratio: 1 })
+
+  // Once scrolled away, it stays away when the landscape keyboard comes up.
+  await dialog.locator('#task-list').evaluate(list => { list.scrollTop -= 100 })
+  await expect(last).not.toBeInViewport()
   await page.setViewportSize({ width: 760, height: 220 })
-  await dialog.getByRole('searchbox').fill('Lock')
+  await expect(last).not.toBeInViewport()
+  await find.fill('Lock')
+  await expect(last).toBeInViewport({ ratio: 1 })
   await last.tap()
   await expect(last).toBeChecked()
   await dialog.getByRole('button', { name: 'Undo' }).tap()

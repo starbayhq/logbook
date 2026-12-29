@@ -64,14 +64,15 @@ export function labelOf(note: Note): string {
   return label === fileName(note.path) ? '' : label
 }
 
-const known = new WeakMap<Note, { name: string; title?: string; timed: boolean }>()
+type Known = { note: Note; name: string; title?: string; timed: boolean }
+const known = new WeakMap<Note, Known>()
 
 /** What the typed letters are compared with. Every letter asks this of all notes, so it is kept. */
 function knownAs(note: Note) {
   let one = known.get(note)
   if (!one) {
     const file = fileName(note.path)
-    known.set(note, one = { name: low(bare(file)), timed: TIME_NAME.test(file) })
+    known.set(note, one = { note, name: low(bare(file)), timed: TIME_NAME.test(file) })
   }
   return one
 }
@@ -153,31 +154,45 @@ function fileNames(files: Files, typed: string, from: string, most: number): Nam
   return out
 }
 
-function matching(notes: Note[], exact: string, want: string) {
-  const found: { note: Note; order: number }[] = []
-  for (const note of notes) {
-    const one = knownAs(note)
-    // Until the first letter after [[, only the notes shown need their titles.
-    const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want)
-      : Math.min(rank(one.name, want), rank(one.title ??= low(titleOf(note)), want))
-    if (order >= 3) continue
-    const other = exact !== want && !(note.path + '\n' + titleOf(note)).toLowerCase().includes(exact) // José comes before Jose
-    found.push({ note, order: order + Number(other) / 2 })
+/** In each group the most recent notes come first. A prefix can be shown
+ *  at once. Word starts and matches inside words wait, each in date order. */
+function matching(notes: Known[]) {
+  let previous = '', found: Known[]
+  return function* (exact: string, want: string) {
+    found ??= notes.sort((a, b) => b.note.modified - a.note.modified)
+    if (!exact) return yield* notes
+    const path = want.includes('/'), next: Known[] = []
+    const candidates = want.startsWith(previous) && path === previous.includes('/') ? found : notes
+    const later: Known[][] = [[], [], [], [], []]
+    for (const one of candidates) {
+      const { note } = one
+      let order = path ? rank(low(bare(note.path)), want) : rank(one.name, want)
+      if (!path && order) order = Math.min(order, rank(one.title ??= low(titleOf(note)), want))
+      if (order === 3) continue
+      next.push(one)
+      const other = exact !== want && !(note.path + '\n' + titleOf(note)).toLowerCase().includes(exact) // José before Jose
+      if (!order && !other) yield one
+      else later[order * 2 + Number(other) - 1].push(one)
+    }
+    // Only narrow a complete result. The caller can stop at the seventh prefix.
+    previous = want
+    found = next
+    for (const group of later) yield* group
   }
-  return found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
 }
 
 const lists = new WeakMap<Note[], ReturnType<typeof grouped>>()
 
 function grouped(notes: Note[], from: string, logs: string) {
   const groups = Map.groupBy(notes, note => knownAs(note).name)
-  const named: Note[] = [], entries: Note[] = []
+  const named: Known[] = [], entries: Known[] = []
   for (const called of groups.values()) for (const note of called) {
     if (note.path === from) continue
-    if (knownAs(note).timed && folder(note.path) === logs) entries.push(note)
-    else named.push(note)
+    const one = knownAs(note)
+    if (one.timed && folder(note.path) === logs) entries.push(one)
+    else named.push(one)
   }
-  return { notes: notes.slice(), from, logs, groups, named, entries }
+  return { notes: notes.slice(), from, logs, groups, named: matching(named), entries: matching(entries) }
 }
 
 function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number, list: Note[]): Name[] {
@@ -191,9 +206,9 @@ function noteNames(notes: Note[], typed: string, from: string, logs: string, mos
   // Only read the titles of entries if the other notes leave room for them.
   const out: (Name & { path: string; at: number })[] = []
   for (const some of [all.named, all.entries]) {
-    for (const { note } of matching(some, exact, want)) {
+    for (const { note, name } of some(exact, want)) {
       const { id, path, modified: at } = note
-      const link = shortest(path, from, all.groups.get(knownAs(note).name)!)
+      const link = shortest(path, from, all.groups.get(name)!)
       if (!link) continue
       const label = labelOf(note)
       out.push({ id, path, at, title: titleOf(note), more: '', link, ...label && { label } })

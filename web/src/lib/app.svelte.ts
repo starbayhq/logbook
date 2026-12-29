@@ -200,6 +200,7 @@ export class App {
   readonly #sync = new Sync(this.store)
   #toastTimer: ReturnType<typeof setTimeout> | undefined
   #typingTimer: ReturnType<typeof setTimeout> | undefined
+  #forLinks?: Note[]
   #listTimer: ReturnType<typeof setTimeout> | undefined
   /** The open folders. */
   #folders = new Set(recalled('folders')?.split('\n'))
@@ -860,7 +861,9 @@ export class App {
       this.#asked = Date.now()
       void this.#files().catch(() => {}) // without a connection, those from before
     }
-    return names(this.#all(), typed, from, this.store.server.logs, this.known, shown, this.#notes.all)
+    // A refresh between letters can reuse the groups. names checks for changed notes.
+    if (this.typing) this.#forLinks ??= this.#notes.all
+    return names(this.#all(), typed, from, this.store.server.logs, this.known, shown, this.#forLinks ?? this.#notes.all)
   }
 
   async #files() {
@@ -1111,7 +1114,7 @@ export class App {
   type(text: string): string | null {
     this.typing = true
     clearTimeout(this.#typingTimer)
-    this.#typingTimer = setTimeout(() => { this.typing = false }, 500)
+    this.#typingTimer = setTimeout(() => { this.typing = false; this.#forLinks = undefined }, 500)
     if (this.open) this.store.edit(this.open, text, this.page)
     else {
       const files = this.shared?.files

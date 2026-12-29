@@ -23,8 +23,10 @@ test('the names that fit best come first, then the latest, and entries last', ()
   let read = false
   const entry = { ...twins[0], get raw() { read = true; return 'Shop\n' } }
   const shops = [entry, ...Array.from({ length: ROWS }, (_, i) => note(`Shop ${i}.md`, i))]
-  assert.equal(found('shop', 'a.md', shops).length, ROWS)
+  const more = [...shops, note('Shop today.md', 100)]
+  assert.equal(found('shop', 'a.md', more).length, ROWS)
   assert.equal(read, false) // no need to read every entry if the list is full
+  assert.equal(found('shop 0', 'a.md', more)[0].link, 'Shop 0') // outside the first seven
   shops[1] = { ...shops[1], path: 'Shop#.md' } // now one cannot be linked
   assert.equal(found('shop', 'a.md', shops).at(-1)?.label, 'Shop')
   shops[0] = { ...entry, draft: 'Market\n' }
@@ -32,7 +34,13 @@ test('the names that fit best come first, then the latest, and entries last', ()
   assert.deepEqual(found('projects/').map(one => one.link), ['Harbor', 'Projects/Crew'])
   assert.deepEqual(found('zzz'), [])
   const spelled = [note('Jose.md', 9), note('José.md', 1), note('City/İstanbul.md', 1)]
-  assert.deepEqual(['jose', 'José', 'City/İ'].map(typed => found(typed, 'a.md', spelled).map(one => one.link)), [['Jose', 'José'], ['José', 'Jose'], ['İstanbul']])
+  const links = (typed: string) => found(typed, 'a.md', spelled).map(one => one.link)
+  assert.deepEqual(links(''), ['Jose', 'José', 'İstanbul'])
+  assert.deepEqual(links('jose'), ['Jose', 'José'])
+  assert.deepEqual(links('José'), ['José', 'Jose'])
+  assert.deepEqual(links('City'), [])
+  assert.deepEqual(links('City/İ'), ['İstanbul']) // the slash starts looking in folders
+  assert.equal(found('\u0301', 'a.md', [note('Recent.md', 9), note('Jose\u0301.md', 1)])[0].link, 'Jose\u0301')
 })
 
 test('a .markdown file is offered by its name too', () => {

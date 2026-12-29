@@ -155,7 +155,10 @@
       const at = !seen ? 0 : seen.word ? placeIn(next, old, seen.at) : field.selectionEnd
       if (seen && next.startsWith(seen.word, at)) down = scroller.scrollTop += height(at) - seen.y // and the words stay on the screen
     }
-    requestAnimationFrame(() => settle?.())
+    // Back can show the field before the next frame. WebKit then
+    // reports the old scroll position as if the owner chose it.
+    if (other && place && !hidden) void tick().then(() => settle?.())
+    else requestAnimationFrame(() => settle?.())
     look()
   }
   /** The rest of the last change, for when the new text is painted. */

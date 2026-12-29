@@ -1665,6 +1665,26 @@ const middle = (page: Page, words: string) => page.locator('.paint').evaluate((p
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }, words)
 
+test('Back from a link keeps the passage in the editor', async ({ harbor }) => {
+  const lines = 'At the harbor after sunset.\n'.repeat(180)
+  harbor.write('Route.md', lines + 'Meet [[Crew]] ashore\n' + lines)
+  harbor.write('Crew.md', 'On the boat.\n')
+  const { page } = await harbor.signedIn('/note/Route.md')
+  await expect(page.locator('article')).toBeVisible()
+  await page.keyboard.press('Control+e')
+  const link = page.locator('.paint .md-link')
+  await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await expect(link).toBeInViewport()
+  const { x, y } = await middle(page, 'Crew')
+  await page.keyboard.down('Control')
+  await page.mouse.click(x, y)
+  await page.keyboard.up('Control')
+  await expect(page.locator('article > p')).toHaveText('On the boat.')
+  await page.goBack()
+  await expect(field(page)).toBeFocused()
+  await expect(link).toBeInViewport()
+})
+
 test('links open with Ctrl and a click', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n[](nowhere) [[Crew]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))

@@ -97,6 +97,7 @@
   })
   /** How far down the field was while it was last seen. Chrome forgets it when the field is hidden. */
   let down = 0
+  let atCaret = false
 
   const parts = $derived.by(() => {
     // Keep the properties in their own block. A change in the body must
@@ -207,9 +208,9 @@
    *  sight, at the top of the screen. Null: the start of the note is there, and nobody writes, or not further down.
    *  While somebody writes, it is the caret and no word. */
   export function sight(writing = false, lower = 0): Sight & { at: number } | null {
-    const { top, bottom: end } = scroller.getBoundingClientRect(), bottom = end + lower, caret = height(field.selectionEnd), start = !writing && scroller.scrollTop < 1
+    const { top, bottom: end } = scroller.getBoundingClientRect(), bottom = end + lower, caret = height(field.selectionEnd), start = scroller.scrollTop < 1
     let from = 0, to = field.value.length
-    if (caret < bottom && caret > (start ? (top + bottom) / 2 : top)) {
+    if (caret < bottom && caret > (start && !writing ? (top + bottom) / 2 : top)) {
       if (writing) return { word: '', times: 0, at: field.selectionEnd, y: caret }
       from = to = Math.max(0, field.selectionEnd - 100)
     } else if (start) return null
@@ -335,6 +336,7 @@
   /** The browser keeps the caret in sight only for what is typed. An empty line can measure a line too high.
    *  With [[ on the line, that room can go to the names instead. */
   const keepUp = () => void tick().then(() => {
+    atCaret = true
     const { top, bottom } = scroller.getBoundingClientRect()
     scroller.scrollTop += Math.max(0, height(field.selectionEnd) + (names.length ? 16 : 42) - bottom)
     scroller.scrollTop += Math.min(0, height(field.selectionStart) - 16 - top)
@@ -343,13 +345,15 @@
 
   /** For when the window gets another size: what is in sight stays at its height, and the caret in sight. The window can be
    *  this much lower already. */
-  export function keep(lower = 0) {
+  export function keep(lower = 0, wrapped = false) {
     settle?.() // a pending change would scroll the caret back under the keyboard
-    const seen = hidden ? null : sight(document.activeElement === field, lower)
+    // A phone can fold before we remember the new caret. By now its line may be off the screen.
+    const writing = document.activeElement === field, follow = wrapped && writing && atCaret
+    const seen = hidden || follow ? null : sight(writing, lower)
     return () => {
       if (hidden || !scroller.clientHeight) return // the list is in front
       if (seen) scroller.scrollTop += height(seen.word ? seen.at : field.selectionEnd) - seen.y
-      if (seen && !seen.word) keepUp()
+      if (follow || seen && !seen.word) keepUp()
       else if (names.length) names = names.slice()
     }
   }
@@ -497,6 +501,14 @@
     return answer !== null
   }
 
+  function selected() {
+    look()
+    // A selection change can arrive after a scroll away. Check once when the caret comes back.
+    if (atCaret || hidden || document.activeElement !== field) return
+    const { top, bottom } = scroller.getBoundingClientRect(), y = height(field.selectionEnd)
+    atCaret = y > top && y < bottom
+  }
+
   /** Whether the list is there and still belongs to the caret. */
   const offered = () => names.length > 0 && field.selectionStart === caret && field.selectionEnd === caret
 
@@ -586,6 +598,7 @@
 
   function input(event: Event) {
     if (quiet) return
+    atCaret = true
     changed(stood, event as InputEvent)
     if (!pending) return
     const change = pending
@@ -754,7 +767,7 @@
   }
 </script>
 
-<div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
+<div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop; atCaret = false }}>
   <div class={['editor', { native }]}>
     <!-- A focusable parent keeps WebKit taps on the boxes. Giving every box a tab index slows down long lists in Chrome. -->
     <div class="paint" tabindex="-1" bind:this={paper} aria-hidden="true" onmousedown={event => event.preventDefault()} onclick={press}>
@@ -767,7 +780,7 @@
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"
-      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={() => look()} onblur={() => { names = []; if (document.activeElement !== field) endComposition() }}
+      onbeforeinput={before} oninput={input} onkeydown={keys} onpaste={paste} onclick={follow} onselectionchange={selected} onblur={() => { names = []; if (document.activeElement !== field) endComposition() }}
       {...names.length ? { 'aria-haspopup': 'listbox', 'aria-autocomplete': 'list', 'aria-controls': 'names', 'aria-activedescendant': 'name-' + names[picked].id } : {}}
       oncompositionstart={startComposition} oncompositionupdate={compose} oncompositionend={endComposition}></textarea>
     <output class="hidden">{answer}</output><!-- for those who cannot see it beside the line -->

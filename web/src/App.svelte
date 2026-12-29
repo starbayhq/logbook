@@ -417,14 +417,24 @@
   /** Puts back what was in sight when nothing had moved for a moment. */
   let stay: (() => void) | undefined
   let rest: ReturnType<typeof setTimeout> | undefined
-  let tall = innerHeight, across = innerWidth, moves = false // the window
-  const keepSight = (lower?: number) => { stay = app.reading ? reader?.keep() : editor?.keep(lower) }
+  let tall = innerHeight, across = innerWidth
+  let moving: 'window' | 'page' | undefined
+  const keepSight = (lower?: number) => { stay = app.reading ? reader?.keep() : editor?.keep(lower, across !== innerWidth) }
   function look() {
-    if (!moves) stay = undefined
+    if (moving !== 'window') stay = undefined
     clearTimeout(rest)
-    rest = setTimeout(() => { moves = false; if (innerHeight === tall && innerWidth === across) keepSight() }, 200) // else it moves, and says so in a moment
+    rest = setTimeout(settled, 200)
   }
-  const lookAnew = () => { moves = false; look() }
+  function settled() {
+    moving = undefined
+    if (innerHeight === tall && innerWidth === across) keepSight() // else it moves, and says so in a moment
+  }
+  // A swipe can end just before a phone folds. Scrolling the caret into view also fires scrollend.
+  function scrolled() {
+    if (moving === 'window') moving = undefined
+    else if (moving === 'page' || app.reading) { clearTimeout(rest); settled() }
+  }
+  const lookAnew = () => { if (moving === 'window') moving = undefined; look() }
   $effect(() => { void app.page; void app.reading; lookAnew() })
   // The list can change the width of the page before the last scroll has settled.
   $effect.pre(() => {
@@ -435,9 +445,9 @@
   /** Another window takes some of the room, or the keyboard of a phone comes up. Every line can break somewhere else then. */
   function resized() {
     const before = tall, at = document.activeElement
+    if (!stay) keepSight(before - innerHeight)
     tall = innerHeight, across = innerWidth
-    if (!stay) keepSight(before - tall)
-    moves = true
+    moving = 'window'
     stay?.()
     look()
     if (!at?.closest('aside, dialog')) return
@@ -762,7 +772,7 @@
 </script>
 
 <svelte:document onvisibilitychange={left} />
-<svelte:window onresize={resized} onwheel={() => { moves = false }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at; app.focused = at.closest('li')?.dataset.row }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
+<svelte:window onresize={resized} onwheel={() => { moving = 'page' }} onfocusin={event => { const at = event.target as Element; if (!at.closest('dialog')) last = at; app.focused = at.closest('li')?.dataset.row }} onfocus={() => { finding = false; offer() }} onpointerdowncapture={event => { moving = 'page'; held = event.timeStamp - offered < 1000 }} onmousedowncapture={early} onmousedown={leaveKeys} onclickcapture={clicked} onkeydowncapture={early} onkeydown={keys} ondragovercapture={early} ondragover={drop} ondropcapture={early} ondrop={drop} ondragstart={() => { ours = true }} ondragend={() => { ours = false }}
   onpopstate={() => { if (app.back() && panel) closed() }} /><!-- what is open was about the note that Back leaves -->
 <input bind:this={picker} type="file" multiple hidden
   onclick={() => { app.picking = true }} oncancel={() => { app.picking = false }}
@@ -809,7 +819,7 @@
       </footer>
     </aside>
 
-    <main onscrollcapture={look} onselectionchange={lookAnew}>
+    <main onscrollcapture={look} onscrollendcapture={scrolled} onselectionchange={lookAnew}>
       <header class={{ stepping: count > 1 }}>
         <button class="icon" aria-label={app.rail ? 'Hide or show the list' : 'Show the list'} title="List" onclick={() => app.toggleRail()}>
           <span class="wide"><Icon name="rail" /></span><span class="narrow"><Icon name="list" /></span>

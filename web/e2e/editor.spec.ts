@@ -1021,6 +1021,29 @@ test('unfolding in the middle of a sentence', async ({ harbor }) => {
   await page.setViewportSize({ width: 412, height: 915 })
   await expect(page.locator('aside')).toBeHidden()
   await expect(field(page)).toBeFocused()
+
+  // Unfold just after choosing a word. The lines above it now take much less room.
+  const lines = 'We were back at the harbor before the tide.\n'.repeat(50)
+  await field(page).fill(lines + '## Home port\n' + lines)
+  const heading = page.locator('.paint .md-heading')
+  await heading.evaluate(node => { node.scrollIntoView({ block: 'center' }); return new Promise(requestAnimationFrame) })
+  await field(page).evaluate((node: HTMLTextAreaElement) => {
+    const at = node.value.indexOf('Home')
+    node.setSelectionRange(at, at + 4, 'backward')
+  })
+  await page.setViewportSize({ width: 768, height: 840 })
+  await expect(heading).toBeInViewport()
+  await page.getByRole('button', { name: 'Bold' }).tap()
+  await expect(heading).toHaveText('## **Home** port')
+  await page.setViewportSize({ width: 344, height: 800 })
+  await expect(heading).toBeInViewport()
+  await expect(field(page)).toBeFocused()
+
+  // Scroll away before the browser has even reported the new caret.
+  await page.keyboard.press('ArrowRight')
+  await heading.evaluate(node => { node.closest('.scroll')!.scrollTop = 0; return new Promise(requestAnimationFrame) })
+  await page.setViewportSize({ width: 768, height: 840 })
+  await expect(heading).not.toBeInViewport()
 })
 
 test('the same words stay in sight between writing and reading', async ({ harbor }) => {
@@ -1034,7 +1057,9 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   const line = page.locator('.paint').getByText('Year 1850')
   const top = (what: typeof line) => what.evaluate(node => node.getBoundingClientRect().top)
   await expect(heading).toBeAttached()
-  await heading.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  await heading.evaluate(node => { node.scrollIntoView({ block: 'center' }); return new Promise(requestAnimationFrame) })
+  await page.setViewportSize({ width: 392, height: 700 })
+  await expect(heading).toBeInViewport()
   await page.reload()
   await expect(heading).toBeInViewport()
   await page.goto('about:blank')

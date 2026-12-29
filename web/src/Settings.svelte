@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import type { App } from './lib/app.svelte.ts'
+  import { keepInView } from './lib/focus.ts'
   import Agents from './Agents.svelte'
   import Capture from './Capture.svelte'
   import Files from './Files.svelte'
@@ -27,7 +28,7 @@
   $effect(() => {
     const tab = document.getElementById('section-' + open)!
     tab.focus({ preventScroll: true })
-    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    return keepInView(tab.parentElement!, tab)
   })
 
   /** One step back, or out. */
@@ -83,5 +84,12 @@
     dialog > header { padding-block: clamp(0px, 50dvh - 12rem, 0.5rem); }
     .sections { flex-direction: row; gap: 0; padding: 0 0.25rem; border: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; }
     .sections button { flex: 1; padding-inline: 0.5rem; text-align: center; border-width: 0 0 2px; }
+    @media (height < 22em) {
+      /* With the keyboard up, leave just one row above the panel. */
+      dialog[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+      dialog > header { grid-area: 1 / 2; padding-inline: 0 0.25rem; }
+      h1 { position: absolute; inset-inline-start: 0; clip-path: inset(50%); }
+      .panel { grid-column: 1 / -1; }
+    }
   }
 </style>

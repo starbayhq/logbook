@@ -834,7 +834,13 @@ test('a phone on its side can scroll to the last section of Settings', async ({ 
   await expect(last).toBeInViewport({ ratio: 1 })
   await last.tap()
   await expect(page.getByRole('tabpanel', { name: 'Passkeys' })).toContainText('There is no passkey yet.')
-  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
+  const close = page.getByRole('button', { name: 'Close', exact: true })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 568, height: 220 })
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  expect(Math.abs((await close.boundingBox())!.y - (await last.boundingBox())!.y)).toBeLessThan(2)
 })
 
 test('large type keeps the last tools inside the note beside its list', async ({ harbor }) => {

@@ -6,11 +6,16 @@ import { flushSync } from 'svelte'
 export function keepInView(box: HTMLElement, row: HTMLElement) {
   const show = () => row.scrollIntoView({ block: 'nearest' })
   show()
-  let here = true
+  // The first resize notification also fires without a resize. The owner may
+  // already have scrolled away by then, before the first intersection report.
+  const { clientWidth, clientHeight } = box
+  let here: boolean | undefined
   const seen = new IntersectionObserver(([one]) => {
     if (box.checkVisibility()) here = one.isIntersecting
   }, { root: box })
-  const resize = new ResizeObserver(() => { if (here) show() })
+  const resize = new ResizeObserver(() => {
+    if (here ?? (box.clientWidth !== clientWidth || box.clientHeight !== clientHeight)) show()
+  })
   seen.observe(row)
   resize.observe(box)
   return () => { resize.disconnect(); seen.disconnect() }

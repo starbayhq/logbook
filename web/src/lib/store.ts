@@ -61,7 +61,7 @@ const moment = () => Date.now() + Math.random()
 interface Heard {
   ids: string[]
   server?: boolean
-  files?: boolean
+  files?: string | true // the name that changed, or all of them in older windows
   /** Somebody signs out, and has to know of everything that is only in memory. */
   leave?: boolean
   /** The answer, with the name of the window. What it writes for others on the device can take a moment to be seen. */
@@ -144,10 +144,11 @@ export class Store {
       if (frozen) {
         for (const id of data.ids) frozen.ids.add(id)
         frozen.server ||= data.server
-        frozen.files ||= data.files
+        frozen.files ||= !!data.files
         return
       }
-      if (data.files) return void this.loadFiles()
+      if (data.files === true) return void this.loadFiles()
+      if (data.files) return void this.#readFile(data.files)
       void this.#readChanges(data.ids, data.server)
     }
   }
@@ -537,13 +538,22 @@ export class Store {
     await this.#changeFiles(file, files => files.put(file))
   }
 
-  async #changeFiles(change: Waiting | string, work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
-    await this.#db.files('readwrite', async files => { await ask(work(files)) })
-    // This window knows exactly which file changed. Only the others need to read again.
+  async #readFile(name: string) {
+    const file = await this.#db.files('readonly', files => ask<Waiting | undefined>(files.get(name)))
+    this.#file(file ?? name)
+  }
+
+  /** Just the name if it is gone. */
+  #file(change: Waiting | string) {
     if (typeof change === 'string') this.files.delete(change)
     else this.files.set(change.name, change)
     this.onfiles()
-    this.#channel.postMessage({ ids: [], files: true })
+  }
+
+  async #changeFiles(change: Waiting | string, work: (files: IDBObjectStore) => IDBRequest): Promise<void> {
+    await this.#db.files('readwrite', async files => { await ask(work(files)) })
+    this.#file(change)
+    this.#channel.postMessage({ ids: [], files: typeof change === 'string' ? change : change.name } satisfies Heard)
   }
 
   /** What to send now, oldest first, so that the files keep that order too. Words that were taken out of a note go before it. */

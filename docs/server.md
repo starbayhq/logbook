@@ -159,9 +159,10 @@ can change nothing because the disk has only about 1 GB left.
 
 ## Update, and go back
 
-Each [release](https://github.com/starbayhq/logbook/releases) says what is new, and what to
-do before you update. Get the new program as above. If you build it yourself, get the
-release you want first, in the folder with the code:
+In **Settings > General**, press the version under **About** to open the
+[release notes](https://github.com/starbayhq/logbook/releases). They say what changed
+and what to do before updating. [Download and rename the program](#start-it), or
+build it yourself. Before building, get the release in the folder with the code.
 
 ```sh
 git fetch --tags
@@ -169,14 +170,14 @@ git checkout vNUMBER # as on the page of the release
 mise install
 ```
 
-Then keep the old program and swap them:
+Once the new program is on the server, keep a copy of the old one and swap them.
 
 ```sh
 sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
 curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
-logbook version                        # says which one it is, as Settings > General does
+logbook version # shows the full version even when About says Development build
 ```
 
 What you write during the restart waits on your device. On each device, open

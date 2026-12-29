@@ -343,25 +343,29 @@ export class Store {
     this.#taken.clear()
   }
 
-  async #takeOver(key: string) {
-    const left = localStorage.getItem(key) ?? '[]'
+  async #takeOver(key: string): Promise<void> {
+    const left = localStorage.getItem(key)
+    if (left === null) return
     const typed: Left[] = JSON.parse(left)
     if (!typed.every(one => one.from.path)) throw new Error('An older Logbook left this')
-    await this.#adopt(typed)
+    // A hidden window can add another shared photo while we wait for the note.
+    if (!await this.#adopt(typed, () => localStorage.getItem(key) === left)) return this.#takeOver(key)
     this.#taken.set(key, left)
     if (await this.flush()) this.#written()
   }
 
-  async #adopt(typed: Left[]) {
+  async #adopt(typed: Left[], current = () => true) {
     const stored = await this.#db.run('readonly', async (notes, device) => (await ask<Server | undefined>(device.get('server')))?.vault
       && Promise.all(typed.map(({ id }) => ask<Note | undefined>(notes.get(id)))))
-    if (!stored) return // signed out
+    if (!current()) return false
+    if (!stored) return true // signed out
     // Not before this. The owner may have typed something while the notes were read.
     if (typed.some(({ id, text }) => (this.#typed.get(id)?.text ?? text) !== text)) throw new Error('This window has other words in that note, and cannot write them')
     typed.forEach(({ id, moved, before, ...edit }, i) => {
       const left = unwritten(stored[i], edit, before)
       if (left) this.#typed.set(id, { ...left, moved })
     })
+    return true
   }
 
   /** Brings here what other windows have only in memory, and what one that closed could not write.

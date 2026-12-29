@@ -323,6 +323,21 @@ test('long file names leave room to read and save a share with large text', asyn
   expect(device.problems).toEqual([])
 })
 
+async function holdSecondFile(page: Page, until: string) {
+  await page.evaluate(until => {
+    const ready = new Promise(resolve => addEventListener(until, resolve, { once: true }))
+    const { add } = IDBObjectStore.prototype
+    let added = 0
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name === 'files' && ++added === 2) {
+        const tx = this.transaction, done = tx.oncomplete!
+        tx.oncomplete = event => ready.then(() => done.call(tx, event))
+      }
+      return add.apply(this, args)
+    }
+  }, until)
+}
+
 test('sharing into the window of an entry that is being written', async ({ harbor }) => {
   const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
   const page = await phone.signIn()
@@ -345,18 +360,7 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await expect(field(page)).toHaveValue('[Whales](https://example.com/whales)')
   await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['Half a tho\n'])
   harbor.cut()
-  await page.evaluate(() => { // The second file waits until the owner starts typing.
-    const typing = new Promise(resolve => addEventListener('input', resolve, { once: true }))
-    const { add } = IDBObjectStore.prototype
-    let added = 0
-    IDBObjectStore.prototype.add = function (...args) {
-      if (this.name === 'files' && ++added === 2) {
-        const tx = this.transaction, done = tx.oncomplete!
-        tx.oncomplete = event => typing.then(() => done.call(tx, event))
-      }
-      return add.apply(this, args)
-    }
-  })
+  await holdSecondFile(page, 'input') // until the owner starts typing
   await save(page)
   await page.keyboard.press('Control+,') // to sign out now would lose them
   await expect(page.locator('.toast')).toHaveText('Files are being saved. Try again in a moment.')
@@ -389,11 +393,18 @@ test('shared photos reach the note even if the phone switches apps while opening
   await holdNotes(page) // the photos can be written before the note
   harbor.cut()
   await fromPhone(page, harbor.url, '', 'At the pier', [['pier.png', 'image/png', 'pier'], ['whale.png', 'image/png', 'whale']])
+  await holdSecondFile(page, 'next-share')
   await page.evaluate(() => addEventListener('click', () => { // right after Save, before either photo is ready
     Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))
   }, { once: true }))
   await save(page)
+  await expect(field(page)).toHaveValue(/\[\[pier-\w{4}\.png\]\]$/)
+  // Another share starts opening the notebook while only the first link is there.
+  const again = await device.context.newPage()
+  await fromPhone(again, harbor.url, '', 'Out at sea', [])
+  await again.waitForFunction(() => history.state?.receiving)
+  await page.evaluate(() => dispatchEvent(new Event('next-share')))
   await expect(field(page)).toHaveValue(/^> At the pier\n\n\[\[pier-\w{4}\.png\]\]\n\[\[whale-\w{4}\.png\]\]$/)
   const text = await field(page).inputValue()
   // The phone discards the page without giving it another chance to save.
@@ -402,7 +413,11 @@ test('shared photos reach the note even if the phone switches apps while opening
   void chrome.send('Page.crash').catch(() => {})
   await gone
 
-  const again = await device.window()
+  await expect(field(again)).toHaveValue('> Out at sea')
+  await expect(notice(again)).toBeVisible()
+  await again.waitForTimeout(1050)
+  await again.getByRole('button', { name: 'Hide or show the list' }).tap()
+  await again.locator('.row').tap()
   await expect(field(again)).toHaveValue(text)
   await expect(status(again)).toHaveText('Saved on device')
   harbor.wire = 'fine'

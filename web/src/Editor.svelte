@@ -226,7 +226,7 @@
     if (!change) return
     if (takeFocus) focus()
     const old = field.value, from = choice()
-    set(old.slice(0, change.from) + change.insert + old.slice(change.to))
+    setAt(old.slice(0, change.from) + change.insert + old.slice(change.to), change.select[0])
     field.setSelectionRange(...change.select, from[2])
     changed(from)
     look()
@@ -234,27 +234,52 @@
   }
 
   /** Chrome can take seconds to set a long text again, so a few lines go in as if they were typed. */
-  function smallChange(old: string, next: string) {
-    const [from, end] = ends(old, next)
+  function smallChange(old: string, next: string, before?: number) {
+    const [from, end] = ends(old, next, before)
     const insert = next.slice(from, next.length - end)
     if (insert.split('\n', 50).length < 50) return { from, to: old.length - end, insert }
   }
 
-  function set(next: string, other = false) {
+  // Moving a line moves the word that the keyboard is still composing.
+  // Change what follows it first so that neither edit replaces the word.
+  function setAt(next: string, caret: number) {
+    if (composing?.length) {
+      const { from, length } = composing
+      const at = from + caret - field.selectionStart, old = field.value
+      if (at >= 0 && at !== from && next.slice(at, at + length) === old.slice(from, from + length)) {
+        set(old.slice(0, from + length) + next.slice(at + length))
+        // The neighboring line may start with the same letters. Stop the
+        // common prefix before the word so the keyboard keeps the right one.
+        return set(next, false, Math.min(from, at))
+      }
+    }
+    set(next)
+  }
+
+  function set(next: string, other = false, before?: number) {
     const old = field.value
     if (next === old) return
     // Opening another note this way would keep its lines in Chrome's Undo history.
     if (!other && document.activeElement === field) {
-      const change = smallChange(old, next)
+      const change = smallChange(old, next, before)
       if (change) {
         const { from, to, insert } = change
+        // Chrome includes a box put just before the word in the keyboard's next replacement.
+        // A line break, removed at once, keeps them separate.
+        const prefix = from === to && from === composing?.from
+        if (composing) {
+          if (to <= composing.from) composing.from += next.length - old.length
+          else if (from < composing.from + composing.length) endComposition()
+        }
         quiet = true
         field.setSelectionRange(from, to)
-        document.execCommand(insert ? 'insertText' : 'delete', false, insert)
+        const written = document.execCommand(insert ? 'insertText' : 'delete', false, prefix ? insert + '\n' : insert)
+        if (prefix && written) document.execCommand('delete')
         quiet = false
         if (field.value === next) return
       }
     }
+    endComposition()
     // For each line break Chrome goes through the styles of all before it, also of texts that are gone. With another variable it begins anew.
     field.style.setProperty('--set', String(performance.now()))
     field.value = next
@@ -297,11 +322,11 @@
     const next = value === gone ? come : merged(gone, come, value)
     if (next === null) return onstuck(true)
     to.push(from.pop()!)
-    endComposition()
     kind = ''
     const caret = field.selectionEnd
-    set(next)
-    field.setSelectionRange(...moved(next, come, chosen))
+    const selection = moved(next, come, chosen)
+    setAt(next, selection[0])
+    field.setSelectionRange(...selection)
     typed()
     if (field.selectionEnd !== caret) keepUp() // not for a box that was ticked elsewhere
   }
@@ -628,14 +653,14 @@
   // the field itself, with the marks the keyboard puts on them. An Android
   // keyboard composes every word, and those stay in color. It does not say
   // when the last one is done.
-  let composing = false
+  let composing: { from: number; length: number } | undefined
   function startComposition() {
     word = undefined
     if (field.selectionStart !== field.selectionEnd) kind = ''
   }
 
   function compose({ data }: CompositionEvent) {
-    composing = true
+    composing = { from: field.selectionStart, length: data.length }
     native = /[^\u0000-\u024f]/.test(data)
     oncompose(native ? 30_000 : 3000, interrupts)
   }
@@ -651,7 +676,8 @@
   function endComposition() {
     if (!composing) return
     word = undefined
-    composing = native = false
+    composing = undefined
+    native = false
     since = performance.now()
     oncompose(0)
   }

@@ -673,7 +673,7 @@ for (const both of [false, true]) test(`a phone: changes on ${both ? 'both sides
   expect(device.problems).toEqual([])
 })
 
-test('a phone: task boxes still work when Undo or New note interrupts a composition', async ({ harbor }) => {
+test('a phone: task boxes, Undo and New note during a composition', async ({ harbor }) => {
   test.skip(safari, 'only Chrome can compose for a test')
   harbor.write('Logs/Trip.md', '- [ ] Visit \n')
   const device = await harbor.device('phone', phone)
@@ -696,6 +696,26 @@ test('a phone: task boxes still work when Undo or New note interrupts a composit
   await expect(box).toBeVisible()
   await box.tap()
   await expect(field(page)).toHaveValue('- [x] Visit にほ')
+
+  // A box just before the word must survive the choice of its last letters, also after Redo.
+  for (const taps of [['Task'], ['Task', 'Undo', 'Redo']]) {
+    await tools.getByRole('button', { name: 'New note' }).tap()
+    await compose()
+    for (const name of taps) await tools.getByRole('button', { name }).tap()
+    await devtools.send('Input.insertText', { text: '日本' })
+    await expect(field(page)).toHaveValue('- [ ] 日本')
+  }
+
+  // Both lines start with the same letters. Finish the word that moved.
+  await tools.getByRole('button', { name: 'New note' }).tap()
+  await field(page).fill('にほんの港\n')
+  await compose()
+  for (const name of ['Move line up', 'Undo', 'Redo']) await tools.getByRole('button', { name, exact: true }).tap()
+  await expect(field(page)).toHaveValue('にほ\nにほんの港')
+  await devtools.send('Input.insertText', { text: '日本' })
+  await expect(field(page)).toHaveValue('日本\nにほんの港')
+  await expect(status(page)).toHaveText('Synced')
+  expect(harbor.files().map(path => harbor.read(path))).toContain('日本\nにほんの港\n')
   expect(device.problems).toEqual([])
 })
 

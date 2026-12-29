@@ -278,8 +278,8 @@ export class Store {
   isTyped = (id: string) => this.#typed.has(id)
 
   /** Paths that a new note cannot have. */
-  paths(): string[] {
-    return this.all().map(note => note.path).concat([...this.missing.keys()], this.server.skipped.map(one => one.path))
+  paths(notes = this.all()): string[] {
+    return notes.map(note => note.path).concat([...this.missing.keys()], this.server.skipped.map(one => one.path))
   }
 
   /** Shown: the note as it was on the screen, which can be older than the one here. */

@@ -592,24 +592,23 @@ export class Sync {
     const store = this.#store, { notes, server } = store
     const before = notes.get(id)
     if (!before || before.base !== null) return
-    const sources = new Set(Object.keys(before.refs ?? {}))
-    if (before.source) sources.add(before.source)
+    const sources = Object.keys(before.refs ?? {})
+    if (before.source) sources.push(before.source)
     await store.flush()
-    const all = store.all(), paths = store.paths()
+    const all = store.all(), paths = store.paths(all)
     // A pin or a link may have been added while the first save was waiting.
     // In those notes only follow links in lines written here.
-    const local = all.filter(note => note.draft !== null && !note.conflict && /\[\[|\][(:]/.test(note.draft))
+    for (const note of all) if (note.draft !== null && !note.conflict && /\[\[|\][(:]/.test(note.draft)) sources.push(note.id)
     const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path)
       .concat((server.empty ?? []).map(path => path + '/'), server.skipped.map(one => one.path), assets.map(one => one.path)))
     // A window can close or go to sleep as soon as the new name is saved.
     // Keep it and the links that follow it in the same transaction.
-    const ids = new Set([id, ...sources, ...local.map(note => note.id)])
-    await store.change([...ids], ([now, ...refs]) => {
+    await store.change([...new Set([id, ...sources])], ([now, ...refs]) => {
       if (!now || now.base !== null || now.path !== before.path) return []
       const path = spelled(now.path, every, same)
       const renamed = { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
-      if (!sources.size && !local.length) return [renamed]
+      if (!sources.length) return [renamed]
       const relink = relinker(all, now.path, renamed.path)
       return [renamed, ...refs].map(note => {
         if (!note) return

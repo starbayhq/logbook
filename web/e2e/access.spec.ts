@@ -843,6 +843,38 @@ test('a phone on its side can scroll to the last section of Settings', async ({ 
   expect(device.problems).toEqual([])
 })
 
+test('large type keeps the last tools inside the note beside its list', async ({ harbor }) => {
+  for (let i = 0; i < 120; i++) harbor.write(`Logs/Day ${i}.md`, 'Crew\n')
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn()
+  await field(page).fill('Dock')
+  const tools = page.getByRole('toolbar')
+  const tap = (name: string) => tools.getByRole('button', { name, exact: true }).tap()
+  await tap('Bold')
+  await tap('Undo')
+  await expect(tools.getByRole('button', { name: 'Redo' })).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await page.setViewportSize({ width: 667, height: 320 })
+  await expect(page.locator('aside')).toBeVisible()
+  const strip = tools.locator('.strip')
+  await strip.evaluate(node => { node.scrollLeft = node.scrollWidth })
+  const end = (await page.locator('aside').boundingBox())!
+  expect((await strip.boundingBox())!.x).toBeGreaterThanOrEqual(end.x + end.width)
+  await tap('Indent')
+  await expect(field(page)).toHaveValue('  Dock')
+  await tap('Outdent')
+  await expect(field(page)).toHaveValue('Dock')
+  await page.getByRole('button', { name: /^Notes 120$/ }).tap()
+  const counts = page.locator('.scopes span')
+  const list = (await page.locator('aside nav').boundingBox())!
+  for (const one of await counts.all()) {
+    const spot = (await one.boundingBox())!
+    expect(spot.y + spot.height).toBeLessThanOrEqual(list.y)
+  }
+  await expect(page.getByRole('button', { name: 'Latest first' })).toBeInViewport({ ratio: 1 })
+  expect(device.problems).toEqual([])
+})
+
 test('a finger can hit the words that are buttons', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const page = await device.signIn('/')

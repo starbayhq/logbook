@@ -840,14 +840,14 @@
 {/snippet}
 
 <style>
-  .app { display: grid; grid-template-columns: clamp(14rem, 34vw, 17.5rem) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .app { display: grid; grid-template-columns: min(50%, clamp(14rem, 34vw, 17.5rem)) minmax(0, 1fr); height: 100dvh; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   /* With larger text, icons that share a line would push each other out of the window. */
   .app { --tool: min(var(--control), 48px); }
   .scopes, main > header, .tools { --control: var(--tool); }
   .norail aside { grid-area: 1 / 1; visibility: hidden; content-visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
   @supports (content-visibility: hidden) { .norail aside > :global(nav) { visibility: visible; } }
   .norail main { grid-area: 1 / 1 / auto / -1; }
-  aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+  aside { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
   main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); padding-top: env(safe-area-inset-top); }
 
   .find { display: flex; gap: 0.25rem; padding: 0.5rem 0.5rem 0.25rem 0.75rem; }
@@ -864,6 +864,15 @@
   .found { margin: auto 0.5rem auto auto; font-size: 0.75rem; color: var(--secondary); }
   footer { display: flex; align-items: center; gap: 0.25rem; min-height: calc(var(--control) + 0.5rem); padding: 0 0.75rem 0 0.5rem; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .sync { flex: 1; font-size: 0.75rem; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* At large type sizes the counts can wrap onto the first note. */
+  @container (width < 14rem) {
+    .find, footer { --control: var(--tool); }
+    .find { padding: 0.25rem 0.25rem 0.125rem 0.5rem; }
+    .scopes { flex-shrink: 0; gap: 0.375rem; padding: 0 0.25rem; }
+    .scopes button:not(.icon) { margin-bottom: -1px; line-height: 1.2; }
+    .scopes .icon + .icon { margin-inline-start: -0.375rem; }
+    footer { min-height: var(--control); }
+  }
 
   main > header { position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; min-height: calc(var(--control) + 0.5rem); }
   .path { flex: 1; min-width: 0; min-height: var(--control); display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem var(--mono); color: var(--secondary); }
@@ -896,7 +905,7 @@
   /* A finger moves the buttons sideways where they do not all fit. A long answer has a row of its own. The last buttons do not move for it. */
   .tools { display: none; padding: 0.125rem 0.25rem; padding-bottom: calc(0.125rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); user-select: none; }
   .most { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
-  .strip { flex: 1 1 0; min-width: calc(3 * var(--control)); display: flex; padding-inline-end: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 1.25rem); }
+  .strip { flex: 1 1 0; min-width: min(100%, 3 * var(--control)); display: flex; padding-inline-end: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 1.25rem); }
   .strip .icon:focus-visible { outline-offset: -2px; }
   .answer { min-height: 2.25rem; max-width: calc(100% - 1rem); margin-inline: 0.5rem; padding: 0 0.625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.875rem var(--mono); color: var(--sea); background: color-mix(in srgb, var(--sea) 12%, transparent); }
   .icon.main { background: var(--accent); color: var(--background); }

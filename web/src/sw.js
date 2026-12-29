@@ -55,7 +55,13 @@ self.addEventListener('fetch', event => {
   // Safari reloads a page that came by POST in the same way, also at the address it has since.
   if (request.method !== 'GET' && request.method !== 'HEAD' && request.mode !== 'navigate') return
   if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request, event.resultingClientId))
-  if (url.pathname.startsWith('/api/file/') && /\.(?:avif|gif|jpe?g|pdf|png|svg|webp)$/i.test(url.searchParams.get('name'))) return event.respondWith(file(event, url).catch(() => fetch(request)))
+  if (url.pathname.startsWith('/api/file/') && /\.(?:avif|gif|jpe?g|pdf|png|svg|webp)$/i.test(url.searchParams.get('name'))) {
+    const stop = new AbortController()
+    return event.respondWith(file(event, url, stop).catch(() => {
+      pictures.delete(stop)
+      return stop.signal.aborted ? Response.error() : fetch(request)
+    }))
+  }
   if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
   const name = request.mode === 'navigate' && !FILES.includes(url.pathname) ? '/index.html' : url.pathname
   event.respondWith(shell(name, request))
@@ -84,22 +90,30 @@ let along
 
 // The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
 // second, it is the one from this device. A new one that comes later than that is there the next time.
-async function file(event, url) {
+async function file(event, url, stop) {
   if (url.searchParams.has('revision')) url.searchParams.delete('revision') // only the window needs it
-  const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
+  const { method, destination } = event.request, [asked, added] = places(url)
   const preload = event.request.headers.has('X-Logbook-Preload')
   if (preload && method === 'GET') {
     while (coming.size) await Promise.allSettled(coming) // it may be among them
     along = stop
   }
+  // The window can leave while we look for either copy.
+  if (destination === 'image' && !preload) pictures.set(stop, { client: event.clientId, url: event.request.url })
   const files = await caches.open(SHOWN), seen = await saved(files, asked)
   // An older version kept the file without its size on the key, or another window got here first.
   if (preload && seen) return method === 'HEAD' ? keptFile(seen) : new Response(null, { status: 204 })
   const own = seen ?? await saved(files, added)
-  if (destination && !own) along?.abort() // what somebody looks at goes first
+  // A replacement for a saved picture may arrive after the window has gone on.
+  const checking = own && destination === 'image'
+  if (checking) pictures.delete(stop)
+  if (destination && !own) {
+    stop.signal.throwIfAborted()
+    along?.abort() // what somebody looks at goes first
+  }
   let after, late = false
-  const signal = AbortSignal.any([stop.signal, over.signal])
-  const priority = own && destination === 'image' ? 'low' : 'auto' // a new picture goes before a check on a saved one
+  const signal = checking ? over.signal : AbortSignal.any([stop.signal, over.signal])
+  const priority = checking ? 'low' : 'auto' // a new picture goes before a check on a saved one
   const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
     if (own && method === 'HEAD' && answer.status === 304) return keptFile(own)
@@ -123,8 +137,6 @@ async function file(event, url) {
   const all = answer.then(() => after)
   event.waitUntil(all)
   coming.add(all)
-  // A replacement for a saved picture may arrive after the window has gone on.
-  if (destination === 'image' && !own) pictures.set(stop, { client: event.clientId, url: event.request.url })
   all.catch(() => {}).then(() => { coming.delete(all); pictures.delete(stop) })
   if (!own) return answer
   // A bad connection can take minutes to say no.

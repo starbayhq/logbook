@@ -176,16 +176,23 @@ test('a picture that did not come is there once the connection is back', async (
   const slow = Promise.withResolvers<void>()
   harbor.before = path => path.includes('name=pier.png') && slow.promise
   await page.reload()
+  const pier = page.locator('article img[data-name="pier.png"]')
+  const replaced = await pier.evaluateHandle(img => {
+    const src = img.getAttribute('src'), next = Promise.withResolvers<void>()
+    navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data?.replaced === src) next.resolve() })
+    return next
+  })
   try {
-    await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+    await expect(pier).toHaveJSProperty('naturalWidth', 1)
     await page.locator('.row', { hasText: 'Bay' }).click()
     await expect(page.locator('article')).toHaveText('The bay')
   } finally { slow.resolve() } // a replacement for the picture we saw arrives after we leave
   await expect.poll(kept).toEqual([WIDER.length])
+  await replaced.evaluate(next => next.promise) // Chrome remembers the old picture until the window knows to use another address
   harbor.before = () => {}
   harbor.cut()
   await page.locator('.row', { hasText: 'Harbor' }).click()
-  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 2)
+  await expect(pier).toHaveJSProperty('naturalWidth', 2)
   await page.reload()
   await expect(missing).toHaveText('never.png')
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 2)
@@ -205,7 +212,7 @@ test('a picture that did not come is there once the connection is back', async (
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
 })
 
-test('on a phone the pictures in the last note do not hold up the next one', async ({ harbor }) => {
+for (const waiting of [false, true]) test(`on a phone the pictures in the last note do not hold up the next one${waiting ? ', even during a cache read' : ''}`, async ({ harbor }) => {
   harbor.write('Trip.md', '[[Pier]]\n')
   const names = Array.from({ length: 8 }, (_, i) => `boat${i}.png`)
   harbor.write('Pier.md', '[[Bay]]\n\n' + names.map(name => `![[${name}]]\n`).join('\n'))
@@ -213,16 +220,24 @@ test('on a phone the pictures in the last note do not hold up the next one', asy
   for (const name of names) harbor.write('assets/' + name, PIXEL)
   harbor.write('assets/map.png', WIDER)
   for (const name of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, name), 1, 1) // no background downloads
+  // Let the shared boat start. The others are still looking for a local copy when the worker hears we left.
+  if (waiting) harbor.rewrite = (path, body) => path !== '/sw.js' ? body : body + `
+    const left = new Promise(resolve => self.addEventListener('message', event => { if (event.data.left) resolve() }))
+    for (const name of ${JSON.stringify(names.slice(1))}) navigator.locks.request('logbook-files?added=' + name, () => left)
+    navigator.locks.request('logbook-files?name=map.png&from=', () => left)`
   const { device, page } = await harbor.onPhone('/note/Trip.md')
   await device.readyOffline()
   const slow = Promise.withResolvers<void>()
-  let asked = 0
-  harbor.before = path => { if (path.includes('name=boat')) { asked++; return slow.promise } }
+  const asked = new Set<string>()
+  harbor.before = path => { if (path.includes('name=boat')) { asked.add(path); return slow.promise } }
   try {
     await page.getByRole('link', { name: 'Pier' }).tap()
-    await expect.poll(() => asked).toBeGreaterThan(0)
+    await expect.poll(() => asked.size).toBeGreaterThanOrEqual(waiting ? 1 : 2)
+    if (waiting) await page.waitForFunction(async n =>
+      (await navigator.locks.query()).pending?.filter(lock => lock.name?.includes('boat')).length === n, names.length - 1)
     await page.getByRole('link', { name: 'Bay' }).tap()
     await expect(page.getByAltText('map.png')).toHaveJSProperty('naturalWidth', 2)
+    if (waiting) expect(asked.size).toBe(1) // WebKit can ask twice for the boat on both pages
     await expect(page.locator('article .missing')).toHaveCount(0) // the boat on both pages is still on its way
   } finally { slow.resolve() }
   await expect(page.getByAltText('boat0.png')).toHaveJSProperty('naturalWidth', 1)

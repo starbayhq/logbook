@@ -743,7 +743,8 @@ export class App {
   select(id: string, how?: 'result' | 'enter' | 'pin', stay = false) {
     this.#picked = true
     if (!id) return this.focusEditor()
-    if (id !== this.open) {
+    if (id === this.open) this.#wants() // a later choice, even if we stay here
+    else {
       const before = this.open
       this.#begin(id, how === 'pin')
       if (this.open !== id) return // it is not here yet
@@ -904,7 +905,6 @@ export class App {
     this.result = undefined
     this.#visit(note)
     if (this.open !== note.id) return void (this.#wish && (this.#wish.goal = goal)) // it is still to come
-    this.#wants() // also if this is another place in the same note
     if (goal !== '') this.reading = true // also in a log, as only the preview finds the place
     this.goal = goal
     this.top = 0 // a link leads to the start, or to its own place

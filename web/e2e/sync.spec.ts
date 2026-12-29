@@ -1978,7 +1978,7 @@ test('what a note embeds appears when it arrives, and a link leads into it', asy
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(page.locator('article')).not.toContainText('the very last')
   const [here, there] = [page.locator('article p a').first(), page.locator('article p a').last()], coming = page.getByText('Getting this note.')
-  for (const elsewhere of [() => here.click(), () => page.goBack()]) {
+  for (const elsewhere of [() => here.click(), () => page.locator('.row[title="Asked.md"]').click(), () => page.goBack()]) {
     await there.click()
     await expect(coming).toBeVisible()
     await elsewhere() // and nothing takes the place later

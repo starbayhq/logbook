@@ -6,7 +6,7 @@ import { after, type Change, type Inside } from './markdown.ts'
 import { textOf, titleOf, type Note } from './model.ts'
 import { changeLinks, shortest } from './rename.ts'
 import { low } from './search.ts'
-import { bare, ENDING, fileName, folder, frontMatter, isTimed, plain } from './text.ts'
+import { bare, ENDING, fileName, folder, frontMatter, isTimed, plain, TIME_NAME } from './text.ts'
 
 export interface Name { id: string; title: string; /** What tells it from the others. */ more: string; /** What the link says. */ link: string; /** What it is shown as, if its name is only a moment. */ label?: string }
 
@@ -64,12 +64,15 @@ export function labelOf(note: Note): string {
   return label === fileName(note.path) ? '' : label
 }
 
-const known = new WeakMap<Note, { name: string; title: string; timed: boolean }>()
+const known = new WeakMap<Note, { name: string; title?: string; timed: boolean }>()
 
 /** What the typed letters are compared with. Every letter asks this of all notes, so it is kept. */
 function knownAs(note: Note) {
   let one = known.get(note)
-  if (!one) known.set(note, one = { name: low(bare(fileName(note.path))), title: low(titleOf(note)), timed: isTimed(note.path) })
+  if (!one) {
+    const file = fileName(note.path)
+    known.set(note, one = { name: low(bare(file)), timed: TIME_NAME.test(file) })
+  }
   return one
 }
 
@@ -153,11 +156,13 @@ function noteNames(notes: Note[], typed: string, from: string, logs: string, mos
   const found: { note: Note; order: number; called: Note[] }[] = []
   for (const [name, called] of Map.groupBy(notes, note => knownAs(note).name)) for (const note of called) {
     if (note.path === from) continue
-    const { title, timed } = knownAs(note)
-    const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want) : Math.min(rank(name, want), rank(title, want))
+    const one = knownAs(note)
+    // Until the first letter after [[, only the notes shown need their titles.
+    const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want)
+      : Math.min(rank(name, want), rank(one.title ??= low(titleOf(note)), want))
     if (order >= 3) continue
     const other = exact !== want && !(note.path + '\n' + titleOf(note)).toLowerCase().includes(exact) // José comes before Jose
-    found.push({ note, order: order + Number(other) / 2 + (timed && folder(note.path) === logs ? 3 : 0), called })
+    found.push({ note, order: order + Number(other) / 2 + (one.timed && folder(note.path) === logs ? 3 : 0), called })
   }
   found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
   const out: (Name & { path: string; at: number })[] = []

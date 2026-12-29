@@ -918,23 +918,35 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const how of ['the answer arrives late', 'the browser sends it twice', 'the browser sends it twice across a restart', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
+for (const how of ['the answer arrives late', 'the browser sends it twice', 'the browser sends it twice without a turn', 'the browser sends it twice across a restart', 'the answer gets lost', 'the answer gets lost and the page is loaded again', 'it is Undo after the note was emptied, and the answer gets lost']) test(`taking a change back while it is being saved: ${how}`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
-  if (how.includes('twice')) await page.evaluate(() => {
+  const older = how.includes('without a turn')
+  if (how.includes('twice')) await page.evaluate(older => {
     const send = window.fetch
     window.fetch = async (url, init) => {
-      if (url === '/api/save') { window.fetch = send; await send(url, init) } // only the retry gets an answer
+      if (url === '/api/save') {
+        window.fetch = send
+        const first = await send(url, init) // only the retry gets an answer
+        if (older) {
+          // The old server checks the contents again and returns no turn.
+          const body = JSON.stringify({ ...JSON.parse(String(init?.body)), turn: first.headers.get('X-Logbook-Save') })
+          const answer = await send(url, { ...init, body })
+          return new Response(answer.body, { status: answer.status })
+        }
+      }
       return send(url, init)
     }
-  })
+  }, older)
   const { asked, go } = hold(harbor, '/api/save')
   await field(page).fill('intermediate')
   await page.keyboard.press('Control+s')
   await asked
-  if (how.includes('restart')) harbor.before = url => {
+  const other = older ? 'intermediate\nother\n' : 'intermediate\n'
+  if (older || how.includes('restart')) harbor.before = url => {
     if (url !== '/api/save') return
     harbor.before = () => {}
+    if (older) return harbor.write(ENTRY, other)
     return harbor.restart()
   }
   await field(page).fill(how.includes('Undo') ? '' : 'original')
@@ -950,11 +962,11 @@ for (const how of ['the answer arrives late', 'the browser sends it twice', 'the
   if (how.includes('again')) await page.reload()
   harbor.wire = 'fine'
   await wake(page)
-  if (how.includes('restart')) {
-    // The server forgot the receipt. Someone else could have written the same words.
+  if (older || how.includes('restart')) {
+    // Without a receipt someone else could have written the same words.
     await expect(status(page)).toHaveText('Needs review')
     await expect(field(page)).toHaveValue('original')
-    expect(harbor.read(ENTRY)).toBe('intermediate\n')
+    expect(harbor.read(ENTRY)).toBe(other)
     await review(page).getByRole('button', { name: 'Keep only mine' }).click()
   }
   await expect(status(page)).toHaveText('Synced')

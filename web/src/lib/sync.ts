@@ -2,11 +2,12 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
+import { overlap } from './diff.ts'
 import { changed, fileAddress, files, finishImport, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type ImportPreview, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmptied, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Moving, type Server, type Store } from './store.ts'
-import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, within } from './text.ts'
+import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, toEditor, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -607,7 +608,16 @@ export class Sync {
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop)
       else {
         const again = retry && !retry.sent && retry.path === asked.path && asked.sent?.length === 0
-        await this.#one(id, now => received(now, current, !!asked.sent && !again, again ? textOf(retry) : undefined))
+        // An older server can return a conflict for a browser retry after the first copy saved.
+        // If the owner has gone on editing, the merge must preserve those changes too.
+        await this.#one(id, now => {
+          let sent = again ? textOf(retry) : undefined
+          if (!error.turnChecked && !asked.sent && asked.draft !== null && asked.draft !== now.draft) {
+            const base = toEditor(asked.raw)
+            if (overlap(asked.draft, base, textOf(now)) && overlap(base, asked.draft, toEditor(current.text))) sent = asked.draft
+          }
+          return received(now, current, !!asked.sent && !again, sent)
+        })
       }
       return true
     }

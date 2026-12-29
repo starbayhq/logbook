@@ -8,11 +8,13 @@ export class Refused extends Error {
   status: number
   reason: string
   current?: (Version & { path: string }) | null
-  constructor(status: number, reason: string, current?: (Version & { path: string }) | null) {
+  turnChecked: boolean
+  constructor(status: number, reason: string, current?: (Version & { path: string }) | null, checked = false) {
     super(`${status} ${reason}`)
     this.status = status
     this.reason = reason
     this.current = current
+    this.turnChecked = checked
   }
 }
 
@@ -72,7 +74,7 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   const problem = await answer.json().catch(() => ({}))
   // A gateway that answers for a server that is down is no answer either.
   if (!problem.error && answer.status >= 500) throw new Unreachable(String(answer.status))
-  throw new Refused(answer.status, problem.error ?? 'unknown', problem.current)
+  throw new Refused(answer.status, problem.error ?? 'unknown', problem.current, answer.headers.has('X-Logbook-Save'))
 }
 
 /** Fails if the server does not answer. */

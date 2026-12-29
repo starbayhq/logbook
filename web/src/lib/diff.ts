@@ -296,6 +296,15 @@ function reworded(old: string[], next: string[]): (at: number, to: number) => nu
   }
 }
 
+/** Do the changes touch any of the same lines, or insert at the same place? */
+export function overlap(old: string, one: string, two: string): boolean {
+  const lines = old.split('\n')
+  const edits = (text: string) => changes(lines, text.split('\n'))
+    .flatMap(({ from, to, said }) => from === to ? [from, ...said] : [...said])
+  const first = new Set(edits(one))
+  return edits(two).some(edit => first.has(edit))
+}
+
 /** Both changes of a text in one. Null: they are about the same lines, or could be. */
 export function merged(old: string, mine: string, theirs: string): string | null {
   const [lines, one, two] = [old, mine, theirs].map(text => text.split('\n'))

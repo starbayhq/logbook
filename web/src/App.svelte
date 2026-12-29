@@ -473,6 +473,23 @@
     ]
   })
 
+  // A sync can move a row while a finger is down. Chrome sends the click to
+  // whichever button took its place, even the dots of a different note.
+  let touched: { id: number; button: HTMLButtonElement } | undefined
+  function touchRow(event: PointerEvent) {
+    const button = event.pointerType === 'touch' && (event.target as Element).closest<HTMLButtonElement>('li button')
+    touched = button ? { id: event.pointerId, button } : undefined
+  }
+  function tapRow(event: MouseEvent) {
+    if (!touched || !(event instanceof PointerEvent) || event.pointerId !== touched.id || event.pointerType !== 'touch') return
+    const { button } = touched
+    touched = undefined
+    if (button.contains(event.target as Node)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (button.isConnected) button.click()
+  }
+
   /** From the button, the right button of the mouse, a long press on Android or the menu key. */
   function rowMenu(event: MouseEvent, row: Row, name: string) {
     event.preventDefault()
@@ -687,7 +704,7 @@
   </main>
 {:else if app.phase === 'ready'}
   <div class={['app', { norail: !app.rail, told: app.toast }]} data-show={wide.current ? undefined : app.show}>
-    <aside aria-label="Notes" inert={finding}>
+    <aside aria-label="Notes" inert={finding} onpointerdown={touchRow} onpointercancel={() => { touched = undefined }} onclickcapture={tapRow}>
       <div class="find">
         <div class="field dawn">
           <input bind:this={search} type="search" placeholder={app.scope === 'log' ? 'Search the logs' : 'Search all notes'} aria-label="Search"

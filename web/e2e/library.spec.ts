@@ -836,6 +836,38 @@ test('the latest notes first', async ({ harbor }) => {
   await expect(row(page, 'Projects')).toBeVisible()
 })
 
+test('a new match under a finger does not take the tap', async ({ harbor }) => {
+  for (const name of ['North', 'South', 'West']) harbor.write(name + '.md', `# ${name}\n\nBring an extra length of rope.\n`)
+  const page = await (await harbor.device('phone', phone)).signIn('/')
+  await page.getByRole('searchbox').fill('rope')
+  const first = page.locator('.row').first()
+  const name = await first.locator('.title').innerText()
+  await first.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 })
+  await harbor.use(harbor.agent('pilot'), 'write', { path: 'Rope.md', text: '# Rope\n' })
+  await expect(first.locator('.title')).toHaveText('Rope')
+  await fingerUp(first)
+  await expect(page.locator('article h1')).toBeVisible()
+  await expect(page.locator('article h1')).toHaveText(name)
+})
+
+test('the dots of a note removed during a tap do not open another menu', async ({ harbor }) => {
+  for (const name of ['North', 'South']) harbor.write(name + '.md', `# ${name}\n`)
+  const page = await (await harbor.device('phone', phone)).signIn('/')
+  const dots = page.locator('li .more').first()
+  await expect(dots).toHaveAccessibleName('Actions for North')
+  await dots.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 })
+  await harbor.discard(harbor.agent('pilot'), 'North.md')
+  await expect(dots).toHaveAccessibleName('Actions for South')
+  await fingerUp(dots)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(dots).toBeVisible()
+  await dots.tap()
+  await expect(page.getByRole('dialog').locator('h2')).toHaveText('South')
+})
+
+// Chrome sends this click to the button now under the finger.
+const fingerUp = (button: Locator) => button.evaluate(at => at.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', pointerId: 2, bubbles: true })))
+
 test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
   for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
   const { page } = await harbor.signedIn('/')

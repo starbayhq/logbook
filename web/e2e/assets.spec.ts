@@ -364,10 +364,19 @@ test('Files asks again if the picture or its uses changed on the way to the tras
     try {
       await expect(files(page).getByRole('button', { name: 'Cancel' })).toBeDisabled()
       await expect(remove('y')).toBeDisabled()
-      if (change === 'picture') renameSync(join(harbor.notes, '.next'), join(harbor.notes, 'x.png'))
-      else harbor.write('Map.md', '[[x.png]]\n')
+      if (change === 'picture') {
+        renameSync(join(harbor.notes, '.next'), join(harbor.notes, 'x.png'))
+        harbor.wire = 'cut' // The request got through, but the next list will not.
+      } else harbor.write('Map.md', '[[x.png]]\n')
     } finally { trash.go() }
+    if (change === 'picture') {
+      await expect(files(page).getByRole('alert')).toContainText('needs a connection')
+      await expect(rows(page)).toHaveCount(0)
+      harbor.wire = 'fine'
+      await files(page).getByRole('button', { name: 'Try again' }).click()
+    }
     await expect(files(page).getByRole('alert')).toContainText('Review the updated list')
+    await expect(remove('x')).toBeFocused()
     await expect(move).toHaveCount(0)
     expect(trash.count()).toBe(1)
     expect(harbor.read('x.png')).toBe('two')

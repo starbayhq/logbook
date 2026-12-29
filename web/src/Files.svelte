@@ -30,10 +30,21 @@
   const rows = $derived(largest.filter(({ path }, i) => (!unused || !used.has(path)) && terms.every(word => paths[i].includes(word))))
   const skipped = $derived(app.skipped.length)
 
-  const load = () => work.ask(() => app.files(), files => {
+  // Keep the path through a failed refresh and Try again, never the confirmation.
+  let review: string | undefined
+  const position = (path: string) => rows.slice(0, limit).findIndex(one => one.path === path)
+  function show(files: Inventory, at = -1) {
     inventory = files
-    queueMicrotask(() => goOn(list, -1)) // Try again is gone.
-  }, true)
+    leaving = null
+    if (review) {
+      work.problem = 'Files or notes may have changed. Review the updated list before removing a file.'
+      at = files.base ? position(review) : -1
+      review = undefined
+    }
+    queueMicrotask(() => goOn(list, at))
+  }
+
+  const load = () => work.ask(() => app.files(), show, true)
   void load()
 
   function filter(only: boolean, text = typed) {
@@ -56,22 +67,15 @@
   }
 
   function trash(path: string) {
-    const position = () => rows.slice(0, limit).findIndex(one => one.path === path)
-    const at = position()
+    const at = position(path)
     return work.ask(async () => {
       const base = await app.trashFile(inventory!, path, leaving!.notes)
       if (base) return { files: all!.filter(one => one.path !== path), base }
       leaving = null
+      review = path
       // Keep the search field and scroll position while the buttons are disabled.
-      const fresh = await app.files().catch(error => { inventory = undefined; throw error })
-      work.problem = 'Files or notes may have changed. Review the updated list before removing a file.'
-      return fresh
-    }, files => {
-      inventory = files
-      leaving = null
-      // Only a successful removal hands the keyboard to the next file.
-      queueMicrotask(() => goOn(list, work.problem ? position() : at))
-    })
+      return app.files().catch(error => { inventory = undefined; throw error })
+    }, files => show(files, at))
   }
 
   const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)

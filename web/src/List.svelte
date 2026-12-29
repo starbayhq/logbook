@@ -24,7 +24,8 @@
   const names = new WeakMap<Note, { title: string; preview: string }>()
   function name(note: Note) {
     let one = names.get(note)
-    if (!one) names.set(note, one = summary(bytesOf(note), note.path))
+    // In Chrome an unchanged line in the list can keep the whole old text it was cut from.
+    if (!one) names.set(note, one = structuredClone(summary(bytesOf(note), note.path)))
     return one
   }
 

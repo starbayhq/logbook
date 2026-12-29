@@ -1,8 +1,7 @@
 <!-- The files that are not notes, the largest first, and which notes use them. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { Asset } from './lib/api.ts'
-  import { fileAddress } from './lib/api.ts'
+  import { fileAddress, type Inventory } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate } from './lib/dates.ts'
@@ -16,7 +15,8 @@
   let { app, onclose }: { app: App; onclose: () => void } = $props()
   const PAGE = 80
   let list = $state<HTMLElement>()
-  let all = $state.raw<Asset[] | null>(null)
+  let inventory = $state.raw<Inventory>()
+  const all = $derived(inventory?.files)
   const used = $derived.by(() => {
     if (!all) return uses([], [])
     void app.counts // another window may have changed a note since this list opened
@@ -25,7 +25,7 @@
   let unused = $state(false)
   let typed = $state('')
   let limit = $state(PAGE)
-  let leaving = $state<string | null>(null)
+  let leaving = $state.raw<{ path: string; notes: Set<string> } | null>(null)
   const was = new Left()
   const work = new Work(untrack(() => app))
   const terms = $derived(words(typed.normalize()))
@@ -34,7 +34,10 @@
   const rows = $derived(largest.filter(({ path }, i) => (!unused || !used.has(path)) && terms.every(word => paths[i].includes(word))))
   const skipped = $derived(app.skipped.length)
 
-  const load = () => work.ask(() => app.files(), files => { all = files }, true)
+  const load = () => work.ask(() => app.files(), files => {
+    inventory = files
+    queueMicrotask(() => goOn(list, -1)) // Try again is gone.
+  }, true)
   void load()
 
   function filter(only: boolean, text = typed) {
@@ -51,12 +54,29 @@
     return true
   }
 
-  const trash = (path: string) => work.ask(() => app.trashFile(path), () => {
-    const at = rows.findIndex(one => one.path === path)
-    all = all!.filter(one => one.path !== path)
-    leaving = null
-    goOn(list, at)
-  })
+  function remove(path: string) {
+    work.problem = ''
+    leaving = { path, notes: new Set(used.get(path)?.map(note => note.id)) }
+  }
+
+  function trash(path: string) {
+    const position = () => rows.slice(0, limit).findIndex(one => one.path === path)
+    const at = position()
+    return work.ask(async () => {
+      const base = await app.trashFile(inventory!, path, leaving!.notes)
+      if (base) return { files: all!.filter(one => one.path !== path), base }
+      leaving = null
+      // Keep the search field and scroll position while the buttons are disabled.
+      const fresh = await app.files().catch(error => { inventory = undefined; throw error })
+      work.problem = 'Files or notes may have changed. Review the updated list before removing a file.'
+      return fresh
+    }, files => {
+      inventory = files
+      leaving = null
+      // Only a successful removal hands the keyboard to the next file.
+      queueMicrotask(() => goOn(list, work.problem ? position() : at))
+    })
+  }
 
   const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
   function user(path: string): string {
@@ -90,22 +110,24 @@
     </div>
   {/if}
 {:else}<p>Pictures, PDFs and everything else that is not a note.</p>{/if}
+{#if all?.length && !inventory?.base}<p>The server did not send a version of this list. Update the server and reopen Files to remove a file.</p>{/if}
 {#if work.problem}<p class="bad" role="alert">{work.problem}</p>{/if}
 <div class="list" bind:this={list}>
   {#if all}
     <ul>
       {#each rows.slice(0, limit) as { path, size, modified } (path)}
         {const preview = $derived(PICTURE.test(path) || PDF.test(path))}
+        {const place = $derived(folder(path))}
         <li>
           <a class="row" href={fileAddress(path, '')} title={`${path}, ${fullDate(modified)}`} onclick={event => visit(event, path)}
             target={preview ? '_blank' : undefined} rel={preview ? 'noopener' : undefined} download={preview ? undefined : name(path)}>
             <span class="title">{name(path)}</span><span>{sizeName(size)}</span>
-            <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{folder(path) && ` · ${folder(path)}`}</span>
+            <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{place && ` · ${place}`}</span>
           </a>
-          {#if leaving !== path}<button class="link" aria-label={`Remove ${name(path)}`} {@attach was.back(path)} onclick={() => leaving = path}>Remove…</button>
+          {#if leaving?.path !== path}<button class="link" disabled={work.busy || !inventory?.base} aria-label={`Remove ${name(path)}${place && ` in ${place}`}`} {@attach was.back(path)} onclick={() => remove(path)}>Remove…</button>
           {:else}
             <p class="may" id="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
-            <div class="actions"><button class="button" disabled={work.busy} onclick={() => trash(path)}>Move to trash</button><button class="button cancel" aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>
+            <div class="actions"><button class="button" disabled={work.busy} aria-label={`Move to trash (${path})`} onclick={() => trash(path)}>Move to trash</button><button class="button cancel" disabled={work.busy} aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>
           {/if}
         </li>
       {/each}
@@ -113,7 +135,7 @@
     {#if limit < rows.length}{#key limit}<div {@attach atEnd(() => { limit += PAGE })}></div>{/key}{/if}
     {#if !rows.length}<p>{terms.length ? 'No matching files.' : all.length ? 'Every file is used in a note.' : 'There are no files yet. What you add to a note is kept here.'}</p>{/if}
   {:else if work.busy}<p>Getting the files.</p>
-  {:else}<div class="actions"><button class="button" onclick={load}>Try again</button></div>{/if}
+  {:else}<div class="actions"><button class="button" onclick={load} {@attach node => { if (document.activeElement === document.body) node.focus() }}>Try again</button></div>{/if}
 </div>
 
 <style>

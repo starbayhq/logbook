@@ -158,9 +158,9 @@ export const versions = async (vault: string, path: string) => (await change<{ v
 export const version = async (vault: string, path: string, id: string, base?: string) => (await change<{ text: string }>(vault, '/api/history', { path, id, base })).text
 /** Deletes the version with this ID and all before it. */
 export const forget = (vault: string, path: string, id: string) => change<unknown>(vault, '/api/history/forget', { path, id })
-/** Base is empty for a file that is not a note. */
+/** Base is the note hash or the mark of the Files list. */
 export const trash = (vault: string, path: string, base: string) =>
-  change<{ path: string }>(vault, '/api/trash', { path, base })
+  change<{ path: string; base?: string }>(vault, '/api/trash', { path, base })
 /** From is a note or a folder. */
 export const move = (vault: string, from: string, to: string) =>
   change<{ path: string }>(vault, '/api/move', { from, to })
@@ -205,6 +205,10 @@ export const exported = async (vault: string) => (await change<{ address: string
 /** A file on the server that is not a note. */
 export interface Asset { path: string; size: number; modified: number }
 export const files = async (stop?: AbortSignal) => (await json<{ files: Asset[] }>(await call('GET', '/api/files', undefined, {}, stop))).files
+
+/** Only the Files panel needs a mark for removal. Older servers give none. */
+export interface Inventory { files: Asset[]; base?: string }
+export const inventory = async (stop: AbortSignal) => json<Inventory>(await call('GET', '/api/files', undefined, { 'X-Logbook-Inventory': '1' }, stop))
 
 /** A note or another file in the trash, and where it was. */
 export interface Trashed { path: string; from: string; modified: number }

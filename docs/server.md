@@ -186,6 +186,11 @@ same browser may then offer **Reload**. If you see **Not saved**, keep the
 window open and save a copy with **Download**. Free some space, then press
 **Try again** before updating.
 
+To remove an attachment in **Settings > Files**, the app and server must both
+support checking the file list. An older window may report a server problem
+when you try. Update or reload that window, then open **Files** again. With an
+older server you can still browse the list in the new app.
+
 To go back, restore the old program and restart Logbook.
 
 ```sh

@@ -1086,7 +1086,7 @@ func TestAFolderInTheWayIsSaidAtOnce(t *testing.T) {
 	tries := 0
 	_, err := firstFree("pier/A.md", ".md", func(to string) error {
 		tries++
-		return v.rename("trash/pier/A.md", to, "")
+		return v.rename("trash/pier/A.md", to, nil)
 	})
 	if !errors.Is(err, ErrName) || tries != 1 {
 		t.Fatalf("%v after %d tries", err, tries)

@@ -383,6 +383,35 @@ func TestAMoveNeverTakesTheSaveOfAnEditor(t *testing.T) {
 		}
 	})
 
+	t.Run("picture replaced before the link", func(t *testing.T) {
+		const p = "P/a.png"
+		v, dir := open(t, map[string]string{p: "one"})
+		info, err := v.stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, base, err := v.Inventory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := link
+		t.Cleanup(func() { link = before })
+		link = func(root *os.Root, from, to string) error {
+			if from == p {
+				editor(t, dir, p, "two")
+				if err := os.Chtimes(filepath.Join(dir, p), info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return before(root, from, to)
+		}
+		_, err = v.Trash(p, base)
+		conflict(t, err)
+		if got := files(t, dir); !slices.Equal(got, []string{p}) || get(t, dir, p) != "two" {
+			t.Fatalf("%q", got)
+		}
+	})
+
 	// It saves twice, and the second time while the first save goes back.
 	t.Run("twice", func(t *testing.T) {
 		v, dir := open(t, map[string]string{"P/a.md": text})

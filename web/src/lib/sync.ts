@@ -3,7 +3,7 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { overlap } from './diff.ts'
-import { changed, fileAddress, files, finishImport, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type ImportPreview, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
+import { changed, fileAddress, files, finishImport, inventory, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type ImportPreview, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmptied, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Moving, type Server, type Store } from './store.ts'
@@ -455,10 +455,11 @@ export class Sync {
   }
 
   /** The files on the server. When they are here, every note that uses one is too. */
-  files(): Promise<Asset[]> {
+  files() {
     return this.#prepare(async (_, stop) => {
-      const all = await files(stop)
+      const all = await inventory(stop)
       await this.#take(false, stop)
+      if (this.partly) throw new Refused(409, 'incomplete')
       return all
     })
   }

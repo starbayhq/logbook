@@ -381,13 +381,17 @@ func TestFilesAndTheirTrash(t *testing.T) {
 	f.signIn()
 	list := func() string {
 		_, out, _ := f.do("GET", "/api/files", nil)
+		if len(out) != 1 {
+			t.Fatal(out)
+		}
 		data, _ := json.Marshal(out["files"])
 		return string(data)
 	}
 	if got := list(); !strings.HasPrefix(got, `[{"modified":1`) || !strings.HasSuffix(got, `,"path":"assets/pier.png","size":4}]`) {
 		t.Fatal(got)
 	}
-	status, out, _ := f.do("POST", "/api/trash", m{"path": "assets/pier.png", "base": ""})
+	_, view, _ := f.do("GET", "/api/files", nil, "X-Logbook-Inventory", "1")
+	status, out, _ := f.do("POST", "/api/trash", m{"path": "assets/pier.png", "base": view["base"]})
 	if status != 200 || out["path"] != "trash/assets/pier.png" || list() != "[]" {
 		t.Fatalf("%d %v %s", status, out, list())
 	}
@@ -401,9 +405,45 @@ func TestFilesAndTheirTrash(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(f.dir, "assets/pier.png")); string(got) != "\xff123" {
 		t.Fatalf("%q", got)
 	}
+
+	// Renaming another file sends an existing link to this picture.
+	// Getting a fresh list in a second window must not renew the old choice.
+	if err := os.WriteFile(filepath.Join(f.dir, "pier.png"), []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, before, _ := f.do("GET", "/api/files", nil, "X-Logbook-Inventory", "1")
+	if err := os.Rename(filepath.Join(f.dir, "pier.png"), filepath.Join(f.dir, "deck.png")); err != nil {
+		t.Fatal(err)
+	}
+	_, now, _ := f.do("GET", "/api/files", nil, "X-Logbook-Inventory", "1")
+	f.checkPost("/api/trash", m{"path": "assets/pier.png", "base": before["base"]}, 409, "conflict")
+	status, out, _ = f.do("POST", "/api/trash", m{"path": "assets/pier.png", "base": now["base"]})
+	if status != 200 || out["base"] == nil {
+		t.Fatal(status, out)
+	}
+	f.checkPost("/api/trash", m{"path": "deck.png", "base": out["base"]}, 200, nil)
 	if strings.Contains(f.logs.String(), "pier") {
 		t.Fatal("the name of a file is in the log")
 	}
+}
+
+func TestFileTrashFromAnOlderWindow(t *testing.T) {
+	f := start(t, map[string]string{"pier.png": "first", "Map.MARKDOWN": "map"})
+	f.signIn()
+	f.do("GET", "/api/files", nil)
+	if err := os.WriteFile(filepath.Join(f.dir, "pier.png"), []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.checkPost("/api/trash", m{"path": "pier.png", "base": ""}, 409, "inventory")
+	f.checkPost("/api/trash", m{"path": "pier.png"}, 409, "inventory")
+	if got, err := os.ReadFile(filepath.Join(f.dir, "pier.png")); err != nil || string(got) != "second" {
+		t.Fatal(string(got), err)
+	}
+
+	// Notes still use their own hash. Repeating a successful move is harmless.
+	f.checkPost("/api/trash", m{"path": "Map.MARKDOWN"}, 409, "conflict")
+	f.checkPost("/api/trash", m{"path": "Map.MARKDOWN", "base": digest("map")}, 200, nil)
+	f.checkPost("/api/trash", m{"path": "Map.MARKDOWN"}, 200, nil)
 }
 
 func TestExport(t *testing.T) {

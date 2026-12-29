@@ -1,9 +1,9 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type ImportPreview, type Trashed, type TrashedFolder } from './api.ts'
+import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type ImportPreview, type Inventory, type Trashed, type TrashedFolder } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
-import { named } from './files.ts'
+import { named, uses } from './files.ts'
 import { toggleTask } from './markdown.ts'
 import { bytesOf, freeName, isEmptied, isEmpty, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, headings, names } from './names.ts'
@@ -41,6 +41,8 @@ export function why(error: unknown): string {
     path: 'The server does not take this name.',
     folder: 'This folder cannot go there.',
     review: 'A note in this folder has changes that the server does not have, so nothing was moved. Open that note first.',
+    drafts: 'Logbook could not check all drafts. Check other windows or open a new one to recover unsaved changes.',
+    incomplete: 'Notes changed while Logbook was checking which files they use. Try again.',
     inside: 'This folder changed somewhere else. Look at it again first.',
     changed: 'This note changed somewhere else. Look at it again first.',
     gone: 'This note was removed or renamed somewhere else.',
@@ -1468,7 +1470,19 @@ export class App {
   /** The files on the server that are not notes, in the server's order. */
   files = () => this.#sync.files()
 
-  trashFile = (path: string) => trash(this.store.server.vault!, path, '')
+  /** Compare the actual notes, including drafts and conflicts, even if the count is unchanged.
+   *  The server checks the files and saved notes in the same lock as the move. */
+  async trashFile(list: Inventory, path: string, known: Set<string>) {
+    if (!await this.store.draftsReady()) throw new Refused(409, 'drafts')
+    if (!list.base || !this.store.complete || this.store.missing.size || this.#sync.partly) return
+    const now = uses(list.files, this.store.all().filter(note => note.trashed === undefined)).get(path) ?? []
+    if (now.length !== known.size || now.some(note => !known.has(note.id))) return
+    try {
+      return (await trash(this.store.server.vault!, path, list.base)).base
+    } catch (error) {
+      if (!(error instanceof Refused && error.reason === 'conflict')) throw error
+    }
+  }
 
   /** What is in the trash, the latest first. */
   trashed = () => this.#sync.trashed()

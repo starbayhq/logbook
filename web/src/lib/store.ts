@@ -442,9 +442,7 @@ export class Store {
     return true
   }
 
-  /** Brings here what other windows have only in memory, and what one that closed could not write.
-   *  False: a window or this device does not give everything, so there may be more. */
-  async gather(): Promise<boolean> {
+  async #otherWindows() {
     const open = (await navigator.locks.query()).held?.map(lock => lock.name!) ?? []
     const others = open.filter(name => name.startsWith(LEFT) && name !== this.#left)
     const answers = new Map<string, Left[]>()
@@ -457,7 +455,25 @@ export class Store {
       setTimeout(resolve, HAND_OVER)
     })
     this.#heard = () => {}
-    let all = others.every(one => answers.has(one))
+    return { answers, all: others.every(one => answers.has(one)) }
+  }
+
+  /** A new draft need not change the server tag. Check the other windows
+   *  before removing a file, and wait if one still has words only in memory. */
+  async draftsReady() {
+    const { answers, all } = await this.#otherWindows()
+    if (!all || [...answers.values()].some(typed => typed.length)) return false
+    // A closed window can leave a draft outside the database until the next start.
+    if (left().some(key => key !== this.#left && !answers.has(key))) return false
+    // Even the last other window may have saved a draft and closed before we heard about it.
+    this.onchange(await this.reload())
+    return true
+  }
+
+  /** Brings here what other windows have only in memory, and what one that closed could not write.
+   *  False: a window or this device does not give everything, so there may be more. */
+  async gather(): Promise<boolean> {
+    let { answers, all } = await this.#otherWindows()
     const no = (error: unknown) => { console.error('Logbook could not read everything on this device', error); all = false }
     await this.flush()
     for (const [key, typed] of answers) await this.#adopt(key, typed).catch(no)

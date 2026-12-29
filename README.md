@@ -432,6 +432,13 @@ It can show only those that no note uses, and move a file to the trash. A file
 that a note links to counts as used, also in code or in a comment. One that only a
 canvas of Obsidian shows does not.
 
+Before moving a file to the trash, Logbook checks the files and notes on the
+server and the drafts in this browser. If the list may have changed, review it
+and choose the file again. If Logbook cannot check all drafts, check the other
+windows. Open a new window to recover what a closed one could not save.
+A draft made after you confirm can still refer to a file you just removed.
+Drafts on other devices count only after they sync.
+
 **Export** in Settings saves what the server has as one ZIP file. It leaves out
 the trash, the history, hidden files and folders, and symbolic links. The ZIP
 also has notes that the app cannot show, such as one over 2 MB. It lists what

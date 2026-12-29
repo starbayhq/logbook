@@ -1,7 +1,7 @@
-import { rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, field, hold, phone, test, wake } from './harbor.ts'
+import { command, expect, field, hold, phone, status, test, wake } from './harbor.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const WIDER = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQAAAADcWUInAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==', 'base64') // two pixels
@@ -86,6 +86,22 @@ test('a note that is not on this device yet uses its file too', async ({ harbor 
   harbor.write('Large.md', '[[new.png]]\n')
   await wake(page)
   await expect(sum(page)).toHaveText('0 files that no note uses, 0 B.')
+})
+
+test('Files waits for a complete read before calling a picture unused', async ({ harbor }) => {
+  harbor.write('x.png', 'picture')
+  const { page } = await harbor.signedIn('/')
+  harbor.before = path => {
+    if (path === '/api/files') harbor.write('Map.md', '[[x.png]]\n')
+    if (path === '/api/read') renameSync(join(harbor.notes, 'Map.md'), join(harbor.notes, '.moved'))
+  }
+  await open(page)
+  await expect(files(page).getByRole('alert')).toContainText('Notes changed')
+  await expect(rows(page)).toHaveCount(0)
+  harbor.before = () => {}
+  renameSync(join(harbor.notes, '.moved'), join(harbor.notes, 'Map.md'))
+  await files(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(files(page).locator('.place')).toHaveText('Used in Map')
 })
 
 test('many files on a phone, without a connection, and with a lost answer', async ({ harbor }) => {
@@ -329,6 +345,170 @@ test('Files shows the picture a note uses after another window moves a folder to
     await page.waitForFunction(async () => (await navigator.locks.query()).pending?.some(lock => lock.name === 'logbook.sync'))
   } finally { trash.go() }
   await expect(files(page).locator('.row .place')).toHaveText(['Used in Map · Long'])
+})
+
+test('Files asks again if the picture or its uses changed on the way to the trash', async ({ harbor }) => {
+  harbor.write('x.png', 'one')
+  harbor.write('.next', 'two')
+  harbor.write('y.png', 'y')
+  for (const name of ['x.png', '.next']) utimesSync(join(harbor.notes, name), 1, 1)
+  const { page } = await harbor.signedIn('/')
+  await open(page)
+  const remove = (name: string) => files(page).getByRole('button', { name: `Remove ${name}.png` })
+  const move = files(page).getByRole('button', { name: 'Move to trash' })
+  for (const change of ['picture', 'note']) {
+    await remove('x').click()
+    const trash = hold(harbor, '/api/trash')
+    await move.click()
+    await trash.asked
+    try {
+      await expect(files(page).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+      await expect(remove('y')).toBeDisabled()
+      if (change === 'picture') renameSync(join(harbor.notes, '.next'), join(harbor.notes, 'x.png'))
+      else harbor.write('Map.md', '[[x.png]]\n')
+    } finally { trash.go() }
+    await expect(files(page).getByRole('alert')).toContainText('Review the updated list')
+    await expect(move).toHaveCount(0)
+    expect(trash.count()).toBe(1)
+    expect(harbor.read('x.png')).toBe('two')
+  }
+  await remove('x').click()
+  await expect(files(page)).toContainText('Map would not show it any more.')
+  await move.click()
+  await expect(remove('y')).toBeFocused()
+  await remove('y').click()
+  await move.click()
+  await expect(rows(page)).toHaveCount(0)
+  await expect(files(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('Files keeps the keyboard on the same path when the list changes', async ({ harbor }) => {
+  harbor.write('A/chart.png', 'one')
+  harbor.write('B/chart.png', 'xx')
+  const { page } = await harbor.signedIn('/')
+  await open(page)
+  const remove = files(page).getByRole('button', { name: 'Remove chart.png' })
+  await expect(remove.first()).toHaveAccessibleName('Remove chart.png in A')
+  await remove.first().press('Enter')
+  await expect(files(page).getByRole('button', { name: 'Move to trash (A/chart.png)' })).toBeVisible()
+  harbor.write('New/chart.png', 'larger')
+  await files(page).getByRole('button', { name: 'Move to trash' }).press('Enter')
+  await expect(files(page).getByRole('alert')).toContainText('Review')
+  await expect(files(page).locator('li', { hasText: 'Not used · A' }).getByRole('button')).toBeFocused()
+  expect(harbor.read('New/chart.png')).toBe('larger')
+})
+
+test('Files notices when another window changes which draft uses a picture', async ({ harbor }) => {
+  harbor.write('x.png', 'picture')
+  harbor.write('Map.md', 'before\n')
+  harbor.write('Crew.md', '[[x.png]]\n')
+  const { laptop, page } = await harbor.signedIn('/')
+  const other = await laptop.window('/note/Map.md')
+  await other.getByRole('button', { name: 'Edit', exact: true }).click()
+  await open(page)
+  await files(page).getByRole('button', { name: 'Remove x.png' }).click()
+  await expect(files(page)).toContainText('Crew would not show it')
+  const save = hold(harbor, '/api/save')
+  let sent = 0
+  page.on('request', request => { if (request.url().endsWith('/api/trash')) sent++ })
+  try {
+    await field(other).fill('[[x.png]]')
+    await other.locator('.row', { hasText: 'Crew' }).click()
+    await other.getByRole('button', { name: 'Edit', exact: true }).click()
+    await field(other).fill('after')
+    await expect(files(page).locator('.place')).toHaveText('Used in Map')
+    await files(page).getByRole('button', { name: 'Move to trash' }).click()
+  } finally { save.go() }
+  await expect(files(page).getByRole('alert')).toContainText('changed')
+  expect(sent).toBe(0)
+  expect(harbor.read('x.png')).toBe('picture')
+})
+
+async function closeOther(page: Page, other: Page) {
+  await other.close()
+  await expect.poll(() => page.evaluate(async () =>
+    (await navigator.locks.query()).held?.filter(lock => lock.name?.startsWith('logbook.left.')).length)).toBe(1)
+}
+
+for (const closed of [false, true]) test(`Files checks for writes it missed from ${closed ? 'a closed' : 'an open'} window`, async ({ harbor }) => {
+  harbor.write('Map.md', 'before\n')
+  for (const name of ['x.png', 'z.png']) harbor.write(name, 'picture')
+  const { laptop, page } = await harbor.signedIn('/')
+  const other = await laptop.window('/note/Map.md')
+  await other.getByRole('button', { name: 'Edit', exact: true }).click()
+  await open(page)
+  const remove = (name: string) => files(page).getByRole('button', { name: 'Remove ' + name })
+  const move = files(page).getByRole('button', { name: 'Move to trash' })
+  await remove('x.png').click()
+  await move.click()
+  await expect(rows(page)).toHaveText(['z.png'])
+
+  await remove('z.png').click()
+  await other.evaluate(() => {
+    const { postMessage } = BroadcastChannel.prototype
+    BroadcastChannel.prototype.postMessage = function (data) {
+      if (!data.ids?.length) postMessage.call(this, data)
+    }
+  })
+  const save = hold(harbor, '/api/save')
+  let sent = 0
+  page.on('request', request => { if (request.url().endsWith('/api/trash')) sent++ })
+  try {
+    await field(other).fill('[[z.png]]')
+    await expect(status(other)).toHaveText('Saved on device')
+    if (closed) await closeOther(page, other)
+    await expect(files(page).locator('.place')).toHaveText('Not used')
+    await move.click()
+    await expect(move).toHaveCount(0)
+  } finally { save.go() }
+  await expect(files(page).getByRole('alert')).toContainText('Review the updated list')
+  expect(sent).toBe(0)
+  expect(harbor.read('z.png')).toBe('picture')
+})
+
+test('Files can show an older server’s list but cannot remove from it', async ({ harbor }) => {
+  harbor.write('Map.md', '[[x.png]]\n')
+  harbor.write('x.png', 'picture')
+  const { page } = await harbor.signedIn('/')
+  await page.evaluate(() => {
+    const fetch = window.fetch
+    window.fetch = (url, init) => {
+      if (url !== '/api/files') return fetch(url, init)
+      const headers = new Headers(init?.headers)
+      headers.delete('X-Logbook-Inventory')
+      return fetch(url, { ...init, headers })
+    }
+  })
+  await open(page)
+  await expect(files(page)).toContainText('Used in Map')
+  await expect(files(page)).toContainText('Update the server')
+  await expect(files(page).getByRole('button', { name: 'Remove x.png' })).toBeDisabled()
+})
+
+test('Files keeps a picture until a draft from a closed window can be recovered', async ({ harbor }) => {
+  harbor.write('Map.md', 'before\n')
+  harbor.write('x.png', 'picture')
+  const { laptop, page } = await harbor.signedIn('/')
+  const other = await laptop.window('/note/Map.md')
+  await other.getByRole('button', { name: 'Edit', exact: true }).click()
+  await open(page)
+  await files(page).getByRole('button', { name: 'Remove x.png' }).click()
+  await expect(files(page)).toContainText('Not used')
+  await other.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('Gone', 'AbortError') } })
+  await field(other).fill('before [[x.png]]')
+  await expect(status(other)).toHaveText('Not saved')
+  await other.evaluate(() => dispatchEvent(new Event('pagehide')))
+  await closeOther(page, other)
+
+  let sent = 0
+  harbor.before = path => { if (path === '/api/trash') sent++ }
+  await files(page).getByRole('button', { name: 'Move to trash' }).click()
+  await expect(files(page).getByRole('alert')).toContainText('drafts')
+  expect(sent).toBe(0)
+  const reopened = await laptop.window('/note/Map.md')
+  await expect(field(reopened)).toHaveValue('before [[x.png]]')
+  await expect.poll(() => harbor.read('Map.md')).toContain('[[x.png]]')
+  expect(harbor.read('x.png')).toBe('picture')
 })
 
 test('a file that takes the place of another one is no longer unused', async ({ harbor }) => {

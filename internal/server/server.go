@@ -226,6 +226,9 @@ func receive(w http.ResponseWriter, r *http.Request, into any) bool {
 func (s *Server) problem(w http.ResponseWriter, r *http.Request, err error) {
 	var conflict *vault.Conflict
 	switch {
+	case errors.Is(err, vault.ErrInventory):
+		// An older window would describe "conflict" as a file already moved.
+		fail(w, http.StatusConflict, "inventory")
 	case errors.As(err, &conflict):
 		if conflict.Current != nil {
 			s.sign(conflict.Current)
@@ -569,8 +572,12 @@ func (s *Server) forget(body struct{ Path, ID string }) (struct{}, error) {
 }
 
 func (s *Server) trash(body struct{ Path, Base string }) (map[string]string, error) {
-	where, err := s.vault.Trash(body.Path, body.Base)
-	return map[string]string{"path": where}, err
+	where, next, err := s.vault.TrashFrom(body.Path, body.Base)
+	out := map[string]string{"path": where}
+	if next != "" {
+		out["base"] = next
+	}
+	return out, err
 }
 
 // carry does what moves a folder, and lets the limits of agents go along. The vault tells the
@@ -731,6 +738,15 @@ func (s *slowly) Read(p []byte) (int, error) {
 }
 
 func (s *Server) files(w http.ResponseWriter, r *http.Request, _ string) {
+	if r.Header.Get("X-Logbook-Inventory") == "1" {
+		files, base, err := s.vault.Inventory()
+		if err != nil {
+			s.problem(w, r, err)
+			return
+		}
+		send(w, r, http.StatusOK, map[string]any{"files": files, "base": base})
+		return
+	}
 	files, err := s.vault.Files()
 	if err != nil {
 		s.problem(w, r, err)

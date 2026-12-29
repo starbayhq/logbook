@@ -108,12 +108,14 @@ var (
 	// ErrFolder is for a folder that has to stay where it is, or cannot go there.
 	ErrFolder = errors.New("a folder cannot go there")
 	ErrFull   = errors.New("there is something in the folder")
+	// ErrInventory means the window did not say which file list it saw.
+	ErrInventory = errors.New("missing file list")
 	// ErrExport is for an export that would miss something without saying so.
 	ErrExport = errors.New("a file changed or moved during the export")
 )
 
 // Conflict reports that a file is not what the change was made from.
-// Current is nil if there is no file any more.
+// Current is nil if the note is gone or a file list needs to be read again.
 type Conflict struct{ Current *Content }
 
 func (c *Conflict) Error() string { return "the note has changed" }
@@ -516,6 +518,36 @@ func withFile(files []File, p string, d fs.DirEntry) []File {
 	return files
 }
 
+// Inventory gives the Files panel one mark of every file and note. A move
+// can change what a link means without changing either the note or its target.
+func (v *Vault) Inventory() ([]File, string, error) {
+	files, sum, err := v.inventory("")
+	return files, sum.String(), err
+}
+
+// At removal only the mark of the remaining files is needed. Trash checks
+// the chosen file last and adds its mark back to compare with the list.
+func (v *Vault) inventory(except string) (files []File, sum mark, err error) {
+	if except == "" {
+		files = []File{}
+	}
+	err = v.each(func(p string, d fs.DirEntry, why string) error {
+		if why != "" || d.IsDir() || p == except {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		sum = sum.xor(stampOf(info).mark(p))
+		if except == "" && !isNote(d.Name()) {
+			files = append(files, File{p, info.Size(), info.ModTime().UnixMilli()})
+		}
+		return nil
+	})
+	return
+}
+
 // lstat looks at what is at p. It follows no symbolic links, so that everything
 // has one path.
 func (v *Vault) lstat(p string) (fs.FileInfo, error) {
@@ -649,8 +681,7 @@ func (v *Vault) conflict(p string) error {
 	return &Conflict{found}
 }
 
-// there is read for a note. Of any other file it only tells that it is there, and
-// such a file has no hash.
+// there is read for a note. For any other file it gives the stamp without reading the file.
 func (v *Vault) there(p string) (*Content, error) {
 	if isNote(p) {
 		return v.read(p)
@@ -662,7 +693,7 @@ func (v *Vault) there(p string) (*Content, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Content{Note: Note{Path: p, Modified: info.ModTime().UnixMilli()}}, nil
+	return &Content{Note: Note{Path: p, Modified: info.ModTime().UnixMilli()}, file: stampOf(info)}, nil
 }
 
 // Find returns the path of the file that the note at from means by name: a path
@@ -1219,7 +1250,7 @@ func (v *Vault) rescue(temp, p string) error {
 	if err != nil || v.inTrash(p) {
 		to = p
 	}
-	_, err = v.move(temp, to, "")
+	_, err = v.move(temp, to, nil)
 	return err
 }
 
@@ -1419,27 +1450,60 @@ func (v *Vault) folders(p string) error {
 	return v.syncDir(path.Dir(p))
 }
 
-// Trash moves the note at p to the trash folder if it still has the hash base,
-// and returns where it went. A note that is already gone is not an error. For
-// any other file base is empty.
+// Trash moves a note with this hash, or a file without requiring a list.
+// Browser requests go through TrashFrom to check the list the owner saw.
 func (v *Vault) Trash(p, base string) (string, error) {
+	where, _, err := v.trash(p, base)
+	return where, err
+}
+
+// TrashFrom requires the mark from Inventory for a file. An older window
+// may still be open after an update and would otherwise move a replacement.
+// The next mark lets the window remove another file without a new list.
+func (v *Vault) TrashFrom(p, base string) (where, next string, err error) {
+	if base == "" && !isNote(p) {
+		return "", "", ErrInventory
+	}
+	return v.trash(p, base)
+}
+
+func (v *Vault) trash(p, base string) (where, next string, err error) {
 	if !validFolder(p) || v.inTrash(p) {
-		return "", ErrPath
+		return "", "", ErrPath
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	current, err := v.there(p)
-	if err != nil || current == nil {
-		return "", err
+	check := !isNote(p) && base != ""
+	var rest mark
+	if check {
+		_, rest, err = v.inventory(p)
+		if err != nil {
+			return "", "", err
+		}
 	}
-	if current.Hash != base {
-		return "", &Conflict{current}
+	current, err := v.there(p)
+	if check && errors.Is(err, ErrPath) { // replaced by a folder or a link
+		return "", "", &Conflict{}
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if check {
+		if current == nil || rest.xor(current.file.mark(p)).String() != base {
+			return "", "", &Conflict{}
+		}
+		next = rest.String()
+	} else if current == nil {
+		return "", "", nil
+	} else if current.Hash != base {
+		return "", "", &Conflict{current}
 	}
 	to, err := inBin(p, "")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return v.move(p, to, base)
+	where, err = v.move(p, to, current)
+	return where, next, err
 }
 
 // Restore moves a note or another file out of the trash, back to the path to or a
@@ -1457,7 +1521,7 @@ func (v *Vault) Restore(from, to string) (Content, error) {
 	if current == nil {
 		return Content{}, &Conflict{}
 	}
-	p, err := v.move(from, to, current.Hash)
+	p, err := v.move(from, to, current)
 	if err != nil {
 		return Content{}, err
 	}
@@ -1491,7 +1555,7 @@ func (v *Vault) Move(from, to string) error {
 	} else if current == nil {
 		return &Conflict{}
 	}
-	return v.rename(from, to, "")
+	return v.rename(from, to, nil)
 }
 
 func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -1729,12 +1793,22 @@ func (v *Vault) RestoreFolder(from, to string) (string, error) {
 }
 
 // move is rename, to the first free one of to, to-2, to-3 and so on.
-func (v *Vault) move(from, to, hash string) (string, error) {
-	return firstFree(to, path.Ext(to), func(to string) error { return v.rename(from, to, hash) })
+func (v *Vault) move(from, to string, want *Content) (string, error) {
+	return firstFree(to, path.Ext(to), func(to string) error { return v.rename(from, to, want) })
 }
 
-// rename moves a note that has this hash, or any file if hash is empty.
-func (v *Vault) rename(from, to, hash string) (err error) {
+// matches checks the temporary link. Making it sets ctime, so compare the
+// rest of the stamp, including the file number in case an editor replaced it.
+func (v *Vault) matches(p string, want *Content) bool {
+	if want.Hash != "" {
+		return v.is(p, want.Hash)
+	}
+	info, err := v.stat(p)
+	return err == nil && stampOf(info).anywhere() == want.file.anywhere()
+}
+
+// rename moves the file at from if it still matches want, or any file if want is nil.
+func (v *Vault) rename(from, to string, want *Content) (err error) {
 	if v.taken(to, from) {
 		return ErrName
 	}
@@ -1753,7 +1827,7 @@ func (v *Vault) rename(from, to, hash string) (err error) {
 		return err
 	}
 	defer v.root.Remove(mine)
-	if hash != "" && !v.is(mine, hash) { // another program saved since the last look
+	if want != nil && !v.matches(mine, want) { // another program saved since the last look
 		return v.conflict(from)
 	}
 	// A link fails if the name is taken. A rename would replace what is there.
@@ -1876,6 +1950,17 @@ func markedLine(line []byte) mark {
 
 func (m mark) xor(other mark) mark { return mark{m[0] ^ other[0], m[1] ^ other[1]} }
 func (m mark) String() string      { return fmt.Sprintf("%016x%016x", m[0], m[1]) }
+
+func (s stamp) mark(p string) mark {
+	var buf [256]byte
+	line := append(buf[:0], secret...)
+	line = append(line, p...)
+	line = append(line, 0)
+	for _, n := range [...]uint64{uint64(s.size), uint64(s.modified), uint64(s.changed), s.number} {
+		line = binary.LittleEndian.AppendUint64(line, n)
+	}
+	return markedLine(line)
+}
 
 func (n Note) mark() mark {
 	// Most paths fit here, so a look at thousands of notes leaves little to collect.

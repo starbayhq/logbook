@@ -96,7 +96,8 @@ async function file(event, url) {
   if (destination && !own) along?.abort() // what somebody looks at goes first
   let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
-  const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
+  const priority = own && destination === 'image' ? 'low' : 'auto' // a new picture goes before a check on a saved one
+  const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
     if (own && method === 'HEAD' && answer.status === 304) {
       const head = new Response(null, own)

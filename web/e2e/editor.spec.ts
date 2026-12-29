@@ -2166,13 +2166,19 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
 })
 
 test('open tasks keep the last box under a finger when Undo appears', async ({ harbor }) => {
-  const tasks = '- [ ] Pack\n'.repeat(25) + '- [ ] Lock the door\n'
+  const tasks = '- [ ] Pack the bags\n'.repeat(99) + '- [ ] ' + 'Water '.repeat(320) + '\n- [ ] Feed the cat\n- [ ] Lock the door\n'
   harbor.write('Trip.md', tasks)
   const page = await (await harbor.device('phone', phone)).signIn('/note/Trip.md')
   await page.getByRole('button', { name: 'Commands' }).tap()
   await page.getByRole('button', { name: 'Open tasks' }).tap()
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })
   const last = dialog.getByRole('checkbox', { name: 'Lock the door' })
+  const find = dialog.getByRole('searchbox'), picked = dialog.locator('.picked')
+  await find.tap()
+  // The hundredth task is too tall to bring the end of the page into view.
+  for (let i = 0; i < 101; i++) await page.keyboard.press('ArrowDown')
+  await expect(picked).toHaveText('Lock the door')
+  await page.keyboard.press('ArrowDown') // back to the first before scrolling by hand
   await last.scrollIntoViewIfNeeded()
   const { x, y, width, height } = (await last.boundingBox())!
   const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2)
@@ -2185,12 +2191,13 @@ test('open tasks keep the last box under a finger when Undo appears', async ({ h
   await expect(last).not.toBeChecked()
   await expect.poll(() => harbor.read('Trip.md')).toBe(tasks)
 
-  const find = dialog.getByRole('searchbox')
   await find.tap()
   await expect(last).toBeInViewport() // The keyboard alone leaves the list where it is.
 
   // The arrow keys choose the last task. Larger text leaves less room for it.
+  await find.fill('the') // still more than a page, without the tall task
   await find.press('ArrowUp')
+  await expect(picked).toHaveText('Lock the door')
   await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
   await expect(last).toBeInViewport({ ratio: 1 })
 

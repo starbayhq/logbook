@@ -1,6 +1,6 @@
 <!-- Keep each task in its place until the list closes, even after a tick. -->
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte'
+  import { flushSync, untrack, type Snippet } from 'svelte'
   import type { App } from './lib/app.svelte.ts'
   import { atEnd } from './lib/atEnd.ts'
   import { keepInView } from './lib/focus.ts'
@@ -106,11 +106,22 @@
     const by = { ArrowDown: 1, ArrowUp: -1, Enter: 0 }[event.key]
     if (event.target !== field || by === undefined) return
     event.preventDefault()
-    const rows = list.querySelectorAll('button')
+    const rows = list.getElementsByTagName('button')
     if (!rows.length) { enter = !by && !done; return } // the first match may be in a note still to come
     if (!by) return rows[picked].click()
+    const to = picked + by
+    // A tall task can keep the end of a page out of sight. Wrap only at the end of the list.
+    if (!done && !rows[to]) {
+      if (to < 0) {
+        const end = groups.at(-1)!.rows.length
+        if (end > limit + PAGE) return // don't draw a whole long note to go backwards
+        limit = end
+      }
+      flushSync(more)
+      if (!done && !rows[to]) return
+    }
     following = true
-    picked = (picked + by + rows.length) % rows.length
+    picked = (to + rows.length) % rows.length
   }
 
   function open(group: TaskGroup, at: number) {

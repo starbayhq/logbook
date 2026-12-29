@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Note } from '../src/lib/model.ts'
-import { Files, headings, names, putName, typedName } from '../src/lib/names.ts'
+import { Files, headings, names, putName, ROWS, typedName } from '../src/lib/names.ts'
 
 const note = (path: string, modified: number, raw = ''): Note => ({ id: path, path, base: 'x', raw, draft: null, rev: 0, modified })
 const notes = [
@@ -20,6 +20,15 @@ test('the names that fit best come first, then the latest, and entries last', ()
   assert.match(found('2026')[0].more, /\d\d:\d\d$/) // when it was written, not 2026-12-23-101530
   const twins = [note('Logs/2026-12-23-101530.md', 0, 'Shop\n'), note('Logs/2026-12-23-101541.md', 9, 'Shop\n')]
   assert.deepEqual(found('shop', 'a.md', twins).map(one => one.more), ['Logs/2026-12-23-101541', 'Logs/2026-12-23-101530']) // unless that is the same
+  let read = false
+  const entry = { ...twins[0], get raw() { read = true; return 'Shop\n' } }
+  const shops = [entry, ...Array.from({ length: ROWS }, (_, i) => note(`Shop ${i}.md`, i))]
+  assert.equal(found('shop', 'a.md', shops).length, ROWS)
+  assert.equal(read, false) // no need to read every entry if the list is full
+  shops[1] = { ...shops[1], path: 'Shop#.md' } // now one cannot be linked
+  assert.equal(found('shop', 'a.md', shops).at(-1)?.label, 'Shop')
+  shops[0] = { ...entry, draft: 'Market\n' }
+  assert.equal(found('market', 'a.md', shops)[0].label, 'Market')
   assert.deepEqual(found('projects/').map(one => one.link), ['Harbor', 'Projects/Crew'])
   assert.deepEqual(found('zzz'), [])
   const spelled = [note('Jose.md', 9), note('José.md', 1), note('City/İstanbul.md', 1)]

@@ -825,7 +825,7 @@ export class App {
       this.#asked = Date.now()
       void this.#files().catch(() => {}) // without a connection, those from before
     }
-    return names(this.#all(), typed, from, this.store.server.logs, this.known, shown)
+    return names(this.#all(), typed, from, this.store.server.logs, this.known, shown, this.#notes.all)
   }
 
   async #files() {

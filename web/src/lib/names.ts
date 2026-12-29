@@ -78,13 +78,13 @@ function knownAs(note: Note) {
 
 /** The names that fit best, for a link in the note at from. Entries only take
  *  the room that notes with a name of their own leave, and files what is left then.
- *  After ![[ the files come first. */
-export function names(notes: Note[], typed: string, from: string, logs: string, files?: Files, shown = false): Name[] {
+ *  After ![[ the files come first. Keep the groups only until the list refreshes. */
+export function names(notes: Note[], typed: string, from: string, logs: string, files?: Files, shown = false, list = notes): Name[] {
   if (shown && files) {
     const first = fileNames(files, typed, from, ROWS)
-    return first.length === ROWS ? first : first.concat(noteNames(notes, typed, from, logs, ROWS - first.length))
+    return first.length === ROWS ? first : first.concat(noteNames(notes, typed, from, logs, ROWS - first.length, list))
   }
-  const first = noteNames(notes, typed, from, logs, ROWS)
+  const first = noteNames(notes, typed, from, logs, ROWS, list)
   return !files || first.length === ROWS ? first : first.concat(fileNames(files, typed, from, ROWS - first.length))
 }
 
@@ -153,28 +153,53 @@ function fileNames(files: Files, typed: string, from: string, most: number): Nam
   return out
 }
 
-function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number): Name[] {
-  const exact = typed.trimStart().toLowerCase(), want = low(exact)
-  const found: { note: Note; order: number; called: Note[] }[] = []
-  for (const [name, called] of Map.groupBy(notes, note => knownAs(note).name)) for (const note of called) {
-    if (note.path === from) continue
+function matching(notes: Note[], exact: string, want: string) {
+  const found: { note: Note; order: number }[] = []
+  for (const note of notes) {
     const one = knownAs(note)
     // Until the first letter after [[, only the notes shown need their titles.
     const order = !want ? 0 : want.includes('/') ? rank(low(bare(note.path)), want)
-      : Math.min(rank(name, want), rank(one.title ??= low(titleOf(note)), want))
+      : Math.min(rank(one.name, want), rank(one.title ??= low(titleOf(note)), want))
     if (order >= 3) continue
     const other = exact !== want && !(note.path + '\n' + titleOf(note)).toLowerCase().includes(exact) // José comes before Jose
-    found.push({ note, order: order + Number(other) / 2 + (one.timed && folder(note.path) === logs ? 3 : 0), called })
+    found.push({ note, order: order + Number(other) / 2 })
   }
-  found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
+  return found.sort((a, b) => a.order - b.order || b.note.modified - a.note.modified)
+}
+
+const lists = new WeakMap<Note[], ReturnType<typeof grouped>>()
+
+function grouped(notes: Note[], from: string, logs: string) {
+  const groups = Map.groupBy(notes, note => knownAs(note).name)
+  const named: Note[] = [], entries: Note[] = []
+  for (const called of groups.values()) for (const note of called) {
+    if (note.path === from) continue
+    if (knownAs(note).timed && folder(note.path) === logs) entries.push(note)
+    else named.push(note)
+  }
+  return { notes: notes.slice(), from, logs, groups, named, entries }
+}
+
+function noteNames(notes: Note[], typed: string, from: string, logs: string, most: number, list: Note[]): Name[] {
+  const exact = typed.trimStart().toLowerCase(), want = low(exact)
+  // Another note can change before the list refreshes. Of the open note only the path matters.
+  const kept = lists.get(list)
+  const same = kept && kept.from === from && kept.logs === logs && kept.notes.length === notes.length &&
+    notes.every((note, i) => note === kept.notes[i] || note.path === from && kept.notes[i].path === from)
+  const all = same ? kept : grouped(notes, from, logs)
+  if (!same) lists.set(list, all)
+  // Only read the titles of entries if the other notes leave room for them.
   const out: (Name & { path: string; at: number })[] = []
-  for (const { note, called } of found) {
-    if (out.length >= most) break
-    const { id, path, modified: at } = note
-    const link = shortest(path, from, called) // only a note that is called the same can be in its way
-    if (!link) continue
-    const label = labelOf(note)
-    out.push({ id, path, at, title: titleOf(note), more: '', link, ...label && { label } })
+  for (const some of [all.named, all.entries]) {
+    for (const { note } of matching(some, exact, want)) {
+      const { id, path, modified: at } = note
+      const link = shortest(path, from, all.groups.get(knownAs(note).name)!)
+      if (!link) continue
+      const label = labelOf(note)
+      out.push({ id, path, at, title: titleOf(note), more: '', link, ...label && { label } })
+      if (out.length === most) break
+    }
+    if (out.length === most) break
   }
   return out.map(({ path, at, ...one }) => {
     const time = dayAndTime(at), same = out.filter(other => other.title.toLowerCase() === one.title.toLowerCase())

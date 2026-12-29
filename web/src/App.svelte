@@ -258,11 +258,21 @@
     else document.adoptNode(link).click() // in a template it leads nowhere
   }
 
-  /** The full window comes first, as the browser allows it only just after a key. */
+  /** Open the same entry once, while the key still allows a new window. */
+  let opening = false
   app.enlarge = async () => {
-    if (!await app.store.flush()) return // it would not have the last words
-    window.open(app.here, '_blank', 'noopener')
-    await leave()
+    if (opening) return
+    opening = true
+    try {
+      if (!app.page && app.keeping) {
+        await adding // the first link gives a blank page its address
+        if (!app.page) return // the file could not be kept
+      }
+      if (!await app.store.flush()) return // it would not have the last words
+      if (navigator.userActivation && !navigator.userActivation.isActive) return app.say('The entry is ready.', 'Open in a full window', app.enlarge)
+      window.open(app.here, '_blank', 'noopener')
+      await leave()
+    } finally { opening = false }
   }
 
   /** The small window closes, with everything kept and sent. */

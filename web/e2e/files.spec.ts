@@ -78,6 +78,27 @@ test('Esc in the small window waits for a file that was just pasted', async ({ h
   expect(laptop.problems).toEqual([])
 })
 
+test('Ctrl+O in Quick Log takes the first file along to the full window', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  await laptop.smallWindows()
+  const page = await laptop.signIn()
+  const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
+  await field(small).waitFor()
+  const read = await holdFile(small)
+  await drop(small, { name: 'lamp.txt', type: 'text/plain', text: 'light' })
+  const opened = laptop.context.waitForEvent('page'), closed = small.waitForEvent('close')
+  await small.keyboard.press('Control+o')
+  await read()
+  const [full] = await Promise.all([opened, closed])
+  await expect(field(full)).toHaveValue(/^\[\[lamp-\w{4}\.txt\]\]\n$/)
+  await full.keyboard.type('At dusk')
+  await expect(waiting(full)).toHaveText('Synced')
+  const notes = harbor.files().filter(path => path.endsWith('.md'))
+  expect(notes.map(path => harbor.read(path))).toEqual([(await field(full).inputValue()) + '\n'])
+  expect(bytes(harbor, assets(harbor)[0]).toString()).toBe('light')
+  expect(laptop.problems).toEqual([])
+})
+
 test('text is pasted as it is, and an address gives words a link', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   await page.keyboard.type('one two')

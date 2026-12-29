@@ -1,5 +1,7 @@
 // What is copied from a website, a chat or a page of Logbook itself becomes Markdown.
-import { clipping } from './clip.ts'
+
+/** An address without what ends a link. */
+export const address = (url = '') => url.trim().replace(/[\0- ()<>\\]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0'))
 
 const MARKS: Record<string, string> = { b: '**', strong: '**', i: '*', em: '*', s: '~~', del: '~~', mark: '==' }
 const HEADINGS = 'h1, h2, h3, h4, h5, h6'
@@ -94,7 +96,7 @@ function linked(words: string, node: Element): string {
   const to = node.getAttribute('href') ?? ''
   if (!/^(?:https?|mailto):/i.test(to) || words.startsWith('![') || to.replace(/\/$/, '') === words.replace(/\/$/, '')) return words
   const name = words.replace(/\s+/g, ' ').replace(/`[^`]*`|[\\[\]<`]/g, one => one[1] ? one : '\\' + one) // code stays as it is
-  return `[${name}](${clipping({ url: to })})`
+  return `[${name}](${address(to)})`
 }
 
 /** Text in a line, with its marks. */
@@ -110,7 +112,7 @@ function words(node: Node): string {
   if (name === 'br') return '\n'
   if (node.matches(LINES)) return `\v${text}\v`
   if (node instanceof HTMLInputElement) return node.type !== 'checkbox' ? '' : node.checked ? '[x] ' : '[ ] '
-  if (node instanceof HTMLImageElement) return node.dataset.name ? `![[${node.dataset.name}]]` : /^https?:/.test(node.dataset.picture ?? '') ? `![${node.alt.replace(/[[\]\s]+/g, ' ').trim() || 'Picture'}](${clipping({ url: node.dataset.picture })})` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
+  if (node instanceof HTMLImageElement) return node.dataset.name ? `![[${node.dataset.name}]]` : /^https?:/.test(node.dataset.picture ?? '') ? `![${node.alt.replace(/[[\]\s]+/g, ' ').trim() || 'Picture'}](${address(node.dataset.picture)})` : /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u.test(node.alt) ? node.alt : ''
   const inner = text.trim(), start = text.indexOf(inner), before = text.slice(0, start), after = text.slice(start + inner.length)
   if (!inner) return text
   if (node.matches(`:is(${HEADINGS}) a[href*="#"]:not([target])`)) return /[\p{L}\p{N}]/u.test(inner) ? text : '' // a heading that leads to itself

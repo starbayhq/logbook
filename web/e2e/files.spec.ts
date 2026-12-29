@@ -164,6 +164,7 @@ test('what is copied from a website keeps its form', async ({ harbor }) => {
   }, html)
   const code = `<div style="white-space: pre"><div><span style="color: #569cd6">const</span><span> a = 1</span></div></div>`
   for (const [html, markdown] of [
+    ['<p>Watch <a href="https://a.example/watch?v=abc_">the ferry</a>.</p>', 'Watch [the ferry](https://a.example/watch?v=abc_).'],
     [`<meta charset='utf-8'><h2 style="font-weight:600">The <em>old</em> pier</h2>
       <p>It has <strong>three lamps</strong>, see <a href="https://a.example/x_(y)">the plan</a>.<sup><a href="https://a.example/#n1">[1]</a></sup><br>Second line</p>
       <ul>

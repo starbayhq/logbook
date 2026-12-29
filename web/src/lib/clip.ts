@@ -1,6 +1,6 @@
 // A page from another site or app that becomes an entry. sw.js takes it from a
 // form that was sent to /share, and puts it into the app's own page.
-import { whole } from './paste.ts'
+import { address, whole } from './paste.ts'
 import { entryName, plain } from './text.ts'
 
 interface Shared { title?: string; text?: string; url?: string; html?: string; files?: number }
@@ -52,21 +52,20 @@ export function fromForm(form: Shared & { mode?: string }): string {
 /** A whole article, which becomes a note. Anything less is an entry. */
 export const ARTICLE = /^---\nsource: (\S+)\ncreated: \S+\n---\n\n# (.+)\n/
 
-/** An address without what ends a link. */
-const address = (url = '') => url.trim().replace(/[\0- ()<>\\]/g, one => '%' + one.charCodeAt(0).toString(16).padStart(2, '0'))
-
 /** The entry: a link to the page, and what was selected there as a quote. */
 export function clipping({ title = '', text = '', url = '' }: Shared): string {
   title = title.trim().replace(/\s+/g, ' ')
   text = text.replace(/\r\n?/g, '\n').trim()
   // Android puts the address at the end of the text, and often nowhere else.
-  const end = /(?:^|\s)(https?:\/\/\S+)$/.exec(text)
+  const end = /(?:^|\s)(https?:\/\/\S+)$/i.exec(text)
   if (end && (!url || url === end[1])) {
     url = end[1]
     text = text.slice(0, end.index).trim()
   }
   if (text === title) text = ''
-  const link = address(url)
+  let link = address(url)
+  // Without a title, Markdown can miss a host like 例子.test or leave the last character outside the link.
+  if (!title && /^https?:\/\/(?:[^a-z\d-]|.*[.,;:!?'"*_~]$)/i.test(link)) link = `<${link}>`
   const name = title.replace(/[\\[\]`<]/g, '\\$&')
   const first = name && link ? `[${name}](${link})` : name || link
   const quote = text && text.split('\n').map(line => `> ${line}`.trimEnd()).join('\n')

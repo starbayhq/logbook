@@ -27,6 +27,8 @@ test('the address that Android puts in the text is there once', () => {
   assert.equal(clipping({ title: 'Lighthouses', text: 'https://example.com/a', url: 'https://example.com/a' }), link)
   assert.equal(clipping({ title: 'Lighthouses', text: 'Lighthouses https://example.com/a' }), link)
   assert.equal(clipping({ title: 'Lighthouses', text: '"so tall"\n https://example.com/a' }), link + '\n\n> "so tall"')
+  assert.equal(clipping({ text: 'Watch this\nHTTPS://example.com/watch?v=abc_' }), '<HTTPS://example.com/watch?v=abc_>\n\n> Watch this')
+  assert.equal(clipping({ url: 'https://例子.test/船' }), '<https://例子.test/船>')
   // Another address belongs to the text.
   assert.equal(clipping({ title: 'Lighthouses', text: 'see https://example.org/b', url: 'https://example.com/a' }), link + '\n\n> see https://example.org/b')
 })

@@ -164,11 +164,13 @@
 
   /** The note can come before its files. Only ask again for the ones that did not come. */
   const lost = new Map<() => void, ReturnType<typeof setTimeout> | undefined>()
+  const copies = new Map<string, (() => void)[]>()
   $effect(() => {
     void html
     return () => {
       for (const timer of lost.values()) clearTimeout(timer)
       lost.clear()
+      copies.clear()
     }
   })
   function wake() {
@@ -176,13 +178,16 @@
   }
   $effect(wake)
 
-  function later(at: Element, load: () => Promise<boolean>, put: () => void, delay = 5000) {
-    if (!at.isConnected || delay > 80_000) return
+  function later(at: Element, load: () => Promise<boolean>, put: () => void, done?: () => void, delay = 5000) {
+    if (!at.isConnected) return
     async function run() {
       if (document.visibilityState !== 'visible' || app.sync === 'offline') return void lost.set(run, undefined)
       lost.delete(run)
-      if (!await load()) return later(at, load, put, delay * 2)
+      const came = await load()
       if (!at.isConnected) return
+      if (!came && delay < 80_000) return later(at, load, put, done, delay * 2)
+      done?.()
+      if (!came) return
       const held = hold(), back = held ? () => show(held) : keep()
       put()
       back?.()
@@ -242,12 +247,20 @@
     name.textContent = target.dataset.name!
     const link = target.closest('a'), picture = link?.target && link.href === target.src ? link : target
     picture.replaceWith(name)
+    // Ask once and put all copies back together, so the words only have to find their place once.
+    const src = target.src, other = copies.get(src)
+    const again = () => { target.loading = 'eager'; target.src = src }
+    if (other) {
+      other.push(() => { again(); name.replaceWith(picture) })
+      return
+    }
+    const more: (() => void)[] = []
+    copies.set(src, more)
     later(name, async () => {
-      if (!await there(target.src) || !name.isConnected) return false
-      target.loading = 'eager'
-      target.src = target.src
+      if (!await there(src) || !name.isConnected) return false
+      again()
       return target.decode().then(() => true, () => false)
-    }, () => name.replaceWith(picture))
+    }, () => { name.replaceWith(picture); for (const put of more) put() }, () => copies.delete(src))
   }
 
   /** How far down the page was when it opened with what was in sight in the editor. */

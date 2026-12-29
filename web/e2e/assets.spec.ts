@@ -181,20 +181,21 @@ test('a picture that did not come is there once the connection is back', async (
 })
 
 test('a picture and a PDF come after their note', async ({ harbor }) => {
-  harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
+  harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n[![Map](late.png)](Bay.md)\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
   harbor.write('assets/here.png', PIXEL)
   utimesSync(join(harbor.notes, 'Pier.md'), 1, 1)
   const laptop = await harbor.device(), { page } = laptop
   await page.clock.install()
   await page.addInitScript(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true }))
-  let here = 0, never = 0
+  let here = 0, never = 0, late = 0
   harbor.before = path => {
     if (path.includes('name=here.png')) here++
     if (path.includes('name=never.png')) never++
+    if (path.includes('name=late.png')) late++
   }
   await laptop.signIn('/note/Pier.md')
   const read = page.locator('article'), at = read.getByRole('heading', { name: 'Watch' })
-  await expect(read.locator('.missing')).toHaveText(['late.png', 'never.png'])
+  await expect(read.locator('.missing')).toHaveText(['late.png', 'never.png', 'late.png'])
   await expect(read.locator('iframe')).toHaveCount(0)
   await read.locator('p').first().evaluate(node => node.scrollIntoView())
   const top = await at.evaluate(node => node.getBoundingClientRect().top)
@@ -205,10 +206,13 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   await turn('hidden')
   await page.clock.fastForward(5000)
   expect(never).toBe(1)
+  late = 0
   harbor.write('assets/late.png', PIXEL)
   harbor.write('assets/plan.pdf', '%PDF-1.4')
   await turn('visible')
   await expect(read.getByAltText('late.png')).toHaveJSProperty('naturalWidth', 1)
+  await expect(read.locator('a[data-note="Bay.md"] img[alt="Map"]')).toHaveJSProperty('naturalWidth', 1)
+  expect(late).toBe(2) // one check and one download for both places
   await expect(read.locator('iframe')).toHaveAttribute('src', /name=plan\.pdf.*#page=2$/)
   await expect(read.locator('.missing')).toHaveText('never.png')
   expect(Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2)

@@ -313,7 +313,7 @@
     since = now
     while (done.length * is.length > 20_000_000) done.shift()
     word = part && composing ? done.at(-1) : undefined
-    typed(!!event)
+    typed(is, event && to)
   }
 
   /** Takes back what was changed here last, also if somebody else has changed other lines since. Again: does it once more. */
@@ -363,22 +363,22 @@
     const [text, from, to] = at()
     if (from < to && document.activeElement === field) return { text: text.slice(from, to), start: spot(from)[0] }
   }
-  /** Where the line with the caret begins and ends, or all lines that are chosen. */
-  function whole(): [from: number, to: number] {
-    const [v, s, e] = at()
-    return [s && v.lastIndexOf('\n', s - 1) + 1, (v + '\n').indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e)]
+  /** The selection and the whole lines it touches. */
+  function whole(v: string, s: number, e = s) {
+    const end = v.indexOf('\n', e > s && v[e - 1] === '\n' ? e - 1 : e)
+    return { v, s, e, from: s && v.lastIndexOf('\n', s - 1) + 1, to: end < 0 ? v.length : end }
   }
   /** These lines change places with the one above or below. */
   export function moveLines(by: number) {
-    const [v, s, e] = at(), [from, to] = whole()
+    const { v, s, e, from, to } = whole(...at())
     if (by < 0 ? !from : to === v.length) return
-    const start = by < 0 ? v.slice(0, from - 1).lastIndexOf('\n') + 1 : from, middle = by < 0 ? from : to + 1
-    const end = by < 0 ? to : (v + '\n').indexOf('\n', middle), moved = by < 0 ? start - middle : end + 1 - middle
+    const start = by < 0 ? whole(v, from - 1).from : from, middle = by < 0 ? from : to + 1
+    const end = by < 0 ? to : whole(v, middle).to, moved = by < 0 ? start - middle : end + 1 - middle
     apply({ from: start, to: end, insert: v.slice(middle, end) + '\n' + v.slice(start, middle - 1), select: [s + moved, e + moved] }, true)
   }
   /** Does this with every chosen line. Of several, those that are none become one first, and then all change together. */
   function each(change: typeof toggleTask) {
-    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+    const { v, s, from, to } = whole(...at()), lines = v.slice(from, to).split('\n')
     /** It takes the place of the mark that made a line a heading. */
     const instead = (text: string, caret: number): Change => {
       const one = change(text, caret), mark = one.insert.startsWith('- ') && /^#{1,6}[ \t]+/.exec(text.slice(one.to))
@@ -401,7 +401,7 @@
   export const bullet = () => each(toggleBullet)
   /** Makes these lines a heading. Each press makes it a smaller one, and after the third it is none again. A number stays. */
   export function heading() {
-    const [v, s] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+    const { v, s, from, to } = whole(...at()), lines = v.slice(from, to).split('\n')
     const marks = lines.map(line => /^((?:\s*>)*)\s*(?:[-*+]\s+(?:\[[ xX]\](?:\s+|$))?)?(?:(#{1,6})(?:\s+|$))?/.exec(line)!)
     const level = (marks[Math.max(0, lines.findIndex(line => !isBlank(line)))][2]?.length ?? 0) + 1, sign = level > 3 ? '' : '#'.repeat(level) + ' '
     const insert = lines.map((line, i) => isBlank(line) && lines.length > 1 ? line : (marks[i][1] && marks[i][1] + ' ') + sign + line.slice(marks[i][0].length)).join('\n')
@@ -410,8 +410,8 @@
   }
   export const indent = (less: boolean) => apply(shiftLines(...at(), less))
   /** Around what is chosen in each line, but not around the marks that make the line a task, a heading or a quote. */
-  export const mark = (marker: string) => {
-    const [v, s, e] = at(), [from, to] = whole(), lines = v.slice(from, to).split('\n')
+  export const mark = (marker: string, { v, s, e, from, to } = whole(...at())) => {
+    const lines = v.slice(from, to).split('\n')
     let next = from
     const all = lines.flatMap(line => {
       const start = Math.max(s, next + /^(?:\s|>|#{1,6}\s|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\](?:\s|$))?)*/.exec(line)![0].length), end = Math.max(start, Math.min(e, next + line.length))
@@ -429,9 +429,10 @@
   }
   /** Code in a line, or a block of whole lines. */
   export function code() {
-    const [from, to] = whole(), lines = field.value.slice(from, to), [, own, inside = ''] = /^(`{3,})[^`\n]*\n([^]*\n)?\1$/.exec(lines) ?? []
-    if (!lines.includes('\n')) return mark('`')
+    const chosen = whole(...at()), { v, from, to } = chosen, lines = v.slice(from, to)
+    if (!lines.includes('\n')) return mark('`', chosen)
     if (inCode(from)) return // more marks would end the block around it
+    const [, own, inside = ''] = /^(`{3,})[^`\n]*\n([^]*\n)?\1$/.exec(lines) ?? []
     let fence = '```'
     while (lines.includes(fence)) fence += '`' // there can be a block inside
     const insert = own && !inside.includes(own) ? inside.slice(0, -1) : `${fence}\n${lines}\n${fence}`
@@ -471,10 +472,10 @@
     return true
   }
 
-  function typed(offer = false) {
-    value = field.value
-    shown = oninput(value) // the first words on a blank page make it a note
-    look(offer)
+  function typed(v = field.value, offer?: Choice) {
+    value = v
+    shown = oninput(v) // the first words on a blank page make it a note
+    look(v, offer)
     if (offer && names.length) keepUp() // a link may have wrapped onto the next line
   }
 
@@ -490,12 +491,10 @@
   }
 
   /** Works out the line that has the caret. */
-  function look(offer = false): boolean {
-    if (offer || (names.length && !offered())) offerNames()
-    const { value: v, selectionStart: s } = field
-    const start = s === 0 ? 0 : v.lastIndexOf('\n', s - 1) + 1
-    const end = v.indexOf('\n', s)
-    const line = v.slice(start, end < 0 ? v.length : end)
+  function look(v = field.value, offer?: Choice): boolean {
+    const s = offer?.[0] ?? field.selectionStart
+    if (offer || (names.length && !offered())) offerNames([v, s, offer?.[1] ?? field.selectionEnd])
+    const { from, to } = whole(v, s), line = v.slice(from, to)
     const found = line.length < 2000 ? lineAnswer(line) : null
     answer = found && !inCode(s) && line.slice(found.head.length).trimEnd() !== found.tail ? found.answer : null
     return answer !== null
@@ -512,8 +511,7 @@
   /** Whether the list is there and still belongs to the caret. */
   const offered = () => names.length > 0 && field.selectionStart === caret && field.selectionEnd === caret
 
-  function offerNames() {
-    const [v, s, e] = at()
+  function offerNames([v, s, e] = at()) {
     const name = s === e ? typedName(v, s) : null
     begin = name === null ? -1 : s - name.length
     caret = s
@@ -683,7 +681,7 @@
   // Even if the words in between stay the same, replacing them drops the
   // keyboard's composition. Its next letters would go after the first ones.
   function interrupts(next: string) {
-    const change = smallChange(field.value, next), [from, to] = whole()
+    const { v, from, to } = whole(...at()), change = smallChange(v, next)
     return !change || change.from < to && change.to > from
   }
 

@@ -7,7 +7,7 @@
   import { atEnd } from './lib/atEnd.ts'
   import { fullDate, when } from './lib/dates.ts'
   import { focus, Left } from './lib/focus.ts'
-  import { textOf, titleOf } from './lib/model.ts'
+  import { isEmptied, textOf, titleOf } from './lib/model.ts'
   import { folder } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Differences from './Differences.svelte'
@@ -102,7 +102,8 @@
   }
   function matches(versions = all) {
     const here = app.store.note(note.id)
-    if (here?.path === note.path && here.trashed === undefined && here.draft === null && here.base === versions[0]?.hash) return true
+    if (here?.path === note.path && here.trashed === undefined && here.base === versions[0]?.hash &&
+      (here.draft === null || here.draft === note.draft && isEmptied(here))) return true
     work.problem = 'This note changed. Open its history again.'
     return false
   }

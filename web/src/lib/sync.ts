@@ -3,7 +3,7 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmptied, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, within } from './text.ts'
@@ -307,8 +307,13 @@ export class Sync {
   versions = (id: string): Promise<Past[]> => this.#alone(async vault => versions(vault, (await this.#agreed(id)).path))
 
   /** The note says again what it said in the version with this ID, if the server still has what it says here. */
-  bringBack = ({ path, base }: Note, id: string): Promise<string> => this.#alone(async vault => {
+  bringBack = (note: Note, id: string): Promise<string> => this.#alone(async vault => {
+    const { path, base } = note
     const text = await version(vault, path, id, base!).catch(error => { throw error.current ? new Refused(409, 'changed') : error })
+    // A cleared note stays blank here until it is closed. Let the restored text take its place.
+    if (isEmptied(note)) await this.#one(note.id, now =>
+      now.rev === note.rev && now.path === path && now.base === base && now.trashed === undefined && isEmptied(now)
+        ? { ...now, draft: null, rev: now.rev + 1 } : now)
     await this.#take()
     return text
   })

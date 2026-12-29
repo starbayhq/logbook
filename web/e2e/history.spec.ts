@@ -25,6 +25,15 @@ test('a change in another window while the versions are on their way', async ({ 
   await expect.poll(() => harbor.read(FILE)).toBe(FIRST + 'Call first.\n')
   await command(page, 'y')
   await expect(rows(page).first()).toContainText('now')
+  await page.keyboard.press('Escape')
+
+  // Clearing a note leaves an empty draft here. Bringing a version back fills it again.
+  await page.keyboard.press('Control+e')
+  await field(page).fill('')
+  await command(page, 'y')
+  await history(page).getByRole('button', { name: 'Bring this version back' }).click()
+  await expect(field(page)).toHaveValue(FIRST.trimEnd())
+  await expect(status(page)).toHaveText('Synced')
 })
 
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {

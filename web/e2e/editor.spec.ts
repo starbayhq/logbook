@@ -454,9 +454,20 @@ test('the browser finds words in the note only, and the search has a key of its 
   await page.keyboard.press('Control+f')
   await expect(page).toHaveTitle('false')
   await expect(list).toHaveAttribute('inert')
-  await expect(page.locator('.paint')).toHaveAttribute('inert')
+  await expect(page.locator('.paint [inert]').first()).toHaveText('the harbor')
   await page.evaluate(() => dispatchEvent(new Event('focus'))) // back from the bar of the browser
   await expect(list).not.toHaveAttribute('inert')
+  if (!safari) { // A phone's browser menu starts Find without sending Ctrl+F.
+    await page.setViewportSize(phone.viewport)
+    await field(page).fill('the harbor\n- [ ] Check the pier')
+    await field(page).blur()
+    expect(await page.evaluate(() => {
+      getSelection()!.removeAllRanges()
+      const browser = window as typeof window & { find(words: string): boolean }
+      return [browser.find('pier'), browser.find('pier')]
+    })).toEqual([true, false])
+    await expect(field(page)).toBeFocused()
+  }
   await page.keyboard.press('Control+Shift+f')
   await expect(page.getByRole('searchbox')).toBeFocused()
 })

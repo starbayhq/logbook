@@ -22,8 +22,6 @@
     text: string
     atEnd: boolean
     hidden: boolean
-    /** The browser looks for words, and should find them in the field only. */
-    finding: boolean
     /** It says which note has this text now. */
     oninput: (text: string) => string | null
     onfiles: (files: File[]) => void
@@ -40,7 +38,7 @@
     /** What the line with the caret works out to. */
     answer?: string | null
   }
-  let { id, text, atEnd, hidden, finding, oninput, onfiles, onlink, oncompose, onstuck, suggest, known, answer = $bindable(null) }: Props = $props()
+  let { id, text, atEnd, hidden, oninput, onfiles, onlink, oncompose, onstuck, suggest, known, answer = $bindable(null) }: Props = $props()
 
   let field: HTMLTextAreaElement
   let scroller: HTMLDivElement
@@ -719,6 +717,17 @@
     apply({ ...toggleTask(field.value, place), select: [field.selectionStart, field.selectionEnd] }, false, false)
   }
 
+  /** Find from the browser menu sends no key. Let the browser search the
+   *  field just once. Leave the boxes and results available for a press. */
+  function copy(part: Block) {
+    const html = paint(part.text, part.inside)
+    if (!html.includes('class="md-box"') && !html.includes('<button ')) return { html, inert: true }
+    // paint puts both kinds of control at the top level.
+    const controls = /(<span class="md-box">|<button [^>]*>)([^<]*)(<\/(?:span|button)>)/g
+    const split = html.replace(controls, '</span>$1<span inert>$2</span>$3<span inert>')
+    return { html: '<span inert>' + split + '</span>', inert: false }
+  }
+
   /** Hides the hints that have no room beside their line. */
   function fit(node: HTMLElement) {
     const hints = node.querySelectorAll('.hint')
@@ -736,9 +745,10 @@
 <div class={['scroll', { away }]} {hidden} bind:this={scroller} onscroll={() => { if (!hidden) down = scroller.scrollTop }}>
   <div class={['editor', { native }]}>
     <!-- A focusable parent keeps WebKit taps on the boxes. Giving every box a tab index slows down long lists in Chrome. -->
-    <div class="paint" tabindex="-1" bind:this={paper} aria-hidden="true" inert={finding} onmousedown={event => event.preventDefault()} onclick={press}>
+    <div class="paint" tabindex="-1" bind:this={paper} aria-hidden="true" onmousedown={event => event.preventDefault()} onclick={press}>
       {#each parts as part (part)}
-        <div {@attach fit}>{@html paint(part.text, part.inside)}</div>
+        {const drawing = $derived(copy(part))}
+        <div inert={drawing.inert} {@attach fit}>{@html drawing.html}</div>
       {/each}
     </div>
     <textarea bind:this={field} aria-label="Note" placeholder="Write, or try 67 miles to km" spellcheck="true" autocapitalize="sentences"

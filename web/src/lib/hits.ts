@@ -44,7 +44,7 @@ export function hits(root: HTMLElement, note: Note, match: Pattern | undefined, 
   let at = 0
   for (const one of texts(root)) {
     const parent = one.parentElement!
-    if (writing && parent.classList.contains('hint')) continue
+    if (writing && parent.closest('.hint')) continue
     const start = at, data = flat(one.data), mark = match(data)
     at += one.length
     mark.lastIndex = 0

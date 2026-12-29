@@ -381,8 +381,8 @@ export class App {
 
   /** The notes that are not in the trash, also those that are not here yet. Only what
    *  needs no text can be asked of all of them. */
-  #all(): Note[] {
-    return this.store.all().filter(note => note.trashed === undefined).concat([...this.store.missing.values()])
+  #all(notes = this.store.all()): Note[] {
+    return notes.filter(note => note.trashed === undefined).concat([...this.store.missing.values()])
   }
 
   #notes = $state.raw<Record<Scope, Note[]>>({ log: [], all: [] })
@@ -391,11 +391,11 @@ export class App {
   #refresh() {
     clearTimeout(this.#listTimer)
     this.#listTimer = undefined
-    const all = this.#all()
+    const here = this.store.all(), all = this.#all(here)
     const entries = all.filter(note => folder(note.path) === this.store.server.logs)
     const files = this.store.files.size
     this.stuck = this.#sync.stuck().map(note => note.path)
-    this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent().length + files, files }
+    this.counts = { log: entries.length, all: all.length, waiting: this.store.unsent(here).length + files, files }
     this.refused = [...this.store.files.values()].filter(file => file.refused)
     this.#notes = { log: entries, all }
     this.#sections.clear()

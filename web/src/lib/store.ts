@@ -78,6 +78,15 @@ const alike = (a: Note, b: Note) => {
   return [...keys].every(key => a[key] === b[key])
 }
 
+/** Keys are random UUIDs. Ask for four parts together, so the browser can paint
+ *  keystrokes between answers without waiting for us to ask for the next part. */
+async function readNotes(notes: IDBObjectStore): Promise<Note[]> {
+  const ranges = [IDBKeyRange.upperBound('4', true), IDBKeyRange.bound('4', '8', false, true),
+    IDBKeyRange.bound('8', 'c', false, true), IDBKeyRange.lowerBound('c')]
+  const parts = await Promise.all(ranges.map(range => ask<Note[]>(notes.getAll(range))))
+  return parts.flat()
+}
+
 export class Store {
   readonly notes = new Map<string, Note>()
   /** During the first sync: the notes that did not arrive yet, by path. They have
@@ -184,18 +193,18 @@ export class Store {
   /** Reads everything that is on this device, and tells what is new in this window. */
   async reload(): Promise<string[]> {
     const { server, all } = await this.#db.run('readonly', async (notes, device) =>
-      ({ server: await ask<Server | undefined>(device.get('server')), all: await ask<Note[]>(notes.getAll()) }))
+      ({ server: await ask<Server | undefined>(device.get('server')), all: await readNotes(notes) }))
     if (server) this.#know(server)
-    const had = new Map(this.notes)
+    const had = new Map(this.notes), added: string[] = []
     this.notes.clear()
     for (const one of all) {
       const here = had.get(one.id)
       const same = here && alike(here, one)
       this.#have(same ? here : one) // titles and links are remembered by the note
       if (same) had.delete(one.id)
-      else had.set(one.id, one)
+      else if (!here) added.push(one.id)
     }
-    return [...had.keys()] // also those that are gone
+    return [...had.keys()].concat(added) // also those that are gone
   }
 
   /** Another window may have taken over a list, and this one did not hear of it yet. */
@@ -233,13 +242,13 @@ export class Store {
   all(): Note[] {
     if (!this.#typed.size) return [...this.notes.values()]
     const out: Note[] = []
-    for (const id of this.notes.keys()) out.push(this.note(id)!)
+    for (const note of this.notes.values()) out.push(this.#typed.has(note.id) ? this.note(note.id)! : note)
     for (const id of this.#typed.keys()) if (!this.notes.has(id)) out.push(this.note(id)!)
     return out
   }
 
   /** The notes with words that the server does not have, also those in the trash here. */
-  unsent = () => this.all().filter(note => note.draft !== null && !isBlank(note.draft))
+  unsent = (notes = this.all()) => notes.filter(note => note.draft !== null && !isBlank(note.draft))
 
   isTyped = (id: string) => this.#typed.has(id)
 

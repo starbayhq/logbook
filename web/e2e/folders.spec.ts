@@ -919,4 +919,10 @@ test('1,000 notes of 5,000 move, go to the trash and come back', async ({ harbor
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(page.getByRole('button', { name: /^Notes 5001/ })).toBeVisible()
   expect(top(harbor)).toEqual(['Archive', 'Index.md', 'Work', 'trash'])
+  // The whole list must still be there when it takes several reads from this device.
+  await laptop.readyOffline()
+  harbor.cut()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Notes 5001/ })).toBeVisible()
+  await expect(row(page, 'Work')).toBeVisible()
 })

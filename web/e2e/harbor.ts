@@ -273,21 +273,18 @@ export const kept = (page: Page) => page.evaluate(() => new Promise<string[]>((r
 
 /** From the next page on, reading all notes takes until readAll. The one that was open last is there before. */
 export const holdNotes = (page: Page) => page.addInitScript(() => {
-  const { get, getAll } = IDBObjectStore.prototype
+  const { getAll } = IDBObjectStore.prototype, held = new WeakSet<IDBTransaction>()
   IDBObjectStore.prototype.getAll = function (...args) {
-    const all = {} as { result: unknown; error: DOMException | null; onsuccess: () => void; onerror: () => void }
+    // Keep the transaction open, however many requests read the list.
     const turn = () => {
-      const go = (window as { go?: string }).go?.includes(this.name)
-      const request: IDBRequest = go ? getAll.apply(this, args) : get.call(this, '-')
-      request.onerror = () => { all.error = request.error; all.onerror() }
-      request.onsuccess = () => {
-        if (!go) return turn()
-        all.result = request.result
-        all.onsuccess()
+      if ((window as { go?: string }).go?.includes(this.name)) return
+      try { this.get('-').onsuccess = turn } catch (error) {
+        // WebKit can deliver one last answer after the app aborts the read.
+        if (!(error instanceof DOMException && error.name === 'TransactionInactiveError')) throw error
       }
     }
-    turn()
-    return all as unknown as IDBRequest
+    if (!held.has(this.transaction)) { held.add(this.transaction); turn() }
+    return getAll.apply(this, args)
   }
 })
 export const readAll = (page: Page, go = 'notes files') => page.evaluate(go => { Object.assign(window, { go }) }, go)

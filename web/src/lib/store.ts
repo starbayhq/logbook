@@ -434,6 +434,11 @@ export class Store {
     if (!server || this.#know(server)) this.onchange(ids)
   }
 
+  /** What is on disk, including a change this window may not have heard of yet. */
+  stored(id: string, stop?: AbortSignal): Promise<Note | undefined> {
+    return this.#db.run('readonly', notes => ask<Note | undefined>(notes.get(id)), stop)
+  }
+
   /** Changes notes in one transaction. work gets the notes as they are stored,
    *  and gives back what they should be: null removes one, and a note that is
    *  not in the list is added. */

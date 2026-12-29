@@ -1360,36 +1360,45 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await expect.poll(() => harbor.waits).toBe(1)
 })
 
-for (const when of ['opening', 'syncing']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
+for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn()
-  const other = await laptop.window()
-  await expect(field(other)).toHaveValue('start')
+  const before = when === 'sending' ? 'written offline' : 'start'
   if (when === 'opening') {
     await holdNotes(page)
     await page.reload()
     await expect(field(page)).toHaveValue('start')
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
   } else {
-    // Once this window has the turn to sync, freeze it before the first read finishes.
-    await page.evaluate(() => new Promise<void>(resolve => {
+    if (when === 'sending') {
+      harbor.cut()
+      await field(page).fill(before)
+      await expect(status(page)).toHaveText('Saved on device')
+      await expect(page.locator('.sync')).toContainText('No connection')
+      harbor.wire = 'fine'
+    }
+    // Freeze with the turn to sync, either checking the list or reading the draft to send.
+    await page.evaluate(sending => new Promise<void>(resolve => {
       const { get } = IDBObjectStore.prototype
       IDBObjectStore.prototype.get = function (key) {
         const result = get.call(this, key)
-        if (this.name === 'device' && key === 'server' && this.transaction.mode === 'readonly') {
+        if (sending ? this.name === 'notes' : this.name === 'device' && key === 'server' && this.transaction.mode === 'readonly') {
           IDBObjectStore.prototype.get = get
+          result.addEventListener('success', event => event.stopImmediatePropagation()) // Chrome suspends the answer
           queueMicrotask(() => { document.dispatchEvent(new Event('freeze')); resolve() })
         }
         return result
       }
       dispatchEvent(new Event('online'))
-    }))
+    }), when === 'sending')
   }
   try {
+    const other = await laptop.window()
+    await expect(field(other)).toHaveValue(before)
     await field(other).fill('next')
     await other.keyboard.press('Control+s')
     await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
-    await expect(field(page)).toHaveValue('start')
+    await expect(field(page)).toHaveValue(before)
   } finally {
     if (when === 'opening') await readAll(page)
     await page.evaluate(() => document.dispatchEvent(new Event('resume')))

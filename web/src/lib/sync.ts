@@ -280,7 +280,7 @@ export class Sync {
   async #agreed(id: string): Promise<Note> {
     await this.#take()
     await this.#sendOne(id)
-    const note = await this.#one(id, now => now)
+    const note = await this.#store.stored(id)
     if (!note || note.trashed !== undefined || note.conflict === 'gone') throw new Refused(409, 'gone')
     if (note.conflict || note.refused) throw new Refused(409, note.conflict ? 'choose' : 'refused')
     return note
@@ -489,7 +489,7 @@ export class Sync {
     const vault = this.#store.server.vault!
     let refreshed = false
     for (let tries = 0; tries < 5; tries++) {
-      let note = await this.#one(id, now => now) // another window may have changed it a moment ago
+      let note = await this.#store.stored(id, stop)
       if (!note || !isDue(note, Date.now())) return
       let before: string[] | undefined, hash = ''
       try {
@@ -540,7 +540,7 @@ export class Sync {
   async #answer(id: string, asked: Note, error: Refused, stop?: AbortSignal): Promise<boolean> {
     if (error.reason === 'conflict') {
       const current = error.current
-      const now = await this.#one(id, now => now)
+      const now = await this.#store.stored(id, stop)
       if (!current) await this.#take(true, stop) // it is gone, or it only moved
       else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id)
       else await this.#one(id, now => received(now, current, Boolean(asked.sent))) // this save has its answer

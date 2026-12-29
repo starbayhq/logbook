@@ -343,9 +343,14 @@ note twice, the first link wins. **Logs** shows only the logs among them.
 A folder moves with everything in it, also pictures and hidden files. It never joins
 another one. Links that would lead nowhere or to another note are updated, also those of
 Obsidian in the properties at the top of a note, and all others stay as they are.
-A note where only links changed keeps its place in **Latest first**. A move needs a
-connection, unless the note is so new that the server does not have it yet. Without one,
-Logbook says so and changes nothing. `Logs` and `trash` keep their names and places.
+A note where only links changed keeps its place in **Latest first**.
+`Logs` and `trash` keep their names and places.
+
+A move needs a connection, unless the note is so new that the server does not have
+it yet. If the connection drops while you move a folder, the server may already
+have moved it. When you reconnect, Logbook checks whether the drafts you started
+in the old folder can follow it. If a name is taken at that point, the drafts
+stay together in the old folder.
 
 A folder goes to the trash in the same way: in one step, with everything in it,
 and Logbook says how many notes and files that were. **Trash** takes back the whole

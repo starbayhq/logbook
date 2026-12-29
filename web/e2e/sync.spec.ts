@@ -1432,37 +1432,69 @@ test('a hidden window defers checks after a cut and still retries saves', async 
   await expect.poll(() => harbor.read(ENTRY)).toBe('written offline\n')
 })
 
-for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
+// Chrome can pause a reply after the work is done, even after a write reached disk.
+const freezeAt = (page: Page, when: string) => page.evaluate(when => {
+  const freeze = (resume?: () => void) => {
+    if (resume) document.addEventListener('resume', resume, { once: true })
+    document.dispatchEvent(new Event('freeze'))
+    Object.assign(window, { frozen: true })
+  }
+  if (when === 'preparing') {
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    crypto.subtle.digest = async (...args) => {
+      crypto.subtle.digest = digest
+      const sum = await digest(...args)
+      await new Promise<void>(resume => freeze(resume))
+      return sum
+    }
+  } else if (when === 'syncing' || when === 'sending') {
+    const { get } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.get = function (key) {
+      const result = get.call(this, key)
+      if (when === 'sending' ? this.name === 'notes' : this.name === 'device' && key === 'server' && this.transaction.mode === 'readonly') {
+        IDBObjectStore.prototype.get = get
+        result.addEventListener('success', event => event.stopImmediatePropagation())
+        queueMicrotask(freeze)
+      }
+      return result
+    }
+  } else {
+    const { put } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.put = function (...args) {
+      const result = put.apply(this, args)
+      const pause = when === 'the list' ? this.name === 'device' && args[1] === 'server'
+        : this.name === 'notes' && (when === 'a batch' ? args[0].path === 'Map.md' : args[0].draft === null)
+      if (pause) {
+        IDBObjectStore.prototype.put = put
+        const tx = this.transaction, done = tx.oncomplete!
+        tx.oncomplete = event => freeze(() => done.call(tx, event))
+      }
+      return result
+    }
+  }
+}, when)
+
+for (const when of ['opening', 'syncing', 'sending', 'preparing', 'confirming']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn()
-  const before = when === 'sending' ? 'written offline' : 'start'
+  const sending = when !== 'opening' && when !== 'syncing'
+  const before = sending ? 'written offline' : 'start'
   if (when === 'opening') {
     await holdNotes(page)
     await page.reload()
     await expect(field(page)).toHaveValue('start')
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
   } else {
-    if (when === 'sending') {
+    if (sending) {
       harbor.cut()
       await field(page).fill(before)
       await expect(status(page)).toHaveText('Saved on device')
       await expect(page.locator('.sync')).toContainText('No connection')
       harbor.wire = 'fine'
     }
-    // Freeze with the turn to sync, either checking the list or reading the draft to send.
-    await page.evaluate(sending => new Promise<void>(resolve => {
-      const { get } = IDBObjectStore.prototype
-      IDBObjectStore.prototype.get = function (key) {
-        const result = get.call(this, key)
-        if (sending ? this.name === 'notes' : this.name === 'device' && key === 'server' && this.transaction.mode === 'readonly') {
-          IDBObjectStore.prototype.get = get
-          result.addEventListener('success', event => event.stopImmediatePropagation()) // Chrome suspends the answer
-          queueMicrotask(() => { document.dispatchEvent(new Event('freeze')); resolve() })
-        }
-        return result
-      }
-      dispatchEvent(new Event('online'))
-    }), when === 'sending')
+    await freezeAt(page, when)
+    await wake(page)
+    await page.waitForFunction(() => 'frozen' in window)
   }
   try {
     const other = await laptop.window()
@@ -1483,23 +1515,7 @@ for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen whil
 for (const part of ['a batch', 'the list']) test(`a window frozen as ${part} reaches disk shows those notes when it wakes`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn()
-  await page.evaluate(batch => {
-    const { put } = IDBObjectStore.prototype
-    IDBObjectStore.prototype.put = function (...args) {
-      const result = put.apply(this, args)
-      if (batch ? this.name === 'notes' && args[0].path === 'Map.md' : this.name === 'device' && args[1] === 'server') {
-        IDBObjectStore.prototype.put = put
-        // Chrome commits the transaction but holds the answer until the window wakes.
-        const tx = this.transaction, done = tx.oncomplete!
-        tx.oncomplete = event => {
-          document.addEventListener('resume', () => done.call(tx, event), { once: true })
-          document.dispatchEvent(new Event('freeze'))
-          Object.assign(window, { frozen: true })
-        }
-      }
-      return result
-    }
-  }, part === 'a batch')
+  await freezeAt(page, part)
   harbor.write('Map.md', 'a map\n')
   await wake(page)
   await page.waitForFunction(() => 'frozen' in window)

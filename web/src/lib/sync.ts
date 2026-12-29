@@ -31,8 +31,15 @@ const longWait = (failures: number, first = 5000) => Math.min(first * 2 ** failu
 /** The clock for waits. The one of the device can be set back by an hour. */
 const clock = () => performance.now()
 
-async function hashOf(text: string): Promise<string> {
-  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+async function hashOf(text: string, stop?: AbortSignal): Promise<string> {
+  stop?.throwIfAborted()
+  // Chrome can also pause the answer here while this window has the turn to sync.
+  const sum = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const result = crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    const cancel = () => reject(stop?.reason)
+    stop?.addEventListener('abort', cancel)
+    result.then(resolve, reject).finally(() => stop?.removeEventListener('abort', cancel))
+  })
   return Array.from(new Uint8Array(sum), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
@@ -501,17 +508,17 @@ export class Sync {
       try {
         if (note.draft !== null && !isBlank(note.draft)) {
           const text = bytesOf(note)
-          hash = await hashOf(text)
+          hash = await hashOf(text, stop)
           const asked = await this.#one(id, now => {
             before = now.sent
             return sending(now, hash)
-          })
+          }, stop)
           if (!asked) return
           const saved = await save(vault, this.#store.server.turn ?? '', asked.path, note.base ?? '', text, note.links, stop)
-          note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified)) ?? undefined
+          note = await this.#one(id, now => accepted(now, saved.hash, text, saved.modified), stop) ?? undefined
           const { server } = this.#store
-          if (saved.step && server.etag) await this.#store.setServer({ ...server, turn: nextSave, etag: stepped(server.etag, saved.step) })
-          else await this.#past({ turn: nextSave }) // it was there already or there is no list yet
+          if (saved.step && server.etag) await this.#store.setServer({ ...server, turn: nextSave, etag: stepped(server.etag, saved.step) }, stop)
+          else await this.#past({ turn: nextSave }, stop) // it was there already or there is no list yet
         }
         if (!note || note.trashed === undefined || !isDue(note, Date.now())) return
         if (note.draft !== null && !isBlank(note.draft)) continue // more was written meanwhile

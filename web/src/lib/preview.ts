@@ -135,6 +135,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   until += text.length / 50
   let embeds = 0
   let inLink = false
+  let underlined = false
   const footnotes = new Map<string, string>()
   const used = new Map<string, number>()
 
@@ -187,6 +188,7 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     gfm: true,
     breaks: true, // a new line in a note is a new line to its writer
     tokenizer: {
+      lheading() { return underlined ? false : undefined },
       list(text) {
         const found = Tokenizer.prototype.list.call(this, part(text))
         parts += found?.items.length ?? 0
@@ -267,6 +269,8 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   })
 
   function parse(text: string, section = ''): string {
+    // Otherwise marked looks for a heading underline again from every line of a long list item.
+    underlined = /[-=][ \t]*$/m.test(text)
     let tokens: Token[] = markdown.lexer(text)
     markdown.walkTokens(tokens, token => {
       if (token.type === 'footnote-text') footnotes.set(token.found[1], token.found[2].replace(/\n(?: {1,4}|\t)/g, '\n'))

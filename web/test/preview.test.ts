@@ -89,6 +89,13 @@ test('embedded notes', () => {
   assert.equal(show('![[Harbor]]').match(/<section/g)!.length, 1)
 })
 
+test('underlined headings, also inside a list or a footnote', () => {
+  assert.equal(show('Deck\n=\t'), '<h1>Deck</h1>')
+  assert.equal(show('Tide\n-  %% comment %%'), '<h2>Tide</h2>')
+  assert.match(show('- Watch\n  ---'), /<h2>Watch<\/h2>/)
+  assert.match(show('A note^[Map\n===]'), /<h1>Map<\/h1>/)
+})
+
 test('callouts', () => {
   assert.equal(show('> [!note] The **title**\n> text'), '<div class="callout "><p class="title">The <strong>title</strong></p><p>text</p></div>')
   assert.equal(show('> [!tip]\n> - a'), '<div class="callout good"><p class="title">Tip</p><ul>\n<li>a</li>\n</ul>\n</div>')

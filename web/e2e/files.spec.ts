@@ -60,21 +60,29 @@ test('a picture is pasted', async ({ harbor }) => {
   expect(laptop.problems).toEqual([])
 })
 
-test('Esc in the small window waits for a file that was just pasted', async ({ harbor }) => {
+test('Esc in the small window waits for both a drop and a paste', async ({ harbor }) => {
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const page = await laptop.signIn()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void open('/log?small'))])
   await field(small).waitFor()
-  await Promise.all([small.waitForEvent('close'), field(small).evaluate(field => {
+  const read = await holdFile(small)
+  await drop(small, { name: 'plan.txt', type: 'text/plain', text: 'later' })
+  const closed = small.waitForEvent('close')
+  await field(small).evaluate(field => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(20 << 20)], 'film.mp4'))
     field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-  }).catch(() => {})]) // the window is gone before it can answer
+  })
+  await expect.poll(() => assets(harbor).length).toBe(1)
+  await read()
+  await closed
   await expect(page.locator('.row')).toContainText('film')
   await page.reload() // the other window sends what is left
-  await expect.poll(() => assets(harbor).length).toBe(1)
+  await expect.poll(() => assets(harbor).length).toBe(2)
+  const notes = harbor.files().filter(path => path.endsWith('.md'))
+  expect(notes.map(path => harbor.read(path))).toEqual([expect.stringMatching(/film-.*\n\[\[plan-/)])
   expect(laptop.problems).toEqual([])
 })
 

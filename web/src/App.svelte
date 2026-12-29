@@ -277,8 +277,13 @@
 
   /** The small window closes, with everything kept and sent. */
   async function leave() {
-    await adding
-    if (await app.leave()) close()
+    let kept
+    do {
+      kept = adding
+      await kept
+      if (!await app.leave()) return
+    } while (kept !== adding) // another file came while the note was being sent
+    close()
   }
 
   /** The note that was open when the menu came. An agent can take it away meanwhile, and then another one is there. */
@@ -654,8 +659,11 @@
     }
   }
 
-  let adding: Promise<void> | undefined
-  const add = (files: File[]) => adding = keep(files)
+  let adding = Promise.resolve()
+  function add(files: File[]) {
+    // A small paste can finish before a larger drop. Closing waits for both.
+    adding = Promise.all([adding, keep(files)]).then(() => {})
+  }
   const bring = () => app.say('To bring notes, copy them into Logbook’s folder on the server.', 'Show where', app.quick ? undefined : () => settings())
 
   /** The files are kept on this device first. Then the note gets the links. */

@@ -252,11 +252,15 @@ export function hold(harbor: Harbor, path: string) {
   return { asked: asked.promise, go: held.resolve, count: () => calls }
 }
 
-/** From now on a file takes until the call of what this gives back, as a large one does. */
+/** The next file waits until the call of what this gives back. A later one can finish first. */
 export async function holdFile(page: Page) {
   await page.evaluate(() => {
     const read = File.prototype.arrayBuffer
-    File.prototype.arrayBuffer = async function () { await new Promise(resolve => addEventListener('read-it', resolve)); return read.call(this) }
+    File.prototype.arrayBuffer = async function () {
+      File.prototype.arrayBuffer = read
+      await new Promise(resolve => addEventListener('read-it', resolve, { once: true }))
+      return read.call(this)
+    }
   })
   return () => page.evaluate(() => dispatchEvent(new Event('read-it')))
 }

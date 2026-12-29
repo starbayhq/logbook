@@ -108,7 +108,7 @@
       <input id="folder" bind:value={folder} readonly={busy || unsure || expired} autocomplete="off" spellcheck="false"
         oninput={() => { problem = ''; invalid = false }} aria-invalid={invalid} aria-describedby={invalid ? 'import-error' : 'preview'}>
     </div>
-    <p id="preview">Nothing will be replaced. This preview lasts 15 minutes.</p>
+    <p id="preview">Nothing will be replaced. If names repeat, links like [[Crew]] can point elsewhere. This preview lasts 15 minutes.</p>
     {#if problem}{@render warning()}{/if}
     <div class="actions">
       {#if !expired}<button class="button main" disabled={busy || !folder.trim()}>{unsure ? busy ? 'Checking…' : 'Check import' : busy ? 'Importing…' : 'Import'}</button>{/if}

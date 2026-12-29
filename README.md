@@ -108,8 +108,9 @@ PDFs and other documents in their folders beside the notes.
    Choose **Show notes** or **Show files** to see what came along.
 
 Logbook keeps the files as they are, with the dates in the ZIP. It reads `.md` and
-`.markdown` as notes. Check short links such as `[[Crew]]` if you already had a note
-with the same name. Keep the original folder until you have checked the result.
+`.markdown` as notes. When names repeat, short links like `[[Crew]]` or
+`![[map.png]]` can open a different note or picture. Keep the original folder
+until you have checked links in both your old notes and the new folder.
 
 An Obsidian vault can also open as it is. [Try it with a copy](docs/server.md#come-from-another-app)
 first. For a [large ZIP](#limits), unpack it and copy the folder into the one shown

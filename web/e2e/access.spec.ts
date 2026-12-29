@@ -532,15 +532,21 @@ test('the keys scroll the note that a link led to', async ({ harbor }) => {
 })
 
 /** Follows a link, and does what Back does as early as it can come: the name of the next note is there, and its text is not. Gives back what was on the page then. */
-const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new Promise<string>(resolve => {
+const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new Promise<string>((resolve, reject) => {
   const { state } = history, { pathname } = location
   new MutationObserver((_, seen) => {
     seen.disconnect()
+    if (CSS.supports('content-visibility: hidden') && link.checkVisibility()) return reject(new Error('The previous link is still visible'))
+    const mac = /Mac|iP/.test(navigator.platform)
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }))
+    if (!getSelection()!.isCollapsed) return reject(new Error('Select all included the last note'))
     resolve(document.querySelector('article')!.textContent!)
     document.querySelector<HTMLInputElement>('article input')!.click() // a box of the note before, too late for that one
     history.replaceState(state, '', pathname)
     dispatchEvent(new PopStateEvent('popstate', { state }))
   }).observe(document.querySelector('main > header')!, { subtree: true, childList: true, characterData: true })
+  link.focus()
+  getSelection()!.selectAllChildren(link)
   link.click()
 }))
 

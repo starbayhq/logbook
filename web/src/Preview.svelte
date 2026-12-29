@@ -16,7 +16,8 @@
   const text = $derived(textOf(note))
   let html = $state.raw('')
   let plain = $state<'offline' | 'keep'>()
-  let source = $state('') // the path that goes with the HTML, while the next note is on its way
+  let source = $state.raw({ id: '', path: '' }) // the note that goes with the HTML
+  const switching = $derived(!plain && !!source.id && source.id !== note.id)
   let page: HTMLElement
   let ready = $state.raw<typeof shown>()
   export function sheet() { return ready?.id === app.open ? page : undefined }
@@ -29,10 +30,12 @@
   }
   /** The note alone, without the list or what other notes say about it. */
   export function selectAll() {
+    if (switching) return
     const all = [...page.childNodes], from = page.querySelector('.from')
     getSelection()!.setBaseAndExtent(page, 0, page, from ? all.indexOf(from) : all.length)
   }
   export function depth(top?: number) {
+    if (!plain && shown.id !== app.open) return typeof app.top === 'number' ? app.top : 0
     if (page && top !== undefined) {
       aim = undefined
       page.scrollTop = top
@@ -48,6 +51,14 @@
   let embedded: Note[] = []
   /** What it asked for, and where that is. */
   let asked: [target: string, from: string, path?: string][] = []
+
+  // Before the old note disappears, leave its links and selection behind.
+  $effect.pre(() => {
+    if (!switching) return
+    const selection = getSelection()
+    if (selection && page.contains(selection.anchorNode)) selection.removeAllRanges()
+    if (page.contains(document.activeElement)) page.focus({ preventScroll: true })
+  })
 
   // Chrome can deliver a whole click to a box that wasn't there when the press began.
   // The first resize notification comes after layout, just before paint.
@@ -106,10 +117,13 @@
     const retry = plain && wanted.id === note.id
     if (retry && (plain !== 'offline' || app.sync !== 'idle')) return
     void app.counts // the notes themselves tell of no change
+    // Hiding the contents resets the scroll position. Back can return before they change.
+    if (wanted.id !== note.id && shown.id === note.id && typeof app.top === 'number') page.scrollTop = app.top
     // What it embeds may be here only at the end of the first sync.
     const now = wanted = { id: note.id, path: note.path, text, complete: app.complete }
     if (now.id === shown.id && now.path === shown.path && now.text === shown.text && now.complete === shown.complete && embedded.every(same) && app.lead(asked)) return
-    void import('./lib/preview.ts').then(async lib => {
+    // Once loaded, draw the next note before the browser delivers the next key.
+    void (preview ? Promise.resolve(preview) : import('./lib/preview.ts')).then(async lib => {
       if (!page || now !== wanted) return // it was closed meanwhile, or Back came first
       // Don't replace the text under someone already reading or copying it.
       if (retry && (page.scrollTop || !getSelection()?.isCollapsed)) { plain = 'keep'; return }
@@ -120,7 +134,7 @@
       // When an embed changes, follow a match still in sight, not one the reader has left.
       following = aim instanceof Range && !!visible(aim)
       shown = now
-      source = now.path
+      source = now
       aim = undefined
       const before = waiting
       waiting = addresses(app.store)
@@ -187,7 +201,7 @@
   /** The title of an embed is a link in this note. The links below it are in the other note. */
   function destination(link: HTMLAnchorElement): [Target, string] {
     const embed = link.closest<HTMLElement>('[data-from]')
-    return [targetOf(link), embed && link !== embed.firstElementChild ? embed.dataset.from! : source]
+    return [targetOf(link), embed && link !== embed.firstElementChild ? embed.dataset.from! : source.path]
   }
 
   // A link to a note that is not there yet looks like one, until somebody makes the note.
@@ -515,7 +529,7 @@
 <svelte:document onvisibilitychange={wake} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
-<article bind:this={page} class={{ long: html.length > 40_000 }} tabindex="-1" onpointerdown={event => { pointer = { id: event.pointerId, at: event.timeStamp } }} onpointercancel={() => { pointer = undefined }}
+<article bind:this={page} class={{ long: html.length > 40_000, switching }} tabindex="-1" onpointerdown={event => { pointer = { id: event.pointerId, at: event.timeStamp } }} onpointercancel={() => { pointer = undefined }}
   onclick={press} onauxclick={event => { if (event.button === 1 && (event.target as Element).closest('a')) press(event) }} ondblclick={edit} oncopy={copied} onerrorcapture={missing}>
   {#if plain}<p style:white-space="pre-wrap">{text}</p>{:else}{@html html}{/if}
   {#if from.length}
@@ -540,6 +554,9 @@
 <style>
   article { flex: 1; outline: 0; touch-action: manipulation; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-top: 16px; scrollbar-gutter: stable; overflow-wrap: break-word;
     padding: 1.25rem var(--side) 30vh; font: 1.125rem/1.73 var(--reading); text-wrap: pretty; }
+  /* Keep the article focusable without redrawing the old note behind the new title. */
+  .switching { content-visibility: hidden; }
+  @supports not (content-visibility: hidden) { .switching > :global(*) { visibility: hidden; } }
   /* To make lines pretty, Safari weighs all of them, and that takes seconds in a long note. */
   .long { text-wrap: wrap; }
   /* Anchor on the words from the editor until the reader moves. A picture above them is only a line high at first. */

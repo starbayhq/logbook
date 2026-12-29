@@ -100,6 +100,11 @@ test('a ZIP waits for confirmation and a lost reply cannot import it twice', asy
   await expect(button('Import')).toBeFocused()
   await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])
   await pick()
+  // Reloading releases the preview so another device can import right away.
+  await page.reload()
+  await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])
+  await button('Settings').tap()
+  await pick()
   const folder = page.getByRole('textbox', { name: 'New folder' })
   await folder.fill('Trip')
   expect(harbor.read('Trip/Map.md')).toBeNull()

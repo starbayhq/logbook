@@ -38,6 +38,12 @@
   }
 
   const discard = (id: string) => void finishImport(vault, id, 'discard').catch(() => {}) // otherwise it expires
+  function leave(event?: PageTransitionEvent) {
+    if (event?.persisted || stop.signal.aborted) return // Back may bring this preview back
+    stop.abort()
+    if (plan && !busy && !done && !expired) discard(plan.id)
+  }
+
   onMount(() => {
     if (file.size > MAX_FILE) problem = 'Choose a ZIP up to 50 MB.'
     else void previewImport(vault, file, stop.signal).then(p => {
@@ -45,10 +51,7 @@
       plan = p
       folder = p.folder
     }, error => problem = explain(error))
-    return () => {
-      stop.abort()
-      if (plan && !busy && !done && !expired) discard(plan.id)
-    }
+    return leave
   })
 
   async function submit(event: SubmitEvent) {
@@ -81,6 +84,8 @@
 {#snippet warning()}
   <p class="bad" role="alert" id="import-error" tabindex="-1" {@attach show}>{problem}</p>
 {/snippet}
+
+<svelte:window onpagehide={leave} />
 
 <header>
   <button class="icon cancel" aria-label="Back to General" disabled={busy} {@attach focus} onclick={back}><Icon name="back" /></button>

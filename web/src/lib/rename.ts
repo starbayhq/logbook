@@ -3,9 +3,9 @@
 import type { Asset } from './api.ts'
 import { finder } from './files.ts'
 import { after, isListLine, type Inside } from './markdown.ts'
-import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, within } from './text.ts'
-import { freeName, textOf, type Note } from './model.ts'
-import type { Moving } from './store.ts'
+import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, linked, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
+import { freeName, textOf, type Move, type Note, type References } from './model.ts'
+import type { Moving, Server } from './store.ts'
 import { above } from './tree.ts'
 
 interface Named { path: string }
@@ -22,28 +22,94 @@ export const moved = (path: string, from: string, to: string) => within(path, fr
 export const arrived = (paths: string[], from: string, to: string) =>
   !paths.some(path => within(path, from)) && paths.some(path => within(path, to))
 
-/** Which links need to be updated after this move. */
-export function linkChanges({ id, from, to, links, files, undone, old, was }: Moving, notes: Note[]) {
+/** Local drafts that can safely follow a folder after a lost reply. */
+export function carry(notes: Note[], { from, to }: Move, { logs, empty = [], skipped }: Pick<Server, 'logs' | 'empty' | 'skipped'>, assets: Named[] = []): Note[] {
+  const there = notes.filter(note => note.base !== null).map(note => note.path).concat(empty)
+  if (!arrived(there, from, to)) return []
+  const waiting = notes.filter(note => note.base === null && note.path.startsWith(from + '/'))
+  if (!waiting.length) return []
+  const blocked = skipped.map(one => same(one.path.replace(/\/$/, '')))
+  const files = new Set<string>(), dirs = new Map<string, string>()
+  const reserve = (path: string) => {
+    files.add(same(path))
+    for (const dir of above(path)) dirs.set(same(dir), dir)
+  }
+  for (const note of notes) if (!note.path.startsWith(from + '/')) reserve(note.path)
+  for (const dir of empty) reserve(dir + '/')
+  for (const file of assets) reserve(file.path)
+  for (const one of skipped) reserve(one.path)
+  // Never split a group. A relative link between two drafts can open a different note.
+  return waiting.every(note => {
+    if (note.sent || note.refused || note.conflict || note.trashed !== undefined) return false
+    const path = moved(note.path, from, to), name = same(path)
+    if (files.has(name) || dirs.has(name) || pathProblem(path, '', [], logs)) return false
+    if (blocked.some(one => within(same(note.path), one) || within(name, one))) return false
+    return above(path).every(dir => !files.has(same(dir)) && (dirs.get(same(dir)) ?? dir) === dir)
+  }) ? waiting : []
+}
+
+/** Which links need to be updated after this move. Drafts are the notes
+ *  written locally during the move, with the paths the owner saw. */
+export function linkChanges({ id, from, to, links, files, undone, old, was }: Moving, notes: Note[], drafts?: Map<string, string>, sources?: Map<string, References>) {
   const changed: Moving['changed'] = []
   // Until the answer was missed, others went on. What came since is not what the links were about, not even at the
   // old path. And in a note that somebody else changed since, there can be new links.
-  const known = was && old ? was : undefined
+  const known = old ? was : undefined
   const at = new Map(Object.values(known ?? {}).map(one => [one.path, one]))
-  const here = notes.filter(note => note.trashed === undefined)
-  const all = here.flatMap(note => {
-    const path = moved(note.path, to, from)
+  // Undo can bring a note back. Its links and the links pointing to
+  // it still belong to that note while drafts are being carried.
+  const visible = drafts ? notes : notes.filter(note => note.trashed === undefined)
+  const all = visible.flatMap(note => {
+    const path = drafts?.get(note.id) ?? moved(note.path, to, from)
     const same = known?.[note.id], then = same ?? (within(note.path, from) ? undefined : at.get(path)) // its id is new if it was changed and moved
-    return known && !then ? [] : { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
+    if (known && !then && !drafts?.has(note.id)) return []
+    return { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
   })
-  const relink = relinker(all, from, to, files, here)
+  const relink = relinker(all, from, to, files, visible)
   for (const { note, path, before } of all) {
     if (!links && note.id !== id) continue
     const text = textOf(note)
     const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
-    const after = undo ? undo.before : relink(text, path, before)
+    const follows = sources && ((goal: string, index: number) => {
+      const refs = sources.get(goal)
+      if (!refs) return
+      const entry = refs[note.id] ??= { rev: note.rev, at: [], base: note.base ?? undefined }
+      entry.at.push(index)
+    })
+    const after = undo ? undo.before : relink(text, path, before, { follows })
     if (after !== text) changed.push({ id: note.id, before: text, after })
   }
   return changed
+}
+
+/** The other links in a note may have come from another device. */
+export function keepLinks(draft: Note, note: Note) {
+  const before = draft.refs?.[note.id]
+  const free = note.id === draft.source || note.base === null
+  if (!before) {
+    if (free) return
+    const lines = new Set(toEditor(note.raw).split('\n'))
+    return (_: string, _i: number, line: string) => lines.has(line)
+  }
+  const links = new Set(before.at)
+  const other = (_: string, index: number) => !links.has(index)
+  if (before.rev === note.rev) return other
+  if (free) return
+  const old = targetsOf(toEditor(note.raw))
+  // A period beside a link does not make it a new link. Two links
+  // spelled alike can still belong to different notes.
+  if (before.base === note.base) {
+    const now = targetsOf(textOf(note))
+    if (now.length === old.length && old.every((target, i) => links.has(i) || now[i] === target)) return other
+  }
+  const keep = new Set(old.filter((_, i) => before.base !== note.base || !links.has(i)))
+  return (target: string) => keep.has(target)
+}
+
+function targetsOf(text: string) {
+  const targets: string[] = []
+  changeLinks(text, target => { targets.push(target); return target })
+  return targets
 }
 
 /** The path with its folders written as they are there already. With same, capitals may differ too. */
@@ -250,13 +316,21 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   return leads(relative) ? relative : undefined
 }
 
+interface LinkOptions {
+  /** A link to the old path. Another device can still take a draft's name. */
+  follows?: (goal: string, index: number) => void
+  /** The link belongs to a different note and stays as it is. */
+  keep?: (target: string, index: number, line: string) => boolean
+}
+
 /** Keeps links working when the note or the folder at from goes to to. Notes and
  *  files are all of them as they were before, and here is what there is now. The result
  *  takes a text and the path it was at, and gives back the text with new links where the
  *  old ones would lead somewhere else. If somebody else wrote in it after the move, before
  *  is the text without that. A link in a line that came with it is about what is there now,
  *  if it leads anywhere. */
-export function relinker(notes: Named[], from: string, to: string, files: Asset[] = [], here?: Named[]): (text: string, path: string, before?: string, options?: { keep?: Set<string> }) => string {
+export function relinker(notes: Named[], from: string, to: string, files: Asset[] = [], here?: Named[]):
+  (text: string, path: string, before?: string, options?: LinkOptions) => string {
   const now = (path: string) => moved(path, from, to)
   // Only a note that is called the same can be what a link means, or be in its way.
   const then = Map.groupBy(notes, note => last(note.path))
@@ -264,12 +338,15 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
   const find = finder(files)
   const findNow = files.some(file => within(file.path, from)) ? finder(files.map(file => ({ ...file, path: now(file.path) })), true) : find
-  return (text, path, before, { keep } = {}) => {
+  return (text, path, before, { follows, keep } = {}) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
+    const prior = follows && before ? targetsOf(before) : undefined
     const lead = limited()
     let room = 2_000_000 - size(text) // for new links. A note can have a little more, but thousands with a long path would take all the memory
+    let index = -1
     return changeLinks(text, (target, plain, line) => {
-      if (room < 0 || keep?.has(line)) return target
+      index++
+      if (room < 0 || keep?.(target, index, line)) return target
       const [said, part] = cut(target)
       const write = (to: string) => {
         const next = (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part
@@ -285,7 +362,11 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
         return next && !next.includes('/') ? write(next) : target
       }
       const called = after.get(last(name)) ?? []
-      if (old && !old.has(line) && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
+      if (old && !old.has(line)) {
+        const original = within(goal, from) && prior?.[index] === target
+        if (!original && (linked(name, now(path), called) ?? findNow(name, now(path)))) return target
+      }
+      if (note) follows?.(note, index)
       // A link that every app can follow stays one.
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
       const longer = goal !== now(goal) && whole(now(path))

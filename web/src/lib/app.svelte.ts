@@ -9,7 +9,7 @@ import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, reso
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
-import { arrived, linkChanges, folders, FOR_AGENTS, hasPins, last, lastOf, limited, moved, pathProblem, PINNED, relinker, shortest, spelled, suggested } from './rename.ts'
+import { arrived, folders, FOR_AGENTS, hasPins, last, lastOf, limited, linkChanges, moved, pathProblem, PINNED, shortest, spelled, suggested } from './rename.ts'
 import type { TaskGroup } from './preview.ts'
 import { tried } from './quick.ts'
 import { closest, search, tags } from './search.ts'
@@ -1211,7 +1211,7 @@ export class App {
   async #unfinished(): Promise<Moving | null> {
     const kept = await this.store.moving(), mine = this.#moving
     if (!kept || kept.key === this.#done) return this.#moving = null
-    return this.#moving = { ...mine?.key === kept.key ? mine : kept, old: true }
+    return this.#moving = { ...kept, undone: mine?.key === kept.key ? mine.undone : undefined, old: true }
   }
   /** The last one that was finished here. The device may not have taken that yet. */
   #done: string | undefined
@@ -1247,11 +1247,12 @@ export class App {
     let moving: Moving = { key: crypto.randomUUID(), id, from, to, links, files: [], changed: [], undone }
     try {
       if (!await this.store.flush()) throw new Error('The device is full') // links of the move before this one may be in it
-      const before = await this.#unfinished()
+      let before = await this.#unfinished()
       if (before) { // nobody heard how it went, and the links are still to be updated
         await this.#relink()
         if (this.#moving) {
           await this.#sync.look()
+          before = await this.#unfinished()
           await this.#relink()
         }
         await this.store.flush()
@@ -1266,10 +1267,12 @@ export class App {
         this.#moving = links || id !== undefined ? moving : null
         if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
         if (this.#moving && this.store.server.etag && !this.#sync.partly) {
-          const every = this.store.all(), relink = relinker(every.filter(note => note.trashed === undefined), from, to, moving.files)
-          moving.was = Object.fromEntries(every.map(note => {
-            const { id, path, base, rev } = note, text = textOf(note)
-            return [id, { path, base, rev, text: relink(text, path) === text ? undefined : text }]
+          // A link can begin to work while the phone is offline, when
+          // somebody makes the note it named. Keep those lines too.
+          moving.was = Object.fromEntries(this.store.all().map(note => {
+            const { id, path, base, rev } = note
+            const text = textOf(note).match(/^.*(?:\[\[|\][(:]).*$/gm)?.join('\n')
+            return [id, { path, base, rev, text }]
           }))
         }
         await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
@@ -1329,6 +1332,10 @@ export class App {
     const moving = this.#moving
     // A note that is not here yet may have such a link, and one with another text on the server cannot be changed yet.
     if (!moving || !this.store.server.etag || this.#sync.partly) return
+    if (moving.done) { // the phone's drafts and their links went along with the list
+      if (moving.changed.length && !this.toast?.act) this.say(updated(moving.changed.length).trim())
+      return this.#moved()
+    }
     const { id, from, to, old } = moving
     if (old) {
       if (this.store.server.moving) return // the next list tells how it went

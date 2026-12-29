@@ -1,7 +1,7 @@
 import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, hold, kept, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
+import { command, ENTRY, expect, field, type Harbor, hold, kept, newNote, NO_ROUTE, phone, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
@@ -343,22 +343,92 @@ test('what others wrote before the answer came has links of its own', async ({ h
   expect(laptop.problems).toEqual([])
 })
 
-test('also in a note that moved along with its folder', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
+async function missedMove(harbor: Harbor) {
   harbor.write('A/Crew.md', 'Sam\n')
-  harbor.write('B/Crew.md', 'Drew\n')
+  harbor.write('B/Crew.md', 'Drew\n\n[[B/Folder/Extra]]\n')
+  harbor.write('Links.md', '[[A/Folder/Plan]]\n')
   harbor.write('A/Folder/Home.md', '[Sam](../Crew.md)\n')
-  const laptop = await harbor.device()
-  let page = await laptop.signIn('/note/A/Crew.md')
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  const { laptop, page } = await harbor.signedIn('/note/A/Crew.md')
+  await laptop.readyOffline()
+  harbor.before = path => {
+    if (path !== '/api/move') return
+    harbor.wire = 'lose answers'
+    setImmediate(() => { harbor.wire = 'cut' })
+  }
   await page.locator('.row[title="A/Folder"]').focus()
   await rename(page, 'B/Folder')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  await page.keyboard.press('Escape')
+  return { laptop, page }
+}
+
+async function makePlan(page: Page) {
+  await page.goto('/note/Links.md')
+  await page.locator('article a.unmade').click()
+  await page.getByRole('button', { name: 'Make it' }).click()
+  await field(page).fill('Plan from this device')
+  await expect(status(page)).toHaveText('Saved on device')
+}
+
+function takeName(harbor: Harbor) {
+  const plan = 'B/Folder/Plan.md'
+  harbor.before = (url, body) => {
+    if (url === '/api/save' && JSON.parse(body).path === plan && !harbor.read(plan)) harbor.write(plan, 'Another plan\n')
+  }
+  harbor.wire = 'fine'
+  return plan
+}
+
+test('Undo keeps a link to a draft when a move finishes in the background', async ({ harbor }) => {
+  harbor.write('Index.md', '[[A/Folder/Plan]]\n')
+  const { laptop, page } = await missedMove(harbor)
+  await makePlan(page)
+  await page.goto('/note/Links.md')
+  await expect(path(page)).toHaveText('Links.md')
+  await command(page, 'd')
+  const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeVisible()
+  takeName(harbor)
+  await wake(page)
+  await expect.poll(() => harbor.read('B/Folder/Plan-2.md')).toBe('Plan from this device\n')
+  await undo.click()
+  await expect(path(page)).toHaveText('Links.md')
+  for (const file of ['Index.md', 'Links.md']) await expect.poll(() => harbor.read(file)).toBe('[[Plan-2]]\n')
+  expect(laptop.problems).toEqual([])
+})
+
+test('links follow a folder and its drafts after a lost reply, even when a name is taken during sync', async ({ harbor }) => {
+  let { laptop, page } = await missedMove(harbor)
+  await page.locator('.row[title="A/Folder"]').click()
+  await newNote(page)
+  await field(page).fill('Ask [Sam](../Crew.md) for [his plan](Plan.md)')
+  await expect(status(page)).toHaveText('Saved on device')
+  const draft = (await path(page).textContent())!
+  expect(draft).toMatch(/^A\/Folder\//)
+  await makePlan(page)
+  // A draft that already began in B still points to the crew in B.
+  await page.goto('/note/B/Crew.md')
+  await page.locator('article a.unmade').click()
+  await page.getByRole('button', { name: 'Make it' }).click()
+  await field(page).fill('Ask [Drew](../Crew.md)')
+  await expect(status(page)).toHaveText('Saved on device')
   await page.close()
   harbor.write('B/Folder/Home.md', '[Sam](../Crew.md)\n[Drew](../Crew.md)\n')
-  harbor.wire = 'fine'
-  page = await laptop.window('/note/B/Folder/Home.md')
+  // The last link was written on another device for its own plan.
+  harbor.write('Links.md', '[[A/Folder/Plan]]\n[[B/Folder/Plan]]\n')
+  const plan = takeName(harbor)
+  // Quick Log may send the drafts before a full window can update any links.
+  await laptop.smallWindows()
+  page = await laptop.window('/log?small')
+  await expect(field(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0)
   await expect.poll(() => harbor.read('B/Folder/Home.md')).toBe('[Sam](../../A/Crew.md)\n[Drew](../Crew.md)\n')
+  await expect.poll(() => harbor.read(draft.replace('A/', 'B/'))).toBe('Ask [Sam](../../A/Crew.md) for [his plan](Plan-2.md)\n')
+  await expect.poll(() => harbor.read('Links.md')).toBe('[[Plan-2]]\n[[B/Folder/Plan]]\n')
+  await expect.poll(() => harbor.read('B/Folder/Plan-2.md')).toBe('Plan from this device\n')
+  expect(harbor.read(plan)).toBe('Another plan\n')
+  await expect.poll(() => harbor.read('B/Folder/Extra.md')).toBe('Ask [Drew](../Crew.md)\n')
+  expect(harbor.read(draft)).toBeNull()
   expect(laptop.problems).toEqual([])
 })
 

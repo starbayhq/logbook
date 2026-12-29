@@ -4,9 +4,9 @@
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
-import { folders, moved, relinker, spelled } from './rename.ts'
+import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
-import { folder, freePath, isBlank, PDF, PICTURE, same, toEditor, within } from './text.ts'
+import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -342,7 +342,7 @@ export class Sync {
       await store.change(inside(from).map(note => note.id), notes => notes.map(note => note && {
         ...note, path: moved(note.path, from, to), refused: note.refused === 'path' ? undefined : note.refused,
       }))
-      await store.setServer({ ...store.server, empty: store.server.empty?.map(one => moved(one, from, to)) })
+      await store.setServer({ ...store.server, moving: undefined, empty: store.server.empty?.map(one => moved(one, from, to)) })
     })
   }
 
@@ -587,7 +587,8 @@ export class Sync {
     const store = this.#store, { notes, server } = store
     const before = notes.get(id)
     if (!before || before.base !== null) return
-    const source = before.source
+    const sources = new Set(Object.keys(before.refs ?? {}))
+    if (before.source) sources.add(before.source)
     await store.flush()
     const all = store.all(), paths = store.paths()
     // A pin or a link may have been added while the first save was waiting.
@@ -597,18 +598,17 @@ export class Sync {
       .concat((server.empty ?? []).map(path => path + '/'), server.skipped.map(one => one.path), assets.map(one => one.path)))
     // A window can close or go to sleep as soon as the new name is saved.
     // Keep it and the links that follow it in the same transaction.
-    const ids = new Set([id, ...local.map(note => note.id)])
-    if (source) ids.add(source)
+    const ids = new Set([id, ...sources, ...local.map(note => note.id)])
     await store.change([...ids], ([now, ...refs]) => {
       if (!now || now.base !== null || now.path !== before.path) return []
       const path = spelled(now.path, every, same)
       const renamed = { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
-      if (!source && !local.length) return [renamed]
+      if (!sources.size && !local.length) return [renamed]
       const relink = relinker(all, now.path, renamed.path)
       return [renamed, ...refs].map(note => {
         if (!note) return
-        const keep = note.id === source || note.base === null ? undefined : new Set(toEditor(note.raw).split('\n'))
+        const keep = keepLinks(now, note)
         const after = relink(textOf(note), note.id === id ? now.path : note.path, undefined, { keep })
         return store.relinked(note, after)
       })
@@ -715,8 +715,23 @@ export class Sync {
     const isLost = (note?: Note) => note?.base === null && note.trashed !== undefined && isBlank(note.draft ?? '')
     const lost = [...store.notes.values()].filter(isLost)
     if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note), stop)
+    // A folder can have only pictures in it. Check those names too,
+    // and make sure no note arrived while the others were being read.
+    const move = server.moving
+    const carry = move && listed.etag && !isNote(move.to) && [...store.notes.values()].some(note => note.base === null && note.path.startsWith(move.from + '/'))
+    const assets = carry && !different ? await files(stop) : undefined
+    if (assets) {
+      const latest = await this.#list(listed.etag, stop)
+      different ||= !!latest && latest.etag !== listed.etag
+    }
+    if (different && move) {
+      if (everything) throw new Refused(409, 'changed')
+      return this.#take(true, stop)
+    }
     this.partly = different
-    await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() }, stop)
+    const taken = { ...next, etag: different ? undefined : listed.etag, pulled: Date.now() }
+    if (move && assets) await store.takeList(taken, move, assets, stop)
+    else await store.setServer(taken, stop)
     if (listed.name && this.#behind > BEHIND) { // not before this, because the notes need the room more
       this.#behind = 0
       await store.setLast(listed.name, listed.notes, stop)

@@ -2,7 +2,8 @@
 // disk within a moment. Other windows hear about every change.
 import type { Asset } from './api.ts'
 import { ask, Db } from './db.ts'
-import { after, discarded, edited, editTime, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note } from './model.ts'
+import { after, discarded, edited, editTime, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note, type References } from './model.ts'
+import { carry, linkChanges, moved } from './rename.ts'
 import { isBlank } from './text.ts'
 
 export interface Skipped { path: string; reason: string }
@@ -30,7 +31,7 @@ export interface Moving extends Move {
   /** Every note as it was then, by id. Not if some were still to come. */
   was?: Record<string, Was>
 }
-/** What the server had of a note, and which text that was here. The text itself is only kept if a link in it has to change. */
+/** What the server had of a note, and which text that was here. Only lines that can have a link are kept. */
 interface Was { path: string; base: string | null; rev: number; text?: string }
 
 /** What this device knows about the server. */
@@ -523,6 +524,48 @@ export class Store {
     return edited(from, { from, text, at: moment(), links: true }, () => crypto.randomUUID(), () => this.paths())[0]
   }
 
+  /** A draft begun while a folder move waited for its answer has no file to
+   *  follow. Move it only with the complete list. Until then another device
+   *  can still move the folder back, even while we are closed. */
+  async takeList(server: Server, move: Move, files: Asset[], stop?: AbortSignal): Promise<void> {
+    const ids: string[] = []
+    await this.#db.run('readwrite', async (notes, device) => {
+      const all = await readNotes(notes)
+      const drafts = carry(all, move, server, files)
+      device.put(server, 'server')
+      if (!drafts.length) return
+      const next = new Map(all.map(note => [note.id, note]))
+      for (const note of drafts) next.set(note.id, { ...note, path: moved(note.path, move.from, move.to) })
+
+      // Quick Log can send these before any full window opens. Update the
+      // links at the same time, also in a new log or a first pin list.
+      const kept = await ask<Moving | undefined>(device.get('moving'))
+      if (kept?.links && kept.from === move.from && kept.to === move.to) {
+        const local = new Map(all.filter(note => note.base === null && !note.sent).map(note => [note.id, note.path]))
+        // Another device can still take a draft's name. Remember which
+        // links should follow it if the first save needs a different name.
+        const sources = new Map<string, References>(drafts.map(note => [note.path, {}]))
+        kept.changed = linkChanges({ ...kept, old: true }, [...next.values()], local, sources)
+        for (const { id, after } of kept.changed) next.set(id, this.relinked(next.get(id)!, after))
+        for (const note of drafts) {
+          const refs = sources.get(note.path)!
+          if (!Object.keys(refs).length) continue
+          for (const [id, ref] of Object.entries(refs)) ref.rev = next.get(id)!.rev
+          next.get(note.id)!.refs = refs
+        }
+        device.put({ ...kept, was: undefined, files: [], done: true }, 'moving')
+      }
+      for (const note of all) {
+        const now = next.get(note.id)!
+        if (now === note) continue
+        notes.put(now)
+        ids.push(note.id)
+      }
+    }, stop).catch(error => this.#interrupted(error, stop, { ids, server: true }))
+    this.#channel.postMessage({ ids, server: true })
+    await this.#readChanges(ids, true)
+  }
+
   async setServer(server: Server, stop?: AbortSignal): Promise<void> {
     await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') }, stop)
       .catch(error => this.#interrupted(error, stop, { ids: [], server: true }))
@@ -626,7 +669,7 @@ export class Store {
 
   /** What to send now, oldest first, so that the files keep that order too. Words that were taken out of a note go before it. */
   due(now: number): Note[] {
-    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => Number(!a.source) - Number(!b.source) || a.modified - b.modified)
+    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => Number(!a.source && !a.refs) - Number(!b.source && !b.refs) || a.modified - b.modified)
   }
 
   async erase(): Promise<void> {

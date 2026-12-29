@@ -1,7 +1,49 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeLinks, folders, leadsTo, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
+import { newNote, sending } from '../src/lib/model.ts'
+import { carry, changeLinks, folders, keepLinks, leadsTo, linkChanges, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
 import { linked } from '../src/lib/text.ts'
+
+test('only unsent drafts with room at the destination follow a folder after a lost reply', () => {
+  const draft = newNote('1', 'Old/a.md', 'mine', 1)
+  const folder = { from: 'Old', to: 'New' }, server = { empty: ['New'], logs: 'Logs', skipped: [] }
+  assert.deepEqual(carry([draft], folder, server), [draft])
+  const nested = { ...draft, path: 'Old/Maps/a.md' }
+  assert.deepEqual(carry([nested], folder, server, [{ path: 'New/maps/legend.txt' }]), [])
+  assert.deepEqual(carry([nested], folder, { ...server, skipped: [{ path: 'New/maps/old.md', reason: 'encoding' }] }), [])
+  assert.deepEqual(carry([nested], folder, server, [{ path: 'New/Maps/legend.txt' }]), [nested])
+  assert.deepEqual(carry([draft], folder, { ...server, empty: ['New', 'Old'] }), [])
+  assert.deepEqual(carry([draft], folder, { ...server, skipped: [{ path: 'New/', reason: 'busy' }] }), [])
+  assert.deepEqual(carry([sending(draft, '#mine')], folder, server), [])
+  const other = newNote('2', 'New/A.md', 'other', 2)
+  for (const base of [null, '#other']) {
+    const notes = [{ ...other, base }]
+    const otherDraft = newNote('3', 'Old/b.md', 'See [mine](a.md)', 3)
+    assert.deepEqual(carry([...notes, draft, otherDraft], folder, server), [])
+    assert.deepEqual(carry([...notes, { ...draft, path: 'Old/A.md/b.md' }], folder, server), [])
+  }
+  assert.deepEqual(carry([draft], { ...folder, to: 'old' }, { ...server, empty: ['old'] }), [draft])
+})
+
+test('Undo can bring back another note with the name a link would use', () => {
+  const plan = newNote('1', 'New/Plan.md', 'phone', 1)
+  const root = { ...newNote('2', 'Plan.md', 'older', 1), trashed: 2 }
+  const links = newNote('3', 'Links.md', '[[Old/Plan]] and [[Plan]]', 1)
+  const move = { key: 'm', from: 'Old', to: 'New', links: true, files: [], changed: [] }
+  const drafts = new Map([[plan.id, 'Old/Plan.md']])
+  const [change] = linkChanges(move, [plan, root, links], drafts)
+  assert.equal(change.after, '[[New/Plan]] and [[Plan]]')
+})
+
+test('a period beside a link leaves it pointing at the same plan', () => {
+  const draft = newNote('1', 'New/Plan.md', 'phone', 1)
+  const raw = 'Here: [[Plan]] and there: [[Plan]]'
+  const note = { ...newNote('2', 'Links.md', raw + '.', 1, raw), base: '#links', rev: 2 }
+  const refs = { [note.id]: { rev: 1, at: [0], base: note.base } }
+  const relink = relinker([note, draft], draft.path, 'New/Plan-2.md')
+  const keep = keepLinks({ ...draft, refs }, note)
+  assert.equal(relink(note.draft!, note.path, undefined, { keep }), 'Here: [[Plan-2]] and there: [[Plan]].')
+})
 
 test('the name that is offered', () => {
   assert.equal(suggested('Projects/Harbor.md', '# Something else\n', []), 'Projects/Harbor')

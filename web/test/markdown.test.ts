@@ -177,6 +177,9 @@ test('tags', () => {
   assert.deepEqual(['#sea', '#SEA fuel', '#sea/fish', '#seas', '#air #seaside', '#नमस्ते', '#', '#12', '#code', '#x', '#title', '#a7c489', '#facade'].map(found),
     ['abe', 'a', 'a', 'c', 'c', 'd', 'abcde', 'c', '', '', '', 'c', 'c'])
   const all = (query: string) => tags(notes, query).map(({ tag, count }) => tag + count).join(' ')
+  const earlier = { ...newNote('f', 'f.md', '', 1), raw: '\uFEFF---\r\ntags: [Lake]\r\n---\r\n## Day one\r\n', base: '1', draft: null }
+  assert.deepEqual(tags([earlier], '#'), [{ tag: 'lake', count: 1 }])
+  assert.deepEqual(tags([{ ...earlier, draft: '## Day two' }], '#'), [])
   assert.equal(found('"#sea"'), 'ace')
   assert.equal(all('"fuel #se'), '')
   assert.equal(snippet('Fuel\nfrom [a](b) #sea', pattern('"#sea"')), 'from a #sea')

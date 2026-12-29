@@ -34,6 +34,13 @@ export const LISTED = /(?<=^tags?:)(.*(?:\n[ \t]*-[ \t].*)*)/im, EACH = /([\p{L}
 function tagsOf(note: Note): string[] {
   let one = tagged.get(note)
   if (!one) {
+    // Most notes have headings but no tags. Look for properties or
+    // the start of a tag before going through all the code and links.
+    const raw = note.draft ?? note.raw
+    if (!/^\uFEFF?---/.test(raw) && !/#[^#\s]/.test(raw)) {
+      tagged.set(note, one = [])
+      return one
+    }
     const text = textOf(note).toLowerCase(), top = frontMatter(text)
     const listed = LISTED.exec(text.slice(0, top))?.[0].match(EACH) ?? []
     one = [...new Set([...listed, ...Array.from(text.slice(top).replace(APART, '`').matchAll(TAG), found => found[1])])]

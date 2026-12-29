@@ -60,13 +60,12 @@
     if (invalid) return
     busy = true
     try {
-      const result = await finishImport(vault, plan.id, unsure ? 'status' : 'confirm', name)
+      const result = await app.importFolder(vault, plan, name, unsure)
       unsure = false
       if (!result) {
         problem = 'The folder has not been imported yet. You can try again.'
         return
       }
-      app.imported(plan.files)
       done = `Imported into ${result.folder}.` + (result.checkDisk ? ' Check the folder on the server. The disk reported a problem.' : '')
       if (stop.signal.aborted) app.say(done)
     } catch (error) {

@@ -194,8 +194,8 @@ export interface ImportPreview {
   id: string; folder: string; notes: number; files: number; bytes: number; empty: number; skipped: number; unreadable: number
 }
 export const previewImport = (vault: string, file: File, stop: AbortSignal) => upload<ImportPreview>(vault, '/api/import/preview', file, stop)
-export const finishImport = (vault: string, id: string, action: 'confirm' | 'discard' | 'status', folder?: string) =>
-  change<{ folder: string; checkDisk?: boolean } | null>(vault, '/api/import', { id, action, folder })
+export const finishImport = (vault: string, id: string, action: 'confirm' | 'discard' | 'status', folder?: string, stop?: AbortSignal) =>
+  change<{ folder: string; checkDisk?: boolean } | null>(vault, '/api/import', { id, action, folder }, stop)
 
 /** An address that gives all notes and files once, as a ZIP file. */
 export const exported = async (vault: string) => (await change<{ address: string }>(vault, '/api/export', {})).address

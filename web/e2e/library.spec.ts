@@ -112,9 +112,13 @@ test('a ZIP waits for confirmation and a lost reply cannot import it twice', asy
   await expect(folder).toHaveAttribute('aria-invalid', 'true')
   await expect(folder).toHaveAccessibleDescription(await problem.innerText())
   await folder.fill('Charts')
+  let after: ReturnType<typeof hold>
+  harbor.before = url => { if (url === '/api/import') after = hold(harbor, '/api/notes') }
   harbor.wire = 'lose answers'
   await button('Import').tap()
   await expect(button('Check import')).toBeVisible()
+  await expect(page.locator('.sync')).toHaveText('Getting notes') // the folder can already be on the server
+  after!.go()
   await expect(problem).toBeFocused()
   await expect(folder).not.toHaveAttribute('aria-invalid', 'true')
   harbor.wire = 'fine'

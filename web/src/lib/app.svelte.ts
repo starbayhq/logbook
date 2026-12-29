@@ -1,5 +1,5 @@
 // What the screen shows, and what the keys and buttons do.
-import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type Trashed, type TrashedFolder } from './api.ts'
+import { addAgent, agents, exported, fileAddress, files, forget, leaving, MAX_FILE, read, Refused, removeAgent, restore, signIn, signOut, trash, Unreachable, version, type ImportPreview, type Trashed, type TrashedFolder } from './api.ts'
 import { linkedFrom, type From } from './backlinks.ts'
 import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
@@ -1719,10 +1719,11 @@ export class App {
     if (note && !this.fixed()) save(exportName(bytesOf(note), note.path), bytesOf(note))
   }
 
-  /** Pull the new folder now and refresh file suggestions at the next [[. */
-  imported(count: number) {
-    if (count) { this.hasFiles = true; this.#asked = 0 }
-    this.#sync.soon(0, true)
+  /** Refresh file suggestions at the next [[. */
+  async importFolder(vault: string, plan: ImportPreview, name: string, check: boolean) {
+    const result = await this.#sync.importFolder(vault, plan, name, check)
+    if (result && plan.files) { this.hasFiles = true; this.#asked = 0 }
+    return result
   }
 
   /** Saves all notes and files that the server has. */

@@ -2,7 +2,7 @@
 // was made from, so the server refuses one that would undo somebody else's
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
-import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
+import { changed, fileAddress, files, finishImport, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type ImportPreview, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmptied, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Moving, type Server, type Store } from './store.ts'
@@ -286,7 +286,7 @@ export class Sync {
     }).finally(() => this.soon(0, true))
   }
 
-  /** Only the sync for a list is safe to start again after a freeze. */
+  /** For work that can safely start again after a freeze, such as a list or a ZIP with a receipt. */
   async #prepare<T>(work: (vault: string, stop: AbortSignal) => Promise<T>): Promise<T> {
     for (;;) {
       const { signal } = this.#awake
@@ -440,6 +440,15 @@ export class Sync {
 
   /** A note is not at this path any more. Its folder stays, also after the last one. The list says so too, but only later. */
   #leaves = (path: string) => this.#past(folder(path) ? { empty: [...this.#store.server.empty ?? [], folder(path)] } : {})
+
+  /** Even if the answer gets lost, do not promise the new notes are here until the next sync. */
+  importFolder(vault: string, plan: ImportPreview, name: string, check: boolean) {
+    return this.#prepare(async (here, stop) => {
+      if (here !== vault) throw new Refused(409, 'vault')
+      if (this.#store.complete && plan.notes > plan.unreadable) await this.#past({ incomplete: true }, stop)
+      return finishImport(vault, plan.id, check ? 'status' : 'confirm', name, stop)
+    })
+  }
 
   /** The files on the server. When they are here, every note that uses one is too. */
   files(): Promise<Asset[]> {

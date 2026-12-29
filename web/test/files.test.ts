@@ -42,10 +42,17 @@ test('a hostile note takes no long time', () => {
 
 test('the notes that use a file', () => {
   const files = ['assets/a.png', 'assets/b.png', 'assets/c.png', 'Plans/a.png'].map(asset)
+  let reads = 0
+  const plan = { ...newNote('1', here, '', 1), get draft() { reads++; return '[[a.png]] ![[a.png]] [[assets/a.png]]' } }
   const theirs = { ...newNote('3', 'Crew.md', 'x', 1), conflict: { hash: 'h', text: '[[b.png]]', modified: 1 } }
-  const found = uses(files, [newNote('1', here, '[[a.png]] ![[a.png]] [[assets/a.png]]', 1), newNote('2', 'Fog.md', '![](a.png)', 1), theirs])
+  const found = uses(files, [plan, newNote('2', 'Fog.md', '![](a.png)', 1), theirs])
   assert.deepEqual([...found].map(([path, notes]) => [path, notes.map(note => note.path)]),
     [['Plans/a.png', [here]], ['assets/a.png', [here, 'Fog.md']], ['assets/b.png', ['Crew.md']]])
+
+  // The nearby file is gone and the other version changed. The plan itself needs no second read.
+  const next = uses(files.slice(0, 3), [plan, { ...theirs, conflict: { hash: 'i', text: '[[c.png]]', modified: 2 } }])
+  assert.deepEqual([...next.keys()], ['assets/a.png', 'assets/c.png'])
+  assert.equal(reads, 1)
 })
 
 test('sizes', () => {

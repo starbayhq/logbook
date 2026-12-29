@@ -68,13 +68,21 @@ export function finder(files: Asset[], moved = false): (name: string, from: stri
   }
 }
 
+// Remember the names in a note. A move or removal can change which files they mean.
+const mentioned = new WeakMap<Note, string[]>()
+
 /** The notes that use each file, by its path. */
 export function uses(files: Asset[], notes: Note[]): Map<string, Note[]> {
   const find = finder(files)
   const found = new Map<string, Note[]>()
   for (const note of notes) {
-    const other = note.conflict && note.conflict !== 'gone' ? note.conflict.text : ''
-    for (const file of new Set(named(`${textOf(note)}\n${other}`).map(name => find(name, note.path)))) {
+    let names = mentioned.get(note)
+    if (!names) {
+      const text = textOf(note), { conflict } = note
+      mentioned.set(note, names = named(conflict && conflict !== 'gone' ? `${text}\n${conflict.text}` : text))
+    }
+    if (!names.length) continue
+    for (const file of new Set(names.map(name => find(name, note.path)))) {
       if (!file) continue
       const some = found.get(file.path)
       if (some) some.push(note)

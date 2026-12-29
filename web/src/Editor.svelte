@@ -9,8 +9,10 @@
   import { reveal, unnamed, type Hit } from './lib/hits.ts'
   import { held, pressed } from './lib/keys.ts'
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
+  import { textOf } from './lib/model.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
   import { markdown } from './lib/paste.ts'
+  import type { Store } from './lib/store.ts'
   import { frontMatter, isBlank, wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
@@ -58,6 +60,23 @@
   let quiet = false // what comes now is not typed
   const here = (text: string) => ({ text, start: field.selectionStart, end: field.selectionEnd, way: field.selectionDirection, top: down })
   const places = new Map<string, ReturnType<typeof here>>()
+  function remember() { if (shown) places.set(shown, here(value)) }
+
+  /** Keep the old words for chosenIn only while the note can be opened again. */
+  export function updatePlaces(ids: string[], store: Store) {
+    for (const id of ids) {
+      const place = places.get(id)
+      if (!place && id !== shown) continue
+      const note = store.note(id)
+      if (!note) {
+        places.delete(id)
+        if (shown === id) shown = undefined // do not save it on the way out
+      } else if (place) {
+        const next = textOf(note)
+        if (next === place.text) place.text = next // after a move, share the copy the store read back
+      }
+    }
+  }
 
   let names = $state.raw<Name[]>([])
   let picked = $state(0)
@@ -111,11 +130,11 @@
     const other = nextId !== shown
     if (other && hidden) away = true
     if (field.value === next && !other) { value = next; return }
-    if (other && shown) places.set(shown, here(value))
-    if (other) endComposition()
+    if (other) { remember(); endComposition() }
     settle?.() // no frame came since the last change, as in a tab behind another one
     const old = field.value, seen = other || hidden ? null : sight(document.activeElement === field)
     const place = other ? places.get(nextId!) : here(old)
+    if (other && place) places.delete(nextId!)
     set(next, other)
     value = next
     if (other) [done, undone] = [[], []]
@@ -138,7 +157,10 @@
   export function sheet() { return paper }
 
   /** What is in the field is this note from now on, with its caret and all that Undo knows. */
-  export function become(id: string) { shown = id }
+  export function become(id: string) {
+    if (id !== shown) remember() // Keep both leaves the other note in the list
+    shown = id
+  }
 
   /** A tap or an arrow in the search must not bring up the keyboard. */
   export function match(hit?: Hit) {

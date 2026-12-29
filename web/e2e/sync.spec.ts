@@ -697,13 +697,13 @@ test('the trash, and taking it back', async ({ harbor }) => {
   await page.keyboard.type('newer')
   await expect(status(page)).toHaveText('Synced')
   const file = harbor.files().find(name => name !== 'Logs/2026-12-01-080000.md')!
+  await field(page).press('Control+a') // Undo of the trash brings back the selection too
   await command(page, 'd')
   await expect(field(page)).toHaveValue('older')
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect(field(page)).toHaveValue('newer')
   // An emptied note goes to the trash with what was in it.
-  await field(page).press('Control+a')
-  await page.keyboard.press('Delete')
+  await field(page).press('Delete')
   await page.waitForTimeout(1500)
   expect(harbor.read(file)).toBe('newer\n')
   await page.keyboard.press('Alt+ArrowDown')

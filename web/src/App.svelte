@@ -42,6 +42,7 @@
     else editor?.focus(at)
   }
   app.become = id => editor?.become(id)
+  app.updatePlaces = ids => editor?.updatePlaces(ids, app.store)
   app.depth = top => reader?.depth(top) ?? 0
   app.firstLine = () => reader?.first()?.[0]
   app.focusSearch = () => {

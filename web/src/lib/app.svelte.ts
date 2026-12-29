@@ -172,6 +172,7 @@ export class App {
   focusSearch: () => void = () => {}
   /** The text in the editor is this note from now on. */
   become: (id: string) => void = () => {}
+  updatePlaces?: (ids: string[]) => void
   /** From Quick Log to a full window. Set by the page. */
   enlarge: () => void = () => {}
   /** Opens the history of the open note, also at the time when an agent changed it. */
@@ -348,6 +349,7 @@ export class App {
   }
 
   #changed(ids: string[]) {
+    this.updatePlaces?.(ids)
     this.failed = this.store.failed
     if (this.#moving || this.store.server.moving) void this.#settle() // also one that another window began
     if (this.open) {

@@ -21,6 +21,10 @@
   const left = $derived(([[app.counts.waiting - app.counts.files, 'note'], [app.counts.files, 'file']] as const)
     .filter(([count]) => count).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`).join(' and '))
 
+  // The 0.3.0 tag added only documentation and release instructions to this build.
+  const version = running.endsWith('-8cd2a1b1b0c4') ? '0.3.0' : /^v?(\d+\.\d+\.\d+)$/.exec(running)?.[1]
+  const releases = version ? `Version ${version}` : running ? 'Development build' : 'Releases'
+
   const THEMES = [['system', 'System'], ['day', 'Day'], ['dawn', 'Dawn']] as const
   const SYNC: Record<string, string> = {
     idle: 'Everything is synced', busy: 'Syncing', offline: 'No connection', trouble: 'The server has a problem',
@@ -72,7 +76,11 @@
 
 <section>
   <h2>About</h2>
-  <p>{#if running}Version {running.replace(/^v/, '')} ·{/if} <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer">What is new</a> · <a class="link" href="https://logbook.starbayhq.com" target="_blank" rel="noopener noreferrer">Website</a> · <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">Source code</a></p>
+  <p class="about">
+    <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer" title={version ? undefined : running || undefined}>{releases}</a> ·
+    <a class="link" href="https://logbook.starbayhq.com/" target="_blank" rel="noopener noreferrer">Website</a> ·
+    <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">Source code</a>
+  </p>
 </section>
 
 <style>
@@ -80,5 +88,8 @@
   .choices { width: 14rem; }
   .warn { grid-column: 1 / -1; margin-top: 0.5rem; }
   code { font: 0.8125rem/1.5 var(--mono); }
+  .about { margin-inline: -0.25rem; }
+  .about a { display: inline-block; padding-inline: 0.25rem; margin: 0; }
+  @media (pointer: coarse) { .about { margin-block: -0.75rem; } }
   @media (width < 40em) { .choices { width: 12.5rem; } }
 </style>

@@ -948,6 +948,16 @@ test('a folder with thousands of notes', async ({ harbor }) => {
   await expect(page.locator('.row[aria-current]')).toHaveText('Note 2463')
   await expect(page.locator('.row[aria-current]')).toBeInViewport()
   const list = page.getByRole('navigation', { name: 'Notes' })
+  // The rows change height without the list scrolling. Keep the open note,
+  // or the place the owner has scrolled to instead.
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await expect(row(page, 'Note 2463')).toBeInViewport()
+  await list.evaluate(node => { node.scrollTop = node.querySelector('li')!.getBoundingClientRect().height * 800 })
+  await expect(row(page, 'Note 801')).toBeInViewport()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '' })
+  await expect(row(page, 'Note 801')).toBeInViewport()
+  await row(page, 'Note 801').click()
+  await expect(page.locator('article')).toContainText('text 801')
   await list.evaluate(node => { node.scrollTop = node.scrollHeight })
   await expect(row(page, 'Note 3000')).toBeInViewport()
   await list.evaluate(node => { node.scrollTop = 0 })

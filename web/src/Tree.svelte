@@ -18,8 +18,35 @@
   const shown = $derived(rows.slice(start, start + MOST))
   const key = ({ note, pin, path }: Row) => note ? rowId(note.id, pin) : 'folder-' + path
   const stop = $derived(Math.max(0, shown.findIndex(row => key(row) === app.tabRow)))
-  const height = () => box.querySelector('li')!.getBoundingClientRect().height
-  const look = () => { from = (Math.floor(box.scrollTop / height() / PAGE) - 1) * PAGE }
+  let height = 0, first = 0, past = 0
+  function look(at?: number) {
+    const next = box.querySelector('li')?.getBoundingClientRect().height
+    if (!next) return
+    const room = box.clientHeight
+    let top = box.scrollTop
+    if (at === undefined && height && height !== next) {
+      // A new text size can put every row we drew outside the window.
+      top = first * next
+      const chosen = box.querySelector('li:focus-within') ?? box.querySelector('[aria-current]')?.closest('li')
+      const i = Number(chosen?.getAttribute('data-at'))
+      if (i + 1 > first && i < past) at = i
+    }
+    height = next
+    if (at !== undefined) {
+      const bottom = (at + 1) * height + parseFloat(getComputedStyle(box).paddingTop)
+      top = Math.min(at * height, Math.max(top, bottom - room))
+    }
+    if (top !== box.scrollTop) box.scrollTop = top
+    first = box.scrollTop / height
+    past = first + room / height
+    from = (Math.floor(first / PAGE) - 1) * PAGE
+  }
+
+  $effect(() => {
+    const watch = new ResizeObserver(() => look())
+    watch.observe(box.querySelector('ul')!, { box: 'border-box' })
+    return () => watch.disconnect()
+  })
 
   const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? shownAs(note) : path.slice(path.lastIndexOf('/') + 1)
 
@@ -28,9 +55,7 @@
     const id = app.row
     const at = untrack(() => rows.findIndex(({ note, pin }) => note && rowId(note.id, pin) === id))
     if (at < 0) return
-    const top = at * height()
-    box.scrollTop = Math.min(top, Math.max(box.scrollTop, top + height() - box.clientHeight))
-    look()
+    look(at)
     if (document.activeElement?.matches('.row')) void tick().then(() => document.getElementById(id)?.focus({ preventScroll: true }))
   })
 
@@ -83,7 +108,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (only for a drag, and Safari has no pointerdown right after one) -->
-<nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={look} oncontextmenu={menu}
+<nav aria-label="Notes" class={{ into: into === '' }} bind:this={box} onscroll={() => look()} oncontextmenu={menu}
   onmousedown={event => { pressed = rowAt(event)?.path }} ondragstart={drag} ondragover={over} ondrop={drop} ondragleave={() => { into = null }} ondragend={() => { into = null }}>
   <ul style:height="calc({rows.length} * var(--control))" style:padding-top="calc({start} * var(--control))">
     {#each shown as row, i (key(row))}

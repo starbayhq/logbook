@@ -183,7 +183,7 @@
         const at = placeIn(now.text, old, held.at), found = wordAt(now.text.slice(0, at + held.word.length), at)
         if (found?.word === held.word) show({ ...found, y: held.y })
       }
-      if (app.goal !== '') jump()
+      if (app.goal !== '' && now.id === app.open) jump()
       ready = now
     }, () => {
       if (!page || now !== wanted) return

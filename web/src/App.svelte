@@ -490,6 +490,13 @@
 
   /** The menu of one row in the list. */
   let spot = $state.raw({ row: { path: '', depth: 0 } as Row, name: '', x: 0, y: 0 })
+  // The old name can come back on something else. Keep the menu under the finger,
+  // or Chrome sends the tap to the row behind it.
+  let rowProblem = $state('')
+  $effect(() => {
+    if (panel === 'row' && !rowProblem) rowProblem = app.rowProblem(spot.row)
+  })
+
   const forRow: Command[] = $derived.by(() => {
     const { path, note, empty } = spot.row
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
@@ -503,6 +510,7 @@
       ...logs || same(path) === 'assets' && !empty ? [] : [{ key: 'd', name: empty ? 'Remove this folder' : 'Move to trash', run: () => app.trashFolder(path), keys: 'delete' }],
     ]
   })
+  const rowCommands = $derived(rowProblem ? forRow.map(one => ({ ...one, run: () => app.say(rowProblem) })) : forRow)
 
   // A sync can move a row while a finger is down. Chrome sends the click to
   // whichever button took its place, even the dots of a different note.
@@ -525,6 +533,7 @@
   function rowMenu(event: MouseEvent, row: Row, name: string) {
     event.preventDefault()
     const from = event.target as Element, at = from.getBoundingClientRect() // Enter on the button has no place of its own
+    rowProblem = ''
     spot = { row, name, x: event.clientX || at.left, y: event.clientY || at.bottom }
     from.closest('li')!.querySelector<HTMLElement>('.row')!.focus() // the button is hidden by then, and the keys come back here
     show('row')
@@ -858,7 +867,7 @@
     }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
-  {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />
+  {:else if panel === 'row'}<Menu commands={rowCommands} {spot} onclose={() => { panel = null }} />
   {:else if panel === 'menu'}<!-- What is above the keyboard is not here too. --><Menu commands={touch ? commands.filter(one => !'#st=bi`a'.includes(one.key)) : commands} onclose={() => { panel = null; quote = undefined; if (!touch && document.activeElement === opener) app.focusEditor() }} />{/if}
   {#if panel === 'history' || change}
     {#await import('./History.svelte') then { default: History }}

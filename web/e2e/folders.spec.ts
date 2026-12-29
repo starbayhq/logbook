@@ -29,6 +29,8 @@ const write = (harbor: Harbor, notes: Record<string, string> = NOTES) => { for (
 test('a folder gets another name, and Undo takes it back', async ({ harbor }) => {
   write(harbor)
   const { laptop, page } = await harbor.signedIn('/note/Projects/Harbor.md')
+  const other = await laptop.window('/note/Projects/Harbor.md')
+  await more(other, 'Harbor').click()
   let moves = 0
   page.on('request', request => { if (/api\/(move|save)/.test(request.url())) moves++ })
   await actions(page, 'Projects', 'Rename or move')
@@ -46,8 +48,17 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   expect(harbor.files()).toEqual(['Garden/Beans.md', 'Garden/Peas.md', 'People/Crew.md', 'Work/Harbor.md', 'Work/Old/Plan.md', 'Work/pier.png'])
   if (!safari) expect(moves).toBe(2)
 
+  // The other window opened the menu before the move.
+  await expect(row(other, 'Work')).toBeVisible()
+  await other.getByRole('button', { name: 'History' }).click()
+  await expect(toast(other)).toContainText('removed or renamed')
+  await more(other, 'Work').click()
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toContainText('Renamed to Projects.')
+  await expect(row(other, 'Projects')).toBeVisible()
+  await other.keyboard.press('n') // New note in this folder, after Undo took it away
+  await expect(toast(other)).toContainText('This folder changed')
+  await expect(place(other)).toHaveText('Projects/Harbor.md')
   await expect.poll(() => harbor.read('Garden/Beans.md')).toBe(NOTES['Garden/Beans.md'])
   expect(harbor.files()).toEqual(Object.keys(NOTES).sort())
   await expect(page.locator('.sync')).toHaveText('Synced')
@@ -319,13 +330,17 @@ test('a new folder is there at once, also on another device, until it is removed
   await expect(row(a, 'North')).toBeHidden()
   await newNote(a)
   await expect(a.locator('main > header .path')).toHaveText('New note in Projects') // the folder does not come back
-  await expect(row(a, 'Trips').getByText('Empty')).toBeVisible()
+  for (const page of [a, b]) await expect(row(page, 'Trips').getByText('Empty')).toBeVisible()
 
   // A note in it, and out of it again. The folder stays.
+  await more(b, 'Trips').click()
+  await expect(b.getByRole('button', { name: 'Remove this folder' })).toBeVisible()
   await actions(a, 'Trips', 'New note in this folder')
   await a.keyboard.type('Tickets')
   await expect.poll(() => harbor.files().length).toBe(2)
   await expect(row(b, 'Trips').getByText('Empty')).toBeHidden()
+  await b.getByRole('button', { name: 'Remove this folder' }).click()
+  await expect(toast(b)).toContainText('This folder changed')
   await command(a, 'd')
   await expect(row(a, 'Trips').getByText('Empty')).toBeVisible()
   await openTrash(a)

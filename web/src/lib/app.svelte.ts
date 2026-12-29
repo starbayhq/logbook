@@ -41,6 +41,7 @@ export function why(error: unknown): string {
     path: 'The server does not take this name.',
     folder: 'This folder cannot go there.',
     review: 'A note in this folder has changes that the server does not have, so nothing was moved. Open that note first.',
+    inside: 'This folder changed somewhere else. Look at it again first.',
     changed: 'This note changed somewhere else. Look at it again first.',
     gone: 'This note was removed or renamed somewhere else.',
     conflict: 'It is not there any more. Something else moved it.',
@@ -1159,6 +1160,14 @@ export class App {
   async retryFiles() {
     for (const file of this.refused) await this.store.refuseFile(file)
     this.#sync.retry()
+  }
+
+  /** A row menu may outlive its note or folder. */
+  rowProblem({ path, note, empty }: Row): string {
+    if (!note) return this.rows?.some(row => row.path === path && row.empty === empty) ? '' : why(new Refused(409, 'inside'))
+    void this.counts
+    const now = this.store.note(note.id) ?? this.store.missing.get(path)
+    return now?.id === note.id && now.path === path && now.trashed === undefined ? '' : why(new Refused(409, 'gone'))
   }
 
   async trash(page = this.page) {

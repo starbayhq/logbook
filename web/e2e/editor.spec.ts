@@ -978,6 +978,27 @@ test('ticking a task with a finger or a mouse', async ({ harbor }) => {
   await expect(field(other)).toHaveValue(above + '- [x] one\n- [ ] two!')
 })
 
+test('a checklist can look the same again after a tap', async ({ harbor }) => {
+  const text = '- [ ] Call the crew\n'
+  for (const name of ['Monday.md', 'Tuesday.md']) harbor.write(name, text)
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/note/Monday.md')
+  const box = page.locator('article input')
+  await box.tap()
+  await expect.poll(() => harbor.read('Monday.md')).toBe('- [x] Call the crew\n')
+  await page.getByRole('button', { name: /show the list/i }).tap()
+  await page.locator('.row[title="Tuesday.md"]').tap()
+  await expect(page.locator('main > header .path')).toHaveText('Tuesday.md')
+  await expect(box).not.toBeChecked()
+  await box.tap()
+  await expect.poll(() => harbor.read('Tuesday.md')).toBe('- [x] Call the crew\n')
+  harbor.write('Tuesday.md', text) // opened again on another device
+  await wake(page)
+  await expect(field(page)).toHaveValue(text.trimEnd())
+  await expect(box).not.toBeChecked()
+  expect(device.problems).toEqual([])
+})
+
 test('unfolding in the middle of a sentence', async ({ harbor }) => {
   const device = await harbor.device('fold', { ...phone, viewport: { width: 344, height: 800 } })
   const page = await device.signIn()

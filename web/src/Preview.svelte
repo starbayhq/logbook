@@ -103,7 +103,7 @@
       embedded = []
       asked = []
       const find = app.finder()
-      html = lib.render(now.text, now.path, {
+      const next = lib.render(now.text, now.path, {
         find(target, from) {
           const found = find(target, from)
           asked.push([target, from, found?.path])
@@ -113,6 +113,11 @@
         text(note) { embedded.push(note); return textOf(note) },
         frames,
       }).replaceAll('<pre><code', '<pre><button aria-label="Copy"></button><code')
+      // A local tick changed the box in place. With the same HTML again
+      // (another copy of the list, or a tick undone elsewhere), it stays.
+      if (next === html) {
+        for (const box of page.querySelectorAll<HTMLInputElement>('input[data-at]')) box.checked = box.defaultChecked
+      } else html = next
       all = every === now.id
       from = app.linkedFrom(now.path) ?? (other ? [] : from) // before Back goes to where the page was, which can be there
       await tick()

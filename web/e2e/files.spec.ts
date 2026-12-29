@@ -170,6 +170,8 @@ test('what is copied from a website keeps its form', async ({ harbor }) => {
     ['<b>Ada</b> <img alt="😀"><img alt="Photo"><input value="Reply">', '**Ada** 😀'],
     ['<table><tr><td colspan="2">Lamps</td></tr><tr><td>1</td><td>red</td></tr></table>', '| Lamps |  |\n| --- | --- |\n| 1 | red |'],
     ['<pre><span>let a</span><br><span>  b</span></pre>', '```\nlet a\n  b\n```'],
+    ['<pre><div>if ready:</div><div>  go()<br></div><div>  stop()</div></pre>', '```\nif ready:\n  go()\n  stop()\n```'],
+    ['<pre><button>Copy</button><code class="language-sh">start<div>  wait</div>stop</code></pre>', '```sh\nstart\n  wait\nstop\n```'],
     ['<h1>Old pier</h1>', 'Old pier'], ['<b>pier</b>', 'pier'], ['<pre>npm i\n</pre>', 'npm i'],
     ['<p>3.14 <b>meters</b></p>', '3.14 **meters**'], ['#sea <i>today</i>', '#sea *today*'], ['&gt; 15 <b>knots</b>', '> 15 **knots**'],
     ['<p>- 5 <b>degrees</b></p>', '- 5 **degrees**'], ['<ol start="3"><li>3.14 <b>meters</b></li></ol>', '3.14 **meters**'],

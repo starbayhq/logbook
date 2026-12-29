@@ -54,7 +54,13 @@ function block(node: Element): string[] {
   const name = node.localName
   if (name === 'hr') return ['---']
   if (name === 'pre') {
+    for (const button of node.querySelectorAll('button')) button.remove()
     for (const br of node.querySelectorAll('br')) br.replaceWith('\n') // as code editors by JetBrains do it
+    // Some sites put each line in a div. It may already end with a break.
+    for (const line of node.querySelectorAll('div')) {
+      if (/[^\n]$/.test(line.previousSibling?.textContent ?? '')) line.before('\n')
+      if (line.nextSibling && /[^\n]$/.test(line.textContent)) line.after('\n')
+    }
     const code = node.textContent.trimEnd(), fence = code.includes('```') ? '````' : '```'
     return [fence + (/language-([\w-]+)/.exec(node.outerHTML)?.[1] ?? '') + '\n' + code + '\n' + fence]
   }

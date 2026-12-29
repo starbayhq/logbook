@@ -791,7 +791,7 @@
   </div>
   {#if panel === 'settings'}<Settings {app} {section} onclose={one => { if (one) change = one; else closed() }} />
   {:else if panel === 'rename' && naming}<Rename {app} named={naming} onclose={path => closed(naming?.row ? path : undefined)} />
-  {:else if panel === 'headings'}<Headings {...headings} writing={!app.reading} onclose={(to, how) => { closed(); if (to) how === 'copy' ? copyLink(about, sectionLink(headings.all, to)) : goTo(to, how === 'select') }} />
+  {:else if panel === 'headings'}<Headings all={headings.all} now={headings.now} writing={!app.reading} onclose={(to, how) => { closed(); if (to) how === 'copy' ? copyLink(about, sectionLink(headings.all, to)) : goTo(to, how === 'select') }} />
   {:else if panel === 'tasks'}
     {#await import('./Tasks.svelte') then { default: Tasks }}<Tasks {app} onclose={() => { closed(); reader?.arrive() }}>{@render message()}</Tasks>{/await}
   {:else if panel === 'row'}<Menu commands={forRow} {spot} onclose={() => { panel = null }} />

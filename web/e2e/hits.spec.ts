@@ -118,7 +118,6 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await command(page, 'f')
   await page.keyboard.type('pier')
   await expect(search).toHaveValue('pier')
-  expect(device.problems).toEqual([])
 })
 
 test('a match at either end of a long line of code', async ({ harbor }) => {
@@ -218,7 +217,6 @@ test('only the note itself counts, up to 999, and a link or Back ends the search
   await expect(count(page)).toHaveText('1 of 999+')
   await page.keyboard.press('Shift+F3')
   await expect(count(page)).toHaveText('999 of 999+')
-  expect(device.problems).toEqual([])
 })
 
 test('a title, a folder, an address or a tag alone opens at the start', async ({ harbor }) => {
@@ -240,7 +238,6 @@ test('a title, a folder, an address or a tag alone opens at the start', async ({
     expect(await marks(page)).toEqual([])
     await expect(count(page)).toBeEmpty()
   }
-  expect(device.problems).toEqual([])
 })
 
 test('the log has its marks behind the field and its caret at the word until the text changes', async ({ harbor }) => {
@@ -278,7 +275,6 @@ test('the log has its marks behind the field and its caret at the word until the
   await page.locator('.row').click()
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue('!Other words.')
-  expect(device.problems).toEqual([])
 })
 
 test('a phone steps through a log without opening the keyboard, even without highlights', async ({ harbor }) => {
@@ -312,5 +308,4 @@ test('a phone steps through a log without opening the keyboard, even without hig
   await expect(problem).toBeVisible()
   expect(await problem.evaluate(one => one.getBoundingClientRect().right <= innerWidth && one.parentElement!.scrollWidth <= one.parentElement!.clientWidth)).toBe(true)
   await expect(page.getByRole('button', { name: 'Commands' })).toBeInViewport({ ratio: 1 })
-  expect(device.problems).toEqual([])
 })

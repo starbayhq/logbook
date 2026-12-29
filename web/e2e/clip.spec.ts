@@ -114,7 +114,6 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await expect(again.locator('.row')).toHaveCount(2)
   await expect(again.locator('.row').filter({ hasText: 'Whales [1] & "ships" $&' })).toHaveCount(1)
   await expect(field(first)).toHaveValue('Still writing')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a Hatchway draft waits for review and saves as a new log with the original text', async ({ harbor }) => {
@@ -205,7 +204,6 @@ From a part of its own
     await expect(field(part)).toHaveValue(`[Whales: a guide](${address}/whales,_a_guide)\n\n${want}`)
     await part.close()
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
@@ -281,7 +279,6 @@ test('typing saves a shared page, and leaving it offers it once more', async ({ 
   await command(moved, 'v')
   await expect(notice(moved)).toHaveCount(0)
   await expect(field(moved)).toHaveValue(/^\[\[Whales .*\]\]$/)
-  expect(laptop.problems).toEqual([])
 })
 
 async function fromPhone(page: Page, url: string, title: string, text: string, files: string[][]) {
@@ -320,7 +317,6 @@ test('long file names leave room to read and save a share with large text', asyn
   await button(page).tap()
   await expect(notice(page)).toHaveCount(0)
   await expect.poll(() => harbor.files().filter(name => name.endsWith('.jpg'))).toHaveLength(3)
-  expect(device.problems).toEqual([])
 })
 
 async function holdSecondFile(page: Page, until: string) {

@@ -9,7 +9,7 @@ const differs = (page: Page) => history(page).getByRole('region', { name: 'What 
 test('what a note said before comes back, or is deleted', async ({ harbor }) => {
   harbor.write(FILE, FIRST)
   harbor.write(LOG, 'A thought')
-  const { laptop, page } = await harbor.signedIn('/note/' + FILE)
+  const { page } = await harbor.signedIn('/note/' + FILE)
   await command(page, 'y')
   await expect(rows(page)).toHaveText(/now/)
   await expect(history(page)).toContainText('There are no earlier versions yet.')
@@ -133,7 +133,6 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   harbor.wire = 'cut'
   await command(page, 'y')
   await expect(log.getByRole('alert')).toHaveText('The server does not answer. This needs a connection, so try again later.')
-  expect(laptop.problems).toEqual([])
 })
 
 test('on a phone, first come the versions and then one of them', async ({ harbor }) => {
@@ -188,5 +187,4 @@ test('on a phone, first come the versions and then one of them', async ({ harbor
   await expect(rows(page).first()).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(history(page)).toHaveCount(0)
-  expect(device.problems).toEqual([])
 })

@@ -84,7 +84,6 @@ test('a passkey is added, signs in, and is removed', async ({ harbor }) => {
   await page.reload()
   await withPasskey(page).click()
   await expect(page.getByRole('alert')).toContainText('It may have been removed')
-  expect(laptop.problems).toEqual([])
 })
 
 test('an address made of numbers has no passkeys', async ({ harbor }) => {

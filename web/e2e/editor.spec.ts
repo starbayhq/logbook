@@ -73,7 +73,7 @@ test('For my agents counts the bytes in the file, including its last newline', a
 })
 
 test('keys', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('- [ ] one\ntwo\n')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n- [ ] ')
   await page.keyboard.press('Enter')
@@ -185,11 +185,10 @@ test('keys', async ({ harbor }) => {
   await page.keyboard.press('Control+Shift+ArrowLeft')
   await command(page, '`')
   await expect(field(page)).toHaveValue(lines.replace('south', '`south`'))
-  expect(laptop.problems).toEqual([])
 })
 
 test('a list ends with an empty line, several tasks change together, and code stays as it is typed', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   for (const last of ['1. a', '- a\n  - [ ] b']) {
     await field(page).fill(last + '\n')
     await page.keyboard.press('ArrowLeft')
@@ -258,7 +257,6 @@ test('a list ends with an empty line, several tasks change together, and code st
   await field(page).focus()
   await page.keyboard.type('\n~~~\n[] milk')
   await expect(field(page)).toHaveValue(code + '\n~~~\n- [ ] milk')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a quick box', async ({ harbor }) => {
@@ -278,7 +276,7 @@ test('a quick box', async ({ harbor }) => {
 test('names of notes after [[', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Garden/Crew.md', 'Bees\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const note = field(page)
   const names = page.getByRole('option')
   await newNote(page)
@@ -347,7 +345,6 @@ test('names of notes after [[', async ({ harbor }) => {
   await expect(note).toHaveValue(/^\[\[\d{4}-\d\d-\d\d-\d{6}\|Harbor launch[^\]]*\]\]$/)
 
   await expect(status(page)).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the menu', async ({ harbor }) => {
@@ -549,7 +546,6 @@ test('the preview, also without a connection', async ({ harbor }) => {
     if (left) await expect(page.locator('.row[aria-current]')).toHaveCount(1) // the next one is open
   }
   await expect(field(page)).toBeVisible() // with no note left, the page is for writing
-  expect(laptop.problems.filter(one => !/Failed to load|ERR_/.test(one))).toEqual([])
 })
 
 test('typing below the properties of a long note still continues a task', async ({ harbor }) => {
@@ -681,7 +677,6 @@ for (const both of [false, true]) test(`a phone: changes on ${both ? 'both sides
   await expect(field(page)).toHaveValue(after)
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(after.replace('नमस्ते', 'नमस्ते!'))
-  expect(device.problems).toEqual([])
 })
 
 test('a phone: task boxes, Undo and New note during a composition', async ({ harbor }) => {
@@ -727,7 +722,6 @@ test('a phone: task boxes, Undo and New note during a composition', async ({ har
   await expect(field(page)).toHaveValue('日本\nにほんの港')
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.files().map(path => harbor.read(path))).toContain('日本\nにほんの港\n')
-  expect(device.problems).toEqual([])
 })
 
 test('copy a quote with a link while reading or writing', async ({ harbor }) => {
@@ -866,7 +860,6 @@ test('a phone: list, page and Back', async ({ harbor }) => {
   await page.setViewportSize({ width: 393, height: 760 })
   await expect(search).toBeVisible()
   await expect(search).toBeFocused()
-  expect(device.problems).toEqual([])
 })
 
 test('a phone: the result above the keyboard, and the buttons keep the focus', async ({ harbor }) => {
@@ -919,7 +912,6 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await page.keyboard.type('\n'.repeat(40) + 'pier')
   await expect(page.locator('.toast')).toHaveText('Choose the words first.') // above the buttons, and not over the words
   expect((await middle(page, 'pier')).y).toBeLessThan((await page.locator('.toast').boundingBox())!.y)
-  expect(device.problems).toEqual([])
 })
 
 test('a phone: names of notes, with a keyboard that composes', async ({ harbor }) => {
@@ -959,7 +951,6 @@ test('a phone: names of notes, with a keyboard that composes', async ({ harbor }
   await page.getByRole('button', { name: 'Undo' }).tap()
   await page.getByRole('button', { name: 'Undo' }).tap()
   await expect(note).toHaveValue(/four\n\[\[(cre)?$/)
-  expect(device.problems).toEqual([])
 })
 
 test('ticking a task with a finger or a mouse', async ({ harbor }) => {
@@ -996,7 +987,6 @@ test('a checklist can look the same again after a tap', async ({ harbor }) => {
   await wake(page)
   await expect(field(page)).toHaveValue(text.trimEnd())
   await expect(box).not.toBeChecked()
-  expect(device.problems).toEqual([])
 })
 
 test('unfolding in the middle of a sentence', async ({ harbor }) => {
@@ -1050,7 +1040,7 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   harbor.write('Long.md', '# Long\n\n' + Array.from({ length: 300 }, (_, i) => `## Year ${1700 + i}\n\nThe **harbor** in ${1700 + i} was [[Crew|busy]]. ${'It rained for days. '.repeat(i % 7)}\n`).join('\n'))
   copyFileSync('public/icons/icon-192.png', join(harbor.notes, 'map.png'))
   harbor.write('Map.md', '# Map\n\n' + 'Near.\n\n'.repeat(30) + '![[map.png]]\n\n| Pier |\n| --- |\n| Blue |\n\n' + 'Far away.\n\n'.repeat(80))
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.setViewportSize({ width: 740, height: 700 })
   await page.goto('/note/Long.md')
   const heading = page.locator('article').getByRole('heading', { name: 'Year 1850' })
@@ -1118,7 +1108,6 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   await expect(found).toBeInViewport()
   await page.evaluate(() => document.fonts.ready.then(() => {})) // the old place would come with the letters
   await expect(found).toBeInViewport()
-  expect(laptop.problems).toEqual([])
 
   // A browser can scroll a newly painted block into the old one's place.
   const mobile = await harbor.device('phone', phone)
@@ -1132,7 +1121,6 @@ test('the same words stay in sight between writing and reading', async ({ harbor
     await expect(small.locator('.paint .md-heading', { hasText: 'Year 1850' })).toBeInViewport()
     await small.getByRole('button', { name: 'Preview', exact: true }).tap()
   }
-  expect(mobile.problems).toEqual([])
 })
 
 /** A tab behind another one gets no frames until it comes back. */
@@ -1231,7 +1219,6 @@ test('the words stay where they are while an agent writes above them', async ({ 
     await page.keyboard.press('Control+z')
     await expect(field(page)).toHaveValue(new RegExp(`^# Long\n\nSun\n[^]*\nHail\n[^]*\nSnow\n[^]*\n## ${day}\n`))
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('the list of headings and the editor let go of the last page', async ({ harbor }) => {
@@ -1268,7 +1255,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   harbor.write('Logs/2026-12-01-080000.md', `Fog\n\n${part('Later')}`)
   harbor.write('Logs/2026-12-02-080000.md', 'See [[2026-12-01-080000#Later]]\n')
   const HEADINGS = ['Long', 'Lights', 'lights!', 'Lights', '1. The old pier', 'Ropes', 'Crew']
-  const { laptop, page } = await harbor.signedIn('/note/Long.md')
+  const { page } = await harbor.signedIn('/note/Long.md')
   const option = page.getByRole('option'), chosen = page.getByRole('option', { selected: true })
   /** How far below the bar at the top it is. The last pixel is not the same in every browser. */
   const below = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top - document.querySelector('main > header')!.getBoundingClientRect().bottom)
@@ -1405,7 +1392,6 @@ test('going to a heading, while reading, while writing and with a finger', async
   await find.fill('splice')
   await small.getByRole('dialog').getByRole('button', { name: /Splice/ }).tap()
   await expect(small.locator('article').getByRole('checkbox', { name: 'Splice' })).toBeInViewport()
-  expect(laptop.problems).toEqual([])
 })
 
 test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
@@ -1521,12 +1507,11 @@ test('names of files after [[, but not in Quick Log', async ({ harbor }) => {
   await page.waitForTimeout(300)
   await expect(names).toHaveText(notes)
   expect(asked).toBe(0)
-  expect(laptop.problems).toEqual([])
 })
 
 test('names after [[ that was typed before all notes were read', async ({ harbor }) => {
   harbor.write('Pier.md', 'x\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('At the pier')
   await expect(status(page)).toHaveText('Synced')
   await holdNotes(page)
@@ -1539,7 +1524,6 @@ test('names after [[ that was typed before all notes were read', async ({ harbor
   await expect(page.getByRole('option')).toHaveText(['Pier'])
   await page.keyboard.press('Enter')
   await expect(field(page)).toHaveValue('At the pier [[Pier]]')
-  expect(laptop.problems).toEqual([])
 })
 
 test('Esc sends the note and closes the small window, and no other', async ({ harbor }) => {
@@ -1563,7 +1547,6 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape').catch(() => {})]) // it may be gone before the key is
   expect(harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
   await expect(page.locator('.row')).toContainText('buy milk')
-  expect(laptop.problems).toEqual([])
 })
 
 test('from Quick Log to a full window with the same page', async ({ harbor }) => {
@@ -1602,7 +1585,6 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
     const other = await enlarge(again, 'w')
     await expect(other.locator('main > header .path')).toHaveText(path)
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('from Quick Log to a full window with the same log, also if another window shows another one', async ({ harbor }) => {
@@ -1620,14 +1602,13 @@ test('from Quick Log to a full window with the same log, also if another window 
   await expect(field(full)).toHaveValue('the harbor')
   await expect(field(full)).toBeFocused()
   await expect(full).toHaveURL(/\/log$/)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a link to a note that is not there yet can make it', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'Ask [[Crew]] about [[Tiles and colours#Blue]], [[Garden/Bees]] and [[a:b]].\n')
   harbor.write('Projects/Crew.md', 'They know.\n')
   harbor.write('Garden/Plan.md', 'Dig.\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const link = (name: string) => page.locator('article').getByRole('link', { name })
   const make = page.locator('.toast').getByRole('button', { name: 'Make it' })
   await page.goto('/note/Projects/Harbor.md')
@@ -1678,14 +1659,13 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   await page.goBack()
   await expect(link('Sam')).toBeInViewport()
   await expect.poll(() => page.locator('article').evaluate(node => node.scrollTop)).toBe(there)
-  expect(laptop.problems).toEqual([])
 })
 
 test('chosen words in a log become a note, and a link takes their place', async ({ harbor }) => {
   const LOG = 'Logs/2026-12-01-080000.md'
   harbor.write(LOG, 'Fog until ten.\n\n## Fuel pump #2\n\nIt leaks. Order a seal.\n\nHome by six.\n')
   harbor.write('Old/Home by six.md', 'Years ago.\n')
-  const { laptop, page } = await harbor.signedIn('/log')
+  const { page } = await harbor.signedIn('/log')
   await expect(field(page)).toHaveValue(/^Fog/)
   await command(page, 'v')
   await expect(page.locator('.toast')).toHaveText('Choose the words first.')
@@ -1721,13 +1701,12 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await expect.poll(() => harbor.read(LOG)).toMatch(/^See \[\[Home by six-2\]\]\.\n[^]*\n\[\[Home by six-2-2\]\]\n$/)
   expect(harbor.read('Home by six-2-2.md')).toBe('Home by six.Rest.\n')
   await expect.poll(() => harbor.read('Pinned.md')).toContain('[[Home by six-2-2]]')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a copy of a note, to go on from', async ({ harbor }) => {
   harbor.write('Trips/Packing.md', '# Packing\n\n- [ ] Rope\n')
   harbor.write('Old/Packing-2.md', 'See [[Packing-2]]\n') // it keeps the links to it
-  const { laptop, page } = await harbor.signedIn('/note/Trips/Packing.md')
+  const { page } = await harbor.signedIn('/note/Trips/Packing.md')
   await command(page, 'c')
   await page.getByRole('button', { name: 'Cancel' }).click() // and there is none
   await command(page, 'c')
@@ -1736,7 +1715,6 @@ test('a copy of a note, to go on from', async ({ harbor }) => {
   await page.keyboard.press('Enter')
   await expect(page.locator('main > header .path')).toHaveText('Trips/Island.md')
   await expect.poll(() => harbor.files().map(path => [path, harbor.read(path)])).toEqual([['Old/Packing-2.md', 'See [[Packing-2]]\n'], ...['Trips/Island.md', 'Trips/Packing.md'].map(path => [path, '# Packing\n\n- [ ] Rope\n'])])
-  expect(laptop.problems).toEqual([])
 })
 
 /** Where the middle of these words is while the note is edited. The field lies over a painted copy, and only that can tell. */
@@ -1831,7 +1809,6 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
     await expect(path).toHaveText('Crew.md')
     await other.close()
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
@@ -1843,11 +1820,10 @@ test('a link to a place in a note leads there in a window of its own too', async
   expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
   await page.getByRole('link', { name: 'the west' }).click()
   await expect(page.locator('.toast')).toHaveText('There is no heading called West > Night watch in this note.')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the settings have a section for each thing, and Esc goes one step back', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const tab = (name: string) => page.getByRole('tab', { name })
   await page.keyboard.press('Control+,')
   await expect(tab('General')).toBeFocused()
@@ -1869,11 +1845,10 @@ test('the settings have a section for each thing, and Esc goes one step back', a
   await page.keyboard.press('Escape')
   await page.keyboard.type('on in the note')
   await expect(field(page)).toHaveValue('on in the note')
-  expect(laptop.problems).toEqual([])
 })
 
 test('Esc waits for the key of a new agent, and closing the settings leaves none behind', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.press('Control+,')
   await page.getByRole('tab', { name: 'Agents' }).click()
   await page.getByRole('button', { name: 'Add an agent…' }).click()
@@ -1894,7 +1869,6 @@ test('Esc waits for the key of a new agent, and closing the settings leaves none
   expect(await page.content()).not.toContain(key)
   await page.keyboard.press('Control+,')
   await expect(page.getByRole('tab', { name: 'General' })).toBeFocused()
-  expect(laptop.problems).toEqual([])
 })
 
 test('Quick Log writes only logs, and the notes can be read in it', async ({ harbor }) => {
@@ -1969,7 +1943,6 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await full.keyboard.press('Control+End')
   await full.keyboard.type('and the lamp')
   await expect.poll(() => harbor.read('Projects/Harbor.md')).toContain('and the lamp')
-  expect(laptop.problems).toEqual([])
 })
 
 test('Quick Log leads to the notes that a note is linked from', async ({ harbor }) => {
@@ -1990,7 +1963,6 @@ test('Quick Log leads to the notes that a note is linked from', async ({ harbor 
   await links.filter({ hasText: 'Met' }).click()
   await expect(path).toHaveText('Logs/2026-12-01-080000.md')
   await expect(page.locator('.toast')).toHaveCount(0)
-  expect(laptop.problems).toEqual([])
 })
 
 test('Quick Log changes no folder and no note, also below Logs and while a file is added', async ({ harbor }) => {
@@ -2015,7 +1987,6 @@ test('Quick Log changes no folder and no note, also below Logs and while a file 
   await read()
   await expect.poll(() => harbor.files().filter(path => /^Logs\/2/.test(path)).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Pier.md')).toBe('the pier\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a log that is moved while it is open in Quick Log can only be read there', async ({ harbor }) => {
@@ -2046,14 +2017,13 @@ test('a log that is moved while it is open in Quick Log can only be read there',
   await expect.poll(() => harbor.files().filter(path => path.startsWith('Logs/')).map(harbor.read, harbor)).toEqual([expect.stringContaining('lamp')])
   expect(harbor.read('Work/plan.md')).toBe('an entry\n')
   expect(harbor.read('Work/other.md')).toBe('another\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('notes open to be read, and logs to be written', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
   harbor.write('Pier.md', '# Pier\n\n![[Boats]]\n\n![Boats](Trip(2)/Boats-1.png)\n\n[[Boats-2.png]]\n\n[Photo](Trip(2)/Boats-3.png "Boats") [Photo]( <Trip 2/Boats 4.png> )\n\nThe [old pier](https://example.com/pier) and the **pier** at dawn\nBoats are near.\n\n1. 1 lamp per boat\n' + '\nMore words.\n'.repeat(80) + '\nThe last pier has a lamp.\n')
   harbor.write('Boats.md', 'Two boats\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const read = page.locator('article')
   await expect(field(page)).toBeFocused()
   await page.locator('.row', { hasText: 'an entry' }).click()
@@ -2131,7 +2101,6 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await page.keyboard.press('Control+\\')
   await page.keyboard.type('Boots? Do') // the list was in front of it
   await expect(field(page)).toHaveValue(/Boots\? Do/)
-  expect(laptop.problems).toEqual([])
 })
 
 test('open tasks wait for a search or a refresh after an agent writes', async ({ harbor }) => {
@@ -2249,7 +2218,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   for (const [i, name] of ['Wide.md', 'Boxes.md'].entries()) utimesSync(join(harbor.notes, name), i, i)
   harbor.write(path, text)
   harbor.write('Logs/Morning.md', 'Take the dog out.\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const dialog = page.getByRole('dialog', { name: 'Open tasks' })
   const task = dialog.getByRole('checkbox', { name: 'Call Sam' })
   const find = dialog.getByRole('searchbox')
@@ -2306,5 +2275,4 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  expect(laptop.problems).toEqual([])
 })

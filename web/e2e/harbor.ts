@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { createServer, request, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /** BROWSER=webkit runs the tests in the engine of Safari. */
 export const safari = process.env.BROWSER === 'webkit'
@@ -33,7 +33,7 @@ export class Harbor {
   #server: ChildProcess | undefined
   #port = 0
   #wire: Server | undefined
-  #open: BrowserContext[] = []
+  readonly devices: Device[] = []
 
   async start() {
     mkdirSync(this.notes, { recursive: true })
@@ -139,8 +139,9 @@ export class Harbor {
   async device(name = 'laptop', options: BrowserContextOptions = {}): Promise<Device> {
     const profile = join(this.dir, 'device-' + name)
     const context = await browser.launchPersistentContext(profile, { channel, baseURL: this.url, viewport: { width: 1000, height: 700 }, timezoneId: 'America/St_Johns', ...options })
-    this.#open.push(context)
-    return new Device(this, context, profile)
+    const device = new Device(this, context, profile)
+    this.devices.push(device)
+    return device
   }
 
   /** A laptop on the first page of a test. */
@@ -151,7 +152,7 @@ export class Harbor {
   }
 
   async stop() {
-    await Promise.all(this.#open.map(context => context.close().catch(() => {})))
+    await Promise.all(this.devices.map(({ context }) => context.close().catch(() => {})))
     this.#wire?.closeAllConnections()
     this.#wire?.close()
     this.#server?.removeAllListeners('exit')
@@ -172,16 +173,15 @@ export class Device {
     this.context = context
     this.profile = profile
     this.page = context.pages()[0]
-    this.#listen(this.page)
-  }
-  #listen(page: Page) {
-    // Safari's engine calls it an error when a page is left while it loads a part of the app.
-    page.on('pageerror', error => { if (!error.message.endsWith('Importing a module script failed.')) this.problems.push(error.message) })
+    context.on('weberror', error => {
+      const message = error.error().message
+      // Safari's engine calls it an error when a page is left while it loads a part of the app.
+      if (!message.endsWith('Importing a module script failed.')) this.problems.push(message)
+    })
   }
 
   async window(path = '/log'): Promise<Page> {
     const page = await this.context.newPage()
-    this.#listen(page)
     await page.goto(path)
     await page.locator('main').waitFor()
     // Until the note is there, keys go to a blank page.
@@ -301,6 +301,7 @@ export const test = base.extend<{ harbor: Harbor }>({
     await harbor.start()
     await use(harbor)
     await harbor.stop()
+    for (const device of harbor.devices) expect(device.problems, basename(device.profile)).toEqual([])
   },
 })
 export { expect }

@@ -17,7 +17,7 @@ async function toSignOut(page: Page) {
 test('folders open and close, and stay that way', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Pier 3/Relay.md', 'x\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.getByRole('button', { name: /^Notes/ }).click()
   // The open entry is in a folder that nobody opened.
   await expect(names(page)).toHaveText(['Garden', 'Letters', 'Logs', 'Projects', 'Logbook'])
@@ -50,7 +50,6 @@ test('folders open and close, and stay that way', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.getByLabel('Access key').waitFor()
   expect(await page.evaluate(() => localStorage.getItem('logbook.folders'))).toBe(null)
-  expect(laptop.problems).toEqual([])
 })
 
 test('another app at the same host name gets nothing to sign in with', async ({ harbor }) => {
@@ -99,7 +98,7 @@ test('the address an agent gets opens that note, also for a log', async ({ harbo
 
 test('an agent gets a key, changes a note, and is removed', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const panel = page.getByRole('dialog')
   const agents = async () => {
     await page.getByRole('button', { name: 'Settings' }).first().click()
@@ -210,7 +209,6 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   harbor.wire = 'fine'
   await panel.getByRole('button', { name: 'Try again' }).click()
   await expect(panel).toContainText('Written by pilot')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the sections of the settings do one thing at a time, and nothing once they are closed', async ({ harbor }) => {
@@ -218,7 +216,7 @@ test('the sections of the settings do one thing at a time, and nothing once they
   harbor.write('Projects/Harbor.md', 'x\n')
   harbor.agent('one')
   await harbor.use(harbor.agent('two'), 'trash', { path: 'Old', notes: 1 })
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const panel = page.getByRole('dialog')
   const toast = page.locator('.toast')
   const open = async (section: string) => {
@@ -273,7 +271,6 @@ test('the sections of the settings do one thing at a time, and nothing once they
   taking.go()
   await expect(toast).toHaveText(NO_ANSWER)
   harbor.wire = 'fine'
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out without a connection still ends the session', async ({ harbor }) => {
@@ -291,7 +288,6 @@ test('signing out without a connection still ends the session', async ({ harbor 
   await expect.poll(async () => (await laptop.context.cookies()).length).toBe(0)
   await expect(page.locator('.row')).toHaveCount(0)
   await laptop.signIn()
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out always tells what would be lost', async ({ harbor }) => {
@@ -321,7 +317,6 @@ test('signing out always tells what would be lost', async ({ harbor }) => {
   await expect(page.getByRole('dialog')).toContainText('2 notes are not on the server yet and would be lost.')
   await sure.click()
   for (const one of [page, other]) await expect(one.getByLabel('Access key')).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 /** Two windows of a device that has no connection any more. */
@@ -336,7 +331,7 @@ async function apart(harbor: Harbor) {
 }
 
 for (const closed of [true, false]) test(`signing out tells of words that ${closed ? 'a closed window could not write' : 'no place on this device had room for'}`, async ({ harbor }) => {
-  const { laptop, page, other } = await apart(harbor)
+  const { page, other } = await apart(harbor)
   const words = closed ? 'last words' : 'last words '.repeat(2000)
   await other.evaluate(closed => {
     IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') }
@@ -356,11 +351,10 @@ for (const closed of [true, false]) test(`signing out tells of words that ${clos
   harbor.wire = 'fine'
   await expect.poll(() => harbor.read(ENTRY), { timeout: 20_000 }).toBe(words + '\n')
   expect(harbor.files()).toHaveLength(1)
-  expect(laptop.problems).toEqual([])
 })
 
 for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells of a window that does not answer', 6000]] as const) test('signing out ' + what, async ({ harbor }) => {
-  const { laptop, page, other } = await apart(harbor)
+  const { page, other } = await apart(harbor)
   await toSignOut(page)
   // It has words that it did not write yet, and hears of nothing.
   const over = field(other).evaluate((field: HTMLTextAreaElement, busy) => {
@@ -372,7 +366,6 @@ for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells o
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText(busy > 3000 ? 'could not read everything on this device or in its other windows' : '1 note is not on the server yet and would be lost.')
   await over
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out works when this device has no room to write that down, also without a connection', async ({ harbor }) => {
@@ -390,11 +383,10 @@ test('signing out works when this device has no room to write that down, also wi
   await page.reload()
   await expect(page.getByLabel('Access key')).toBeVisible()
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => /session|leaving/.test(key)))).toEqual([])
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out asks again if words are newer than what was told', async ({ harbor }) => {
-  const { laptop, page, other } = await apart(harbor)
+  const { page, other } = await apart(harbor)
   await field(other).fill('a draft')
   await expect(status(other)).toHaveText('Saved on device')
   await other.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('No room', 'QuotaExceededError') } })
@@ -413,7 +405,6 @@ test('signing out asks again if words are newer than what was told', async ({ ha
   expect(await downloaded()).toContain('a draft and the last words')
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 async function twice(button: Locator, position?: { x: number; y: number }) {
@@ -428,7 +419,7 @@ async function twice(button: Locator, position?: { x: number; y: number }) {
 }
 
 test('a double click or Enter twice does not say yes to what nobody has read yet', async ({ harbor }) => {
-  const { laptop, page, other } = await apart(harbor)
+  const { page, other } = await apart(harbor)
   const write = async (text: string) => { await field(other).fill(text); await expect(status(other)).toHaveText('Saved on device') }
   await write('a draft')
   const dialog = page.getByRole('dialog'), out = page.getByRole('button', { name: 'Sign out', exact: true })
@@ -457,7 +448,6 @@ test('a double click or Enter twice does not say yes to what nobody has read yet
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.keyboard.press('Escape')
   await expect(field(page)).toHaveValue('a newer draft')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a double click on a phone only asks', async ({ harbor }) => {
@@ -488,11 +478,10 @@ test('Cancel and Escape still stop signing out while it waits for another window
     await expect(field(page)).toHaveValue('on after ' + how)
     await expect.poll(() => harbor.read(ENTRY)).toBe(`on after ${how}\n`)
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out says so if this device cannot tell what would be lost', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.evaluate(() => { localStorage.setItem('logbook.left.x', 'no JSON') })
   await toSignOut(page)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
@@ -501,7 +490,6 @@ test('signing out says so if this device cannot tell what would be lost', async 
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()
   expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain('logbook.left.x')
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing out in one window empties the other, also if the server does not answer', async ({ harbor }) => {
@@ -529,7 +517,6 @@ test('signing out in one window empties the other, also if the server does not a
   await page.waitForTimeout(500) // longer than a letter waits to be written
   expect(await kept(page)).toEqual([])
   expect(await page.evaluate(() => Object.values(localStorage).join())).not.toContain('private')
-  expect(laptop.problems).toEqual([])
 })
 
 test('signing in again before the server has ended the last session', async ({ harbor }) => {
@@ -554,7 +541,6 @@ test('signing in again before the server has ended the last session', async ({ h
   late()
   await expect(field(page)).toHaveValue('private')
   await expect(page.locator('.sync')).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a sign-out leaves nothing, also if the browser is closed in the middle of it', async ({ harbor }) => {
@@ -596,7 +582,6 @@ test('a sign-out leaves nothing, also if the browser is closed in the middle of 
   expect(await kept(laptop.page)).toEqual([])
   await laptop.signIn()
   await expect(field(laptop.page)).toHaveValue('private words')
-  expect(laptop.problems).toEqual([])
 })
 
 test('what a closed window left does not take the place of what is typed at that moment', async ({ harbor }) => {
@@ -640,7 +625,6 @@ test('what a closed window left does not take the place of what is typed at that
   await expect(field(page)).toHaveValue('start and many new words!')
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toBe('start and many new words!\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a damaged session only asks for the key again', async ({ harbor }) => {
@@ -657,12 +641,11 @@ test('a damaged session only asks for the key again', async ({ harbor }) => {
     await page.waitForURL('/')
     await laptop.signIn()
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('there is always a note to show', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const { laptop, page } = await harbor.signedIn('/note/Projects/Crew.md') // a link, before this device had any note
+  const { page } = await harbor.signedIn('/note/Projects/Crew.md') // a link, before this device had any note
   const open = page.locator('main > header .path')
   await expect(open).toHaveText('Projects/Crew.md')
   await page.goto('/note/Garden/Crew.md') // from before it was moved
@@ -686,7 +669,6 @@ test('there is always a note to show', async ({ harbor }) => {
   await command(page, 'u')
   await harbor.discard(harbor.agent('codex'), latest)
   await expect(page.locator('.toast')).toHaveText(`Pinned to the top of the list. There is no note at ${latest}.Undo`)
-  expect(laptop.problems).toEqual([])
 })
 
 test('the keys in the folders', async ({ harbor }) => {
@@ -725,7 +707,6 @@ test('the keys in the folders', async ({ harbor }) => {
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
   await command(page, 'd')
   await expect(page.locator('.row[aria-current]')).toHaveText('Logbook')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note can be left before its preview is there', async ({ harbor }) => {
@@ -765,8 +746,6 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   past.resolve()
   await expect(page.locator('.toast')).toHaveText('The note you chose is no longer open.')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  // Without a service worker the app has another problem, which is not the question here.
-  expect(laptop.problems.filter(one => /path/.test(one))).toEqual([])
 })
 
 test('a note that is shown in another one changes there too', async ({ harbor }) => {
@@ -797,12 +776,11 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   await field(b).fill('Closed until noon')
   await expect(read.locator('.embed')).toContainText('Closed until noon')
   await expect(read.locator('.embed')).not.toContainText('Open at dawn')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a new note goes into the folder', async ({ harbor }) => {
   writeSample(harbor.notes)
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.goto('/note/Projects/Crew.md')
   const path = page.locator('main > header .path')
   const made = (folder: string) => harbor.files().filter(file => new RegExp(`^${folder}\\d{4}-\\d\\d-\\d\\d-\\d{6}(-\\d)?\\.md$`).test(file) && /^New/.test(harbor.read(file)!))
@@ -833,7 +811,6 @@ test('a new note goes into the folder', async ({ harbor }) => {
   await page.keyboard.type('New entry')
   await expect(status(page)).toHaveText('Synced')
   expect(made('Logs/')).toHaveLength(1)
-  expect(laptop.problems).toEqual([])
 })
 
 test('the latest notes first', async ({ harbor }) => {
@@ -1061,14 +1038,13 @@ test('folders on a phone', async ({ harbor }) => {
   await page.goForward()
   await expect(last).toHaveAttribute('aria-current', 'true')
   await expect(field(page)).toHaveValue('x') // the note behind the list
-  expect(device.problems).toEqual([])
 })
 
 test('Enter in the search opens the first note, whichever was open', async ({ harbor }) => {
   harbor.write('Kitchen.md', 'It all depends on the budget.\n')
   harbor.write('Money.md', 'The budget again.\n')
   harbor.write('Budget.md', 'What it costs.\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const search = page.getByRole('searchbox', { name: 'Search' })
   const open = page.locator('.row[aria-current]')
   for (const keys of [['Enter'], ['ArrowDown', 'Enter']]) {
@@ -1106,14 +1082,13 @@ test('Enter in the search opens the first note, whichever was open', async ({ ha
   await expect(page.locator('.row').first()).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(page.locator('.row').nth(1)).toBeFocused() // the preview opens, but the keys stay in the list
-  expect(laptop.problems).toEqual([])
 })
 
 test('tags, from the search and from a note', async ({ harbor }) => {
   writeSample(harbor.notes)
   harbor.write('Projects/Orbit.md', '# Orbit\n\nFuel first. #ship/fuel #pilot\n')
   harbor.write('Logs/2026-12-23-101000.md', 'Said the tower\n\nFrom [Chat](https://pilot.example/chats/3) #pilot\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const search = page.getByRole('searchbox', { name: 'Search' })
   const tag = (name: string) => page.getByRole('group', { name: 'Tags' }).getByRole('button', { name })
   await page.keyboard.press('Control+k')
@@ -1133,7 +1108,6 @@ test('tags, from the search and from a note', async ({ harbor }) => {
   await expect(page.locator('.row')).toHaveCount(1)
   await search.fill('#harbor') // from the list at the top of the note
   await expect(page.locator('.row')).toContainText('Harbor')
-  expect(laptop.problems).toEqual([])
 
   const device = await harbor.device('phone', phone)
   const small = await device.signIn()
@@ -1143,5 +1117,4 @@ test('tags, from the search and from a note', async ({ harbor }) => {
   await expect(small.locator('.row')).toHaveCount(2)
   await small.locator('.row').filter({ hasText: 'Orbit' }).tap()
   await expect(small.locator('article')).toBeVisible()
-  expect(device.problems).toEqual([])
 })

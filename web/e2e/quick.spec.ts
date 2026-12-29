@@ -50,7 +50,6 @@ test('Logs tell about Quick Log once, until it is answered', async ({ harbor }) 
   await page.getByLabel('Access key').waitFor()
   await laptop.signIn()
   await expect(hint(page)).toHaveCount(0) // it is still the same computer
-  expect(laptop.problems).toEqual([])
 })
 
 test('the hint is there for somebody who has used Logbook for long, and in one window only', async ({ harbor }) => {
@@ -143,7 +142,6 @@ test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => 
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+,')
   await expect(dialog(page).getByRole('tab', { name: 'General' })).toBeFocused()
-  expect(laptop.problems).toEqual([])
 })
 
 test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
@@ -192,7 +190,6 @@ test('trying Quick Log leaves this window as it is', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('half a thought')
   await expect(page.locator('.row')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 test('Quick Log can be tried without a connection', async ({ harbor }) => {
@@ -258,7 +255,6 @@ test('each desktop has its own steps, with the address of this Logbook', async (
   await expect(problem).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Add to browser' }).click()
   await expect(dialog(page).getByRole('link', { name: 'Download for Chrome, Edge or Brave' })).toBeInViewport({ ratio: 1 })
-  expect(laptop.problems).toEqual([])
 })
 
 test('the steps for macOS are there at once on a Mac', async ({ harbor }) => {

@@ -137,7 +137,6 @@ test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor 
   expect(harbor.read('Plans/Harbor.md')).toBe(ticked)
   expect(harbor.read('People/Crew.md')).toBe(files['People/Crew.md'].toString())
   await expect(read.getByText('paint the rail')).toBeVisible() // it is still open
-  expect(laptop.problems).toEqual([])
 })
 
 test('the title of an embed leads to the passage it shows, even with two notes of the same name', async ({ harbor }) => {

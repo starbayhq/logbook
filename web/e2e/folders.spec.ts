@@ -80,12 +80,11 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   await other.keyboard.press('Enter')
   await expect(dialog(other).getByRole('alert')).toHaveText('This folder may have moved. Choose it again.')
   expect(harbor.read('Projects/Plan.md')).toBe('old plan\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('Delete moves what is chosen in the list to the trash', async ({ harbor }) => {
   write(harbor)
-  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
+  const { page } = await harbor.signedIn('/note/Garden/Beans.md')
   await row(page, 'Peas').focus()
   await page.getByRole('button', { name: 'Actions for Peas' }).press('Enter')
   await page.keyboard.press('Escape') // the keys are at the row again
@@ -102,12 +101,11 @@ test('Delete moves what is chosen in the list to the trash', async ({ harbor }) 
   await field(page).press('Control+Home')
   await page.keyboard.press('Delete') // in the text it is a letter
   await expect(field(page)).toHaveValue(/^sk \[\[/)
-  expect(laptop.problems).toEqual([])
 })
 
 test('Delete pressed again while a folder is on its way takes neither the Undo nor another note', async ({ harbor }) => {
   write(harbor)
-  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
+  const { page } = await harbor.signedIn('/note/Garden/Beans.md')
   const trash = hold(harbor, '/api/folder/trash')
   await row(page, 'Projects').press('Delete')
   await expect.poll(trash.count).toBe(1)
@@ -127,13 +125,12 @@ test('Delete pressed again while a folder is on its way takes neither the Undo n
   await expect(row(page, 'Projects')).toBeVisible()
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(row(page, 'Peas')).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 test('dragging a note and a folder', async ({ harbor }) => {
   write(harbor)
   harbor.write('Top.md', 'top\n')
-  const { laptop, page } = await harbor.signedIn('/note/Garden/Beans.md')
+  const { page } = await harbor.signedIn('/note/Garden/Beans.md')
   await row(page, 'Peas').dragTo(row(page, 'People'))
   await expect(toast(page)).toContainText('Moved to People.')
   await expect(rows(page)).toHaveText(['Garden', 'Beans', 'People', 'Crew', 'Peas', 'Projects', 'Top'])
@@ -165,14 +162,13 @@ test('dragging a note and a folder', async ({ harbor }) => {
   await expect(field(page)).toHaveValue(/^Ask \[\[/)
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.read('People/Beans.md')).toBe('others\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a pin to a heading goes to the first place named for that note', async ({ harbor }) => {
   harbor.write('Pinned.md', '[[Work/Coast#Stop 7]]\n[[Work/Coast#Stop 1]]\n[Home](Home.md#Front%20door)\n')
   harbor.write('Work/Coast.md', '# Coast\n\n## Stop 1\n\n' + 'On the way.\n\n'.repeat(60) + '## Stop 7\n\nThe pier.\n')
   harbor.write('Home.md', 'At home.\n')
-  const { laptop, page } = await harbor.signedIn('/note/Home.md')
+  const { page } = await harbor.signedIn('/note/Home.md')
   const pin = page.locator('.pin .row').first()
   const stop = (page: Page) => page.getByRole('heading', { name: 'Stop 7' })
   await pin.press('Enter')
@@ -186,12 +182,11 @@ test('a pin to a heading goes to the first place named for that note', async ({ 
   const small = await (await harbor.device('phone', phone)).signIn('/')
   await small.locator('.pin .row').first().tap()
   await expect(stop(small)).toBeInViewport()
-  expect(laptop.problems).toEqual([])
 })
 
 test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
-  const { laptop, page } = await harbor.signedIn('/note/People/Crew.md')
+  const { page } = await harbor.signedIn('/note/People/Crew.md')
   await row(page, 'Garden').click()
   await actions(page, 'Plan', 'Pin to the top')
   await expect(toast(page)).toContainText('Pinned to the top of the list.')
@@ -293,12 +288,11 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await expect(pin).toHaveCount(0)
   await command(page, 'u')
   await expect(toast(page)).toContainText('cannot be changed right now')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the list moves below the mouse before a drag begins', async ({ harbor }) => {
   write(harbor, { 'Garden/Beans.md': 'x\n', 'Oak.md': 'x\n', 'Pine.md': 'x\n' })
-  const { laptop, page } = await harbor.signedIn('/note/Oak.md')
+  const { page } = await harbor.signedIn('/note/Oak.md')
   await expect(rows(page)).toHaveText(['Garden', 'Oak', 'Pine'])
   await row(page, 'Pine').hover()
   await page.mouse.down()
@@ -310,7 +304,6 @@ test('the list moves below the mouse before a drag begins', async ({ harbor }) =
   await row(page, 'Pine').dragTo(row(page, 'Garden'))
   await expect(toast(page)).toContainText('Moved to Garden.')
   await expect.poll(() => harbor.files()).toEqual(['Birch.md', 'Garden/Beans.md', 'Garden/Pine.md', 'Oak.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('a new folder is there at once, also on another device, until it is removed', async ({ harbor }) => {
@@ -373,7 +366,6 @@ test('a new folder is there at once, also on another device, until it is removed
   await toast(a).getByRole('button', { name: 'Undo' }).click()
   await expect(row(a, 'Trips')).toBeVisible()
   expect(harbor.read('Trips/.hidden')).toBe('x')
-  expect([...laptop.problems, ...handheld.problems]).toEqual([])
 })
 
 test('folders that are refused', async ({ harbor }) => {
@@ -531,7 +523,6 @@ test('words that were not sent yet go with the folder, here and on another devic
   await expect.poll(() => harbor.read('Garden/Work/Old/Twin.md')).toBe('same from the other one\n')
   expect(harbor.read('Garden/Work/Twin.md')).toBe('same\n')
   expect(top(harbor)).toEqual(['Garden', 'People'])
-  expect([...laptop.problems, ...handheld.problems]).toEqual([])
 })
 
 test('another device has unsent words in a note whose links were changed too', async ({ harbor }) => {
@@ -587,7 +578,6 @@ for (const lost of [false, true]) test(`typing in a note while its folder moves$
     await a.keyboard.press('Enter')
     await expect(dialog(a)).toBeHidden()
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('only with the keyboard', async ({ harbor }) => {
@@ -652,7 +642,6 @@ test('on a phone', async ({ harbor }) => {
   await dialog(page).getByRole('button', { name: 'Make folder' }).tap()
   await expect(row(page, 'Trips').getByText('Empty')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
-  expect(device.problems).toEqual([])
 })
 
 const panel = (page: Page) => page.getByRole('tabpanel')
@@ -711,12 +700,11 @@ test('a folder goes to the trash with everything in it, and comes back at once o
   expect(harbor.read('Projects/Old/Plan.md')).toBe('old plan\n')
   expect(harbor.read('Projects-2/.plan/x')).toBe('hidden')
   expect(harbor.files()).toHaveLength(Object.keys(NOTES).length + 2)
-  expect([...laptop.problems, ...handheld.problems]).toEqual([])
 })
 
 test('a folder and its trash without a connection, and with a lost answer', async ({ harbor }) => {
   write(harbor)
-  const { laptop, page } = await harbor.signedIn('/')
+  const { page } = await harbor.signedIn('/')
   harbor.wire = 'cut'
   await actions(page, 'Projects', 'Move to trash')
   await expect(toast(page)).toHaveText('The server does not answer. This needs a connection, so try again later.')
@@ -733,7 +721,6 @@ test('a folder and its trash without a connection, and with a lost answer', asyn
   await wake(page)
   await expect(row(page, 'Projects')).toBeVisible()
   expect(harbor.files()).toEqual(Object.keys(NOTES).sort())
-  expect(laptop.problems).toEqual([])
 })
 
 test('words that were not sent yet, and a folder that goes to the trash', async ({ harbor }) => {
@@ -766,7 +753,6 @@ test('words that were not sent yet, and a folder that goes to the trash', async 
   await expect(toast(b)).toHaveText('A note in this folder has changes that the server does not have, so nothing was moved. Open that note first.')
   await b.getByRole('region', { name: 'Needs review' }).getByRole('button').first().click()
   await expect.poll(() => harbor.read('Projects/Harbor.md')).toBe('from the other one\n')
-  expect([...laptop.problems, ...handheld.problems]).toEqual([])
 })
 
 test('typing in a note while its folder goes to the trash', async ({ harbor }) => {
@@ -790,7 +776,6 @@ test('typing in a note while its folder goes to the trash', async ({ harbor }) =
   await toast(a).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => harbor.read('Projects/Old/Plan.md')).toBe('old plan, two, three\n')
   await expect(status(b)).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 for (const when of ['before', 'after']) test(`a note that arrives just ${when} pressing Remove stays in its folder`, async ({ harbor }) => {
@@ -845,7 +830,7 @@ test('a folder whose last note went to the trash a moment ago, and folders that 
 test('an agent moves a folder to the trash, and the owner sees it and takes it back', async ({ harbor }) => {
   write(harbor)
   const key = harbor.agent('pilot')
-  const { laptop, page } = await harbor.signedIn('/')
+  const { page } = await harbor.signedIn('/')
   expect(await harbor.use(key, 'trash', { path: 'Projects' })).toBe('Nothing was moved. Projects is a folder with 2 notes and 1 other file. To move all of it to the trash, give notes as 2.')
   await expect(row(page, 'Projects')).toBeVisible()
   expect(await harbor.use(key, 'trash', { path: 'Projects', notes: 2 })).toContain('Moved to trash/Projects (')
@@ -857,12 +842,11 @@ test('an agent moves a folder to the trash, and the owner sees it and takes it b
   await panel(page).getByRole('button', { name: 'Take back the whole folder' }).click()
   await expect(row(page, 'Projects')).toBeVisible()
   expect(harbor.files()).toEqual(Object.keys(NOTES).sort())
-  expect(laptop.problems).toEqual([])
 })
 
 test('the dots in Logs and Latest first, and an entry becomes a note', async ({ harbor }) => {
   write(harbor, { ...NOTES, 'Logs/2026-12-01-080000.md': 'Fog until ten\nand then sun\n', 'Logs/2026-12-02-080000.md': 'Rope is cheaper in town\n' })
-  const { laptop, page } = await harbor.signedIn('/log')
+  const { page } = await harbor.signedIn('/log')
   const entry = page.locator('.row', { hasText: 'Fog until ten' })
   const width = async () => (await entry.locator('.title').boundingBox())!.width
   await page.mouse.move(900, 600)
@@ -910,7 +894,6 @@ test('the dots in Logs and Latest first, and an entry becomes a note', async ({ 
   await beans.click({ button: 'right' })
   await expect(page.getByRole('dialog', { name: 'Actions for Beans' }).getByRole('button')).toHaveText([/Rename or move/, /Copy a link/, /Pin to the top/, /History/, /Move to trash/])
   await page.keyboard.press('Escape')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
@@ -952,7 +935,6 @@ test('the dots and a folder in the trash on a phone', async ({ harbor }) => {
   await expect(page.getByRole('button', { name: 'Write your first entry' })).toBeVisible()
   expect(harbor.read('Garden/Fog until ten.md')).toBe('Fog until ten\n')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
-  expect(device.problems).toEqual([])
 })
 
 test('1,000 notes of 5,000 move, go to the trash and come back', async ({ harbor }) => {

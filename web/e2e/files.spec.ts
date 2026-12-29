@@ -42,7 +42,7 @@ async function paste(page: Page, kinds: ('text' | 'picture')[], text = 'pasted\n
 }
 
 test('a picture is pasted', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('Look: ')
   await paste(page, ['picture'])
   await expect(field(page)).toHaveValue(/^Look: \n\[\[\d{4}-\d\d-\d\d-\d{6}-[0-9a-z]{4}\.png\]\]\n$/)
@@ -57,7 +57,6 @@ test('a picture is pasted', async ({ harbor }) => {
   expect(assets(harbor)).toEqual([`assets/${/\[\[(.*)\]\]/.exec(link)![1]}`])
   expect(bytes(harbor, assets(harbor)[0]).subarray(1, 4).toString()).toBe('PNG')
   expect(harbor.read(harbor.files().find(file => file.endsWith('.md'))!)).toBe(link + 'Nice\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('adding a file keeps its place while the next line is written', async ({ harbor }) => {
@@ -105,7 +104,6 @@ test('Esc in the small window waits for both a drop and a paste', async ({ harbo
   await expect.poll(() => assets(harbor).length).toBe(2)
   const notes = harbor.files().filter(path => path.endsWith('.md'))
   expect(notes.map(path => harbor.read(path))).toEqual([expect.stringMatching(/film-.*\n\[\[plan-/)])
-  expect(laptop.problems).toEqual([])
 })
 
 for (const caption of ['', 'Light']) test('Ctrl+O in Quick Log takes the first file along ' + (caption ? 'with a caption' : 'on a blank page'), async ({ harbor }) => {
@@ -127,7 +125,6 @@ for (const caption of ['', 'Light']) test('Ctrl+O in Quick Log takes the first f
   const notes = harbor.files().filter(path => path.endsWith('.md'))
   expect(notes.map(path => harbor.read(path))).toEqual([(await field(full).inputValue()) + '\n'])
   expect(bytes(harbor, assets(harbor)[0]).toString()).toBe('light')
-  expect(laptop.problems).toEqual([])
 })
 
 test('text is pasted as it is, and an address gives words a link', async ({ harbor }) => {
@@ -287,7 +284,6 @@ test('a picture is added without a connection, and the app is closed', async ({ 
   expect(assets(harbor)).toHaveLength(1)
   expect(bytes(harbor, assets(harbor)[0]).equals(picture)).toBe(true)
   expect(sent).toEqual(['/api/save', '/api/file']) // notes go first
-  expect(second.problems).toEqual([])
 })
 
 /** How many pictures and PDFs are on this device. */
@@ -312,7 +308,6 @@ test('keeping pictures offline checks an upload once and gets a replacement', as
   await page.reload()
   await expect.poll(() => kept(page)).toBe(3) // the new boat, after checking the pier
   expect(pier).toBe(1)
-  expect(laptop.problems).toEqual([])
 })
 
 test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
@@ -333,7 +328,6 @@ test('another window can keep files offline when the first one freezes', async (
     await expect.poll(() => asked).toBe(2) // the other window can start before the first has an answer
   } finally { slow.resolve() }
   await expect.poll(() => kept(other)).toBe(1)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a picture is shown before it is sent', async ({ harbor }) => {
@@ -383,7 +377,6 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByLabel('Access key')).toBeVisible()
   expect(await kept(page)).toBe(0)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a file arrives, but the answer gets lost', async ({ harbor }) => {
@@ -464,7 +457,7 @@ test('there is no room for a file', async ({ harbor }) => {
 })
 
 test('a late file leaves the next letters in the search', async ({ harbor }) => {
-  const { page, laptop } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('Dock')
   const read = await holdFile(page)
   await drop(page, { name: 'chart.zip', type: '', text: 'here' })
@@ -477,7 +470,6 @@ test('a late file leaves the next letters in the search', async ({ harbor }) => 
   await expect(waiting(page)).toHaveText('Synced')
   const notes = harbor.files().filter(path => path.endsWith('.md'))
   expect(notes.map(path => harbor.read(path))).toEqual([expect.stringMatching(/^Dock\n\[\[chart-\w{4}\.zip\]\]\n+$/)])
-  expect(laptop.problems).toEqual([])
 })
 
 for (const words of ['newer\n', '']) test('another note is opened before the file ' + (words ? 'is stored' : 'on a blank page is stored'), async ({ harbor }) => {
@@ -555,7 +547,6 @@ test('another window finishes an upload when the first freezes', async ({ harbor
   await expect(waiting(page)).toHaveText('Synced')
   expect(assets(harbor)).toHaveLength(1)
   expect(harbor.read(assets(harbor)[0])).toBe('island')
-  expect(laptop.problems).toEqual([])
 })
 
 // Pictures for people to look at: SHOTS=folder.

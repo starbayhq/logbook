@@ -16,7 +16,7 @@ async function rename(page: Page, to: string) {
 test('a note gets a name and a folder, and stays the same note', async ({ harbor }) => {
   harbor.write(ENTRY, 'Fog until ten\nThe horn works again\n')
   harbor.write('Projects/Harbor.md', 'x\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('!')
   await page.keyboard.press('ArrowUp')
   const caret = () => field(page).evaluate(node => (node as HTMLTextAreaElement).selectionStart)
@@ -55,7 +55,6 @@ test('a note gets a name and a folder, and stays the same note', async ({ harbor
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeHidden()
   expect(harbor.files()).toEqual(['New Projects/Fog.md', 'Projects/Harbor.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('names that are refused', async ({ harbor }) => {
@@ -157,7 +156,6 @@ test('Undo stays available when another note finishes moving', async ({ harbor }
   await undo.click()
   await expect(path(page)).toHaveText('Spare.md')
   await expect(field(page)).toHaveValue('keep me')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the app is closed before it hears that a move worked, and there are unsent words', async ({ harbor }) => {
@@ -198,7 +196,6 @@ test('the app is closed before it hears that a move worked, and links lead to th
   await expect(next.locator('.sync')).toHaveText('Synced')
   await Promise.all([unchanged(next), wake(next)])
   expect(harbor.read('Projects/Plan.md')).toBe('It was called [[2026-12-01-080000]]\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the app is closed right after it wrote the new links, and they stay as they are', async ({ harbor }) => {
@@ -222,7 +219,6 @@ test('the app is closed right after it wrote the new links, and they stay as the
   await expect(next.locator('.sync')).toHaveText('Synced')
   await Promise.all([unchanged(next), wake(next)])
   expect(harbor.read('A/Home.md')).toBe('[[Harbor]]\n')
-  expect(laptop.problems).toEqual([])
 })
 
 for (const closed of [true, false]) {
@@ -249,7 +245,6 @@ for (const closed of [true, false]) {
     await expect(page.locator('.sync')).toHaveText('Synced')
     expect(harbor.read('A/Corrected.md')).toBe('[[Harbor]]\n')
     await expect(page.getByText('Needs review')).toHaveCount(0)
-    expect(laptop.problems).toEqual([])
   })
 }
 
@@ -292,7 +287,6 @@ for (const what of ['note', 'folder']) test(`links to another note stay with it 
     await expect.poll(() => harbor.read('A/Late.md')).toBe('[dock](B/Blue%20Harbor.md)\nand more\n')
   } else await expect.poll(() => harbor.read('Home.md')).toBe('[[Long/Plan]] and [[Plan]]\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a move without an answer is settled before the next one', async ({ harbor }) => {
@@ -300,7 +294,7 @@ test('a move without an answer is settled before the next one', async ({ harbor 
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Plan.md', 'See [[Crew]]\n')
   harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
-  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
+  const { page } = await harbor.signedIn('/note/Crew.md')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -317,7 +311,6 @@ test('a move without an answer is settled before the next one', async ({ harbor 
   await expect.poll(() => harbor.read('Route.md')).toBe('See [[Harbor]]\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.files()).toEqual(['Harbor.md', 'Home.md', 'Route.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('what others wrote before the answer came has links of its own', async ({ harbor }) => {
@@ -340,7 +333,6 @@ test('what others wrote before the answer came has links of its own', async ({ h
   await expect.poll(() => harbor.read('Home.md')).toBe('Sam: [[Harbor]]\nDrew: [[Crew]]\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.read('News.md')).toBe('Drew: [[Crew]]\n')
-  expect(laptop.problems).toEqual([])
 })
 
 async function missedMove(harbor: Harbor) {
@@ -381,7 +373,7 @@ function takeName(harbor: Harbor) {
 
 test('Undo keeps a link to a draft when a move finishes in the background', async ({ harbor }) => {
   harbor.write('Index.md', '[[A/Folder/Plan]]\n')
-  const { laptop, page } = await missedMove(harbor)
+  const { page } = await missedMove(harbor)
   await makePlan(page)
   await page.goto('/note/Links.md')
   await expect(path(page)).toHaveText('Links.md')
@@ -394,7 +386,6 @@ test('Undo keeps a link to a draft when a move finishes in the background', asyn
   await undo.click()
   await expect(path(page)).toHaveText('Links.md')
   for (const file of ['Index.md', 'Links.md']) await expect.poll(() => harbor.read(file)).toBe('[[Plan-2]]\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('links follow a folder and its drafts after a lost reply, even when a name is taken during sync', async ({ harbor }) => {
@@ -429,7 +420,6 @@ test('links follow a folder and its drafts after a lost reply, even when a name 
   expect(harbor.read(plan)).toBe('Another plan\n')
   await expect.poll(() => harbor.read('B/Folder/Extra.md')).toBe('Ask [Drew](../Crew.md)\n')
   expect(harbor.read(draft)).toBeNull()
-  expect(laptop.problems).toEqual([])
 })
 
 for (const after of ['a start', 'nothing, as another window is open']) test(`another window during a move whose answer gets lost, and then ${after}`, async ({ harbor }) => {
@@ -454,7 +444,6 @@ for (const after of ['a start', 'nothing, as another window is open']) test(`ano
   else await wake(other)
   await expect(other.locator('article')).toHaveText('Harbor')
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]]\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('another name for a note or a folder that has moved after all', async ({ harbor }) => {
@@ -462,7 +451,7 @@ test('another name for a note or a folder that has moved after all', async ({ ha
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Old/Plan.md', 'x\n')
   harbor.write('Home.md', '[[Crew]] and [[Old/Plan]]\n')
-  const { laptop, page } = await harbor.signedIn('/note/Crew.md')
+  const { page } = await harbor.signedIn('/note/Crew.md')
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -485,7 +474,6 @@ test('another name for a note or a folder that has moved after all', async ({ ha
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Route]] and [[Plan]]\n')
   expect(harbor.files()).toEqual(['Home.md', 'New/Plan.md', 'Route.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('a new link leaves a note in its place in Latest first on both devices', async ({ harbor }) => {
@@ -536,7 +524,6 @@ test('two moves right after each other, and both have their links', async ({ har
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Harbor]] and [[Route]]\n')
   await expect.poll(() => harbor.read('Work/Route.md')).toBe('See [[Harbor]]\n')
   expect(harbor.files()).toEqual(['Home.md', 'Work/Harbor.md', 'Work/Route.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('a move that never reached the server is forgotten', async ({ harbor }) => {
@@ -605,7 +592,6 @@ for (const twice of [false, true]) test(`typing in another window during the mov
   }
   expect(harbor.files()).toEqual(['Projects/One.md'])
   expect(harbor.read('Projects/One.md')).toBe('one two three four\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('another device has unsent words in the note under its old name', async ({ harbor }) => {
@@ -744,7 +730,7 @@ test('a note that goes to another folder still shows the same pictures and files
     for (const name of ['map', 'map%20a', 'map a']) harbor.write(`${place}/${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>${name.slice(3)}map of ${place}</title></svg>`)
     harbor.write(`${place}/plan.zip`, 'plan of ' + place)
   }
-  const { laptop, page } = await harbor.signedIn('/note/A/a.md')
+  const { page } = await harbor.signedIn('/note/A/a.md')
   const before = ['map of A', 'map of A', 'plan of A', 'plan of A', 'map of A', 'map of A', '20amap of A']
   expect(await shows(page)).toEqual(before)
   // The box is about the links in other notes.
@@ -760,7 +746,6 @@ test('a note that goes to another folder still shows the same pictures and files
   await expect(path(page)).toHaveText('A/a.md')
   await expect.poll(() => harbor.read('A/a.md')).toBe(text)
   expect(await shows(page)).toEqual(before)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note shows its pictures from where it is now, also if its text stays the same', async ({ harbor }) => {
@@ -808,7 +793,7 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   harbor.write('trash/Projects/Harbor.md', 'what was there before an agent came\n')
   harbor.write('trash/' + ENTRY, 'Fog until ten\nand then sun\n')
   harbor.write('Logs/trash/2026-11-01-080000.md', 'from JotDown\n')
-  const { laptop, page } = await harbor.signedIn('/')
+  const { page } = await harbor.signedIn('/')
   const trash = page.getByRole('tabpanel', { name: 'Trash' })
   await newNote(page)
   await page.keyboard.type('gone in a moment')
@@ -854,7 +839,6 @@ test('the trash: looking and taking back', async ({ harbor }) => {
   await page.keyboard.type(' now')
   await expect(field(page)).toHaveValue('Just now')
   expect(harbor.read('Logs/2026-11-01-080000.md')).toBe('from JotDown\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a phone leaves the trash before the note comes back', async ({ harbor }) => {
@@ -950,7 +934,6 @@ test('renaming and the trash on a phone', async ({ harbor }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
   await page.getByRole('button', { name: 'Take it back' }).tap()
   await expect(path(page)).toHaveText('Projects/Old.md')
-  expect(device.problems).toEqual([])
 })
 
 test('after Back on a phone, a slow rename leaves the next name alone', async ({ harbor }) => {
@@ -975,7 +958,6 @@ test('after Back on a phone, a slow rename leaves the next name alone', async ({
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeHidden()
   expect(harbor.files()).toEqual(['Deck hands.md', 'Wharf.md'])
-  expect(device.problems).toEqual([])
 })
 
 test('a new name is only for the name that was shown', async ({ harbor }) => {

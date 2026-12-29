@@ -14,7 +14,7 @@ function listed(page: Page): number[] {
 }
 
 test('an entry becomes a file', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('Harbor launch moved to Friday\nAsk Sam')
   await expect(status(page)).toHaveText('Synced')
   const [file] = harbor.files()
@@ -24,7 +24,6 @@ test('an entry becomes a file', async ({ harbor }) => {
   expect(await page.locator('.sync').textContent()).toBe('Saving') // and not Synced, as long as somebody types
   await expect.poll(() => harbor.read(file)).toBe('Harbor launch moved to Friday\nAsk Sam!\n')
   expect(harbor.files()).toHaveLength(1)
-  expect(laptop.problems).toEqual([])
 })
 
 test('visiting makes no files', async ({ harbor }) => {
@@ -73,7 +72,6 @@ test('writing without a connection, and the app is killed', async ({ harbor }) =
   await expect(status(second.page)).toHaveText('Synced', { timeout: 18_000 }) // without any hint that the connection is back
   expect(harbor.files()).toHaveLength(1)
   expect(harbor.read(harbor.files()[0])).toBe('Written in a tunnel\n67 miles to km\nand after it\n')
-  expect(second.problems).toEqual([])
 })
 
 test('the waiting dots catch up between saves while a new note is written', async ({ harbor }) => {
@@ -109,7 +107,6 @@ test('the waiting dots catch up between saves while a new note is written', asyn
     await expect(view.locator('.row .dot')).toHaveCount(0)
   }
   expect(harbor.files().map(path => harbor.read(path)).sort()).toEqual([...notes, 'Arrived'].map(text => text + '\n').sort())
-  expect(laptop.problems).toEqual([])
 })
 
 test('closing before a full device can say no warns about the last words', async ({ harbor }) => {
@@ -134,7 +131,7 @@ test('closing before a full device can say no warns about the last words', async
 })
 
 test('the last letters are there when the page goes away while they are typed', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   let all = ''
   // Before the first write, in the middle of one, and after it.
   for (const pause of [0, 1, 3, 8, 20, 60]) {
@@ -154,11 +151,10 @@ test('the last letters are there when the page goes away while they are typed', 
   }
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.files().map(file => harbor.read(file))).toEqual([all + '\n'])
-  expect(laptop.problems).toEqual([])
 })
 
 for (const hidden of [false, true]) test(`words typed before all notes were read are ${hidden ? 'sent when the window is hidden by then' : 'there when the page goes away'}`, async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.keyboard.type('One')
   await expect(status(page)).toHaveText('Synced')
   await holdNotes(page)
@@ -181,7 +177,6 @@ for (const hidden of [false, true]) test(`words typed before all notes were read
   }
   await readAll(page)
   await expect.poll(() => harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('a line break in Quick Log starts an entry even before the logs arrive', async ({ harbor }) => {
@@ -200,7 +195,6 @@ test('a line break in Quick Log starts an entry even before the logs arrive', as
   expect(harbor.read(ENTRY)).toBe('earlier\n')
   const added = harbor.files().filter(path => path !== ENTRY && path !== 'Pier.md')
   expect(added.map(path => harbor.read(path))).toEqual(['\na thought\n'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('what a window left does not come back over what was written later', async ({ harbor }) => {
@@ -256,7 +250,6 @@ test('what a window left while the device was full becomes one note, and only on
   await expect(c.locator('.row')).toHaveCount(2)
   expect(await c.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('logbook.left')))).toEqual([])
   expect(files()).toHaveLength(2)
-  expect(laptop.problems).toEqual([])
 })
 
 test('what a window left and nobody can read does not keep Logbook from starting', async ({ harbor }) => {
@@ -284,7 +277,7 @@ test('a proxy that changes every tag does not keep a device asking', async ({ ha
 
 test('a change that was undone before this device asked for it does not end the waiting', async ({ harbor }) => {
   const key = harbor.agent('pilot')
-  const { laptop, page } = await harbor.signedIn('/')
+  const { page } = await harbor.signedIn('/')
   const names = page.locator('.row .name')
   await expect.poll(() => harbor.waits).toBe(1)
   const { asked, go } = hold(harbor, '/api/notes')
@@ -300,7 +293,6 @@ test('a change that was undone before this device asked for it does not end the 
   await expect(names).toHaveCount(0)
   await harbor.use(key, 'write', { path: 'Oak.md', text: 'x' })
   await expect(names).toHaveText(['Oak'])
-  expect(laptop.problems).toEqual([])
 })
 
 for (const how of ['closed', 'frozen']) test(`a save from a ${how} window cannot arrive over an undo`, async ({ harbor }) => {
@@ -333,13 +325,12 @@ for (const how of ['closed', 'frozen']) test(`a save from a ${how} window cannot
   await expect(status(other)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toBe('original\n')
   await expect(field(other)).toHaveValue('original')
-  expect(laptop.problems).toEqual([])
 })
 
 test('after a restart only the latest draft goes to the server', async ({ harbor }) => {
   harbor.write(ENTRY, 'crew\n\nrope\n')
   const agent = harbor.agent('pilot')
-  const { laptop, page } = await harbor.signedIn('/log')
+  const { page } = await harbor.signedIn('/log')
   const { asked, go } = hold(harbor, '/api/save')
   try {
     await field(page).fill('crew\n\nrope and a lamp')
@@ -354,7 +345,6 @@ test('after a restart only the latest draft goes to the server', async ({ harbor
   expect(harbor.saves[1].text).toBe('crew\n\nrope and a sail\n')
   expect(harbor.read(ENTRY)).toBe('three people\n\nrope and a sail\n')
   await expect(field(page)).toHaveValue('three people\n\nrope and a sail')
-  expect(laptop.problems).toEqual([])
 })
 
 test('the server saves, but its answers get lost', async ({ harbor }) => {
@@ -447,7 +437,6 @@ test('the owner and an agent write in one note at the same time, and nobody is a
   await expect(field(page)).toHaveValue('other')
   await told.click() // it is still about the note where that was said
   await expect(page.getByRole('region', { name: 'What differs' })).toContainText('+\u00a0Crew 0')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note is removed somewhere else while it is written, and the next words do not go into another one', async ({ harbor }) => {
@@ -481,7 +470,6 @@ test('a note is removed somewhere else while it is written, and the next words d
     await expect(page.locator('.toast')).toHaveText('This note was removed or renamed somewhere else.')
     expect(harbor.files()).toHaveLength(2)
   }
-  expect(laptop.problems).toEqual([])
 })
 
 test('two windows of one device', async ({ harbor }) => {
@@ -501,7 +489,6 @@ test('two windows of one device', async ({ harbor }) => {
     field.dispatchEvent(new InputEvent('input', { bubbles: true }))
   }, i ? ' BBB' : ' AAA')))
   await expect.poll(() => harbor.files().map(file => harbor.read(file)).join(''), { timeout: 15_000 }).toMatch(/AAA[^]*BBB|BBB[^]*AAA/)
-  expect(laptop.problems).toEqual([])
 })
 
 for (const [where, at] of [['', '/'], [' in Quick Log', '/log?small']]) test('the storage of the device is full' + where, async ({ harbor }) => {
@@ -556,7 +543,7 @@ test('signed out from the server while writing', async ({ harbor }) => {
 })
 
 test('the clock goes back while the server takes long', async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const save = hold(harbor, '/api/save')
   await page.keyboard.type('One')
   await save.asked
@@ -571,13 +558,12 @@ test('the clock goes back while the server takes long', async ({ harbor }) => {
   expect(harbor.files().map(file => harbor.read(file))).toEqual(['One and two\n'])
   await page.keyboard.press('Control+z') // takes back what came after the rest, and no more
   await expect(field(page)).toHaveValue('One')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note that the server cannot write holds up no other', async ({ harbor }) => {
   harbor.write('Shut/Plan.md', 'one\n')
   harbor.write('Shut/Old.md', 'old\n')
-  const { laptop, page } = await harbor.signedIn('/note/Shut/Plan.md')
+  const { page } = await harbor.signedIn('/note/Shut/Plan.md')
   await page.keyboard.press('Control+e')
   const shut = join(harbor.notes, 'Shut')
   chmodSync(shut, 0o555) // somebody made it with sudo
@@ -607,13 +593,12 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
   await expect.poll(() => harbor.read('Shut/Plan.md')).toBe('one two\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(page.getByText('The server did not take')).toBeHidden()
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note that the server takes after all does not keep its folder from the trash', async ({ harbor }) => {
   harbor.write('Shut/Plan.md', 'one\n')
   harbor.write('Home.md', 'home\n')
-  const { laptop, page } = await harbor.signedIn('/note/Shut/Plan.md')
+  const { page } = await harbor.signedIn('/note/Shut/Plan.md')
   await page.keyboard.press('Control+e')
   const shut = join(harbor.notes, 'Shut')
   chmodSync(shut, 0o555)
@@ -630,13 +615,12 @@ test('a note that the server takes after all does not keep its folder from the t
   await page.locator('.row[title="Shut"]').click({ button: 'right' })
   await page.getByRole('button', { name: 'Move to trash' }).click()
   await expect(page.getByText('Moved to trash with 1 note.')).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 test('a new list that was taken over only in part is asked for again, also if the old one is back', async ({ harbor }) => {
   harbor.write('One.md', 'one\n')
   harbor.write('Two.md', 'two\n')
-  const { laptop, page } = await harbor.signedIn('/note/One.md')
+  const { page } = await harbor.signedIn('/note/One.md')
   const aside = join(harbor.dir, 'aside')
   mkdirSync(aside)
   harbor.before = path => { if (path === '/api/read') harbor.cut() }
@@ -651,13 +635,12 @@ test('a new list that was taken over only in part is asked for again, also if th
   await wake(page)
   await expect(page.locator('.row .name')).toHaveText(['One', 'Two'])
   await expect(page.locator('.sync')).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a folder that the server cannot read holds up nothing, and its notes stay here', async ({ harbor }) => {
   harbor.write('Dark/Deep/Plan.md', 'the plan\n')
   harbor.write('Home.md', 'home\n')
-  const { laptop, page } = await harbor.signedIn('/note/Dark/Deep/Plan.md')
+  const { page } = await harbor.signedIn('/note/Dark/Deep/Plan.md')
   const dark = join(harbor.notes, 'Dark')
   chmodSync(dark, 0)
   try {
@@ -674,13 +657,12 @@ test('a folder that the server cannot read holds up nothing, and its notes stay 
   } finally { chmodSync(dark, 0o755) }
   await expect(page.getByText('The server may not open')).toBeHidden({ timeout: 25_000 })
   expect(harbor.read('Dark/Deep/Plan.md')).toBe('the plan\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note went to the trash while the clock was a month ahead', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'one\n')
   harbor.write('Logs/2026-12-01-090000.md', 'two\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.evaluate(() => {
     const now = Date.now
     Object.assign(window, { now })
@@ -695,7 +677,6 @@ test('a note went to the trash while the clock was a month ahead', async ({ harb
   page.on('request', () => asked++)
   await page.waitForTimeout(2000)
   expect(asked).toBeLessThan(10)
-  expect(laptop.problems).toEqual([])
 })
 
 test('the trash, and taking it back', async ({ harbor }) => {
@@ -731,6 +712,7 @@ const review = (page: Page) => page.getByRole('region', { name: 'Needs review' }
 /** Another window. While it is busy, it hears of nothing from the first one, and leaves the sync to it. */
 async function deaf(laptop: Awaited<ReturnType<Harbor['device']>>) {
   await laptop.context.addInitScript(() => {
+    if (location.href === 'about:blank') return // the empty window has no LockManager
     const heard: (() => void)[] = [], waiting: (() => void)[] = []
     const ask = fetch, { request } = LockManager.prototype
     let busy = false, away = false
@@ -780,7 +762,6 @@ for (const lost of [false, true]) test(`writing in one window while the other mo
   await review(b).getByRole('button', { name: 'Keep it' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('last words\n')
   expect(harbor.read('trash/' + ENTRY)).toBe('before\n')
-  expect(laptop.problems).toEqual([])
 })
 
 for (const how of ['the server puts it there', 'the server puts it there and the answer gets lost', 'the server never hears of it', 'the server restarts during the last save']) test(`Undo of the trash while ${how}`, async ({ harbor }) => {
@@ -1053,7 +1034,6 @@ test('a window that did not hear of it does not write into the note that another
   await review(b).getByRole('button', { name: 'Keep it' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('Words for Monday\n')
   expect(harbor.read('Projects/Tuesday.md')).toBe('template\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a page that shows nothing does not take a note to the trash that nobody emptied', async ({ harbor }) => {
@@ -1085,7 +1065,6 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   await expect(field(a)).toHaveValue('Important words')
   await expect(b.getByText('moved to trash')).toHaveCount(0)
   expect(harbor.read(ENTRY)).toBe('Important words\n')
-  expect(laptop.problems).toEqual([])
 })
 
 async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string) {
@@ -1127,7 +1106,6 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await expect(a.locator('.sync')).toHaveText('1 waiting to sync')
   await review(a).getByRole('button', { name: 'Keep only mine' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('second\n')
-  expect(laptop.problems).toEqual([])
 })
 
 test('Keep both leaves the next words where they were written', async ({ harbor }) => {
@@ -1163,7 +1141,7 @@ test('another program takes a note out of the trash before this device looks', a
   test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   harbor.write('Logs/2026-12-02-080000.md', 'two\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   await page.route('**/api/trash', async route => {
     const answer = await route.fetch()
     renameSync(join(harbor.notes, 'trash', ENTRY), join(harbor.notes, ENTRY)) // so the list is the one from before
@@ -1180,7 +1158,6 @@ test('another program takes a note out of the trash before this device looks', a
   await expect(page.locator('.row')).toHaveCount(2)
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.files()).toEqual([ENTRY, 'Logs/2026-12-02-080000.md'])
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
@@ -1206,7 +1183,6 @@ test('a note that Logbook cannot read any more says so', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('two')
   await expect(skipped).toHaveCount(0)
   await expect(status(page)).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 test('a draft in the trash that the server never takes can be saved under another name', async ({ harbor }) => {
@@ -1279,7 +1255,6 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
   await page.waitForTimeout(1100)
   await page.goto('/log')
   await expect(field(page)).toHaveValue('It started')
-  expect(laptop.problems).toEqual([])
 })
 
 test('an update that gets the page of a different build leaves the app ready offline', async ({ harbor }) => {
@@ -1312,7 +1287,6 @@ test('an update that gets the page of a different build leaves the app ready off
   await wake(again.page)
   await expect(status(again.page)).toHaveText('Synced')
   expect(harbor.read(harbor.files()[0])).toBe('still on this device\n')
-  expect(again.problems).toEqual([])
 })
 
 test('coming back online after an hour finds an update, and a picture arrives before it takes over', async ({ harbor }) => {
@@ -1463,12 +1437,11 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   await other.click()
   await a.keyboard.type('?')
   await expect.poll(() => harbor.read('Logs/2026-11-01-080000.md')).toBe('red!, and red apples!?\n')
-  expect(laptop.problems.concat(phone.problems)).toEqual([])
 })
 
 test('a device that was closed only hears what changed since', async ({ harbor }) => {
   for (let i = 0; i <= 100; i++) harbor.write(i + '.md', `Note ${i}\n`)
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   const heard = listed(page)
   await page.goto('about:blank')
   harbor.write('1.md', 'changed\n')
@@ -1493,7 +1466,6 @@ test('a device that was closed only hears what changed since', async ({ harbor }
   await expect(field(page)).toHaveValue('changed again')
   await expect.poll(() => heard).toEqual([1, 1, 100])
   expect(await kept(page)).toHaveLength(100)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a file that another program changes shows up by itself', async ({ harbor }) => {
@@ -1674,7 +1646,6 @@ for (const when of ['opening', 'syncing', 'sending', 'preparing', 'confirming'])
   }
   await expect(field(page)).toHaveValue('next')
   await expect(status(page)).toHaveText('Synced')
-  expect(laptop.problems).toEqual([])
 })
 
 for (const part of ['a batch', 'the list']) test(`a window frozen as ${part} reaches disk shows those notes when it wakes`, async ({ harbor }) => {
@@ -1700,7 +1671,6 @@ for (const part of ['a batch', 'the list']) test(`a window frozen as ${part} rea
   await page.locator('.scopes button', { hasText: 'Notes' }).click()
   await page.locator('.row', { hasText: 'Map' }).click()
   await expect(field(page)).toHaveValue('a map')
-  expect(laptop.problems).toEqual([])
 })
 
 for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${path} does not hold up another window’s save`, async ({ harbor }) => {
@@ -1725,7 +1695,6 @@ for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${p
   await expect(field(page)).toHaveValue('next')
   await expect(footer(page)).toHaveText('Synced')
   expect(await kept(page)).toEqual(harbor.files())
-  expect(laptop.problems).toEqual([])
 })
 
 test('waiting starts again after a cut and after a restart', async ({ harbor }) => {
@@ -1789,7 +1758,7 @@ const footer = (page: Page) => page.locator('.sync')
 
 test('on a new device, the note that is asked for comes first, then the newest', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)
-  const { laptop, page } = await startSync(harbor, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   await expect(footer(page)).toHaveText('Getting notes, 0 of 1203')
   await expect(page.getByText('Sign in to sync.')).toHaveCount(0) // that is just done
   await expect(page.getByRole('button', { name: 'Notes 1203' })).toBeVisible() // their names can be found already
@@ -1849,7 +1818,6 @@ test('on a new device, the note that is asked for comes first, then the newest',
   expect(harbor.read('Projects/Old.md')).toBe('another one [[Archive/Old]]\n')
   expect(harbor.read('Asked.md')).toBe('# Asked for\n\n![[Archive/Old]]\n')
   expect(await kept(page)).toEqual(harbor.files())
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note that is removed while a new device asks for it holds nothing up', async ({ harbor }) => {
@@ -1878,7 +1846,6 @@ test('what a note embeds is always what its link leads to', async ({ harbor }) =
   await expect(page.locator('.embed').last()).toContainText('By Alex')
   await page.locator('.embed').last().getByRole('link').first().click()
   await expect(page.locator('main > header .path')).toHaveText('Team/Plan.md')
-  expect(laptop.problems).toEqual([])
 })
 
 test('what a note embeds appears when it arrives, and a link leads into it', async ({ harbor }) => {
@@ -1927,7 +1894,7 @@ test('typing keeps a note that is on its way from taking the place', async ({ ha
 
 test('a break in the first sync goes on where it was', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)
-  const { laptop, page } = await startSync(harbor, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   give(3)
   await expect(footer(page)).toHaveText('Getting notes, 551 of 1203')
   harbor.cut()
@@ -1954,7 +1921,6 @@ test('a break in the first sync goes on where it was', async ({ harbor }) => {
   expect(asked.flat()).toHaveLength(1203 - 551)
   expect(await kept(page)).toEqual(harbor.files())
   expect(harbor.read('Asked.md')).toMatch(/mine\n$/)
-  expect(laptop.problems).toEqual([])
 })
 
 test('another window goes on with the first sync when the first one is closed', async ({ harbor }) => {
@@ -1973,7 +1939,6 @@ test('another window goes on with the first sync when the first one is closed', 
   await expect(footer(other)).toHaveText('Synced')
   expect(await kept(other)).toEqual(harbor.files())
   await expect(other.getByRole('button', { name: 'Notes 1203' })).toBeVisible()
-  expect(laptop.problems).toEqual([])
 })
 
 test('links in notes that are not here yet are changed too', async ({ harbor }) => {

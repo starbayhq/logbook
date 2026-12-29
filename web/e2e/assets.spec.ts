@@ -23,7 +23,7 @@ test('files: which note uses them, and to the trash and back', async ({ harbor }
   harbor.write('assets/plan.zip', 'x'.repeat(2_000_000))
   harbor.write('assets/old map.png', PIXEL.toString('latin1'))
   harbor.write('trash/assets/gone.png', 'x')
-  const { laptop, page } = await harbor.signedIn('/')
+  const { page } = await harbor.signedIn('/')
   await open(page)
   await expect(rows(page)).toHaveText(['plan.zip', 'pier.png', 'old map.png', 'pier.png'])
   await expect(files(page).getByRole('searchbox')).toHaveCount(0)
@@ -65,7 +65,6 @@ test('files: which note uses them, and to the trash and back', async ({ harbor }
   await expect(field(page)).toHaveValue(/^See/) // and no note was made of it
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.files().filter(file => file.endsWith('.md'))).toHaveLength(2)
-  expect(laptop.problems).toEqual([])
 })
 
 test('a note that is not on this device yet uses its file too', async ({ harbor }) => {
@@ -138,7 +137,6 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
   await move.tap()
   await expect(sum(page)).toContainText('298 files')
   expect(harbor.files().filter(file => file.startsWith('trash/'))).toEqual(['trash/assets/299.bin'])
-  expect(device.problems).toEqual([])
 })
 
 test('a picture that did not come is there once the connection is back', async ({ harbor }) => {
@@ -148,7 +146,7 @@ test('a picture that did not come is there once the connection is back', async (
   writeFileSync(join(harbor.notes, 'assets/pier.png'), PIXEL)
   utimesSync(join(harbor.notes, 'Harbor.md'), 1, 1) // or its picture would come along at once
   harbor.write('Logs/2026-12-01-080000.md', 'one\n')
-  const { laptop, page } = await harbor.signedIn()
+  const { page } = await harbor.signedIn()
   harbor.wire = 'cut'
   await wake(page)
   await expect(page.locator('.sync')).toContainText('No connection')
@@ -204,7 +202,6 @@ test('a picture that did not come is there once the connection is back', async (
   harbor.cut()
   await page.locator('.row', { hasText: 'Crew' }).click()
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
-  expect(laptop.problems).toEqual([])
 })
 
 test('on a phone the pictures in the last note do not hold up the next one', async ({ harbor }) => {
@@ -231,7 +228,6 @@ test('on a phone the pictures in the last note do not hold up the next one', asy
   await expect(page.getByAltText('boat0.png')).toHaveJSProperty('naturalWidth', 1)
   await page.goBack()
   await expect(page.getByAltText('boat1.png')).toHaveJSProperty('naturalWidth', 1)
-  expect(device.problems).toEqual([])
 })
 
 test('the words in sight while writing stay there as pictures load above them', async ({ harbor }) => {
@@ -256,7 +252,6 @@ test('the words in sight while writing stay there as pictures load above them', 
   await page.getByRole('button', { name: 'Edit', exact: true }).tap()
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(/## Breakwater!\n/)
-  expect(device.problems).toEqual([])
 })
 
 test('a picture and a PDF come after their note', async ({ harbor }) => {
@@ -302,7 +297,6 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   }
   await page.clock.fastForward(200_000)
   expect({ here, never }).toEqual({ here: 1, never: 6 })
-  expect(laptop.problems).toEqual([])
 })
 
 test('a file that takes the place of another one is no longer unused', async ({ harbor }) => {

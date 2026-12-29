@@ -856,23 +856,31 @@ test('a text that is too large is made short while the server looks at it', asyn
   await expect(status(page)).toHaveText('Synced')
 })
 
-test('two devices move a note to the trash, and one had written in it', async ({ harbor }) => {
-  harbor.write(ENTRY, 'before\n')
-  const { page } = await harbor.signedIn()
+async function saveOffline(harbor: Harbor, page: Page, text: string) {
   harbor.cut()
-  await field(page).fill('new words')
+  await field(page).fill(text)
   await expect(status(page)).toHaveText('Saved on device')
-  await command(page, 'd')
-  await expect(page.getByText('Moved to trash')).toBeVisible()
-  // Signing out would lose them, and says so.
+}
+
+async function checkSignOutDownload(page: Page, text: string) {
   await page.keyboard.press('Control+,')
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await expect(page.locator('p.warn')).toContainText('1 note is not on the server yet and would be lost.')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download it' }).click()
-  expect(readFileSync((await (await download).path())!, 'utf8')).toContain('new words')
+  expect(readFileSync((await (await download).path())!, 'utf8')).toContain(text)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape') // and out of the settings
+}
+
+test('two devices move a note to the trash, and one had written in it', async ({ harbor }) => {
+  harbor.write(ENTRY, 'before\n')
+  const { page } = await harbor.signedIn()
+  await saveOffline(harbor, page, 'new words')
+  await command(page, 'd')
+  await expect(page.getByText('Moved to trash')).toBeVisible()
+  // Signing out would lose them, and says so.
+  await checkSignOutDownload(page, 'new words')
 
   harbor.write('trash/' + ENTRY, 'before\n')
   rmSync(join(harbor.notes, ENTRY))
@@ -890,9 +898,7 @@ test('two devices move a note to the trash, and one had written in it', async ({
 test('unsent words do not go into another note that begins with the same text', async ({ harbor }) => {
   harbor.write(ENTRY, '# Daily template\n')
   const { page } = await harbor.signedIn()
-  harbor.cut()
-  await field(page).fill('# Daily template\nNotes for Monday')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, '# Daily template\nNotes for Monday')
   rmSync(join(harbor.notes, ENTRY))
   harbor.write('Tuesday.md', '# Daily template\n')
   harbor.wire = 'fine'
@@ -913,9 +919,7 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   const page = await laptop.signIn('/log?small')
   await page.locator('.row').first().click()
   await expect(field(page)).toHaveValue('one')
-  harbor.cut()
-  await field(page).fill('one two')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'one two')
   if (moved) rmSync(join(harbor.notes, ENTRY))
   harbor.write(moved ? 'Projects/One.md' : ENTRY, moved ? 'one\n' : 'one three\n')
   harbor.wire = 'fine'
@@ -966,9 +970,7 @@ for (const how of ['the answer arrives late', 'the answer gets lost', 'the answe
 for (const how of ['changed', 'removed']) test(`typing the old text again while the owner is asked about a note that was ${how} elsewhere`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
-  harbor.cut()
-  await field(page).fill('mine')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'mine')
   if (how === 'removed') rmSync(join(harbor.notes, ENTRY))
   else harbor.write(ENTRY, 'another version\n')
   harbor.wire = 'fine'
@@ -976,14 +978,7 @@ for (const how of ['changed', 'removed']) test(`typing the old text again while 
   await expect(status(page)).toHaveText('Needs review')
   await field(page).fill('original')
   await expect(page.locator('.sync')).toHaveText('1 waiting to sync')
-  await page.keyboard.press('Control+,')
-  await page.getByRole('button', { name: 'Sign out…' }).click()
-  await expect(page.locator('p.warn')).toContainText('1 note is not on the server yet and would be lost.')
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Download it' }).click()
-  expect(readFileSync((await (await download).path())!, 'utf8')).toContain('original')
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape') // and out of the settings
+  await checkSignOutDownload(page, 'original')
   // The next list changes nothing about it.
   harbor.write('Logs/other.md', 'other\n')
   await wake(page)
@@ -1094,9 +1089,7 @@ test('a page that shows nothing does not take a note to the trash that nobody em
 })
 
 async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string) {
-  harbor.cut()
-  await field(page).fill(mine)
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, mine)
   harbor.write(ENTRY, theirs + '\n')
   harbor.wire = 'fine'
   await wake(page)
@@ -1222,9 +1215,7 @@ test('a draft in the trash that the server never takes can be saved under anothe
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('original')
-  harbor.cut()
-  await field(page).fill('last words')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'last words')
   await command(page, 'd')
   await expect(page.getByText('Moved to trash', { exact: true })).toBeVisible()
   writeFileSync(join(harbor.notes, ENTRY), Buffer.from([0xff, 0xfe, 0x41, 0])) // no text, so it is no note
@@ -1245,9 +1236,7 @@ test('a draft in the trash that the server never takes can be saved under anothe
 test('a note is only said to have moved to a place that still has its old text', async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { page } = await harbor.signedIn()
-  harbor.cut()
-  await field(page).fill('mine')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'mine')
   rmSync(join(harbor.notes, ENTRY))
   harbor.write('Next.md', 'original\n')
   harbor.wire = 'fine'
@@ -1314,9 +1303,7 @@ test('an update that gets the page of a different build leaves the app ready off
   })
   expect(changed).toBe(true)
   expect(waiting).toBe(false)
-  harbor.cut()
-  await field(page).fill('still on this device')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'still on this device')
   await laptop.context.close() // a waiting version takes over when the last window closes
   const again = await harbor.device()
   await again.page.goto('/log')
@@ -1666,9 +1653,7 @@ for (const when of ['opening', 'syncing', 'sending', 'preparing', 'confirming'])
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
   } else {
     if (sending) {
-      harbor.cut()
-      await field(page).fill(before)
-      await expect(status(page)).toHaveText('Saved on device')
+      await saveOffline(harbor, page, before)
       await expect(page.locator('.sync')).toContainText('No connection')
       harbor.wire = 'fine'
     }
@@ -1789,18 +1774,22 @@ async function slowly(harbor: Harbor) {
   const give = (more: number) => { free += more; next() }
   return { asked, give }
 }
-const enter = async (harbor: Harbor, page: Page, path: string) => {
+
+/** Sign in on a new device without waiting for the first sync to finish. */
+async function startSync(harbor: Harbor, path: string) {
+  const laptop = await harbor.device()
+  const { page } = laptop
   await page.goto(path)
   await page.getByLabel('Access key').fill(harbor.key)
   await page.keyboard.press('Enter')
+  return { laptop, page }
 }
+
 const footer = (page: Page) => page.locator('.sync')
 
 test('on a new device, the note that is asked for comes first, then the newest', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)
-  const laptop = await harbor.device()
-  const { page } = laptop
-  await enter(harbor, page, '/note/Asked.md')
+  const { laptop, page } = await startSync(harbor, '/note/Asked.md')
   await expect(footer(page)).toHaveText('Getting notes, 0 of 1203')
   await expect(page.getByText('Sign in to sync.')).toHaveCount(0) // that is just done
   await expect(page.getByRole('button', { name: 'Notes 1203' })).toBeVisible() // their names can be found already
@@ -1865,8 +1854,7 @@ test('on a new device, the note that is asked for comes first, then the newest',
 
 test('a note that is removed while a new device asks for it holds nothing up', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)
-  const { page } = await harbor.device()
-  await enter(harbor, page, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   await expect.poll(() => asked.length).toBe(1)
   rmSync(join(harbor.notes, 'Asked.md'))
   give(2)
@@ -1897,8 +1885,7 @@ test('what a note embeds appears when it arrives, and a link leads into it', asy
   const { give } = await slowly(harbor)
   harbor.write('Asked.md', '# Asked for\n\n![[Archive/Old]]\n\nSee [[#Asked for]] or [[Archive/Old#Night]].\n')
   harbor.write('Archive/Old.md', 'the very last\n\n' + 'Rope\n\n'.repeat(60) + '# Night\n')
-  const { page } = await harbor.device()
-  await enter(harbor, page, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await expect(page.locator('article')).not.toContainText('the very last')
@@ -1920,8 +1907,7 @@ test('what a note embeds appears when it arrives, and a link leads into it', asy
 
 test('typing keeps a note that is on its way from taking the place', async ({ harbor }) => {
   const { give } = await slowly(harbor)
-  const { page } = await harbor.device()
-  await enter(harbor, page, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   give(1)
   await expect(page.locator('article h1')).toHaveText('Asked for')
   await page.keyboard.press('Control+e')
@@ -1941,9 +1927,7 @@ test('typing keeps a note that is on its way from taking the place', async ({ ha
 
 test('a break in the first sync goes on where it was', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)
-  const laptop = await harbor.device()
-  const { page } = laptop
-  await enter(harbor, page, '/note/Asked.md')
+  const { laptop, page } = await startSync(harbor, '/note/Asked.md')
   give(3)
   await expect(footer(page)).toHaveText('Getting notes, 551 of 1203')
   harbor.cut()
@@ -1975,8 +1959,7 @@ test('a break in the first sync goes on where it was', async ({ harbor }) => {
 
 test('another window goes on with the first sync when the first one is closed', async ({ harbor }) => {
   const { give } = await slowly(harbor)
-  const laptop = await harbor.device()
-  await enter(harbor, laptop.page, '/note/Asked.md')
+  const { laptop } = await startSync(harbor, '/note/Asked.md')
   give(3)
   await expect(footer(laptop.page)).toHaveText('Getting notes, 551 of 1203')
   // It may be closed before it could tell the other one what arrived.
@@ -1995,8 +1978,7 @@ test('another window goes on with the first sync when the first one is closed', 
 
 test('links in notes that are not here yet are changed too', async ({ harbor }) => {
   const { give } = await slowly(harbor)
-  const { page } = await harbor.device()
-  await enter(harbor, page, '/log')
+  const { page } = await startSync(harbor, '/log')
   give(1)
   await expect(footer(page)).toHaveText('Getting notes, 50 of 1203')
   await page.keyboard.type('a thought')
@@ -2014,8 +1996,7 @@ test('links in notes that are not here yet are changed too', async ({ harbor }) 
 
 test('signing out in the middle of the first sync leaves nothing', async ({ harbor }) => {
   const { give } = await slowly(harbor)
-  const { page } = await harbor.device()
-  await enter(harbor, page, '/note/Asked.md')
+  const { page } = await startSync(harbor, '/note/Asked.md')
   give(3)
   await expect(footer(page)).toHaveText('Getting notes, 551 of 1203')
   await page.getByRole('button', { name: 'Settings' }).first().click()

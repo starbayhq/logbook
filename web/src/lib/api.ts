@@ -175,12 +175,12 @@ export const restore = (vault: string, from: string, to: string) =>
 export const MAX_FILE = 50 << 20
 
 /** Sends a file that is not a note. The server allows half an hour for the largest. */
-export async function sendFile(vault: string, name: string, data: Blob): Promise<void> {
+export async function sendFile(vault: string, name: string, data: Blob, stop: AbortSignal): Promise<void> {
   const { size } = await json<{ size: number }>(await reach('/api/file?path=' + encodeURIComponent('assets/' + name), {
     method: 'POST',
     body: data,
     headers: { 'Content-Type': 'application/octet-stream', 'X-Logbook-Vault': vault },
-    signal: AbortSignal.timeout(60_000 + data.size / 30),
+    signal: AbortSignal.any([stop, AbortSignal.timeout(60_000 + data.size / 30)]),
   }))
   if (size !== data.size) throw new Unreachable('The file did not arrive as it was')
 }

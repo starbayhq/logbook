@@ -512,8 +512,8 @@ export class Store {
   }
 
   /** Reads the waiting files again. Another window may have added one. */
-  async loadFiles(): Promise<Waiting[]> {
-    const all = await this.#db.files('readonly', files => ask<Waiting[]>(files.getAll()))
+  async loadFiles(stop?: AbortSignal): Promise<Waiting[]> {
+    const all = await this.#db.files('readonly', files => ask<Waiting[]>(files.getAll()), stop)
     this.files = new Map(all.map(file => [file.name, file]))
     this.onfiles()
     return all

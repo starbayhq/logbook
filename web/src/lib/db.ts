@@ -56,8 +56,8 @@ export class Db {
   }
 
   /** Apart from the notes, which do not wait until a large file is written. */
-  files<T>(mode: IDBTransactionMode, work: (files: IDBObjectStore) => Promise<T>): Promise<T> {
-    return this.#run(['files'], mode, tx => work(tx.objectStore('files')))
+  files<T>(mode: IDBTransactionMode, work: (files: IDBObjectStore) => Promise<T>, stop?: AbortSignal): Promise<T> {
+    return this.#run(['files'], mode, tx => work(tx.objectStore('files')), stop)
   }
 
   async #run<T>(...all: [tables: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>, stop?: AbortSignal]): Promise<T> {

@@ -440,21 +440,23 @@ export class Sync {
     const store = this.#store
     if (!this.#filesDue() || clock() < this.#filesAt) return
     this.#sending = true
+    const { signal } = this.#awake
     let failed = false
     try {
-      await navigator.locks.request('logbook.files', async () => {
+      await navigator.locks.request('logbook.files', { signal }, async () => {
         // Read once when it is our turn. Files added meanwhile get the next turn.
-        const waiting = (await store.loadFiles()).filter(file => !file.refused).sort((a, b) => b.data.size - a.data.size)
+        const waiting = (await store.loadFiles(signal)).filter(file => !file.refused).sort((a, b) => b.data.size - a.data.size)
         while (waiting.length && !this.due().length) { // notes go before files
           const file = waiting.pop()!
           try {
-            await sendFile(store.server.vault!, file.name, file.data)
+            await sendFile(store.server.vault!, file.name, file.data, signal)
             if (PICTURE.test(file.name) || PDF.test(file.name)) {
               navigator.serviceWorker?.controller?.postMessage({ added: fileAddress('assets/' + file.name, ''), data: file.data })
             }
             await store.forgetFile(file.name)
             this.#fileFailures = 0
           } catch (error) {
+            if (signal.aborted) throw error // another window can send the same bytes, even if they arrived
             const reason = error instanceof Refused ? error.status === 413 ? 'large' : error.reason : ''
             if (reason === 'session' || reason === 'vault') throw error
             if (reason === 'large' || reason === 'name' || reason === 'path') await store.refuseFile(file, reason)
@@ -465,7 +467,8 @@ export class Sync {
       })
     } catch (error) {
       this.#sending = false
-      return this.#fail(error)
+      if (!signal.aborted) this.#fail(error)
+      return
     }
     this.#sending = false
     if (failed) this.#filesAt = clock() + longWait(this.#fileFailures++)

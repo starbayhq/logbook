@@ -459,6 +459,33 @@ test('two windows send a file once', async ({ harbor }) => {
   expect(sent).toHaveLength(1)
 })
 
+test('another window finishes an upload when the first freezes', async ({ harbor }) => {
+  const { laptop, page } = await harbor.signedIn()
+  const asked = Promise.withResolvers<void>(), held = Promise.withResolvers<void>()
+  harbor.before = path => {
+    if (!path.startsWith('/api/file?')) return
+    harbor.before = () => {}
+    asked.resolve()
+    return held.promise
+  }
+  await drop(page, { name: 'map.zip', type: '', text: 'island' })
+  await asked.promise
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  try {
+    const other = await laptop.window()
+    await expect(field(other)).toHaveValue(/map-\w+\.zip/)
+    await expect.poll(() => assets(harbor)).toHaveLength(1)
+    await expect(waiting(other)).toHaveText('Synced')
+  } finally {
+    held.resolve()
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+  }
+  await expect(waiting(page)).toHaveText('Synced')
+  expect(assets(harbor)).toHaveLength(1)
+  expect(harbor.read(assets(harbor)[0])).toBe('island')
+  expect(laptop.problems).toEqual([])
+})
+
 // Pictures for people to look at: SHOTS=folder.
 const SHOTS = process.env.SHOTS
 test('how it looks', async ({ harbor }) => {

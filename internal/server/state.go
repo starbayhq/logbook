@@ -287,17 +287,11 @@ func (s *State) check(pass string, now time.Time) (vault string, err error) {
 		return "", err
 	}
 	hash := digest(pass)
-	for _, one := range f.Sessions {
-		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) != 1 {
-			continue
-		}
-		age := now.Sub(one.Used)
-		if age >= sessionLife {
-			return "", nil
-		}
-		if age < sessionRenew {
-			return f.Vault, nil
-		}
+	age := f.sessionAge(hash, now)
+	if age >= sessionLife {
+		return "", nil
+	}
+	if age >= sessionRenew {
 		s.update(func(f *stateFile) error { // a full disk must not keep the owner out
 			for i := range f.Sessions {
 				if f.Sessions[i].Hash == hash {
@@ -306,9 +300,17 @@ func (s *State) check(pass string, now time.Time) (vault string, err error) {
 			}
 			return nil
 		})
-		return f.Vault, nil
 	}
-	return "", nil
+	return f.Vault, nil
+}
+
+func (f *stateFile) sessionAge(hash string, now time.Time) time.Duration {
+	for _, one := range f.Sessions {
+		if subtle.ConstantTimeCompare([]byte(one.Hash), []byte(hash)) == 1 {
+			return now.Sub(one.Used)
+		}
+	}
+	return sessionLife
 }
 
 func (s *State) signOut(pass string) error {

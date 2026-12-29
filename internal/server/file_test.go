@@ -255,10 +255,13 @@ func TestABrokenConnectionLeavesNothing(t *testing.T) {
 func TestABodyEndsWithTheSession(t *testing.T) {
 	f := start(t, map[string]string{"A.md": "a"})
 	f.signIn()
-	for _, start := range []string{"/api/save", "/api/move", "/api/file?path=assets/x.png"} {
+	for _, start := range []string{"/api/save", "/api/move", "/api/file?path=assets/x.png", "/api/import/preview"} {
 		body := map[string]string{
 			"/api/save": `{"path": "New.md", "base": "", "text": "x"}`, "/api/move": `{"from": "A.md", "to": "B.md"}`,
 		}[start]
+		if start == "/api/import/preview" {
+			body = string(archive(t))
+		}
 		body = cmp.Or(body, "0123456789")
 		kind := map[bool]string{true: "application/json", false: "image/png"}[body[0] == '{']
 		conn := f.dial("POST " + start + " HTTP/1.1\r\nExpect: 100-continue\r\nContent-Type: " + kind + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n")
@@ -269,7 +272,9 @@ func TestABodyEndsWithTheSession(t *testing.T) {
 			t.Fatalf("%s: %q", start, first)
 		}
 		io.WriteString(conn, body[:5])
-		if body[0] != '{' {
+		if start == "/api/import/preview" {
+			f.preview(bytes.NewReader(archive(t)), 409) // already checking one ZIP
+		} else if body[0] != '{' {
 			wait(t, "the half file", func() bool { return len(f.all()) == 2 })
 		}
 		f.key, _ = f.state.NewKey()

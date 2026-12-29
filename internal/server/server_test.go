@@ -81,13 +81,12 @@ func prepare(t *testing.T, files map[string]string) *fixture {
 		"desktop/quick-log.sh":      {Data: []byte("#!/bin/sh\n")},
 		"desktop/extension/send.js": {Data: []byte("https://ADDRESS/share")},
 	}
-	inner := newServer(v, state, slog.New(slog.NewTextHandler(logs, nil)))
-	handler, err := inner.handler(app)
+	inner, err := New(v, state, app, slog.New(slog.NewTextHandler(logs, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewUnstartedServer(handler)
-	t.Cleanup(func() { srv.Close(); v.Close() })
+	srv := httptest.NewUnstartedServer(inner)
+	t.Cleanup(func() { srv.Close(); inner.Close(); v.Close() })
 	jar, _ := cookiejar.New(nil)
 	f, _ := state.load()
 	return &fixture{t, "", dir, state, key, "", "/api/file/none", &http.Client{Jar: jar}, logs, f.Vault, v, srv, inner}
@@ -142,6 +141,7 @@ func TestNothingWithoutASession(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/api/notes"}, {"POST", "/api/read"}, {"POST", "/api/save"}, {"POST", "/api/history"}, {"POST", "/api/history/forget"}, {"POST", "/api/trash"}, {"POST", "/api/restore"}, {"POST", "/api/move"}, {"POST", "/api/folder"}, {"POST", "/api/folder/remove"}, {"GET", "/api/trashed"}, {"GET", "/api/file/none?name=A.md"},
 		{"POST", "/api/file?path=assets/a.png"}, {"GET", "/api/files"}, {"GET", "/api/agents"}, {"POST", "/api/agents"}, {"POST", "/api/agents/remove"},
+		{"POST", "/api/import/preview"}, {"POST", "/api/import"},
 		{"GET", "/api/passkeys"}, {"POST", "/api/passkeys"}, {"POST", "/api/passkeys/allow"}, {"POST", "/api/passkeys/remove"},
 	} {
 		var body any

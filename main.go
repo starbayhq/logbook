@@ -212,6 +212,7 @@ func serve(vaultDir, stateDir, listen, logs string) error {
 	if err != nil {
 		return err
 	}
+	defer app.Close()
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err

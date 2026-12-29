@@ -419,9 +419,9 @@ func (i *Import) here() error {
 	return nil
 }
 
-// Commit publishes the whole folder at once. Once published, even an error
-// syncing the parent cannot make this import safe to repeat.
-func (i *Import) Commit(folder string, sure func() error) (published bool, err error) {
+// Commit asks the owner to authorize the rename under the state lock.
+// Once published, even a sync error cannot make this safe to repeat.
+func (i *Import) Commit(folder string, allow func(rename func() error) error) (published bool, err error) {
 	if i.stage == nil {
 		return false, fs.ErrClosed
 	}
@@ -437,16 +437,18 @@ func (i *Import) Commit(folder string, sure func() error) (published bool, err e
 	if err := v.follow(); err != nil {
 		return false, err
 	}
-	if err := sure(); err != nil {
-		return false, err
-	}
 	if _, err := i.destination(folder, false); err != nil {
 		return false, err
 	}
 	if err := i.here(); err != nil {
 		return false, err
 	}
-	if err := publish(v.root, i.temp, folder); err != nil {
+	err = allow(func() error {
+		err := publish(v.root, i.temp, folder)
+		published = err == nil
+		return err
+	})
+	if !published {
 		if errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.ENOTDIR) {
 			return false, ErrName
 		}
@@ -455,7 +457,7 @@ func (i *Import) Commit(folder string, sure func() error) (published bool, err e
 	stage := i.stage
 	i.Folder, i.stage, i.made = folder, nil, nil
 	v.tell()
-	return true, errors.Join(stage.Close(), v.syncDir("."))
+	return true, errors.Join(err, stage.Close(), v.syncDir("."))
 }
 
 // Discard only removes what this import wrote. A replacement, or a file

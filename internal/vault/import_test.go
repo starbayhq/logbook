@@ -47,6 +47,8 @@ func pack(t *testing.T, entries ...packed) *bytes.Buffer {
 	return b
 }
 
+func agree(rename func() error) error { return rename() }
+
 func TestImportMixed(t *testing.T) {
 	v, dir := open(t, map[string]string{"Home.md": "here", "tRips/old": "existing"})
 	changed := v.Changed()
@@ -78,12 +80,12 @@ func TestImportMixed(t *testing.T) {
 	if got := paths(t, v); !slices.Equal(got, []string{"Home.md"}) || v.Changed() != changed {
 		t.Fatal("visible during preview", got)
 	}
-	ok, err := i.Commit("My Trips", func() error {
+	ok, err := i.Commit("My Trips", func(rename func() error) error {
 		if v.mu.TryLock() {
 			v.mu.Unlock()
 			t.Fatal("session checked without lock")
 		}
-		return nil
+		return rename()
 	})
 	if !ok || err != nil || i.Folder != "My Trips" {
 		t.Fatal(ok, err, i.Folder)
@@ -131,7 +133,7 @@ func TestImportFolder(t *testing.T) {
 	}
 	changed := v.Changed()
 	refused := errors.New("signed out")
-	if ok, err := i.Commit(i.Folder, func() error { return refused }); ok || !errors.Is(err, refused) {
+	if ok, err := i.Commit(i.Folder, func(func() error) error { return refused }); ok || !errors.Is(err, refused) {
 		t.Error(ok, err)
 	}
 	if err := v.root.Mkdir(i.Folder, 0o700); err != nil {
@@ -140,21 +142,20 @@ func TestImportFolder(t *testing.T) {
 	if err := v.root.Symlink("nowhere", "link"); err != nil {
 		t.Fatal(err)
 	}
-	sure := func() error { return nil }
 	for _, name := range []string{"Book", "BoOk-2", i.Folder, "link", "existing"} {
-		if ok, err := i.Commit(name, sure); ok || !errors.Is(err, ErrName) {
+		if ok, err := i.Commit(name, agree); ok || !errors.Is(err, ErrName) {
 			t.Error(name, ok, err)
 		}
 	}
 	for _, name := range []string{".", "", " ", ".hidden", "../out", "a/b", "A\\B", "C:relative", "a.md", "a\x00", "trASH", "ASSETS", "journal", strings.Repeat("a", 256)} {
-		if ok, err := i.Commit(name, sure); ok || !errors.Is(err, ErrPath) {
+		if ok, err := i.Commit(name, agree); ok || !errors.Is(err, ErrPath) {
 			t.Error(name, ok, err)
 		}
 	}
 	if v.Changed() != changed || get(t, v.past.Dir(), "Book/old.md/version") != "old" {
 		t.Fatal("changed on refusal")
 	}
-	if ok, err := i.Commit("New", sure); !ok || err != nil || get(t, dir, "New/sub/a.md") != "a" {
+	if ok, err := i.Commit("New", agree); !ok || err != nil || get(t, dir, "New/sub/a.md") != "a" {
 		t.Error(ok, err)
 	}
 }
@@ -170,7 +171,7 @@ func TestImportKeepsSpecialAndSeparateFolders(t *testing.T) {
 		if err != nil || i.Folder != "Imported" {
 			t.Fatal(i, err)
 		}
-		if ok, err := i.Commit(i.Folder, func() error { return nil }); !ok || err != nil || get(t, dir, "Imported/"+entries[0].name) != "one" {
+		if ok, err := i.Commit(i.Folder, agree); !ok || err != nil || get(t, dir, "Imported/"+entries[0].name) != "one" {
 			t.Error(ok, err)
 		}
 	}
@@ -211,7 +212,7 @@ func TestImportAfterInterruptedMove(t *testing.T) {
 	if err := v.root.Rename("Trips", "Travel"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := i.Commit("Trips", func() error { return nil }); !ok || err != nil {
+	if ok, err := i.Commit("Trips", agree); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if history, err := v.History("Trips/n.md"); err != nil || len(history) != 1 {
@@ -227,10 +228,10 @@ func TestImportCanGoToTrash(t *testing.T) {
 	if err != nil || i.Folder != "Imported" {
 		t.Fatal(i, err)
 	}
-	if ok, err := i.Commit(long, func() error { return nil }); ok || !errors.Is(err, ErrPath) {
+	if ok, err := i.Commit(long, agree); ok || !errors.Is(err, ErrPath) {
 		t.Fatal(ok, err)
 	}
-	if ok, err := i.Commit(i.Folder, func() error { return nil }); !ok || err != nil {
+	if ok, err := i.Commit(i.Folder, agree); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if _, err := v.TrashFolder(i.Folder, func(Folder) bool { return true }); err != nil {
@@ -245,7 +246,7 @@ func TestImportEmptyFolder(t *testing.T) {
 	if err != nil || i.Folder != "Imported-2" || i.Empty != 1 {
 		t.Fatal(i, err)
 	}
-	if ok, err := i.Commit(i.Folder, func() error { return nil }); !ok || err != nil {
+	if ok, err := i.Commit(i.Folder, agree); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if info, err := os.Stat(filepath.Join(dir, "Imported-2", "Imported")); err != nil || !info.IsDir() {
@@ -302,7 +303,7 @@ func TestImportDiscard(t *testing.T) {
 	}
 	i = start()
 	put(t, dir, i.temp+"/f/a", "someone's edit")
-	if ok, err := i.Commit(i.Folder, func() error { return nil }); ok || err == nil {
+	if ok, err := i.Commit(i.Folder, agree); ok || err == nil {
 		t.Fatal("published a changed preview")
 	}
 	if err := i.Discard(); err == nil || get(t, dir, i.temp+"/f/a") != "someone's edit" {
@@ -310,7 +311,7 @@ func TestImportDiscard(t *testing.T) {
 	}
 	i = start()
 	put(t, dir, i.temp+"/photo.png", "new")
-	if ok, err := i.Commit(i.Folder, func() error { return nil }); ok || err == nil {
+	if ok, err := i.Commit(i.Folder, agree); ok || err == nil {
 		t.Fatal("published a file added after preview")
 	}
 	i.Discard()
@@ -319,7 +320,7 @@ func TestImportDiscard(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, i.temp+"/f/a", "someone's file")
-	if ok, err := i.Commit(i.Folder, func() error { return nil }); ok || err == nil {
+	if ok, err := i.Commit(i.Folder, agree); ok || err == nil {
 		t.Fatal(ok, err)
 	}
 	if err := i.Discard(); err == nil || get(t, dir, i.temp+"/f/a") != "someone's file" || get(t, dir, "moved/f/a") != "a" {

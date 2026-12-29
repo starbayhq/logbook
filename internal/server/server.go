@@ -53,6 +53,7 @@ const (
 )
 
 type Server struct {
+	http.Handler
 	vault *vault.Vault
 	state *State
 	log   *slog.Logger
@@ -74,6 +75,7 @@ type Server struct {
 	moves    sync.Mutex        // held while a folder moves, until the limits of agents have followed
 	links    sync.Mutex        // held while an agent moves something, until the links have followed
 	waiting  waiting
+	imports  imports
 	zone     atomic.Pointer[time.Location] // where the owner is, as their device last said
 }
 
@@ -84,8 +86,11 @@ type ticket struct {
 }
 
 // New serves the app in web and the notes in v.
-func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (http.Handler, error) {
-	return newServer(v, state, log).handler(web)
+func New(v *vault.Vault, state *State, web fs.FS, log *slog.Logger) (*Server, error) {
+	s := newServer(v, state, log)
+	handler, err := s.handler(web)
+	s.Handler = handler
+	return s, err
 }
 
 func newServer(v *vault.Vault, state *State, log *slog.Logger) *Server {
@@ -132,6 +137,8 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 	mux.HandleFunc("POST /api/passkeys/allow", s.owner(s.allowPasskey))
 	mux.HandleFunc("POST /api/passkeys/remove", s.owner(s.removePasskey))
 	mux.HandleFunc("GET /api/file/{place}", s.viewer(s.file))
+	mux.HandleFunc("POST /api/import/preview", s.owner(s.previewImport))
+	mux.HandleFunc("POST /api/import", s.owner(s.finishImport))
 	mux.HandleFunc("POST /api/export", s.owner(s.ticket))
 	mux.HandleFunc("GET /api/export/{ticket}", s.export)
 	mux.HandleFunc("POST /mcp", s.mcp)
@@ -159,7 +166,7 @@ func (s *Server) handler(web fs.FS) (http.Handler, error) {
 			h.Set("Cache-Control", "no-store")
 			limit := int64(maxBody)
 			switch r.URL.Path {
-			case "/api/file", "/mcp/file":
+			case "/api/file", "/mcp/file", "/api/import/preview":
 				limit = maxFile
 			case "/api/session", "/api/session/passkey":
 				limit = maxKey
@@ -390,6 +397,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "server")
 		return
 	}
+	s.forgetImports(pass(secret(r)))
 	setCookie(w, r, secret(r), -time.Second)
 	w.Header().Set("Clear-Site-Data", `"cache"`) // it has pictures from the notes
 	w.WriteHeader(http.StatusNoContent)
@@ -627,8 +635,7 @@ func (s *Server) store(w http.ResponseWriter, r *http.Request, in, p string, siz
 	if r.ContentLength > size {
 		return vault.File{}, errLarge
 	}
-	body := &slowly{body: http.MaxBytesReader(w, r.Body, size), wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
-	body.wire.SetWriteDeadline(body.end.Add(filePause))
+	body := upload(w, r, size)
 	added, err := s.vault.AddFile(in, p, body, sure)
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return added, errLarge
@@ -637,6 +644,12 @@ func (s *Server) store(w http.ResponseWriter, r *http.Request, in, p string, siz
 		return added, errBroken
 	}
 	return added, err
+}
+
+func upload(w http.ResponseWriter, r *http.Request, size int64) *slowly {
+	body := &slowly{body: http.MaxBytesReader(w, r.Body, size), wire: http.NewResponseController(w), end: time.Now().Add(fileTime), pause: filePause}
+	body.wire.SetWriteDeadline(body.end.Add(filePause))
+	return body
 }
 
 // slowly reads a body that may take longer than the server allows for others.

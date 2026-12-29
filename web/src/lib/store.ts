@@ -466,19 +466,25 @@ export class Store {
     const { next, changed } = await this.#db.run('readwrite', async notes => {
       const stored = await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
       const next = work(stored)
-      const changed = new Map<string, Note | null>()
+      const changed = new Map<string, { note: Note | null; before?: Note }>()
       next.forEach((note, i) => {
         if (note === stored[i] || note === undefined) return
         if (note) notes.put(note)
         else notes.delete(ids[i])
-        changed.set(note?.id ?? ids[i], note)
+        const id = note?.id ?? ids[i]
+        changed.set(id, { note, before: this.notes.get(id) })
       })
       return { next, changed }
     }, stop).catch(error => this.#interrupted(error, stop, { ids }))
-    for (const [id, note] of changed) {
-      if (note) this.#have(note)
+    // A reply can arrive after we have already heard of another write to this note.
+    // Keep what is on screen until the device tells us which one came last.
+    const again: string[] = []
+    for (const [id, { note, before }] of changed) {
+      if (before !== this.notes.get(id)) again.push(id)
+      else if (note) this.#have(note)
       else this.notes.delete(id) // but not what is being typed in it
     }
+    if (again.length) this.#receive({ ids: again })
     if (changed.size) this.#tell([...changed.keys()])
     return next
   }

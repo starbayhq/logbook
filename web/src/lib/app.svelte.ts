@@ -1565,7 +1565,7 @@ export class App {
     if (!page?.conflict || this.fixed() || !await this.store.flush()) return
     let next: Note | undefined, settled = false
     if (choice === 'both' && sheet === this.#sheet) this.compose(1000) // the page waits for the note with the same words, and the caret stays in them
-    await this.store.change(choice === 'there' && place ? [page.id, place.id] : [page.id], ([note, there]) => {
+    const [kept] = await this.store.change(choice === 'there' && place ? [page.id, place.id] : [page.id], ([note, there]) => {
       // The next letters may still be in memory while the device reads these versions.
       if (!note || !seen(note, page) || this.store.isTyped(note.id) || there && this.store.isTyped(there.id)) return [note, there]
       if (choice === 'there') {
@@ -1579,7 +1579,7 @@ export class App {
       settled = true
       return second ? [first, second] : [first]
     })
-    if (next && sheet === this.#sheet && !this.store.isTyped(page.id)) this.#goOn(next.id)
+    if (next && sheet === this.#sheet && this.store.note(page.id) === kept) this.#goOn(next.id)
     if (next && choice === 'both') this.say(`Yours is now a note of its own.`)
     // One press must not cost what somebody wrote.
     const lost = choice === 'theirs' ? textOf(page) : choice === 'mine' && page.conflict !== 'gone' ? toEditor(page.conflict.text) : ''

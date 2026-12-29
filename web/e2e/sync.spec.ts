@@ -1089,20 +1089,21 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   expect(laptop.problems).toEqual([])
 })
 
+async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string) {
+  harbor.cut()
+  await field(page).fill(mine)
+  await expect(status(page)).toHaveText('Saved on device')
+  harbor.write(ENTRY, theirs + '\n')
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect(status(page)).toHaveText('Needs review')
+}
+
 test('a window that did not hear of a choice does not settle the next one', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const laptop = await harbor.device()
   const a = await laptop.signIn()
-  const conflict = async (mine: string, theirs: string) => {
-    harbor.cut()
-    await field(a).fill(mine)
-    await expect(status(a)).toHaveText('Saved on device')
-    harbor.write(ENTRY, theirs + '\n')
-    harbor.wire = 'fine'
-    await wake(a)
-    await expect(status(a)).toHaveText('Needs review')
-  }
-  await conflict('mine', 'second')
+  await conflict(harbor, a, 'mine', 'second')
   const { b, busy } = await deaf(laptop)
   await expect(status(b)).toHaveText('Needs review')
   await expect(b.locator('.sync')).toHaveText('1 waiting to sync')
@@ -1110,7 +1111,7 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await a.bringToFront()
   await review(a).getByRole('button', { name: 'Keep only the other' }).click()
   await expect(status(a)).toHaveText('Synced')
-  await conflict('mine again', 'first') // which is what the other window started from
+  await conflict(harbor, a, 'mine again', 'first') // which is what the other window started from
   await field(a).fill('second')
   await expect(a.locator('.sync')).toHaveText('1 waiting to sync')
   // The other window takes over the list, and only then hears of all that.
@@ -1135,12 +1136,7 @@ test('a window that did not hear of a choice does not settle the next one', asyn
 test('Keep both leaves the next words where they were written', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const { page } = await harbor.signedIn()
-  harbor.cut()
-  await field(page).fill('mine')
-  await expect(status(page)).toHaveText('Saved on device')
-  harbor.write(ENTRY, 'theirs\n')
-  harbor.wire = 'fine'
-  await wake(page)
+  await conflict(harbor, page, 'mine', 'theirs')
   const both = review(page).getByRole('button', { name: 'Keep both' })
   // In the same turn, before the device can read the versions to keep.
   await both.evaluate((button: HTMLButtonElement) => {
@@ -1580,6 +1576,28 @@ const freezeAt = (page: Page, when: string) => page.evaluate(when => {
     }
   }
 }, when)
+
+test('the reply to Keep both comes after another edit was saved on this device', async ({ harbor }) => {
+  harbor.write(ENTRY, 'first\n')
+  const { page } = await harbor.signedIn()
+  await conflict(harbor, page, 'mine', 'theirs')
+  await freezeAt(page, 'confirming')
+  await review(page).getByRole('button', { name: 'Keep both' }).click()
+  await page.waitForFunction(() => 'frozen' in window)
+  try {
+    const written = page.evaluate(() => new Promise<void>(resolve => {
+      const channel = new BroadcastChannel('logbook')
+      channel.onmessage = ({ data }) => { if (data.ids?.length) { channel.close(); resolve() } }
+    }))
+    await field(page).fill('mine again')
+    await written
+  } finally { await page.evaluate(() => document.dispatchEvent(new Event('resume'))) }
+  const copy = ENTRY.replace('.md', '-2.md')
+  await expect.poll(() => harbor.files()).toContain(copy)
+  expect(harbor.read(copy)).toBe('mine\n')
+  await expect(field(page)).toHaveValue('mine again')
+  await expect(status(page)).toHaveText('Needs review')
+})
 
 for (const when of ['opening', 'syncing', 'sending', 'preparing', 'confirming']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')

@@ -18,32 +18,33 @@
   const shown = $derived(rows.slice(start, start + MOST))
   const key = ({ note, pin, path }: Row) => note ? rowId(note.id, pin) : 'folder-' + path
   const stop = $derived(Math.max(0, shown.findIndex(row => key(row) === app.tabRow)))
-  let height = 0, first = 0, past = 0
+  let height = 0, first = 0, lastRoom = 0
   function look(at?: number) {
-    const next = box.querySelector('li')?.getBoundingClientRect().height
+    const next = box?.querySelector('li')?.getBoundingClientRect().height // a scroll can arrive after the list is gone
     if (!next) return
     const room = box.clientHeight
     let top = box.scrollTop
-    if (at === undefined && height && height !== next) {
+    if (at === undefined && height && (height !== next || room < lastRoom)) {
       // A new text size can put every row we drew outside the window.
-      top = first * next
+      if (height !== next) top = first * next
       const chosen = box.querySelector('li:focus-within') ?? box.querySelector('[aria-current]')?.closest('li')
       const i = Number(chosen?.getAttribute('data-at'))
-      if (i + 1 > first && i < past) at = i
+      if (i + 1 > first && i < first + lastRoom / height) at = i
     }
     height = next
+    lastRoom = room
     if (at !== undefined) {
       const bottom = (at + 1) * height + parseFloat(getComputedStyle(box).paddingTop)
       top = Math.min(at * height, Math.max(top, bottom - room))
     }
     if (top !== box.scrollTop) box.scrollTop = top
     first = box.scrollTop / height
-    past = first + room / height
     from = (Math.floor(first / PAGE) - 1) * PAGE
   }
 
   $effect(() => {
     const watch = new ResizeObserver(() => look())
+    watch.observe(box)
     watch.observe(box.querySelector('ul')!, { box: 'border-box' })
     return () => watch.disconnect()
   })

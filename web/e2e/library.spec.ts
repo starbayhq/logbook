@@ -1024,8 +1024,9 @@ test('folders on a phone', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('x')
   await expect(page.locator('aside')).toBeHidden()
   await expect(last).toBeHidden()
+  await page.setViewportSize({ width: 393, height: 350 }) // the keyboard leaves less room for the list
   await page.goBack()
-  await expect(last).toBeInViewport()
+  await expect(last).toBeInViewport({ ratio: 1 })
   await page.goBack()
   await expect(field(page)).toHaveValue(/^Harbor launch/)
   await page.goForward()

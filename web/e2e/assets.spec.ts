@@ -122,6 +122,7 @@ test('many files on a phone, without a connection, and with a lost answer', asyn
 
 test('a picture that did not come is there once the connection is back', async ({ harbor }) => {
   harbor.write('Harbor.md', '![[pier.png]] and ![[never.png]]\n')
+  harbor.write('Bay.md', 'The bay\n')
   harbor.write('assets/pier.png', '')
   writeFileSync(join(harbor.notes, 'assets/pier.png'), PIXEL)
   utimesSync(join(harbor.notes, 'Harbor.md'), 1, 1) // or its picture would come along at once
@@ -145,13 +146,20 @@ test('a picture that did not come is there once the connection is back', async (
   harbor.before = path => path.startsWith('/api/file/') && new Promise(() => {}) // a bad line says nothing at all
   await page.reload()
   await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
-  harbor.before = path => path.startsWith('/api/file/') && page.waitForTimeout(1500) // a slow one says too late that there is a new one
+  const slow = Promise.withResolvers<void>()
+  harbor.before = path => path.includes('name=pier.png') && slow.promise
   writeFileSync(join(harbor.notes, 'assets/pier.png'), WIDER)
   await page.reload()
-  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  try {
+    await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  } finally { slow.resolve() } // a slow reply brings a new picture after the old one is on screen
   await expect.poll(kept).toEqual([WIDER.length])
   harbor.before = () => {}
   harbor.cut()
+  await page.locator('.row', { hasText: 'Bay' }).click()
+  await expect(page.locator('article')).toHaveText('The bay')
+  await page.locator('.row', { hasText: 'Harbor' }).click()
+  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 2)
   await page.reload()
   await expect(missing).toHaveText('never.png')
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 2)

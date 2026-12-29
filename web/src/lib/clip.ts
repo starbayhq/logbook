@@ -27,9 +27,16 @@ export function received(): { text: string; files?: number; problem?: string } {
 
 /** The files that came along. The service worker has them, as a page only gets text. */
 export const files = () => new Promise<File[]>(resolve => {
-  setTimeout(resolve, 4000, [])
-  navigator.serviceWorker.addEventListener('message', ({ data }) => resolve(data), { once: true })
-  navigator.serviceWorker.controller?.postMessage('files')
+  const worker = navigator.serviceWorker
+  const finish = (all: File[]) => {
+    clearTimeout(timer)
+    worker.removeEventListener('message', receive)
+    resolve(all)
+  }
+  const receive = ({ data }: MessageEvent) => { if (Array.isArray(data)) finish(data) } // a picture update can come first
+  const timer = setTimeout(() => finish([]), 4000)
+  worker.addEventListener('message', receive)
+  worker.controller?.postMessage('files')
 })
 
 /** Hatchway sends the owner's own words. Only a posted draft skips the page formatting. */

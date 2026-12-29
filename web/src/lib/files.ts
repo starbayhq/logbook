@@ -22,6 +22,13 @@ export function named(text: string): string[] {
 
 const last = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
+// Chrome remembers the picture this window showed even after the worker has kept a newer one.
+// Give just that picture another address the next time the window shows it.
+const replaced = new Map<string, number>()
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  if (data?.replaced) replaced.set(data.replaced, (replaced.get(data.replaced) ?? 0) + 1)
+})
+
 /** A file that was not sent yet is shown from this device. Keep one address per name until the page lets it go. */
 export function addresses(store: Store) {
   const made = new Map<string, string>()
@@ -29,7 +36,8 @@ export function addresses(store: Store) {
     const own = last(name)
     const data = store.files.get(own)?.data
     if (data && !made.has(own)) made.set(own, deviceAddress(data))
-    return made.get(own) ?? fileAddress(name, from)
+    const url = made.get(own) ?? fileAddress(name, from), revision = replaced.get(url)
+    return revision ? `${url}&revision=${revision}` : url
   }
   function forget() { for (const url of made.values()) URL.revokeObjectURL(url) }
   return { address, forget }

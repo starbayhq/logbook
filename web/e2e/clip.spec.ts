@@ -293,7 +293,10 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await expect(status(page)).toHaveText('Synced')
   await page.addInitScript(() => { // the phone is slow
     const { postMessage } = ServiceWorker.prototype
-    ServiceWorker.prototype.postMessage = function (what: unknown) { setTimeout(() => postMessage.call(this, what), 300) }
+    ServiceWorker.prototype.postMessage = function (what: unknown) {
+      if (what === 'files') navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { replaced: 'pier.png' } }))
+      setTimeout(() => postMessage.call(this, what), 300)
+    }
   })
   await page.goto(address + '/page')
   await page.evaluate(to => { // as Android does, with the address in the text

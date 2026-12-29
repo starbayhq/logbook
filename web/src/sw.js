@@ -78,6 +78,7 @@ let along
 // The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
 // second, it is the one from this device. A new one that comes later than that is there the next time.
 async function file(event, url) {
+  if (url.searchParams.has('revision')) url.searchParams.delete('revision') // only the window needs it
   const { method, destination } = event.request, [asked, added] = places(url), stop = new AbortController()
   const preload = event.request.headers.has('X-Logbook-Preload')
   if (preload) {
@@ -86,7 +87,7 @@ async function file(event, url) {
   }
   const files = await caches.open(SHOWN), own = await files.match(asked) ?? await files.match(added)
   if (destination && !own) along?.abort() // what somebody looks at goes first
-  let after
+  let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
   const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
@@ -98,6 +99,11 @@ async function file(event, url) {
     if (answer.ok && method === 'GET') {
       // The window waits for a background download but has no use for a second copy.
       if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
+      // The window got the old picture already. Tell it only when its replacement is here.
+      if (late && destination === 'image') {
+        const changed = answer.headers.get('ETag') !== own.headers.get('ETag')
+        return keep(files, asked, answer, changed && event.clientId)
+      }
       const id = event.resultingClientId, copy = answer.clone()
       after = keep(files, asked, id ? new Response(copy.body.pipeThrough(whileOpen(id)), copy) : copy)
     }
@@ -108,7 +114,10 @@ async function file(event, url) {
   event.waitUntil(all)
   coming.add(all)
   all.catch(() => {}).then(() => coming.delete(all))
-  return own ? Promise.race([answer, new Promise(resolve => setTimeout(resolve, 1000, own))]) : answer // a bad connection can take minutes to say no
+  if (!own) return answer
+  // A bad connection can take minutes to say no.
+  const fallback = new Promise(resolve => setTimeout(() => { late = true; resolve(own) }, 1000))
+  return Promise.race([answer, fallback])
 }
 
 /** As long as the frame or window that wants the file is there. A PDF that somebody left would hold up the next one. */
@@ -133,10 +142,11 @@ async function add({ added, data }) {
 let room = 0 // for how much, until the next look
 
 /** About the newest 500 MB of this session stay. This looks for the others when it starts, and after each 50 MB more. */
-async function keep(files, place, answer) {
+async function keep(files, place, answer, tell) {
   try {
     const size = Number(answer.headers.get('Content-Length'))
     await files.put(place, answer)
+    if (tell) (await clients.get(tell))?.postMessage({ replaced: place.slice(location.origin.length) })
     if ((room -= size) > 0) return
     room = 500e6
     for (const one of (await files.keys()).reverse()) {

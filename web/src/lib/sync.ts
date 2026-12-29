@@ -164,6 +164,7 @@ export class Sync {
 
   #set(state: State) {
     if (state === this.state) return
+    if (this.state === 'offline' || this.state === 'signed-out') this.#filesAt = 0
     this.state = state
     this.onchange()
   }
@@ -205,7 +206,6 @@ export class Sync {
         if (full) throw full
       })
       this.#failures = 0
-      if (this.state === 'offline' || this.state === 'signed-out') this.#filesAt = 0
       this.#set('idle')
       void this.#sendFiles()
       void this.#listen()
@@ -659,7 +659,7 @@ export class Sync {
     const store = this.#store
     const server = store.server
     const listed = await this.#list(everything ? undefined : server.etag, stop)
-    if (this.state === 'signed-out') this.#set('busy') // the server let this device in, however long the notes take
+    if (this.state === 'signed-out' || this.state === 'offline') this.#set('busy') // the server let this device in, however long the notes take
     if (!listed) {
       this.partly = false // another window may have done the rest
       if (server.moving || server.turn !== nextSave) await store.setServer({ ...server, turn: nextSave, moving: undefined }, stop)
@@ -677,15 +677,6 @@ export class Sync {
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
     const byPath = new Map(listed.notes.map(one => [one.path, one]))
     const left = new Set(plan.fetch.sort((a, b) => byPath.get(b)!.modified - byPath.get(a)!.modified))
-    if (!server.etag) {
-      const here = this.#here()
-      const before = new Map(store.missing)
-      store.missing.clear()
-      for (const { path, hash, modified } of listed.notes) {
-        if (!here.has(path)) store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
-      }
-      store.onchange([]) // the list can show their names already
-    }
     for (const id of plan.clash) await this.#rename(id, [], stop)
     const moves = new Map(plan.moved.map(one => [one.id, one]))
     const gone = new Set(plan.gone)
@@ -711,6 +702,19 @@ export class Sync {
     // What was not followed is a note of its own.
     for (const { id, path } of plan.moved) if (store.notes.get(id)?.path !== path) left.add(path)
 
+    // A later sync can bring in a whole notebook too. Show the names now
+    // and remember across a reload that some of the texts are still missing.
+    if (left.size || store.missing.size) {
+      const here = this.#here(), before = new Map(store.missing)
+      store.missing.clear()
+      for (const path of left) {
+        if (here.has(path)) continue
+        const { hash, modified } = byPath.get(path)!
+        store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
+      }
+      if (store.missing.size && store.server.etag) await store.setServer({ ...store.server, etag: undefined }, stop)
+      else if (store.missing.size || before.size) store.onchange([])
+    }
     const shown = left.size > 20 || store.missing.size > 0
     const all = listed.notes.length
     let different = false

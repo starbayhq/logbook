@@ -1841,14 +1841,14 @@ test('waiting starts again after a cut and after a restart', async ({ harbor }) 
   await expect(page.locator('.sync')).toHaveText('Synced')
 })
 
-/** A notebook of 1,203 notes, and a server that gives them out only as fast as the test says. */
-async function slowly(harbor: Harbor) {
+/** A server that gives out notes only as fast as the test says. */
+async function slowly(harbor: Harbor, count = 1200) {
   const old = (path: string, text: string, minutes: number) => {
     harbor.write(path, text)
     const at = Date.now() / 1000 - minutes * 60
     utimesSync(join(harbor.notes, path), at, at)
   }
-  for (let i = 0; i < 1200; i++) old(`Archive/note ${i}.md`, `text ${i}\n`, i + 10)
+  for (let i = 0; i < count; i++) old(`Archive/note ${i}.md`, `text ${i}\n`, i + 10)
   old('Archive/Old.md', 'the very last\n\n- [ ] Buy rope\n', 9000)
   old('Projects/Old.md', 'another one\n', 9001)
   old('Asked.md', '# Asked for\n\n![[Archive/Old]]\n', 9002)
@@ -2010,6 +2010,31 @@ test('typing keeps a note that is on its way from taking the place', async ({ ha
   await expect(footer(page)).toHaveText('Synced')
   await expect(field(page)).toHaveValue(/mine$/)
   expect(harbor.read('Projects/Old.md')).toBe('another one\n')
+})
+
+test('a break while getting more notes does not promise they are all here', async ({ harbor }) => {
+  harbor.write('Home.md', 'Already here\n')
+  const { laptop, page } = await harbor.signedIn('/')
+  await laptop.readyOffline()
+  const { give } = await slowly(harbor, 50)
+  give(1)
+  await wake(page)
+  await expect(footer(page)).toHaveText('Getting notes, 51 of 54')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByText('Not ready offline yet.')).toBeVisible()
+  harbor.cut()
+  give(0)
+  await expect(footer(page)).toHaveText('No connection, some notes are missing')
+  await page.reload()
+  await expect(footer(page)).toHaveText('No connection, some notes are missing')
+  await page.getByRole('searchbox').fill('Buy rope')
+  await expect(page.locator('.empty')).toContainText('some notes are not here yet')
+  await expect(page.getByText('make it a new note')).toHaveCount(0)
+  harbor.wire = 'fine'
+  give(99)
+  await wake(page)
+  await expect(footer(page)).toHaveText('Synced')
+  await expect(page.locator('.row')).toContainText('Buy rope')
 })
 
 test('a break in the first sync goes on where it was', async ({ harbor }) => {

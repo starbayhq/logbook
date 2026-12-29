@@ -149,7 +149,7 @@ export class App {
   sync = $state<State>('idle')
   progress = $state.raw<{ done: number; all: number } | null>(null)
   /** Every note has arrived at least once. */
-  complete = $state(false)
+  complete = $derived.by(() => { void this.counts; return !!this.store.server.etag })
   /** Every note on this device was read. The one that was open last is shown before that. */
   loaded = $state(false)
   /** A search can rule out a match only once this window has read all the notes. */
@@ -308,7 +308,6 @@ export class App {
       const last = await this.store.start(id ?? recalled('open'))
       const [left, at] = recalled('place')?.split(' ') ?? []
       if (Number(at) && (this.#linked === undefined || left === again)) this.#places.set(left, { at: Number(at) }) // a link leads to the start
-      this.complete = Boolean(this.store.server.etag)
       const arrived = await files
       if (fresh) {
         this.#fresh()
@@ -504,10 +503,9 @@ export class App {
   #synced() {
     const offline = this.sync === 'offline'
     this.sync = this.#sync.state
-    if (offline && this.sync === 'idle') this.reconnected?.()
+    if (offline && (this.sync === 'busy' || this.sync === 'idle')) this.reconnected?.()
     this.stuck = this.#sync.stuck().map(note => note.path)
     this.progress = this.#sync.progress
-    this.complete = Boolean(this.store.server.etag)
     if (this.phase !== 'ready') {
       if (!this.store.server.vault) {
         if (this.sync !== 'busy') this.phase = 'sign-in'

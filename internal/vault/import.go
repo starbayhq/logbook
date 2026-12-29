@@ -51,17 +51,23 @@ type staged struct {
 	file stamp
 }
 
+// Reuse one reader and its buffers for the upload and every file in it.
 type importReader struct {
-	ctx context.Context
-	r   io.Reader
+	ctx  context.Context
+	src  io.LimitedReader
+	data [32 << 10]byte
+	text bytes.Buffer
 }
 
-func (r importReader) Read(p []byte) (int, error) {
+func (r *importReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return r.r.Read(p)
+	return r.src.Read(p)
 }
+
+// File.ReadFrom would bypass the shared copy buffer.
+type writeOnly struct{ io.Writer }
 
 // NewReader builds the whole directory before it returns the entry count.
 // Bound the work it can do on metadata, separately from the file contents.
@@ -96,7 +102,8 @@ func (v *Vault) PrepareImport(ctx context.Context, src io.Reader) (*Import, erro
 	if err := v.root.Remove(name); err != nil {
 		return nil, err
 	}
-	size, err := io.Copy(disk, io.LimitReader(importReader{ctx, src}, maxZIP+1))
+	r := &importReader{ctx: ctx, src: io.LimitedReader{R: src, N: maxZIP + 1}}
+	size, err := io.CopyBuffer(writeOnly{disk}, r, r.data[:])
 	if size > maxZIP {
 		return nil, ErrImportLarge
 	}
@@ -126,7 +133,7 @@ func (v *Vault) PrepareImport(ctx context.Context, src io.Reader) (*Import, erro
 		return nil, err
 	}
 	if err = i.here(); err == nil {
-		err = i.unpack(ctx, root, ".", new(zipBuffers))
+		err = i.unpack(root, ".", r)
 	}
 	if err == nil {
 		v.mu.Lock()
@@ -313,13 +320,8 @@ func (i *Import) finish(f *os.File, p string, entry *zip.File, err error) error 
 	return errors.Join(err, statErr, f.Close())
 }
 
-type zipBuffers struct {
-	data [32 << 10]byte
-	text bytes.Buffer
-}
-
-func (i *Import) unpack(ctx context.Context, e *zipEntry, p string, buf *zipBuffers) (err error) {
-	if err := ctx.Err(); err != nil {
+func (i *Import) unpack(e *zipEntry, p string, r *importReader) (err error) {
+	if err := r.ctx.Err(); err != nil {
 		return err
 	}
 	if p != "." {
@@ -328,7 +330,7 @@ func (i *Import) unpack(ctx context.Context, e *zipEntry, p string, buf *zipBuff
 		}
 		i.longest = max(i.longest, len(p)+1)
 		if !e.dir() {
-			return i.extract(ctx, e.file, p, buf)
+			return i.extract(e.file, p, r)
 		}
 		if err := i.stage.Mkdir(p, 0o700); err != nil {
 			return err
@@ -343,14 +345,14 @@ func (i *Import) unpack(ctx context.Context, e *zipEntry, p string, buf *zipBuff
 		i.Empty++
 	}
 	for _, child := range e.children {
-		if err := i.unpack(ctx, child, path.Join(p, child.name), buf); err != nil {
+		if err := i.unpack(child, path.Join(p, child.name), r); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (i *Import) extract(ctx context.Context, f *zip.File, p string, buf *zipBuffers) error {
+func (i *Import) extract(f *zip.File, p string, r *importReader) error {
 	src, err := f.Open()
 	if err != nil {
 		return ErrArchive
@@ -362,22 +364,23 @@ func (i *Import) extract(ctx context.Context, f *zip.File, p string, buf *zipBuf
 	}
 	// File.Open checks the length and CRC at EOF, except that it can take
 	// a zero CRC to mean no checksum. Check that one too.
-	var dst io.Writer = struct{ io.Writer }{out} // File.ReadFrom would ignore the shared buffer
+	var dst io.Writer = writeOnly{out}
 	sum := crc32.NewIEEE()
 	if f.CRC32 == 0 {
 		dst = io.MultiWriter(dst, sum)
 	}
 	note := isNote(p)
 	if note && f.UncompressedSize64 <= MaxNote {
-		buf.text.Reset()
-		dst = io.MultiWriter(dst, &buf.text)
+		r.text.Reset()
+		dst = io.MultiWriter(dst, &r.text)
 	}
 	limit := min(maxZIP, maxExpanded-i.Bytes)
-	n, err := io.CopyBuffer(dst, io.LimitReader(importReader{ctx, src}, limit+1), buf.data[:])
+	r.src = io.LimitedReader{R: src, N: limit + 1}
+	n, err := io.CopyBuffer(dst, r, r.data[:])
 	if n > limit {
 		err = ErrImportLarge
-	} else if ctx.Err() != nil {
-		err = ctx.Err()
+	} else if r.ctx.Err() != nil {
+		err = r.ctx.Err()
 	} else if err != nil || uint64(n) != f.UncompressedSize64 || f.CRC32 == 0 && sum.Sum32() != 0 {
 		if _, system := errors.AsType[*os.PathError](err); !system {
 			err = ErrArchive
@@ -389,7 +392,7 @@ func (i *Import) extract(ctx context.Context, f *zip.File, p string, buf *zipBuf
 	i.Bytes += n
 	if note {
 		i.Notes++
-		if n > MaxNote || !utf8.Valid(buf.text.Bytes()) {
+		if n > MaxNote || !utf8.Valid(r.text.Bytes()) {
 			i.Unreadable++
 		}
 	} else {

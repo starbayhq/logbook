@@ -953,6 +953,13 @@ test('the same words stay in sight between writing and reading', async ({ harbor
   expect(laptop.problems).toEqual([])
 })
 
+/** A tab behind another one gets no frames until it comes back. */
+const holdFrames = (page: Page) => page.evaluateHandle(() => {
+  const { requestAnimationFrame } = window, all: FrameRequestCallback[] = []
+  window.requestAnimationFrame = one => all.push(one)
+  return () => { Object.assign(window, { requestAnimationFrame }); for (const one of all) one(0) }
+})
+
 test('the words stay where they are while an agent writes above them', async ({ harbor }) => {
   harbor.write('Long.md', '# Long\n\n## Lost\n\n- [ ] Rope 20\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\n${'It rained, and the harbor was busy. '.repeat(9)}\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
@@ -1016,11 +1023,7 @@ test('the words stay where they are while an agent writes above them', async ({ 
     await line.evaluate((node, start) => { if (start) node.closest('.scroll')!.scrollTop = 0; else node.scrollIntoView({ block: 'center' }) }, day === 'Day 0')
     was = await top(line)
     // The agent writes twice while the tab is behind another one, where no frames come.
-    const frames = await page.evaluateHandle(() => {
-      const { requestAnimationFrame } = window, all: FrameRequestCallback[] = []
-      window.requestAnimationFrame = one => all.push(one)
-      return () => { Object.assign(window, { requestAnimationFrame }); for (const one of all) one(0) }
-    })
+    const frames = await holdFrames(page)
     for (const word of words) {
       await above(word)
       await expect(field(page)).toHaveValue(new RegExp(word))
@@ -1191,11 +1194,17 @@ test('going to a heading, while reading, while writing and with a finger', async
 })
 
 test('the caret stays above the keyboard in a long note', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
+  const path = 'Logs/2026-12-01-080000.md'
+  harbor.write(path, Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
   const device = await harbor.device('phone', phone)
   const page = await device.signIn()
   const { x, y } = await middle(page, 'line 299')
   await page.touchscreen.tap(x, y)
+  // A change came in while the phone was away. The keyboard opens before the first frame back.
+  const frames = await holdFrames(page)
+  harbor.write(path, harbor.read(path)!.replace('line 150', 'line 150 changed'))
+  await wake(page)
+  await expect(field(page)).toHaveValue(/line 150 changed/)
   for (const height of [600, 450, 330]) await page.setViewportSize({ width: 393, height }) // the keyboard opens
   const inSight = (words = '') => page.evaluate(words => {
     const range = document.createRange()
@@ -1207,6 +1216,8 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
     return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
   }, words)
   await expect.poll(() => inSight('line 299')).toBe(true) // before the first letter
+  await frames.evaluate(come => come())
+  expect(await inSight('line 299')).toBe(true)
   await page.keyboard.press('Control+End')
   await page.keyboard.type('\nlast words\n- one')
   await expect.poll(inSight).toBe(true)

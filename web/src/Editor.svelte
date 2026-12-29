@@ -242,6 +242,7 @@
   /** For when the window gets another size: what is in sight stays at its height, and the caret in sight. The window can be
    *  this much lower already. */
   export function keep(lower = 0) {
+    settle?.() // a pending change would scroll the caret back under the keyboard
     const seen = hidden ? null : sight(document.activeElement === field, lower)
     return () => {
       if (hidden || !scroller.clientHeight) return // the list is in front

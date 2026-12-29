@@ -820,8 +820,11 @@ export class Sync {
 
   /** Takes over the text of some notes, and says which they are here. */
   async #keep(versions: (Version & { path: string })[], stop?: AbortSignal): Promise<string[]> {
-    const here = this.#here()
-    const ids = versions.map(one => here.get(one.path) ?? this.#store.missing.get(one.path)?.id ?? crypto.randomUUID())
+    // The new notes already have IDs. If one arrived in the meantime, even
+    // from another window, the store took it out of missing.
+    let here: Map<string, string> | undefined
+    const ids = versions.map(({ path }) =>
+      this.#store.missing.get(path)?.id ?? (here ??= this.#here()).get(path) ?? crypto.randomUUID())
     await this.#store.change(ids, notes => notes.map((note, i) => {
       const { path, hash, text, modified, agent } = versions[i]
       return note ? received(note, { hash, text, modified, agent })

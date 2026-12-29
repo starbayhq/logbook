@@ -230,7 +230,8 @@ export class Store {
 
   #have(note: Note) {
     this.notes.set(note.id, note)
-    this.missing.delete(note.path)
+    // A local draft with the same name still needs a place of its own.
+    if (note.base !== null || note.sent) this.missing.delete(note.path)
   }
 
   /** A new tag or time alone changes nothing on the screen. A move or a partial list may still need work. */
@@ -515,7 +516,7 @@ export class Store {
     for (const { id, typed, next } of written) {
       const latest = this.#typed.get(id)
       for (const note of next) {
-        if (latest || note.id !== id) this.notes.set(note.id, note)
+        if (latest || note.id !== id) this.#have(note)
         ids.push(note.id)
       }
       const now = next[next.length - 1]

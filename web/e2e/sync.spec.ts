@@ -2154,6 +2154,31 @@ test('signing out in the middle of the first sync leaves nothing', async ({ harb
   expect(await kept(page)).toEqual([])
 })
 
+test('a draft from another window arrives while the same note is coming back', async ({ harbor }) => {
+  harbor.write(ENTRY, 'morning\n')
+  const { laptop, page } = await harbor.signedIn()
+  const { b, busy } = await deaf(laptop)
+  await expect(field(b)).toHaveValue('morning')
+  await expect(footer(b)).toHaveText('Synced')
+  await busy(true)
+  rmSync(join(harbor.notes, ENTRY))
+  await wake(page)
+  await expect(page.locator('.row')).toHaveCount(0)
+
+  const { asked, go } = hold(harbor, '/api/read')
+  harbor.write(ENTRY, 'morning\n')
+  await wake(page)
+  await asked
+  try {
+    await field(b).fill('morning tide')
+    await expect(page.locator('.row')).toContainText('morning tide')
+  } finally { go() }
+  await expect.poll(() => harbor.read(ENTRY)).toBe('morning tide\n')
+  await busy(false)
+  await expect(footer(b)).toHaveText('Synced')
+  expect(await kept(page)).toEqual([ENTRY])
+})
+
 test('a note put back just after the device asked for it is still downloaded', async ({ harbor }) => {
   harbor.write(ENTRY, 'still here\n')
   harbor.write('Other.md', 'next batch\n')

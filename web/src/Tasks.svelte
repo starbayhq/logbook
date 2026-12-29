@@ -69,8 +69,13 @@
   }
   more()
 
-  // When the last notes arrive on a new device, fill an empty list without moving a task under a finger.
-  $effect(() => { if (app.complete) untrack(() => { if (!groups.length && changed) find(typed) }) })
+  // Fill an empty list once if we opened it during a download. Later changes wait for Refresh.
+  let waiting = untrack(() => !app.complete)
+  $effect(() => {
+    if (!waiting || !app.complete) return
+    waiting = false
+    untrack(() => { if (!groups.length && changed) find(typed) })
+  })
 
   $effect(() => {
     dialog.showModal()

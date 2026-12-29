@@ -865,6 +865,14 @@ test('large type keeps the last tools inside the note beside its list', async ({
     expect(spot.y + spot.height).toBeLessThanOrEqual(list.y)
   }
   await expect(page.getByRole('button', { name: 'Latest first' })).toBeInViewport({ ratio: 1 })
+
+  // The landscape keyboard leaves room for a title and the buttons below the list.
+  const search = page.getByRole('searchbox')
+  await search.fill('crew')
+  await page.setViewportSize({ width: 568, height: 220 })
+  await expect(search).toBeFocused()
+  await expect(page.locator('nav .title').first()).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('footer')).toBeInViewport({ ratio: 1 })
 })
 
 test('a finger can hit the words that are buttons', async ({ harbor }) => {

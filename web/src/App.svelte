@@ -931,7 +931,7 @@
   .norail aside { grid-area: 1 / 1; visibility: hidden; content-visibility: hidden; } /* with display: none, the list would lose its place and all of its rows */
   @supports (content-visibility: hidden) { .norail aside > :global(nav) { visibility: visible; } }
   .norail main { grid-area: 1 / 1 / auto / -1; }
-  aside { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+  aside { container-type: size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-inline-end: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
   main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); padding-top: env(safe-area-inset-top); }
 
   .find { display: flex; gap: 0.25rem; padding: 0.5rem 0.5rem 0.25rem 0.75rem; }
@@ -956,6 +956,13 @@
     .scopes button:not(.icon) { margin-bottom: -1px; line-height: 1.2; }
     .scopes .icon + .icon { margin-inline-start: -0.375rem; }
     footer { min-height: var(--control); }
+  }
+  /* Leave a search result above the keyboard when the phone is on its side. */
+  @container (height < 13rem) {
+    .find, .scopes, footer { --control: min(var(--tool), 44px); min-height: var(--control); }
+    .find { padding-block: 2px 0; }
+    .scopes { padding-block: 0; }
+    .scopes button:not(.icon) { margin-bottom: -1px; }
   }
 
   main > header { position: relative; display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; min-height: calc(var(--control) + 0.5rem); }

@@ -11,7 +11,7 @@
   import { after, blocks, continueList, insertLinks, isListLine, linkAt, paint, shiftLines, toggleBullet, toggleMarker, toggleTask, typedBox, type Block, type Change } from './lib/markdown.ts'
   import { putName, ROWS, typedName, type Name } from './lib/names.ts'
   import { markdown } from './lib/paste.ts'
-  import { isBlank, wordAt, type Sight } from './lib/text.ts'
+  import { frontMatter, isBlank, wordAt, type Sight } from './lib/text.ts'
   import { commitEdit, lineAnswer } from './vendor/calc.js'
 
   interface Props {
@@ -75,7 +75,16 @@
   /** How far down the field was while it was last seen. Chrome forgets it when the field is hidden. */
   let down = 0
 
-  const parts = $derived.by(() => painted = blocks(value, painted))
+  const parts = $derived.by(() => {
+    // Keep the properties in their own block. A change in the body must
+    // never start the properties again halfway down a long note.
+    const top = frontMatter(value)
+    if (!top) return painted = blocks(value, painted)
+    const text = value.slice(0, top), body = value.slice(top), first = painted[0]
+    if (!body || frontMatter(body)) return painted = blocks(value) // a second pair of rules is ordinary text
+    const head = first?.inside === 'top' && first.text === text ? first : { text, inside: 'top' }
+    return painted = [head, ...blocks(body, painted.slice(1))]
+  })
 
   // Puts text into the field that did not come from it: another note, or a
   // change to this one from another device.

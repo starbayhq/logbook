@@ -1449,12 +1449,15 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await field(b).fill('next')
   await expect.poll(() => harbor.read(path)).toBe('next\n')
   expect(await field(a).inputValue()).toBe('start')
+  let checked = false
+  a.on('request', request => { if (request.url().endsWith('/api/notes')) checked = true })
   await a.evaluate(() => document.dispatchEvent(new Event('resume')))
   await expect(field(a)).toHaveValue('next')
   await turn(b, 'hidden')
   await expect.poll(() => harbor.waits).toBe(0)
   await a.waitForTimeout(1000)
   expect(harbor.waits).toBe(0)
+  expect(checked).toBe(false) // still hidden, it only needed what the other window wrote here
   await turn(b, 'visible')
   await expect.poll(() => harbor.waits).toBe(1)
 })

@@ -91,7 +91,8 @@ export class Sync {
     document.addEventListener('freeze', () => this.#awake.abort())
     document.addEventListener('resume', () => {
       this.#awake = new AbortController()
-      this.soon(0, true)
+      // Even while hidden, look for drafts another window left while this one slept.
+      this.soon(0, this.state !== 'idle' || !this.#canWaitForNews())
     })
   }
 
@@ -161,6 +162,12 @@ export class Sync {
     this.onchange()
   }
 
+  #canWaitForNews() {
+    const { server, files } = this.#store
+    return document.visibilityState === 'hidden' && server.etag && server.etag !== PAST &&
+      !server.moving && !leaving() && !files.size && !this.#store.all().some(isWaiting)
+  }
+
   async #run() {
     this.#at = Infinity
     const { signal } = this.#awake
@@ -168,10 +175,7 @@ export class Sync {
     if (this.#running) { this.#plan(clock() + 200); return }
     // A retry may have been set before the window was hidden. If all it needs
     // is news, it asks for that as soon as it is visible again.
-    if (this.state === 'offline' && document.visibilityState === 'hidden') {
-      const { server, files } = this.#store
-      if (server.etag && server.etag !== PAST && !server.moving && !leaving() && !files.size && !this.#store.all().some(isWaiting)) return
-    }
+    if (this.state === 'offline' && this.#canWaitForNews()) return
     this.#running = true
     this.#typing = 0
     try {

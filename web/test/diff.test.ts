@@ -51,6 +51,15 @@ test('a place stays at its words', () => {
   ]) for (const [rule, there] of [[placeIn, next], [caretIn, caret]] as const) assert.equal(rule(next.replace('|', ''), old.replace('|', ''), old.indexOf('|')), there.indexOf('|'), old)
 })
 
+test('a blank line and a repeated task between changes too far apart to compare line by line', () => {
+  const days = 'At sea\n'.repeat(750)
+  const old = `- [ ] Rope\n${days}## Today\n\n- [ ] Rope\n${days}Home`
+  const above = 'Fog\n', next = above + old + '\nRain'
+  const blank = old.indexOf('\n\n') + 1, rope = old.lastIndexOf('Rope')
+  assert.equal(caretIn(next, old, blank), blank + above.length)
+  assert.deepEqual(chosenIn(next, old, rope, rope + 4), [rope + above.length, rope + above.length + 4])
+})
+
 test('what is chosen', () => {
   const place = (text: string) => { const from = text.search(/[<|]/); return [from, from < 0 ? -1 : Math.max(from, text.indexOf('>') - 1)] }
   for (const [old, next] of [

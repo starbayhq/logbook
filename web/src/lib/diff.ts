@@ -126,6 +126,13 @@ export function placeIn(next: string, old: string, at: number, along = false): n
     if (kind !== '-') j++
     if (kind === ' ') [from, first] = [i, j]
   }
+  // With too many lines to compare, way counts everything between the changes as new.
+  // Even a blank line can have the same neighbors just once in both texts.
+  if ((i - from) * (j - first) > MOST) {
+    const same = (lines: string[], n: number) => lines[n] === own && lines[n - 1] === was[row - 1] && lines[n + 1] === was[row + 1]
+    const found = only((_, n) => same(now, n))
+    if (found >= 0 && !was.some((_, n) => n !== row && same(was, n))) return inside(found)
+  }
   const fresh = now.slice(first, j).flatMap((line, n) => known.has(line) || isBlank(line) ? [] : first + n)
   if (along && !once) to = only((line, i) => line === own && after[i][0] === '+' && after[i][2] === under) // moved with what it is below
   else if (along && letters(own)) to = only(line => !known.has(line) && (fresh.length ? line.startsWith(own) && !goesOn(line, own.length) : keeps(own, line)))

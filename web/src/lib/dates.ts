@@ -1,8 +1,11 @@
 // How the list tells when a note was last changed.
 /** One of Intl's own keeps the time zone in which the window was opened, and a laptop travels. */
 const local = (options: Intl.DateTimeFormatOptions) => {
-  const { format } = new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' })
-  return (at: number) => format(at - new Date(at).getTimezoneOffset() * 60_000)
+  let format: Intl.DateTimeFormat['format']
+  return (at: number) => {
+    format ??= new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format
+    return format(at - new Date(at).getTimezoneOffset() * 60_000)
+  }
 }
 const time = local({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const weekday = local({ weekday: 'long' })

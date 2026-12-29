@@ -34,7 +34,7 @@ export interface Row {
 export const rowId = (id: string | null, pin = false) => (pin ? 'pin-' : 'note-') + id
 
 /** Numbers by their value. Capitals only decide between names that are otherwise the same. */
-const { compare } = new Intl.Collator(undefined, { numeric: true })
+let compare: Intl.Collator['compare']
 
 /** The folders a note is in, from the top: a and a/b for a/b/c.md. */
 export function above(path: string): string[] {
@@ -49,6 +49,7 @@ export type NameOrder = Map<string, { index: number; path: string; name: string 
 /** Folders first, then notes, by name. Only what is in open folders is sorted.
  *  More are folders that may have no notes. */
 export function rows(notes: Note[], open: Set<string>, logs: string, more: string[] = [], order?: NameOrder): Row[] {
+  compare ??= new Intl.Collator(undefined, { numeric: true }).compare
   const last = order && new Map(order)
   order?.clear()
   const inside = new Map([['', { folders: [] as string[], notes: [] as Note[] }]])

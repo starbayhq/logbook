@@ -35,14 +35,20 @@
 
   function line(note: Note, pin: boolean, pins: Note[], now: Date) {
     const { group, mark } = pin ? { group: 'Pinned', mark: shortDate(note.modified, now) } : when(note.modified, now, searching)
-    const { title, preview } = name(note)
+    const { title, preview: intro } = name(note)
     const raw = terms ? bytesOf(note) : '', room = few ? 60 : 0 // letters, in three lines
     const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
+    const preview = pin ? '' : app.store.missing.has(note.path) ? 'Not here yet' : found || intro
+    const beside = near(note, pin && app.scope === 'all' ? pins : undefined)
+    const place = app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path) // the search looks at names of files too
+    const status = note.conflict ? 'Needs review' : isWaiting(note) ? 'Not synced yet' : ''
+    // A button must still have a name when the browser skips drawing its contents off screen.
+    const label = [mark, title, beside, pin && 'Pinned', status, place, place && preview && !found && '·', preview].filter(Boolean).join(' ')
+    // Short lists have longer excerpts. A warning may wrap too.
+    const lines = few || note.conflict ? undefined : place && found ? 3 : place || preview ? 2 : 1
     return {
       note, title, group, heading: '', id: rowId(note.id, pin), row: { path: note.path, depth: 0, note, pin } satisfies Row,
-      mark, found, preview: app.store.missing.has(note.path) ? 'Not here yet' : found || preview,
-      beside: near(note, pin && app.scope === 'all' ? pins : undefined),
-      place: app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path), // the search looks at names of files too
+      mark, found, preview, beside, place, label, status, lines,
     }
   }
 
@@ -108,17 +114,17 @@
     {/if}
   {/if}
   <ul class={{ excerpts: few }}>
-    {#each rows as { note, title, heading, id, row, mark, preview, place, beside, found } (id)}
+    {#each rows as { note, title, heading, id, row, mark, preview, place, beside, found, label, status, lines } (id)}
       {const tabindex = $derived(id === stop ? 0 : -1)}
-      <li data-row={id} class={{ pin: row.pin }}>
+      <li data-row={id} class={{ pin: row.pin }} data-lines={lines}>
         {#if heading}<h2>{heading}</h2>{/if}
-        <button {id} {tabindex} value={note.id} class="row" aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
+        <button {id} {tabindex} value={note.id} class="row" aria-label={label} aria-current={id === app.row ? 'true' : undefined} onclick={() => app.select(note.id, row.pin ? 'pin' : 'result')}
           oncontextmenu={event => onmenu(event, row, title)} onkeydown={event => onkey(event, row)}>
           <time datetime={new Date(note.modified).toISOString()} title={fullDate(note.modified)}>{mark}</time>
-          <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}{#if row.pin} <span class="hidden">Pinned</span>{/if}</span>{/if}
-          {#if note.conflict}<span class="flag">Needs review</span>
-          {:else if isWaiting(note)}<span class="dot" title="Not synced yet"><span class="hidden">Not synced yet</span></span>{/if}
-          {#if !row.pin && (place || preview)}
+          <span class="title">{@render marked(title)}</span>{#if beside || row.pin}<span class="near">{beside}</span>{/if}
+          {#if note.conflict}<span class="flag">{status}</span>
+          {:else if status}<span class="dot" title={status}></span>{/if}
+          {#if place || preview}
             <span class="preview">{#if place}<span class={{ place: true, found }}>{@render marked(place)}</span>{#if preview && !found}{' · '}{/if}{/if}{@render marked(preview)}</span>
           {/if}
         </button>
@@ -136,11 +142,21 @@
   @media (hover: hover) { .tags button:hover { color: var(--heading); border-color: var(--border); } }
   .tags span { font-size: 0.75rem; color: var(--secondary); }
   ul { list-style: none; }
-  li { display: grid; grid-template-columns: minmax(0, 1fr); }
+  li { --pad: 0.4375rem; display: grid; grid-template-columns: minmax(0, 1fr); }
+  @supports (content-visibility: auto) {
+    @media (width < 40em) {
+      /* On Back, draw only nearby rows. Let the list item keep their place and size.
+         The browser's remembered height can be from before a change of text size. */
+      li[data-lines] { grid-template-rows: auto calc(2 * var(--pad) + var(--first, 1lh) + var(--extra, 0lh)); }
+      li[data-lines] .row { content-visibility: auto; overflow-anchor: none; }
+      li[data-lines="2"] { --extra: 1lh; }
+      li[data-lines="3"] { --extra: 2lh; }
+    }
+  }
   li > button { grid-area: 2 / 1; }
   .more { place-self: center end; }
   h2 { padding: 0.75rem 1rem 0.125rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; color: var(--secondary); }
-  .row { display: grid; grid-template-columns: 3.375rem 1fr auto; align-items: baseline; padding: 0.4375rem 1rem 0.4375rem 0.875rem; }
+  .row { display: grid; grid-template-columns: 3.375rem 1fr auto; align-items: baseline; padding: var(--pad) 1rem var(--pad) 0.875rem; }
   .pin .row { grid-template-columns: 3.375rem 1fr minmax(0, auto) auto; }
   .near { max-width: 7rem; }
   time { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--secondary); white-space: nowrap; }
@@ -158,5 +174,5 @@
   /* Leave room for the dots when text wraps, so moving the mouse cannot move the next row. */
   @media (hover: hover) { .excerpts .row, li:is(:has(> button:hover), :focus-within) .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
   @media (hover: none) { .row { padding-inline-end: calc(var(--control) + 0.25rem); } }
-  @media (pointer: coarse) { .tags button { padding: 0.5rem 0.75rem; } .row { padding-block: 0.6875rem; } .title { font-size: 1rem; } }
+  @media (pointer: coarse) { .tags button { padding: 0.5rem 0.75rem; } li { --pad: 0.6875rem; --first: 1.5rem; } .title { font-size: 1rem; } }
 </style>

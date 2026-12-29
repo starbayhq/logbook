@@ -890,6 +890,34 @@ test('search excerpts follow the words and the number of matches', async ({ harb
   await expect(excerpt).toHaveText('Meet at the south pier.')
 })
 
+test('Back on a phone keeps the place and names in a long list of results', async ({ harbor }) => {
+  for (let i = 0; i < 96; i++) harbor.write(`Trips/${i}.md`, `# Voyage ${i}${i % 2 ? ' at sea' : '\n\nStill at sea.'}\n`)
+  const device = await harbor.device('phone', phone)
+  const page = await device.signIn('/')
+  await page.getByRole('searchbox').fill('sea')
+  const list = page.locator('nav[aria-label="Notes"]'), rows = list.locator('.row')
+  await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBe(96)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  const top = await list.evaluate(node => node.scrollTop)
+  await rows.last().tap()
+  await expect(page.locator('article h1')).toContainText('Voyage')
+  await page.goBack()
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  expect(await list.evaluate(node => node.scrollTop)).toBe(top)
+  if (!safari) {
+    // Find the names that Chrome offers to a screen reader, including those far out of sight.
+    const chrome = await device.context.newCDPSession(page)
+    const { nodes } = await chrome.send('Accessibility.getFullAXTree')
+    expect(nodes.filter(node => node.role?.value === 'button' && node.name?.value.includes('Voyage'))).toHaveLength(2 * 96)
+  }
+  const height = await list.evaluate(node => { document.documentElement.style.fontSize = '24px'; return node.scrollHeight })
+  await rows.first().focus()
+  await expect(rows.first()).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('ArrowDown')
+  await expect(rows.nth(1)).toBeFocused()
+  expect(await list.evaluate(node => node.scrollHeight)).toBe(height)
+})
+
 test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
   for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
   const { page } = await harbor.signedIn('/')

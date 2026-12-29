@@ -1318,21 +1318,12 @@ export class App {
         if (id !== undefined && before?.done && before.id === id) moving.from = from = before.to
         this.#moving = links || id !== undefined ? moving : null
         if (id === undefined ? links : folder(from) !== folder(to) && this.#needsFiles(id)) moving.files = await files()
-        if (this.#moving && this.store.server.etag && !this.#sync.partly) {
-          // A link can begin to work while the phone is offline, when
-          // somebody makes the note it named. Keep those lines too.
-          moving.was = Object.fromEntries(this.store.all().map(note => {
-            const { id, path, base, rev } = note
-            const text = textOf(note).match(/^.*(?:\[\[|\][(:]).*$/gm)?.join('\n')
-            return [id, { path, base, rev, text }]
-          }))
-        }
-        await this.store.setMoving(this.#moving && { ...moving, undone: undefined } satisfies Moving)
-        if (id === undefined) await this.#sync.moveFolder(from, to)
+        await this.store.setMoving(this.#moving, this.store.complete && !this.#sync.partly)
+        if (id === undefined) await this.#sync.moveFolder(moving)
         else {
           const where = await this.store.rename(id, from, to)
           if (where === 'gone') throw new Refused(409, 'gone')
-          if (where === 'server') await this.#sync.move(id, from, to)
+          if (where === 'server') await this.#sync.move(id, moving)
           else this.#sync.soon(0) // the server may take it under this name
         }
         await this.#relink()

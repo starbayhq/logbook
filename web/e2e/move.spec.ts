@@ -313,7 +313,7 @@ test('a move without an answer is settled before the next one', async ({ harbor 
   expect(harbor.files()).toEqual(['Harbor.md', 'Home.md', 'Route.md'])
 })
 
-test('what others wrote before the answer came has links of its own', async ({ harbor }) => {
+for (const waiting of [false, true]) test(`what others wrote before the answer came has links of its own${waiting ? ', also during a download' : ''}`, async ({ harbor }) => {
   test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Other/Crew.md', 'Drew\n')
@@ -321,8 +321,16 @@ test('what others wrote before the answer came has links of its own', async ({ h
   harbor.write('Plan.md', 'Sam: [[Crew]]\n')
   const laptop = await harbor.device()
   let page = await laptop.signIn('/note/Crew.md')
+  const read = hold(harbor, '/api/read')
+  if (waiting) {
+    harbor.write('Late.md', 'Sam: [[Crew]]\n')
+    await wake(page)
+    await read.asked
+  }
   await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
   await rename(page, 'Harbor')
+  if (waiting) await page.waitForFunction(async () => (await navigator.locks.query()).pending?.some(lock => lock.name === 'logbook.sync'))
+  read.go()
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
   await page.close()
   harbor.write('Home.md', 'Sam: [[Crew]]\nDrew: [[Crew]]\n')
@@ -333,6 +341,7 @@ test('what others wrote before the answer came has links of its own', async ({ h
   await expect.poll(() => harbor.read('Home.md')).toBe('Sam: [[Harbor]]\nDrew: [[Crew]]\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.read('News.md')).toBe('Drew: [[Crew]]\n')
+  if (waiting) expect(harbor.read('Late.md')).toBe('Sam: [[Harbor]]\n')
 })
 
 async function missedMove(harbor: Harbor) {

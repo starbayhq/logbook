@@ -653,8 +653,17 @@ export class Store {
   }
 
   /** A move whose links are still to be updated. The app can be closed before that is done. */
-  async setMoving(moving: Moving | null): Promise<void> {
-    await this.#db.run('readwrite', async (_, device) => { moving ? device.put(moving, 'moving') : device.delete('moving') })
+  async setMoving(moving: Moving | null, remember = false): Promise<void> {
+    if (moving && remember) {
+      // A link can begin to work while the phone is offline, when
+      // somebody makes the note it named. Keep those lines too.
+      moving.was = Object.fromEntries(this.all().map(note => {
+        const { id, path, base, rev } = note
+        const text = textOf(note).match(/^.*(?:\[\[|\][(:]).*$/gm)?.join('\n')
+        return [id, { path, base, rev, text }]
+      }))
+    }
+    await this.#db.run('readwrite', async (_, device) => { moving ? device.put({ ...moving, undone: undefined }, 'moving') : device.delete('moving') })
   }
   moving = (): Promise<Moving | undefined> => this.#db.run('readonly', async (_, device) => ask<Moving | undefined>(device.get('moving')))
 

@@ -5,7 +5,7 @@
 import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmptied, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, keepLinks, moved, relinker, spelled } from './rename.ts'
-import { PAST, type Server, type Store } from './store.ts'
+import { PAST, type Moving, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, isNote, PDF, PICTURE, same, within } from './text.ts'
 
 export type State =
@@ -298,12 +298,13 @@ export class Sync {
 
   /** Gives a note another path. An earlier try may have worked without an
    *  answer, so this looks at the list first, which follows the note. */
-  move(id: string, from: string, to: string): Promise<void> {
+  move(id: string, moving: Moving): Promise<void> {
+    const { from, to } = moving
     return this.#alone(async vault => {
       const note = await this.#agreed(id)
       if (note.path !== from && note.path !== to) throw new Refused(409, 'gone') // the list has found a different note with the same text
       if (note.path === to) return
-      await this.#move(vault, note.path, to)
+      await this.#move(vault, moving)
       await this.#leaves(note.path)
       await this.#one(id, now => ({ ...now, path: to }))
     })
@@ -338,8 +339,11 @@ export class Sync {
   })
 
   /** Asks for a move. This is written down first, as the answer may never arrive. The next list tells how it went. */
-  async #move(vault: string, from: string, to: string) {
-    const store = this.#store
+  async #move(vault: string, moving: Moving) {
+    const store = this.#store, { from, to } = moving
+    // The owner may have asked while notes were still arriving. Remember their links
+    // before the server moves anything, in case we never hear the answer.
+    if (!moving.was && (moving.id !== undefined || moving.links)) await store.setMoving(moving, true)
     const know = (moving?: Move) => store.setServer({ ...store.server, moving })
     await know({ from, to })
     await move(vault, from, to).catch(async error => {
@@ -349,7 +353,8 @@ export class Sync {
   }
 
   /** Gives a folder another path, with everything in it. */
-  moveFolder(from: string, to: string): Promise<void> {
+  moveFolder(moving: Moving): Promise<void> {
+    const { from, to } = moving
     return this.#alone(async vault => {
       const store = this.#store
       await this.#take()
@@ -357,7 +362,7 @@ export class Sync {
       const inside = (dir: string) => [...store.notes.values()].filter(note => within(note.path, dir))
       const known = (dir: string) => inside(dir).some(note => note.base !== null) || store.server.empty?.some(one => within(one, dir))
       if (known(from)) {
-        await this.#move(vault, from, to)
+        await this.#move(vault, moving)
         await this.#past()
       } else if (!inside(from).length) { // an earlier try may have worked without an answer
         if (known(to)) return

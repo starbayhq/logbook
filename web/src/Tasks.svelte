@@ -145,13 +145,39 @@
 </dialog>
 
 <style>
-  dialog[open] { display: flex; flex-direction: column; }
+  dialog[open] { display: flex; flex-direction: column; container-type: size; overflow-y: auto; }
+  .sheet > header { container-type: inline-size; gap: 0.5rem; }
   .link { min-height: var(--control); margin-inline: auto 0.75rem; }
+  @container (width < 14rem) {
+    /* The message takes the title's place. The dialog keeps its name. */
+    h1:has(+ .link) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .link { margin: 0; }
+  }
   @media (width >= 40em) { dialog { max-width: 38rem; } }
   .field { margin: 0.75rem 1.25rem 0; }
   .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   .tasks { flex: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 0 1.25rem 1rem; }
-  dialog > :global(.says) { position: static; } dialog :global(.toast) { margin-block: 0.5rem; } /* a message lies over no task */
+  /* Leave room for Undo so a second tap reaches the same box, even at the bottom. */
+  dialog > :global(.says) { position: static; min-height: calc(var(--control) + 1.25rem); }
+  dialog :global(.toast) { margin-block: 0.5rem; }
+  /* Large text or a landscape keyboard can leave room for only one task. */
+  @container (height < 22rem) {
+    .sheet > header { padding: 0 0.5rem; }
+    .field { margin: 0.25rem 0.75rem 0; }
+    .tasks { min-height: var(--control); padding-bottom: 0; }
+    .tasks h2 { margin-top: 0.375rem; }
+    dialog > :global(.says) { min-height: calc(var(--control) + 0.25rem); }
+    dialog :global(.toast) { margin-block: 0.125rem; }
+  }
+  @media (height < 22em) {
+    dialog[open] { height: 100dvh; max-height: 100dvh; }
+    @media (width >= 32em) {
+      dialog[open] { display: grid; grid-template: auto 1fr auto / 1fr 1fr; }
+      .sheet > header { grid-area: 1 / 2; border: 0; }
+      .field { grid-area: 1 / 1; min-width: 0; align-self: center; margin: 0.125rem 0.5rem; }
+      .tasks, dialog > :global(.says) { grid-column: 1 / -1; }
+    }
+  }
   h2 { margin: 1rem 0 0.25rem; overflow-wrap: anywhere; font-size: 0.9375rem; }
   p { color: var(--secondary); margin: 1rem 0; }
   .stale, .flag { color: var(--red); }

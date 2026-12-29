@@ -2013,6 +2013,38 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await expect(empty).toBeEmpty()
 })
 
+test('open tasks keep the last box under a finger when Undo appears', async ({ harbor }) => {
+  const tasks = '- [ ] Pack\n'.repeat(25) + '- [ ] Lock the door\n'
+  harbor.write('Trip.md', tasks)
+  const page = await (await harbor.device('phone', phone)).signIn('/note/Trip.md')
+  await page.getByRole('button', { name: 'Commands' }).tap()
+  await page.getByRole('button', { name: 'Open tasks' }).tap()
+  const dialog = page.getByRole('dialog', { name: 'Open tasks' })
+  const last = dialog.getByRole('checkbox', { name: 'Lock the door' })
+  await last.scrollIntoViewIfNeeded()
+  const { x, y, width, height } = (await last.boundingBox())!
+  const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2)
+  await tap()
+  await expect(last).toBeChecked()
+  await expect(dialog.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect.poll(() => harbor.read('Trip.md')).toContain('[x] Lock the door')
+  await tap()
+  await expect(last).toBeInViewport()
+  await expect(last).not.toBeChecked()
+  await expect.poll(() => harbor.read('Trip.md')).toBe(tasks)
+
+  // The search field brings up a landscape keyboard.
+  await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
+  await page.setViewportSize({ width: 760, height: 220 })
+  await dialog.getByRole('searchbox').fill('Lock')
+  await last.tap()
+  await expect(last).toBeChecked()
+  await dialog.getByRole('button', { name: 'Undo' }).tap()
+  await expect(last).not.toBeChecked()
+  await dialog.getByRole('button', { name: 'Close' }).tap()
+  await expect(dialog).toHaveCount(0)
+})
+
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {
   const path = 'Home.md', text = '- [ ] Call Sam\r\n' + 'Paint the porch.\r\n'.repeat(80) + '\r\n- [ ] Order the lamps\r\n'
   harbor.write('Wide.md', '|a'.repeat(400) + '|\n' + '|-'.repeat(400) + '|\n' + '|\n'.repeat(300) + '\n- [ ] Far away\n') // too much for a page

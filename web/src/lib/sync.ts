@@ -594,7 +594,7 @@ export class Sync {
     // In those notes only follow links in lines written here.
     const local = all.filter(note => note.draft !== null && !note.conflict && /\[\[|\][(:]/.test(note.draft))
     const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path)
-      .concat((server.empty ?? []).map(path => path + '/'), assets.map(one => one.path)))
+      .concat((server.empty ?? []).map(path => path + '/'), server.skipped.map(one => one.path), assets.map(one => one.path)))
     // A window can close or go to sleep as soon as the new name is saved.
     // Keep it and the links that follow it in the same transaction.
     const ids = new Set([id, ...local.map(note => note.id)])

@@ -404,10 +404,11 @@ test('a folder has other capitals by the time a new note arrives, or one comes b
   expect(harbor.read('Harbor/Gone.md')).toBe('gone\n')
 })
 
-for (const blocked of [false, true]) test(blocked
-  ? 'a draft stops trying if a file blocks the folder'
-  : 'a folder with only pictures keeps its capitals when a draft arrives', async ({ harbor }) => {
-  harbor.write(blocked ? 'Pictures' : 'Pictures/a.png', 'png')
+for (const [file, title] of [
+  ['Pictures', 'a draft stops trying if a file blocks the folder'],
+  ['Pictures/a.png', 'a folder with only pictures keeps its capitals when a draft arrives'],
+  ['Pictures/a.md', 'a folder with only a skipped note keeps its capitals when a draft arrives'],
+]) test(title, async ({ harbor }) => {
   harbor.write('Old.md', 'old\n')
   const { page } = await harbor.signedIn('/note/Old.md')
   harbor.cut()
@@ -423,13 +424,14 @@ for (const blocked of [false, true]) test(blocked
   await name(page).fill('pictures/New')
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeHidden()
+  harbor.write(file, file.endsWith('.md') ? Buffer.from('Café\n', 'latin1') : 'png')
   harbor.wire = 'fine'
   await page.evaluate(() => (window as unknown as { done(): void }).done())
   await wake(page)
-  if (!blocked) {
+  if (file !== 'Pictures') {
     await expect.poll(() => harbor.read('Pictures/New.md')).toBe('from the boat\n')
     await expect(status(page)).toHaveText('Synced')
-    expect(harbor.read('Pictures/a.png')).toBe('png')
+    if (file.endsWith('.png')) expect(harbor.read(file)).toBe('png')
     expect(harbor.read('pictures/New.md')).toBeNull()
     return
   }

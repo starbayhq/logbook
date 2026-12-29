@@ -1628,11 +1628,14 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await field(page).press('Control+End')
   await page.keyboard.type('Rest.')
   await expect(status(page)).toHaveText('Saved on device')
+  await command(page, 'u')
+  await expect(page.locator('.toast')).toContainText('Pinned to the top')
   harbor.write('Home by six-2.md', 'Another home.\n')
   harbor.write(LOG, 'See [[Home by six-2]].\n' + harbor.read(LOG))
   harbor.wire = 'fine'
   await expect.poll(() => harbor.read(LOG)).toMatch(/^See \[\[Home by six-2\]\]\.\n[^]*\n\[\[Home by six-2-2\]\]\n$/)
   expect(harbor.read('Home by six-2-2.md')).toBe('Home by six.Rest.\n')
+  await expect.poll(() => harbor.read('Pinned.md')).toContain('[[Home by six-2-2]]')
   expect(laptop.problems).toEqual([])
 })
 

@@ -227,7 +227,7 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
  *  old ones would lead somewhere else. If somebody else wrote in it after the move, before
  *  is the text without that. A link in a line that came with it is about what is there now,
  *  if it leads anywhere. */
-export function relinker(notes: Named[], from: string, to: string, files: Asset[] = [], here?: Named[]): (text: string, path: string, before?: string) => string {
+export function relinker(notes: Named[], from: string, to: string, files: Asset[] = [], here?: Named[]): (text: string, path: string, before?: string, options?: { keep?: Set<string> }) => string {
   const now = (path: string) => moved(path, from, to)
   // Only a note that is called the same can be what a link means, or be in its way.
   const then = Map.groupBy(notes, note => last(note.path))
@@ -235,12 +235,12 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
   const find = finder(files)
   const findNow = files.some(file => within(file.path, from)) ? finder(files.map(file => ({ ...file, path: now(file.path) })), true) : find
-  return (text, path, before) => {
+  return (text, path, before, { keep } = {}) => {
     const old = before === undefined ? null : new Set(before.split('\n'))
     const lead = limited()
     let room = 2_000_000 - size(text) // for new links. A note can have a little more, but thousands with a long path would take all the memory
     return changeLinks(text, (target, plain, line) => {
-      if (room < 0) return target
+      if (room < 0 || keep?.has(line)) return target
       const [said, part] = cut(target)
       const write = (to: string) => {
         const next = (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part

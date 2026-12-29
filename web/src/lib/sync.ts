@@ -6,7 +6,7 @@ import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, ne
 import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
-import { folder, freePath, isBlank, PDF, PICTURE, same, within } from './text.ts'
+import { folder, freePath, isBlank, PDF, PICTURE, same, toEditor, within } from './text.ts'
 
 export type State =
   | 'idle' | 'busy'
@@ -584,22 +584,35 @@ export class Sync {
 
   /** A new note gets another name if its own is taken, or its folder as the server writes it. */
   async #rename(id: string, assets: Asset[] = []) {
-    const { notes, server } = this.#store
-    const all = this.#store.all(), paths = this.#store.paths()
+    const store = this.#store, { notes, server } = store
+    const before = notes.get(id)
+    if (!before || before.base !== null) return
+    const source = before.source
+    await store.flush()
+    const all = store.all(), paths = store.paths()
+    // A pin or a link may have been added while the first save was waiting.
+    // In those notes only follow links in lines written here.
+    const local = all.filter(note => note.draft !== null && !note.conflict && /\[\[|\][(:]/.test(note.draft))
     const every = folders([...notes.values()].flatMap(note => note.base === null ? [] : note.path)
       .concat((server.empty ?? []).map(path => path + '/'), assets.map(one => one.path)))
-    let was = ''
-    const note = await this.#one(id, now => {
-      was = now.path
-      if (now.base !== null) return now
+    // A window can close or go to sleep as soon as the new name is saved.
+    // Keep it and the links that follow it in the same transaction.
+    const ids = new Set([id, ...local.map(note => note.id)])
+    if (source) ids.add(source)
+    await store.change([...ids], ([now, ...refs]) => {
+      if (!now || now.base !== null || now.path !== before.path) return []
       const path = spelled(now.path, every, same)
-      return { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
+      const renamed = { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
+      if (!source && !local.length) return [renamed]
+      const relink = relinker(all, now.path, renamed.path)
+      return [renamed, ...refs].map(note => {
+        if (!note) return
+        const keep = note.id === source || note.base === null ? undefined : new Set(toEditor(note.raw).split('\n'))
+        const after = relink(textOf(note), note.id === id ? now.path : note.path, undefined, { keep })
+        return store.relinked(note, after)
+      })
     })
-    const from = note?.source && this.#store.note(note.source)
-    if (!from) return
-    this.#store.edit(from.id, relinker(all, was, note.path)(textOf(from), from.path))
-    await this.#store.flush()
   }
 
   /** Asks for the server's list. If it still knows the last one, it sends only what is different since. */

@@ -499,6 +499,12 @@ export class Store {
     throw error
   }
 
+  /** A link change made on the stored note, inside the move transaction. */
+  relinked(from: Note, text: string): Note {
+    if (text === textOf(from)) return from
+    return edited(from, { from, text, at: moment(), links: true }, () => crypto.randomUUID(), () => this.paths())[0]
+  }
+
   async setServer(server: Server, stop?: AbortSignal): Promise<void> {
     await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') }, stop)
       .catch(error => this.#interrupted(error, stop, { ids: [], server: true }))

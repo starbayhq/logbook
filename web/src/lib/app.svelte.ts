@@ -296,24 +296,30 @@ export class App {
     document.addEventListener('visibilitychange', () => remember('opening', '')) // a page that can say this did not stop
     const fresh = sent || came || stuck || location.pathname === '/log/new'
     try {
-      const last = await this.store.start(new URLSearchParams(location.search).get('open') ?? recalled('open'))
+      const id = new URLSearchParams(location.search).get('open') ?? (this.#linked && again)
+      const last = await this.store.start(id ?? recalled('open'))
       const [left, at] = recalled('place')?.split(' ') ?? []
       if (Number(at) && (this.#linked === undefined || left === again)) this.#places.set(left, { at: Number(at) }) // a link leads to the start
       this.complete = Boolean(this.store.server.etag)
       const arrived = await files
-      if (this.store.server.vault) this.phase = 'ready'
-      else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
       if (fresh) {
         this.#fresh()
         if (shared.files && !arrived.length) this.say('The files did not arrive. Share them once more.')
         this.#share(shared.text, arrived)
         this.#missedShare = !!(sent || came) && !this.shared
         if (stuck) this.say(`${stuck} took too long to open, so no note is open now.`)
-      } else if (last && this.#linked === undefined && this.#inScope(last) && last.trashed === undefined) {
+      } else if (last && (this.#linked === undefined || this.#linked === last.path) && this.#inScope(last) && last.trashed === undefined) {
+        this.#linked = undefined
         this.#begin(last.id)
         if (this.reading && left === last.id && at && narrow() && this.show === 'list') this.#go('page')
       }
-      await this.store.load()
+      // A link to another note must not put the keys on a blank page while we look for it.
+      const wait = !fresh && this.#linked !== undefined
+      const load = this.store.load()
+      if (wait) await load
+      if (this.store.server.vault) this.phase = 'ready'
+      else if (leaving()) this.phase = 'sign-in' // the server may take long to answer
+      if (!wait) await load
       this.loaded = true
     } catch (error) {
       console.error(error)

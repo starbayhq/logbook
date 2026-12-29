@@ -90,6 +90,10 @@ test('the address an agent gets opens that note, also for a log', async ({ harbo
   await expect(page.locator('article')).toContainText('Meet at noon.')
   await page.goto(log)
   await expect(page.locator('article')).toHaveText('The tide is in.')
+  await holdNotes(page)
+  await page.reload()
+  await expect(page.locator('article')).toHaveText('The tide is in.') // before the rest of the notebook
+  await readAll(page)
 })
 
 test('an agent gets a key, changes a note, and is removed', async ({ harbor }) => {

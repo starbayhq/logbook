@@ -640,7 +640,7 @@ export class Sync {
         if (gone.has(note.id)) return removed(note)
         const move = moves.get(note.id)
         return move ? followed(note, move) : settled(note)
-      }))
+      }), stop)
       if (late) { // another window changed one, and this one did not hear of it yet, so the plan was wrong
         await store.reload(stop)
         return this.#take(everything, stop)
@@ -664,7 +664,7 @@ export class Sync {
         // One may be away or have other words just for this read. If it comes back as it was,
         // the list has the same tag again, but this device does not have what it says.
         different ||= notes.length !== done || notes.some(note => note.hash !== byPath.get(note.path)?.hash)
-        await this.#keep(notes)
+        await this.#keep(notes, stop)
         for (const path of paths.slice(0, Math.max(1, done))) {
           left.delete(path)
           store.missing.delete(path) // it may be gone from the server by now
@@ -677,7 +677,7 @@ export class Sync {
     // A note that was emptied before the server answered, and never arrived.
     const isLost = (note?: Note) => note?.base === null && note.trashed !== undefined && isBlank(note.draft ?? '')
     const lost = [...store.notes.values()].filter(isLost)
-    if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note))
+    if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note), stop)
     this.partly = different
     await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() })
     if (listed.name && this.#behind > BEHIND) { // not before this, because the notes need the room more
@@ -698,14 +698,14 @@ export class Sync {
   }
 
   /** Takes over the text of some notes, and says which they are here. */
-  async #keep(versions: (Version & { path: string })[]): Promise<string[]> {
+  async #keep(versions: (Version & { path: string })[], stop?: AbortSignal): Promise<string[]> {
     const here = this.#here()
     const ids = versions.map(one => here.get(one.path) ?? this.#store.missing.get(one.path)?.id ?? crypto.randomUUID())
     await this.#store.change(ids, notes => notes.map((note, i) => {
       const { path, hash, text, modified, agent } = versions[i]
       return note ? received(note, { hash, text, modified, agent })
         : { id: ids[i], path, base: hash, raw: text, agent, draft: null, rev: 0, modified }
-    }))
+    }), stop)
     return ids
   }
 }

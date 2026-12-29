@@ -87,7 +87,7 @@ export class Db {
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error ?? new DOMException('Aborted', 'AbortError'))
       // A background sync must give up its turn before Chrome stops delivering
-      // database events. It starts over on resume, including this read.
+      // database events. It checks what reached disk when it starts again.
       if (stop) {
         cancel = () => reject(stop.reason)
         stop.addEventListener('abort', cancel)

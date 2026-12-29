@@ -121,6 +121,7 @@ export class Store {
   /** The device was signed out, so nothing of the notes may stay. */
   #erased = false
   #channel = new BroadcastChannel('logbook')
+  #frozen?: { ids: Set<string>; files?: boolean; server?: boolean }
 
   constructor() {
     this.#db.onstale = () => this.onstale()
@@ -128,29 +129,32 @@ export class Store {
     void navigator.locks.request(this.#left, () => new Promise(() => {}))
     // Chrome still delivers messages to a frozen window. A database read there cannot
     // finish until it wakes and would hold up writes in the other windows.
-    let frozen: { ids: Set<string>; files?: boolean; server?: boolean } | undefined
-    document.addEventListener('freeze', () => { frozen ??= { ids: new Set() } })
+    document.addEventListener('freeze', () => { this.#frozen ??= { ids: new Set() } })
     document.addEventListener('resume', () => {
+      const frozen = this.#frozen
+      this.#frozen = undefined
       if (!frozen || this.#erased) return
       if (frozen.files) void this.loadFiles()
       if (frozen.server || frozen.ids.size) void this.#readChanges([...frozen.ids], frozen.server)
-      frozen = undefined
     })
-    this.#channel.onmessage = ({ data }: MessageEvent<Heard>) => {
-      if (this.#erased) return
-      if (data.leave) return this.#channel.postMessage({ ids: [], typed: [this.#left, this.#leaves()] } satisfies Heard)
-      if (data.typed) return this.#heard(...data.typed)
-      if (data.binned) return void this.binned.set(...data.binned)
-      if (frozen) {
-        for (const id of data.ids) frozen.ids.add(id)
-        frozen.server ||= data.server
-        frozen.files ||= !!data.files
-        return
-      }
-      if (data.files === true) return void this.loadFiles()
-      if (data.files) return void this.#readFile(data.files)
-      void this.#readChanges(data.ids, data.server)
+    this.#channel.onmessage = ({ data }: MessageEvent<Heard>) => this.#receive(data)
+  }
+
+  #receive(data: Heard) {
+    if (this.#erased) return
+    if (data.leave) return this.#channel.postMessage({ ids: [], typed: [this.#left, this.#leaves()] } satisfies Heard)
+    if (data.typed) return this.#heard(...data.typed)
+    if (data.binned) return void this.binned.set(...data.binned)
+    const frozen = this.#frozen
+    if (frozen) {
+      for (const id of data.ids) frozen.ids.add(id)
+      frozen.server ||= data.server
+      frozen.files ||= !!data.files
+      return
     }
+    if (data.files === true) return void this.loadFiles()
+    if (data.files) return void this.#readFile(data.files)
+    void this.#readChanges(data.ids, data.server)
   }
 
   async #readChanges(ids: string[], server?: boolean) {
@@ -448,8 +452,13 @@ export class Store {
 
   /** Changes notes in one transaction. work gets the notes as they are stored,
    *  and gives back what they should be: null removes one, and a note that is
-   *  not in the list is added. */
-  async change(ids: string[], work: (stored: (Note | undefined)[]) => (Note | null | undefined)[]): Promise<(Note | null | undefined)[]> {
+   *  not in the list is added. Only a sync that can start again from disk
+   *  may pass stop. The change may already have reached the device. */
+  async change(
+    ids: string[],
+    work: (stored: (Note | undefined)[]) => (Note | null | undefined)[],
+    stop?: AbortSignal,
+  ): Promise<(Note | null | undefined)[]> {
     const { next, changed } = await this.#db.run('readwrite', async notes => {
       const stored = await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
       const next = work(stored)
@@ -461,6 +470,14 @@ export class Store {
         changed.set(note?.id ?? ids[i], note)
       })
       return { next, changed }
+    }, stop).catch(error => {
+      // Chrome may freeze after committing the batch and before telling this
+      // window. Let every window check what made it to disk.
+      if (stop?.aborted) {
+        this.#channel.postMessage({ ids })
+        this.#receive({ ids })
+      }
+      throw error
     })
     for (const [id, note] of changed) {
       if (note) this.#have(note)

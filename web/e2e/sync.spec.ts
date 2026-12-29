@@ -1408,6 +1408,48 @@ for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen whil
   expect(laptop.problems).toEqual([])
 })
 
+test('a window frozen as a batch reaches disk shows those notes when it wakes', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const { laptop, page } = await harbor.signedIn()
+  await page.evaluate(() => {
+    const { put } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.put = function (...args) {
+      const result = put.apply(this, args)
+      if (this.name === 'notes' && args[0].path === 'Map.md') {
+        IDBObjectStore.prototype.put = put
+        // Chrome commits the batch but holds the answer until the window wakes.
+        const tx = this.transaction, done = tx.oncomplete!
+        tx.oncomplete = event => {
+          document.addEventListener('resume', () => done.call(tx, event), { once: true })
+          document.dispatchEvent(new Event('freeze'))
+          Object.assign(window, { frozen: true })
+        }
+      }
+      return result
+    }
+  })
+  harbor.write('Map.md', 'a map\n')
+  await wake(page)
+  await page.waitForFunction(() => 'frozen' in window)
+  try {
+    const other = await laptop.window()
+    await expect(field(other)).toHaveValue('start')
+    await field(other).fill('next')
+    await other.keyboard.press('Control+s')
+    await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
+    await expect(other.locator('.sync')).toHaveText('Synced')
+    harbor.cut()
+  } finally {
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+  }
+  await expect(field(page)).toHaveValue('next')
+  await expect(page.locator('.scopes button', { hasText: 'Notes' })).toHaveText('Notes 2')
+  await page.locator('.scopes button', { hasText: 'Notes' }).click()
+  await page.locator('.row', { hasText: 'Map' }).click()
+  await expect(field(page)).toHaveValue('a map')
+  expect(laptop.problems).toEqual([])
+})
+
 for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${path} does not hold up another window’s save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn('/log')

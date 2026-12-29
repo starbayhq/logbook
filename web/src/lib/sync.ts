@@ -361,13 +361,10 @@ export class Sync {
 
   /** Moves a folder to the trash with everything in it. Without an answer it looks
    *  whether that worked. */
-  async trashFolder(path: string, shown: Note[]): Promise<TrashedFolder> {
+  async trashFolder(path: string, known: Set<string>): Promise<TrashedFolder> {
     // A last sync can bring in a note the owner did not see. Give the server
     // the same check, in case another one comes just after that.
-    const store = this.#store, known = new Set<string>()
-    const add = (name: string) => { if (within(name, path)) known.add(name.slice(path.length + 1)) }
-    for (const note of shown) if (!isEmpty(note)) add(note.path)
-    for (const { path, reason } of store.server.skipped) if (reason !== 'path' && reason !== 'name' && !path.endsWith('/')) add(path)
+    const store = this.#store
     const seen = await hashOf([...known].sort().join('\n'))
     return this.#alone(async vault => {
       const inside = () => [...store.notes.values()].filter(note => within(note.path, path))

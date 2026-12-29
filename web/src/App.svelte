@@ -502,12 +502,13 @@
     const change = { key: 'm', name: 'Rename or move', run: () => name({ path, note, row: true }), keys: 'f2' }
     if (note) return [change, linkCommand(note), { key: 'u', name: pinName(note), run: () => pin(note) }, { key: 'y', name: 'History', run: () => { if (app.visit(note.path) && app.page?.id === note.id) app.past() } }, { key: 'd', name: 'Move to trash', run: () => app.trash(note).then(keepKeys), keys: 'delete' }]
     const logs = within(app.store.server.logs, path)
+    const known = untrack(() => app.folderNotes(path)) // as they were when the menu opened
     return [
       { key: 'n', name: 'New note in this folder', run: () => { app.into = path; app.create() } },
       { key: 'g', name: 'New folder in this folder', run: () => name({ path, make: true, row: true }) },
       ...logs ? [] : [change],
       // Notes everywhere show what is in assets.
-      ...logs || same(path) === 'assets' && !empty ? [] : [{ key: 'd', name: empty ? 'Remove this folder' : 'Move to trash', run: () => app.trashFolder(path), keys: 'delete' }],
+      ...logs || same(path) === 'assets' && !empty ? [] : [{ key: 'd', name: empty ? 'Remove this folder' : 'Move to trash', run: () => app.trashFolder(path, known), keys: 'delete' }],
     ]
   })
   const rowCommands = $derived(rowProblem ? forRow.map(one => ({ ...one, run: () => app.say(rowProblem) })) : forRow)

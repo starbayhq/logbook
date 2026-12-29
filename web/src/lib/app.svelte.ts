@@ -5,7 +5,7 @@ import { ARTICLE, files as sentFiles, received } from './clip.ts'
 import { merged } from './diff.ts'
 import { named } from './files.ts'
 import { toggleTask } from './markdown.ts'
-import { bytesOf, freeName, isEmptied, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
+import { bytesOf, freeName, isEmptied, isEmpty, isLocal, isPlace, isWaiting, joined, resolved, seen, textOf, type Choice, type Note } from './model.ts'
 import { Files, headings, names } from './names.ts'
 import { NoPasskey, usePasskey } from './passkeys.ts'
 import { pinned, START, toggled } from './pins.ts'
@@ -1410,13 +1410,22 @@ export class App {
   /** The folder that is on its way to the trash. Asking for it again would only take the Undo away. */
   #going = ''
 
+  /** The notes shown when the menu opened, relative to the folder. */
+  folderNotes(path: string) {
+    const known = new Set<string>()
+    const add = (name: string) => { if (within(name, path)) known.add(name.slice(path.length + 1)) }
+    for (const note of this.#notes.all) if (!isEmpty(note)) add(note.path)
+    for (const { path, reason } of this.store.server.skipped) if (reason !== 'path' && reason !== 'name' && !path.endsWith('/')) add(path)
+    return known
+  }
+
   /** Moves a folder to the trash with everything in it, or removes an empty one. */
-  async trashFolder(path: string) {
+  async trashFolder(path: string, known: Set<string>) {
     if (path === this.#going) return
     this.#going = path
     const open = this.page?.path
     try {
-      const gone = await this.#sync.trashFolder(path, this.#notes.all)
+      const gone = await this.#sync.trashFolder(path, known)
       const all = amount(gone)
       this.#undo(all ? `Moved to trash with ${all}.` : 'Empty folder removed.', () => this.#takeBackFolder({ ...gone, from: path }, open))
     } catch (error) { this.say(why(error)) }

@@ -105,6 +105,22 @@ test('what is chosen', () => {
   ]) assert.deepEqual(chosenIn(...[next, old].map(text => text.replace(/[<>|]/g, '')) as [string, string], ...place(old) as [number, number]).map(at => Math.min(at, next.replace(/[<>|]/g, '').length)), place(next), old)
 })
 
+test('the same subheadings can belong to different people', () => {
+  const old = '# Ada\n## Same\n### Due\n- [ ] Pay 30\n# Bob\n## Same\n### Due\n- [ ] Pay 20'
+  const theirs = old.replace('Pay 30', 'Pay 40').replace('Pay 20', 'Pay 30')
+  const at = old.indexOf('30')
+  assert.equal(merged(old, old.replace('[ ]', '[x]'), theirs), null)
+  assert.deepEqual(chosenIn(theirs, old, at, at + 2), [at + 2, at + 2])
+})
+
+test('a change carried to the first list cannot settle a conflict in the second', () => {
+  const old = '# Ada\n- Call\n# Bob\n- [ ] Milk'
+  const mine = old.replace('Bob', 'Ada').replace('[ ]', '[x]')
+  const theirs = old.replace('Bob', 'Ada').replace('Call', 'Calls')
+  assert.equal(merged(old, mine, theirs), null)
+  assert.equal(merged(old, theirs, mine), null)
+})
+
 test('two changes of one text', () => {
   const tu = '## Tu\n- [ ] a', tick = '## Tu\n- [x] a', we = '\n## We\n- [ ] a', end = '\n## Fr\n- b'
   for (const [old, mine, theirs, both] of [

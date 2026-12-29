@@ -64,12 +64,18 @@
 <style>
   section { padding: min(0.875rem, 3dvh) var(--side); overflow: hidden auto; border-block: 1px solid var(--line); background: var(--surface); }
   /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
-  section ~ :global(:is(.scroll, article)) { min-height: min(6rem, 25dvh); }
+  section ~ :global(:is(.scroll, article)) { min-height: clamp(1.65rem, 25dvh, 6rem); }
   strong { color: var(--heading); font-weight: 600; overflow-wrap: anywhere; }
   .actions .button { padding-inline: min(0.875rem, 2.5cqi); } /* in one row, also in Quick Log */
   .date { margin-top: 0.75rem; color: var(--secondary); }
   section :global(.raw) { max-height: 35vh; background: var(--background); }
   @container (width < 38rem) { .actions:has([aria-expanded]) { display: grid; grid-template-columns: 1fr 1fr; } } /* none moves when Show becomes Hide */
+  /* Let the header scroll away so the keyboard still leaves room for a whole choice. */
+  @media (pointer: coarse) and (height < 20em) {
+    :global(main):has(> section) { overflow: auto; scroll-padding-bottom: calc(var(--tool) + 0.25rem + 1px + env(safe-area-inset-bottom)); }
+    section { min-height: calc(var(--control) + 2px); }
+    @container (width < 14rem) { .actions:has([aria-expanded]) { grid-template-columns: 1fr; } }
+  }
   @media screen and (width < 40em) { /* it has all the room, until the owner goes on in the note */
     .open:not(:has(~ :global(:focus-within))) {
       flex: 1; display: flex; flex-direction: column;

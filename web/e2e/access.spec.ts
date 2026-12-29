@@ -149,7 +149,7 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   expect(await mine.boundingBox()).toEqual(before)
   await expect(page.locator('.tools')).toBeHidden() // it has all the room, until the owner goes on in the note
   await field(page).focus()
-  for (const [width, height, size] of [[393, 420, 16], [760, 393, 16], [760, 250, 16], [780, 240, 24], [760, 200, 16]]) {
+  for (const [width, height, size] of [[393, 420, 16], [760, 393, 16], [760, 250, 16], [780, 240, 24], [760, 200, 16], [640, 200, 32]]) {
     await page.evaluate(size => { document.documentElement.style.fontSize = size + 'px' }, size)
     await page.setViewportSize({ width, height })
     await page.keyboard.press('Control+End')
@@ -163,9 +163,12 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
     }), `${width} × ${height}`).toBe(true)
   }
   // All of the question can still be reached.
+  await expect(field(page)).toBeFocused()
+  await mine.scrollIntoViewIfNeeded()
+  await expect(mine).toBeInViewport({ ratio: 1 })
   await mine.tap()
   await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor(\nMore){5}\n$/)
+  expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor(\nMore){6}\n$/)
 })
 
 test('the arrows reach every command in the menu of a row', async ({ harbor }) => {

@@ -123,6 +123,8 @@ export class Store {
   failed = false
   onchange: (ids: string[]) => void = () => {}
   onfiles = () => {}
+  /** Another window wrote words that may be waiting for this window to sync. */
+  ondraft = () => {}
   /** What the owner is writing continues in another note. */
   onsplit: (from: string, to: string) => void = () => {}
   onstale = () => {}
@@ -196,6 +198,7 @@ export class Store {
     if (!found) return
     ids.forEach((id, i) => found[i] ? this.#have(found[i]) : this.notes.delete(id))
     this.onchange(ids)
+    if (found.some(note => note && isDue(note, Date.now()))) this.ondraft()
   }
 
   /** Reads what is known about the server and the note to show first, so that it can be

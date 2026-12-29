@@ -1937,12 +1937,18 @@ test('on a new device, the note that is asked for comes first, then the newest',
   await expect(page.getByText('Getting this note.')).toBeHidden()
 
   // Writing works meanwhile, and a link to a name that is there twice says which one.
+  await page.clock.install()
   await page.keyboard.press('Control+e')
   await field(page).press('Control+End')
   await page.keyboard.type(' [[Archive/ol')
   await page.getByRole('option').first().click()
   await expect(field(page)).toHaveValue('another one [[Archive/Old]]')
   await expect(status(page)).toHaveText('Saved on device')
+  await page.clock.fastForward(1100)
+  await field(page).press('End')
+  await page.keyboard.type('!')
+  give(1) // the save is already due, even if typing continues
+  await expect.poll(() => harbor.read('Projects/Old.md')).toBe('another one [[Archive/Old]]!\n')
   await newNote(page)
   await page.keyboard.type('a new one')
   await expect(status(page)).toHaveText('Saved on device')
@@ -1957,7 +1963,8 @@ test('on a new device, the note that is asked for comes first, then the newest',
   await page.keyboard.press('Escape')
   await expect(footer(page)).toHaveText('Synced')
   await expect(field(page)).toHaveValue('a new one')
-  expect(harbor.read('Projects/Old.md')).toBe('another one [[Archive/Old]]\n')
+  expect(harbor.read('Projects/Old.md')).toBe('another one [[Archive/Old]]!\n')
+  expect(asked.flat()).toHaveLength(1203)
   expect(harbor.read('Asked.md')).toBe('# Asked for\n\n![[Archive/Old]]\n')
   expect(await kept(page)).toEqual(harbor.files())
 })

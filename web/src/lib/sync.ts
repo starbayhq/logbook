@@ -90,6 +90,7 @@ export class Sync {
 
   constructor(store: Store) {
     this.#store = store
+    store.ondraft = () => { if (this.#running && this.partly) this.typed() }
     // From the beginning, as the note that was open last can be written in before the others are read.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void this.leave() })
     addEventListener('pagehide', () => void this.leave())
@@ -138,6 +139,7 @@ export class Sync {
   /** Something was typed. */
   typed() {
     const now = clock()
+    if (this.#running && this.#at <= now) return // a save that is due stays due as typing continues
     this.#typing ||= now
     this.#plan(Math.min(now + AFTER_TYPING, this.#typing + WHILE_TYPING), true)
   }
@@ -179,7 +181,7 @@ export class Sync {
     this.#at = Infinity
     const { signal } = this.#awake
     if (signal.aborted) return
-    if (this.#running) { this.#plan(clock() + 200); return }
+    if (this.#running) { this.#at = 0; return } // due again when this run finishes, or between two batches
     // A retry may have been set before the window was hidden. If all it needs
     // is news, it asks for that as soon as it is visible again.
     if (this.state === 'offline' && this.#canWaitForNews()) return
@@ -196,10 +198,10 @@ export class Sync {
         // The first list says which vault this is, and nothing is sent before that. After a move
         // without an answer, it says where the notes are, and which of them somebody else has changed.
         const first = !this.#store.server.etag || Boolean(this.#store.server.moving)
-        if (first) await this.#take(false, signal)
+        if (first) await this.#take(false, signal, NEWEST)
         let full = await this.#send(signal)
         if (this.#pull && !first) {
-          await this.#take(false, signal)
+          await this.#take(false, signal, full ? undefined : NEWEST)
           full = await this.#send(signal)
         }
         this.#pull = false
@@ -213,6 +215,7 @@ export class Sync {
       if (!signal.aborted) this.#fail(error)
     } finally {
       this.#running = false
+      if (this.#at === 0) this.#plan(clock(), true)
       const wait = this.#wait()
       if (wait !== null) this.#plan(clock() + wait)
     }
@@ -672,8 +675,22 @@ export class Sync {
     return notes ? { ...now, notes } : this.#list(etag, stop) // now it sends everything
   }
 
-  /** Takes over what changed on the server, or everything that is there. */
-  async #take(everything = false, stop?: AbortSignal): Promise<void> {
+  /** Takes over what changed on the server, or everything that is there. Only the regular
+   *  sync gives a batch size. A move or a save may need the whole list before it can go on. */
+  async #take(everything = false, stop?: AbortSignal, batch?: number): Promise<void> {
+    try {
+      while (await this.#takeList(everything, stop, batch)) {
+        // Keep the lock. A save can change the list, the next turn and even a note's path.
+        // Ask again, keeping the texts already here. The old plan must not finish.
+        batch = await this.#send(stop) ? undefined : BATCH
+      }
+    } finally {
+      if (this.progress) { this.progress = null; this.onchange() }
+    }
+  }
+
+  /** True when a save is due between batches. */
+  async #takeList(everything: boolean, stop?: AbortSignal, batch?: number): Promise<true | void> {
     const store = this.#store
     const server = store.server
     const listed = await this.#list(everything ? undefined : server.etag, stop)
@@ -686,7 +703,7 @@ export class Sync {
     // Without the tag, a list that is only half taken over is asked for again.
     const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [], hasFiles: listed.hasFiles }
     if (!server.vault) await store.setServer(next, stop)
-    else if (server.etag) await this.#past({}, stop) // and the same if this ends halfway and the server then has the old list again
+    else if (server.etag || server.turn !== nextSave) await this.#past({ turn: nextSave }, stop) // and the same if this ends halfway and the server then has the old list again
     await whileAwake(() => store.flush(), stop)
     this.partly = true
 
@@ -714,7 +731,7 @@ export class Sync {
       }), stop)
       if (late) { // another window changed one, and this one did not hear of it yet, so the plan was wrong
         await store.reload(stop)
-        return this.#take(everything, stop)
+        return this.#takeList(everything, stop, batch)
       }
     }
     // What was not followed is a note of its own.
@@ -733,29 +750,34 @@ export class Sync {
       if (store.missing.size && store.complete) await this.#past({ incomplete: true }, stop)
       else if (store.missing.size || before.size) store.onchange([])
     }
+    // On reconnect, the run itself may have consumed a save timer before getting the first list.
+    if (batch === NEWEST && !server.etag && !server.moving && left.size && this.#at === Infinity && this.due().length && !leaving()) return true
     const shown = left.size > 20 || store.missing.size > 0
     const all = listed.notes.length
     let different = false
-    let size = NEWEST
-    try {
-      while (left.size) {
-        const wanted = this.wanted()
-        const paths = wanted !== undefined && left.has(wanted) ? [wanted] : [...left].slice(0, size)
-        if (paths.length > 1) size = BATCH
-        const answer = read(listed.vault, paths, stop)
-        if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
-        const { notes, done } = await answer
-        // One may be away or have other words just for this read. If it comes back as it was,
-        // the list has the same tag again, but this device does not have what it says.
-        different ||= notes.length !== done || notes.some(note => note.hash !== byPath.get(note.path)?.hash)
-        await this.#keep(notes, stop)
-        for (const path of paths.slice(0, Math.max(1, done))) {
-          left.delete(path)
-          store.missing.delete(path) // it may be gone from the server by now
-        }
+    let size = batch ?? NEWEST
+    while (left.size) {
+      const wanted = this.wanted()
+      const paths = wanted !== undefined && left.has(wanted) ? [wanted] : [...left].slice(0, size)
+      if (paths.length > 1) size = BATCH
+      const answer = read(listed.vault, paths, stop)
+      if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
+      const { notes, done } = await answer
+      // One may be away or have other words just for this read. If it comes back as it was,
+      // the list has the same tag again, but this device does not have what it says.
+      different ||= notes.length !== done || notes.some(note => note.hash !== byPath.get(note.path)?.hash)
+      await this.#keep(notes, stop)
+      for (const path of paths.slice(0, Math.max(1, done))) {
+        left.delete(path)
+        store.missing.delete(path) // it may be gone from the server by now
       }
-    } finally {
-      if (this.progress) { this.progress = null; this.onchange() }
+      if (batch && left.size && !server.moving && this.#at <= clock() && !leaving()) {
+        clearTimeout(this.#timer)
+        this.#typing = 0
+        this.#at = Infinity
+        await whileAwake(() => store.flush(), stop)
+        if (this.due().length) return true
+      }
     }
 
     // A note that was emptied before the server answered, and never arrived.

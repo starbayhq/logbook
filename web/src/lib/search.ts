@@ -73,6 +73,10 @@ export function tags(notes: Note[], query: string): { tag: string; count: number
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
 }
 
+// A refresh replaces the list. Until then, adding letters or words can only
+// narrow the matches. Keep them in the original order as their ranks can change.
+const previous = new WeakMap<Note[], { words: string[]; matches: Note[] }>()
+
 /** The notes with every word in them, in the order they came, but the ones that are called just
  *  that first, then those with the words in their title, in their folder, and in a row. #sea also finds #sea/fish, and
  *  while no note has it, whatever begins like it. */
@@ -88,13 +92,19 @@ export function search(notes: Note[], query: string): Note[] {
   if (!all.length) return notes // Tags alone keep the order of the list.
   const want = all.join(' '), typed = query.trim().toLowerCase()
   const found: Note[][] = [[], [], [], [], [], [], []]
-  for (const note of notes) {
+  const last = previous.get(notes), matches: Note[] = []
+  const candidates = last && last.words.every((word, i) => all[i]?.startsWith(word)) ? last.matches : notes
+  for (const note of candidates) {
     const { title, name, text } = fold(note)
     const within = (where: string) => all.every(word => where.includes(word))
     if (within(name)) found[title === want ? titleOf(note).toLowerCase() === typed ? 0 : 1 : !within(title) ? 4 : title.startsWith(want) ? 2 : 3].push(note)
     else if (text.includes(want)) found[5].push(note)
     else if (all.length > 1 && all.every(word => text.includes(word) || name.includes(word))) found[6].push(note)
+    else continue
+    matches.push(note)
   }
+  if (matches.length === notes.length) previous.delete(notes) // A full copy rules out nothing.
+  else previous.set(notes, { words: all, matches })
   return found.flat()
 }
 

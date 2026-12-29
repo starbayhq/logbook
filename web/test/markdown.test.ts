@@ -166,6 +166,30 @@ test('a note that is called what was searched comes before a folder that is', ()
   assert.deepEqual(search(notes, 'harbor meeting').map(note => note.id), ['meeting'])
 })
 
+test('adding letters ranks matches anew and keeps ties in list order', () => {
+  const recent = newNote('1', 'Trip.md', 'harbor', 3)
+  const old = newNote('2', 'Har.md', 'harbor', 2)
+  const other = newNote('3', 'Hats.md', 'x', 1)
+  const notes = [recent, old, other]
+  assert.deepEqual(search(notes, 'har'), [old, recent])
+  assert.deepEqual(search(notes, 'harbor'), [recent, old])
+  assert.deepEqual(search(notes, 'ha'), [old, other, recent])
+  const added = newNote('4', 'Harbor.md', 'x', 4)
+  assert.deepEqual(search([added, ...notes], 'harbor'), [added, recent, old])
+})
+
+test('a longer tag can switch to other matches and a new draft can join a search', () => {
+  const a = newNote('1', 'A.md', 'harbor #sea', 3)
+  const b = newNote('2', 'B.md', 'harbor #seaside', 2)
+  const c = newNote('3', 'C.md', 'x', 1)
+  const notes = [a, b, c]
+  assert.deepEqual(search(notes, 'har #sea'), [a])
+  assert.deepEqual(search(notes, 'harb #seas'), [b])
+  assert.deepEqual(search(notes, 'harbor x'), [])
+  const draft = { ...c, draft: 'harbor xy' }
+  assert.deepEqual(search([a, b, draft], 'harbor xy'), [draft])
+})
+
 test('tags', () => {
   const texts = {
     a: 'Fuel #Sea/Fish, and #sea-', b: '---\r\ntitle: x\r\ntags:\r\n  - land\r\n  - "Sea"\r\n---\r\ntext #land',

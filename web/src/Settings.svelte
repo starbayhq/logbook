@@ -68,7 +68,7 @@
 
 <style>
   dialog[open] { display: grid; grid-template: auto minmax(0, 1fr) / 9rem minmax(0, 1fr); }
-  .sections { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; background: var(--surface); border-inline-end: 1px solid var(--line); }
+  .sections { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.5rem 0; background: var(--surface); border-inline-end: 1px solid var(--line); overflow: hidden auto; }
   .sections button { min-height: var(--control); padding-inline: 1.125rem; border: 0 solid var(--unseen); border-inline-start-width: 2px; color: var(--secondary); }
   @media (hover: hover) { .sections button:hover { color: var(--heading); } }
   .sections [aria-selected="true"] { background: var(--tint); border-color: var(--accent); color: var(--heading); font-weight: 600; }

@@ -828,6 +828,20 @@ test('after the settings a phone goes on at the button', async ({ harbor }) => {
   }
 })
 
+test('a phone on its side can scroll to the last section of Settings', async ({ harbor }) => {
+  const device = await harbor.device('phone', { ...phone, viewport: { width: 667, height: 320 } })
+  const page = await device.signIn('/')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap()
+  const last = page.getByRole('tab', { name: 'Passkeys' })
+  await page.getByRole('tablist').evaluate(node => { node.scrollTop = node.scrollHeight })
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await last.tap()
+  await expect(page.getByRole('tabpanel', { name: 'Passkeys' })).toContainText('There is no passkey yet.')
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
+  expect(device.problems).toEqual([])
+})
+
 test('a finger can hit the words that are buttons', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const page = await device.signIn('/')

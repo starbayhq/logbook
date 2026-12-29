@@ -135,6 +135,31 @@ test('the file was moved, but the answer got lost', async ({ harbor }) => {
   await expect(page.locator('.row .name')).toHaveText(['Projects', 'One', 'Plan'])
 })
 
+test('Undo stays available when another note finishes moving', async ({ harbor }) => {
+  harbor.write(ENTRY, 'one\n')
+  harbor.write('Plan.md', 'See [[2026-12-01-080000]]\n')
+  harbor.write('Spare.md', 'keep me\n')
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
+  harbor.wire = 'lose answers'
+  await rename(page, 'One')
+  await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
+  harbor.cut()
+  await page.keyboard.press('Escape')
+  await page.goto('/note/Spare.md')
+  await expect(path(page)).toHaveText('Spare.md')
+  await command(page, 'd')
+  const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeVisible()
+  harbor.wire = 'fine'
+  await wake(page)
+  await expect.poll(() => harbor.read('Plan.md')).toBe('See [[One]]\n')
+  await undo.click()
+  await expect(path(page)).toHaveText('Spare.md')
+  await expect(field(page)).toHaveValue('keep me')
+  expect(laptop.problems).toEqual([])
+})
+
 test('the app is closed before it hears that a move worked, and there are unsent words', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const { laptop, page } = await harbor.signedIn()

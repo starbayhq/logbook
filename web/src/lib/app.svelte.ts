@@ -1344,7 +1344,7 @@ export class App {
     const changed = moving.changed = linkChanges(moving, this.store.all())
     if (!changed.length) return this.#moved()
     this.store.editAll(changed.map(one => [one.id, one.after]), true)
-    this.say(updated(changed.length).trim())
+    if (!this.toast?.act) this.say(updated(changed.length).trim())
     this.#sync.soon(0)
   }
 

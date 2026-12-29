@@ -689,7 +689,8 @@
       app.move(key.endsWith('arrowdown') ? 1 : -1)
       if (!wide.current) keepKeys() // the list covers the note until Enter
     }
-    const command = key !== 'tab' && commands.find(one => one.keys === key) // the editor has its own Tab
+    // Each edit invalidates commands. Keep this check in sync with the shortcuts above, except the editor’s Tab.
+    const command = (key === 'f2' || key.startsWith('mod+')) && commands.find(one => one.keys === key)
     if (command) run(event, command.run)
     else if (key === 'mod+k') run(event, () => show('menu'))
     else if (key === 'mod+a' && reader && inFront && !at.closest('textarea, input:not([type=checkbox])')) run(event, reader.selectAll)

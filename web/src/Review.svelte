@@ -50,9 +50,9 @@
 </section>
 
 <style>
-  section { padding: 0.875rem var(--side); overflow: hidden auto; border-block: 1px solid var(--line); background: var(--surface); }
+  section { padding: min(0.875rem, 3dvh) var(--side); overflow: hidden auto; border-block: 1px solid var(--line); background: var(--surface); }
   /* Above the keyboard of a phone there is no room for both. Some lines of the note always stay. */
-  section ~ :global(:is(.scroll, article)) { min-height: 6rem; }
+  section ~ :global(:is(.scroll, article)) { min-height: min(6rem, 25dvh); }
   strong { color: var(--heading); font-weight: 600; overflow-wrap: anywhere; }
   .actions .button { padding-inline: min(0.875rem, 2.5cqi); } /* in one row, also in Quick Log */
   .date { margin-top: 0.75rem; color: var(--secondary); }

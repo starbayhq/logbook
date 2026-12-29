@@ -143,7 +143,8 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   expect(await mine.boundingBox()).toEqual(before)
   await expect(page.locator('.tools')).toBeHidden() // it has all the room, until the owner goes on in the note
   await field(page).focus()
-  for (const [width, height] of [[393, 420], [760, 393], [760, 250]]) {
+  for (const [width, height, size] of [[393, 420, 16], [760, 393, 16], [760, 250, 16], [780, 240, 24], [760, 200, 16]]) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = size + 'px' }, size)
     await page.setViewportSize({ width, height })
     await page.keyboard.press('Control+End')
     await page.keyboard.type('\nMore')
@@ -158,7 +159,7 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   // All of the question can still be reached.
   await mine.tap()
   await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor\nMore\nMore\nMore\n$/)
+  expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor(\nMore){5}\n$/)
   expect(device.problems).toEqual([])
 })
 

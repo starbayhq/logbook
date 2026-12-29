@@ -93,7 +93,7 @@ async function file(event, url) {
   if (destination && !own) along?.abort() // what somebody looks at goes first
   let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
-  const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(answer => {
+  const answer = fetch(asked, { method, cache: 'no-store', signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
     if (own && method === 'HEAD' && answer.status === 304) {
       const head = new Response(null, own)
@@ -103,6 +103,10 @@ async function file(event, url) {
     if (answer.ok && method === 'GET') {
       // The window waits for a background download but has no use for a second copy.
       if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
+      // The headers can arrive just before the connection goes. Give the whole replacement the same second.
+      if (own && destination === 'image' && !late) {
+        try { answer = new Response(await answer.blob(), answer) } catch { return own }
+      }
       // The window got the old picture already. Tell it only when its replacement is here.
       if (late && destination === 'image') {
         const changed = answer.headers.get('ETag') !== own.headers.get('ETag')

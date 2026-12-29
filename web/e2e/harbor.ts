@@ -21,7 +21,7 @@ export class Harbor {
   key = ''
   url = ''
   /** What the wire does with a request. */
-  wire: 'fine' | 'cut' | 'lose answers' = 'fine'
+  wire: 'fine' | 'cut' | 'lose answers' | 'stall files' = 'fine'
   /** Every save that reached the server. */
   saves: { text: string }[] = []
   /** Windows that wait for a change now. */
@@ -63,7 +63,9 @@ export class Harbor {
             }
             // With this, WebKit sometimes never opens a page: https://bugs.webkit.org/show_bug.cgi?id=327297
             if (safari) delete headers['cross-origin-opener-policy']
-            answer.writeHead(back.statusCode!, headers).end(data)
+            answer.writeHead(back.statusCode!, headers)
+            if (this.wire === 'stall files' && ask.url!.startsWith('/api/file/') && back.statusCode === 200) answer.write(data.subarray(0, data.length / 2))
+            else answer.end(data)
           })
         })
         pass.on('error', () => ask.socket.destroy())

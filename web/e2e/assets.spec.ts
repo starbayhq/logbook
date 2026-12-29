@@ -155,9 +155,15 @@ test('a picture that did not come is there once the connection is back', async (
   harbor.before = path => path.startsWith('/api/file/') && new Promise(() => {}) // a bad line says nothing at all
   await page.reload()
   await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  harbor.before = () => {}
+  writeFileSync(join(harbor.notes, 'assets/pier.png'), WIDER)
+  harbor.wire = 'stall files' // only half of the new picture comes
+  await page.reload()
+  await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)
+  harbor.cut()
+  harbor.wire = 'fine'
   const slow = Promise.withResolvers<void>()
   harbor.before = path => path.includes('name=pier.png') && slow.promise
-  writeFileSync(join(harbor.notes, 'assets/pier.png'), WIDER)
   await page.reload()
   try {
     await expect(page.locator('article img[data-name="pier.png"]')).toHaveJSProperty('naturalWidth', 1)

@@ -946,6 +946,28 @@ test('search excerpts follow the words and the number of matches', async ({ harb
   await expect(excerpt).toHaveText('Meet at the south pier.')
 })
 
+for (const way of ['Forward', 'tapping the same row']) test(`Down scrolls the note on a phone after Back and ${way}`, async ({ harbor }) => {
+  harbor.write('First.md', '# First\n\n' + 'Still on watch.\n\n'.repeat(40))
+  harbor.write('Second.md', '# Second\n')
+  const { page } = await harbor.onPhone('/')
+  const first = row(page, 'First'), note = page.locator('article')
+  await first.tap()
+  await expect(note.locator('h1')).toHaveText('First')
+  await page.goBack()
+  await expect(first).toBeVisible()
+  await expect(note).not.toBeFocused()
+  if (way === 'Forward') await page.goForward()
+  else await first.tap()
+  await expect(note).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => note.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('z')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => harbor.read('First.md')).toContain('z')
+  expect(harbor.read('Second.md')).toBe('# Second\n')
+})
+
 test('Back on a phone keeps the place and names in a long list of results', async ({ harbor }) => {
   for (let i = 0; i < 96; i++) harbor.write(`Trips/${i}.md`, `# Voyage ${i}${i % 2 ? ' at sea' : '\n\nStill at sea.'}\n`)
   const { device, page } = await harbor.onPhone('/')

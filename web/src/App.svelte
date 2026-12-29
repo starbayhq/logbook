@@ -86,7 +86,9 @@
       app.toggleRail()
       return void tick().then(() => { if (seeks) search?.focus(); stay?.() }) // Chrome can have taken the keys out of it by now
     }
-    if (touch) return
+    // The same preview can come back from behind the list without rendering again.
+    // It can take the arrow keys without opening the keyboard.
+    if (touch && (wide.current || list || !app.reading)) return
     if (!list && !at?.closest('article, textarea, section')) app.focusEditor()
     else if (list && !wide.current && !at?.closest('aside')) toRow()
   })

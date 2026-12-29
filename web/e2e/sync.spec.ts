@@ -1360,6 +1360,29 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await expect.poll(() => harbor.waits).toBe(1)
 })
 
+test('a window frozen while reading the notes on this device lets another window save', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const { laptop, page } = await harbor.signedIn()
+  const other = await laptop.window()
+  await expect(field(other)).toHaveValue('start')
+  await holdNotes(page)
+  await page.reload()
+  await expect(field(page)).toHaveValue('start')
+  await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  try {
+    await field(other).fill('next')
+    await other.keyboard.press('Control+s')
+    await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
+    await expect(field(page)).toHaveValue('start')
+  } finally {
+    await readAll(page)
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')))
+  }
+  await expect(field(page)).toHaveValue('next')
+  await expect(status(page)).toHaveText('Synced')
+  expect(laptop.problems).toEqual([])
+})
+
 for (const path of ['/api/notes', '/api/read']) test(`a window frozen during ${path} does not hold up another window’s save`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn('/log')

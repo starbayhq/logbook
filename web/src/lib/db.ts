@@ -86,15 +86,28 @@ export class Db {
       tx.onabort = () => reject(tx.error ?? new DOMException('Aborted', 'AbortError'))
     })
     done.catch(() => {})
-    let result: T
+    // A frozen window cannot finish a read, so a writer in another window would
+    // have to wait for it to wake. Only reads can be abandoned and repeated.
+    let resumed: Promise<void> | undefined
+    const pause = () => {
+      try { tx.abort() } catch { return } // already done
+      resumed = new Promise(resolve => document.addEventListener('resume', () => resolve(), { once: true }))
+    }
+    if (mode === 'readonly') document.addEventListener('freeze', pause, { once: true })
     try {
-      result = await work(tx)
+      const result = await work(tx)
+      await done
+      return result
     } catch (error) {
+      if (resumed) {
+        await resumed
+        return this.#once(tables, mode, work)
+      }
       try { tx.abort() } catch { /* it has already ended */ }
       throw tx.error ?? error
+    } finally {
+      document.removeEventListener('freeze', pause)
     }
-    await done
-    return result
   }
 
   async erase(): Promise<void> {

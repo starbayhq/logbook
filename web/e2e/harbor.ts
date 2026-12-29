@@ -274,11 +274,12 @@ export const kept = (page: Page) => page.evaluate(() => new Promise<string[]>((r
 /** From the next page on, reading all notes takes until readAll. The one that was open last is there before. */
 export const holdNotes = (page: Page) => page.addInitScript(() => {
   const { get, getAll } = IDBObjectStore.prototype
-  IDBObjectStore.prototype.getAll = function () {
-    const all = {} as { result: unknown; onsuccess: () => void }
+  IDBObjectStore.prototype.getAll = function (...args) {
+    const all = {} as { result: unknown; error: DOMException | null; onsuccess: () => void; onerror: () => void }
     const turn = () => {
       const go = (window as { go?: string }).go?.includes(this.name)
-      const request: IDBRequest = go ? getAll.call(this) : get.call(this, '-')
+      const request: IDBRequest = go ? getAll.apply(this, args) : get.call(this, '-')
+      request.onerror = () => { all.error = request.error; all.onerror() }
       request.onsuccess = () => {
         if (!go) return turn()
         all.result = request.result

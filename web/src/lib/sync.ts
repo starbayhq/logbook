@@ -382,9 +382,9 @@ export class Sync {
 
   /** The next list is asked for as if there was none before. This comes before the change here, so that a crash
    *  in between cannot take it away. */
-  async #past(more: Partial<Server> = {}) {
+  async #past(more: Partial<Server> = {}, stop?: AbortSignal) {
     const { server } = this.#store
-    await this.#store.setServer({ ...server, ...more, etag: server.etag && PAST })
+    await this.#store.setServer({ ...server, ...more, etag: server.etag && PAST }, stop)
   }
 
   /** A note is not at this path any more. Its folder stays, also after the last one. The list says so too, but only later. */
@@ -476,8 +476,8 @@ export class Sync {
     else if (this.#filesDue()) this.#plan(Math.max(this.#filesAt, clock() + AFTER_TYPING))
   }
 
-  async #one(id: string, work: (note: Note) => Note | null): Promise<Note | null | undefined> {
-    return (await this.#store.change([id], ([note]) => [note && work(note)]))[0]
+  async #one(id: string, work: (note: Note) => Note | null, stop?: AbortSignal): Promise<Note | null | undefined> {
+    return (await this.#store.change([id], ([note]) => [note && work(note)], stop))[0]
   }
 
   async #sendOne(id: string, stop?: AbortSignal) {
@@ -600,17 +600,17 @@ export class Sync {
     if (!listed) {
       server.pulled = Date.now()
       this.partly = false // another window may have done the rest
-      if (server.moving || server.turn !== nextSave) await store.setServer({ ...server, turn: nextSave, moving: undefined })
+      if (server.moving || server.turn !== nextSave) await store.setServer({ ...server, turn: nextSave, moving: undefined }, stop)
       return
     }
     // Without the tag, a list that is only half taken over is asked for again.
     const next = { vault: listed.vault, turn: nextSave, folder: listed.folder, logs: listed.logs, skipped: listed.skipped, empty: listed.empty ?? [] }
-    if (!server.vault) await store.setServer(next)
-    else if (server.etag) await this.#past() // and the same if this ends halfway and the server then has the old list again
+    if (!server.vault) await store.setServer(next, stop)
+    else if (server.etag) await this.#past({}, stop) // and the same if this ends halfway and the server then has the old list again
     await store.flush()
     this.partly = true
 
-    for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freeName(now.path, store.paths()) })
+    for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freeName(now.path, store.paths()) }, stop)
     const had = new Map(store.notes) // news from another window can come in before the plan is carried out
     const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
     const byPath = new Map(listed.notes.map(one => [one.path, one]))
@@ -679,10 +679,10 @@ export class Sync {
     const lost = [...store.notes.values()].filter(isLost)
     if (lost.length) await store.change(lost.map(note => note.id), notes => notes.map(note => isLost(note) ? null : note), stop)
     this.partly = different
-    await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() })
+    await store.setServer({ ...next, etag: different ? undefined : listed.etag, pulled: Date.now() }, stop)
     if (listed.name && this.#behind > BEHIND) { // not before this, because the notes need the room more
       this.#behind = 0
-      await store.setLast(listed.name, listed.notes)
+      await store.setLast(listed.name, listed.notes, stop)
     }
     if (different) this.soon(longWait(this.#odd++, REST))
     else this.#odd = 0

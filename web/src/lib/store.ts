@@ -470,15 +470,7 @@ export class Store {
         changed.set(note?.id ?? ids[i], note)
       })
       return { next, changed }
-    }, stop).catch(error => {
-      // Chrome may freeze after committing the batch and before telling this
-      // window. Let every window check what made it to disk.
-      if (stop?.aborted) {
-        this.#channel.postMessage({ ids })
-        this.#receive({ ids })
-      }
-      throw error
-    })
+    }, stop).catch(error => this.#interrupted(error, stop, { ids }))
     for (const [id, note] of changed) {
       if (note) this.#have(note)
       else this.notes.delete(id) // but not what is being typed in it
@@ -487,8 +479,19 @@ export class Store {
     return next
   }
 
-  async setServer(server: Server): Promise<void> {
-    await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') })
+  // Chrome may freeze after committing the change and before telling this
+  // window. Let every window check what made it to disk.
+  #interrupted(error: unknown, stop: AbortSignal | undefined, data: Heard): never {
+    if (stop?.aborted) {
+      this.#channel.postMessage(data)
+      this.#receive(data)
+    }
+    throw error
+  }
+
+  async setServer(server: Server, stop?: AbortSignal): Promise<void> {
+    await this.#db.run('readwrite', async (_, device) => { device.put(server, 'server') }, stop)
+      .catch(error => this.#interrupted(error, stop, { ids: [], server: true }))
     this.#tell([], server)
   }
 
@@ -496,9 +499,9 @@ export class Store {
    *  cannot read or write it, the server sends everything. */
   last = (stop?: AbortSignal): Promise<Last | undefined> =>
     this.#db.run('readonly', async (_, device) => ask<Last | undefined>(device.get('list')), stop).catch(() => { stop?.throwIfAborted(); return undefined })
-  async setLast(name: string, notes: Listed[]): Promise<void> {
+  async setLast(name: string, notes: Listed[], stop?: AbortSignal): Promise<void> {
     const last: Last = { name, notes: JSON.stringify(notes) }
-    await this.#db.run('readwrite', async (_, device) => { device.put(last, 'list') }).catch(() => {})
+    await this.#db.run('readwrite', async (_, device) => { device.put(last, 'list') }, stop).catch(() => stop?.throwIfAborted())
   }
 
   /** The files on the server, as this device last heard of them. */

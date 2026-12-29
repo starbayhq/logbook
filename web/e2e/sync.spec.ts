@@ -1447,16 +1447,16 @@ for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen whil
   expect(laptop.problems).toEqual([])
 })
 
-test('a window frozen as a batch reaches disk shows those notes when it wakes', async ({ harbor }) => {
+for (const part of ['a batch', 'the list']) test(`a window frozen as ${part} reaches disk shows those notes when it wakes`, async ({ harbor }) => {
   harbor.write(ENTRY, 'start\n')
   const { laptop, page } = await harbor.signedIn()
-  await page.evaluate(() => {
+  await page.evaluate(batch => {
     const { put } = IDBObjectStore.prototype
     IDBObjectStore.prototype.put = function (...args) {
       const result = put.apply(this, args)
-      if (this.name === 'notes' && args[0].path === 'Map.md') {
+      if (batch ? this.name === 'notes' && args[0].path === 'Map.md' : this.name === 'device' && args[1] === 'server') {
         IDBObjectStore.prototype.put = put
-        // Chrome commits the batch but holds the answer until the window wakes.
+        // Chrome commits the transaction but holds the answer until the window wakes.
         const tx = this.transaction, done = tx.oncomplete!
         tx.oncomplete = event => {
           document.addEventListener('resume', () => done.call(tx, event), { once: true })
@@ -1466,7 +1466,7 @@ test('a window frozen as a batch reaches disk shows those notes when it wakes', 
       }
       return result
     }
-  })
+  }, part === 'a batch')
   harbor.write('Map.md', 'a map\n')
   await wake(page)
   await page.waitForFunction(() => 'frozen' in window)

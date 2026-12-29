@@ -705,21 +705,25 @@ test('the trash, and taking it back', async ({ harbor }) => {
   await page.keyboard.type('newer')
   await expect(status(page)).toHaveText('Synced')
   const file = harbor.files().find(name => name !== 'Logs/2026-12-01-080000.md')!
+  await field(page).press('Control+End')
+  await page.keyboard.type(' still')
   await field(page).press('Control+a') // Undo of the trash brings back the selection too
   await command(page, 'd')
   await expect(field(page)).toHaveValue('older')
   await page.getByRole('button', { name: 'Undo' }).last().click()
-  await expect(field(page)).toHaveValue('newer')
+  await expect(field(page)).toHaveValue('newer still')
+  // Undo should send the last words without waiting out the ten seconds for Trash.
+  await expect.poll(() => harbor.read(file), { timeout: 5000 }).toBe('newer still\n')
   // An emptied note goes to the trash with what was in it.
   await field(page).press('Delete')
   await page.waitForTimeout(1500)
-  expect(harbor.read(file)).toBe('newer\n')
+  expect(harbor.read(file)).toBe('newer still\n')
   await page.keyboard.press('Alt+ArrowDown')
   await expect(page.getByText('Empty note moved to trash')).toBeVisible()
   await expect(page.locator('.row')).toHaveCount(1)
   await command(page, 'r') // opening the trash sends it at once
   await expect.poll(() => harbor.files()).toEqual([ENTRY, 'trash/' + file])
-  expect(harbor.read('trash/' + file)).toBe('newer\n')
+  expect(harbor.read('trash/' + file)).toBe('newer still\n')
 })
 
 const review = (page: Page) => page.getByRole('region', { name: 'Needs review' })

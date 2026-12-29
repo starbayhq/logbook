@@ -1545,7 +1545,10 @@ export class App {
     const from = this.store.note(id)?.path
     this.store.binned.delete(id)
     this.#undo(text, async () => {
-      if (await this.store.untrash(id)) return { open: () => { this.#left(this.open); this.#begin(id) } }
+      if (await this.store.untrash(id)) {
+        if (this.store.note(id)?.draft != null) this.#sync.soon()
+        return { open: () => { this.#left(this.open); this.#begin(id) } }
+      }
       // The button stays while the mouse or the keys are on it, and by now the server has the note in its trash. If
       // its answer got lost, nobody knows under which name.
       const path = this.store.binned.get(id)

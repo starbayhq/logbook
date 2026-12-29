@@ -3,7 +3,7 @@
 // work. Only one window at a time does this. Pictures and other files go by
 // themselves, after the notes, so that a large one holds nothing up.
 import { changed, fileAddress, files, knock, leaving, list, makeFolder, move, nextSave, read, Refused, removeFolder, restore, restoreFolder, save, sendFile, signOut, stepped, trash, trashed, trashFolder, Unreachable, version, versions, type Asset, type List, type Past, type Trash, type TrashedFolder } from './api.ts'
-import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
+import { accepted, asNew, bytesOf, compare, doubles, followed, freeName, isDue, isEmpty, isWaiting, received, refuse, removed, sending, settled, textOf, TRASH_DELAY, whole, type Listed, type Move, type Note, type Version } from './model.ts'
 import { folders, moved, relinker, spelled } from './rename.ts'
 import { PAST, type Server, type Store } from './store.ts'
 import { folder, freePath, isBlank, PDF, PICTURE, same, within } from './text.ts'
@@ -159,6 +159,12 @@ export class Sync {
     const { signal } = this.#awake
     if (signal.aborted) return
     if (this.#running) { this.#plan(clock() + 200); return }
+    // A retry may have been set before the window was hidden. If all it needs
+    // is news, it asks for that as soon as it is visible again.
+    if (this.state === 'offline' && document.visibilityState === 'hidden') {
+      const { server, files } = this.#store
+      if (server.etag && server.etag !== PAST && !server.moving && !leaving() && !files.size && !this.#store.all().some(isWaiting)) return
+    }
     this.#running = true
     this.#typing = 0
     try {

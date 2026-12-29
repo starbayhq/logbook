@@ -1369,6 +1369,11 @@ test('a file that another program changes shows up by itself', async ({ harbor }
   expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('theirs\n')
 })
 
+const turn = (page: Page, state: string) => page.evaluate(state => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, state)
+
 test('one window waits for all, and none that is hidden', async ({ harbor }) => {
   const path = 'Logs/2026-12-01-080000.md'
   harbor.write(path, 'start\n')
@@ -1378,10 +1383,6 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   await expect.poll(() => harbor.waits).toBe(1)
   await a.waitForTimeout(1000)
   expect(harbor.waits).toBe(1)
-  const turn = (page: typeof a, state: string) => page.evaluate(state => {
-    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
-    document.dispatchEvent(new Event('visibilitychange'))
-  }, state)
   await turn(a, 'hidden')
   await expect.poll(() => harbor.waits).toBe(1) // the other one took over
   // A frozen window still hears of a change. Reading it before it wakes would block the next write.
@@ -1397,6 +1398,38 @@ test('one window waits for all, and none that is hidden', async ({ harbor }) => 
   expect(harbor.waits).toBe(0)
   await turn(b, 'visible')
   await expect.poll(() => harbor.waits).toBe(1)
+})
+
+test('a hidden window defers checks after a cut and still retries saves', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const laptop = await harbor.device()
+  await laptop.page.clock.install()
+  const page = await laptop.signIn()
+  await expect.poll(() => harbor.waits).toBe(1)
+  harbor.cut()
+  await expect(footer(page)).toHaveText('No connection')
+  await turn(page, 'hidden')
+  let asked = 0
+  harbor.before = path => { if (path === '/healthz' || path === '/api/notes') asked++ }
+  harbor.wire = 'fine'
+  harbor.write(ENTRY, 'changed\n')
+  await page.clock.fastForward(16_000)
+  await page.evaluate(() => navigator.locks.request('logbook.sync', () => {}))
+  expect(asked).toBe(0)
+  await turn(page, 'visible')
+  await expect(field(page)).toHaveValue('changed')
+  await expect.poll(() => harbor.waits).toBe(1)
+
+  harbor.cut()
+  await expect(footer(page)).toHaveText('No connection')
+  await field(page).fill('written offline')
+  await expect(status(page)).toHaveText('Saved on device')
+  await turn(page, 'hidden')
+  await page.clock.fastForward(16_000)
+  await page.evaluate(() => navigator.locks.request('logbook.sync', () => {}))
+  harbor.wire = 'fine'
+  await page.clock.fastForward(16_000)
+  await expect.poll(() => harbor.read(ENTRY)).toBe('written offline\n')
 })
 
 for (const when of ['opening', 'syncing', 'sending']) test(`a window frozen while ${when} the notes on this device lets another window save`, async ({ harbor }) => {

@@ -97,10 +97,23 @@ ship?* The answer is **Ines**, in `Projects/Crew.md`.
 
 ## Bring your notes
 
-An Obsidian vault opens as it is. [Try it with a copy](docs/server.md#come-from-another-app)
-first. From another app, export your notes as Markdown, unpack the ZIP, and leave the
-pictures and folders beside the notes. Then copy the folder into the one that
-**Settings > General** shows. On a server, do it as the user that Logbook runs as:
+Zip your Obsidian vault, or export Markdown from another app. Keep the pictures,
+PDFs and other documents in their folders beside the notes.
+
+1. With a connection, open **Settings > General > Your notes**. Choose **Import**
+   beside **Export** and pick the ZIP.
+2. The server checks the ZIP. Look at the counts and the name of the new folder.
+   If the ZIP has one outer folder, Logbook uses its name when it can.
+3. Change the name if you like, then press **Import**. Logbook replaces nothing.
+   Choose **Show notes** or **Show files** to see what came along.
+
+Logbook keeps the files as they are, with the dates in the ZIP. It reads `.md` and
+`.markdown` as notes. Check short links such as `[[Crew]]` if you already had a note
+with the same name. Keep the original folder until you have checked the result.
+
+An Obsidian vault can also open as it is. [Try it with a copy](docs/server.md#come-from-another-app)
+first. For a [large ZIP](#limits), unpack it and copy the folder into the one shown
+in **Settings > General**. On a server, use the account that runs Logbook.
 
 ```sh
 rsync -a ~/Notes/ you@server:/srv/notes/Imported/
@@ -275,8 +288,9 @@ to choose one of your tags, or click a tag in the preview, to see the notes that
 
 Paste or drop a picture, a PDF or any other file into a note, or use **Add a
 file** in the menu. On a touch screen, that is the paperclip above the keyboard.
-It is kept on the device first, so this works offline too. Of a Markdown file, copy the
-text instead, or [bring the whole folder](#bring-your-notes).
+It is kept on the device first, so this works offline too. The paperclip attaches a
+ZIP as one file. To unpack it, use [Import](#bring-your-notes). For a single Markdown
+note you can also copy the text.
 
 The preview reads notes from Obsidian too: pictures and other notes with
 `![[name]]`, links to one paragraph such as `[[Plan#^lamp]]`, callouts, highlights,
@@ -372,7 +386,7 @@ to the trash.
   open, or to the folder that you clicked last. **New log entry** always writes in
   `Logs/`, as does any new note in **Logs** and Quick Log. Give `--entries` another
   folder for those, or `.` for the top of the notebook.
-- **Pictures and other files** that you add go to `assets/`, up to 50 MB each. Those of
+- **Pictures and other files** that you add to a note go to `assets/`, up to 50 MB each. Those of
   an [agent](#ai-agents) that is limited to some folders go to `assets/` in one of them. A
   few letters are added to the name, so that no file replaces another.
 - **Deleted notes and files** move to `trash/`. Nothing is erased, and the app can take
@@ -424,6 +438,10 @@ the server could not read in `NOT IN THIS EXPORT.txt`. You can keep writing. If
 another program writes into a file as it is copied, the download can stop.
 Export again then.
 
+**Import** adds a folder to the notebook. Only a signed-in owner can do it. It
+does not restore the history, sign-ins or agent access. For those, see how to
+[restore a server backup](docs/server.md#back-up).
+
 ### Limits
 
 A note has up to 2 MB, and a file that you add up to 50 MB. The app skips longer notes,
@@ -431,6 +449,12 @@ notes and names that are not UTF-8, paths of more than 3,000 bytes, and what it 
 open. **Settings > General** names up to five of these and says why. If a note becomes one
 of them, a device that had it keeps the text from before and says so. Hidden files, hidden
 folders and symbolic links stay out of sight.
+
+A ZIP for **Import** can have up to 10,000 files and folders, 50 MB per file,
+50 MB for the ZIP and 250 MB unpacked. Use a ZIP without a password and UTF-8
+file names. Logbook skips hidden items, symbolic links, `__MACOSX`, `Thumbs.db` and
+`desktop.ini`. The preview says how many notes Logbook cannot open. Those files
+still come along on the server.
 
 ## Passkeys
 

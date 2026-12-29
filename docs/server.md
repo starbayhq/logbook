@@ -232,9 +232,18 @@ Try a restore once before you need it.
 
 ## Come from another app
 
-Logbook reads the folder as it is. There is nothing to import. Try it on a copy
-first, on the computer that has the notes. The port is another one than usual, so a
-Logbook that runs there already is not in the way:
+To add notes to a running Logbook, [import a ZIP](../README.md#bring-your-notes).
+Zip only the folder of notes and their files. Keep the state folder private.
+To bring back an entire server, follow [Back up](#back-up).
+
+The server checks one ZIP at a time in a hidden folder beside the notes. Cancel
+or sign out to discard a preview. It expires after 15 minutes. If the connection
+drops when you confirm, press **Check import**. The server remembers the result
+for 15 minutes after it creates the folder. After a restart or a longer wait,
+look for the folder first.
+
+To use an existing folder as the whole notebook, try a copy on the computer
+that has the notes. This uses a different port so another Logbook can keep running.
 
 ```sh
 cp -a ~/Notes ~/notes-trial
@@ -253,8 +262,8 @@ to `Logs`, or to the folder in `--entries`:
 If quick notes are in a folder inside your other notes, give the whole folder to
 `--vault` and the inner one to `--entries`.
 
-If your app can export Markdown, unpack the export and leave the pictures and
-folders beside the notes.
+If your app can export Markdown, keep pictures and folders beside the notes.
+Import the ZIP or unpack it into a new folder on the server.
 
 - In [Notion](https://www.notion.com/help/export-your-content), choose **Markdown & CSV**
   with the subpages. A database becomes a CSV file, which your agents can search and the
@@ -291,10 +300,12 @@ Logbook's own trash. If you have notes in one that you use, give it another name
 Logbook skips hidden files and folders such as `.obsidian`, and symbolic links. What else
 it skips is under [Limits](../README.md#limits).
 
-If two notes have the same name, say the folder in the link too, as in
-`[[Projects/Crew]]`. Names under `aliases` at the top of a note do not work in links. In
-`[[…]]`, a `#` begins a heading, so a picture with one in its name needs a Markdown link,
-such as `![Bay](Images/Bay%20%232.png)`. No link leads to a note with a `#` in its name.
+Import keeps links as written. Check links from the root of the old notebook
+and short links to files that share a name. Include the folder to tell two notes
+apart, as in `[[Projects/Crew]]`. Names under `aliases` at the top of a note do
+not work in links. In `[[…]]`, a `#` begins a heading. A picture with one in its name
+needs a Markdown link such as `![Bay](Images/Bay%20%232.png)`. No link leads to a
+note with a `#` in its name.
 
 A Mac can save the é of a name as an e and a separate accent. It looks the same, but a
 link does not find that note. On a Linux server, install `convmv` and give the copy

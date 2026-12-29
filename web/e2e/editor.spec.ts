@@ -1420,14 +1420,6 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
   const path = 'Logs/2026-12-01-080000.md'
   harbor.write(path, Array.from({ length: 300 }, (_, i) => `${i ? '' : '- [ ] '}line ${i}`).join('\n') + '\n')
   const { page } = await harbor.onPhone()
-  const { x, y } = await middle(page, 'line 299')
-  await page.touchscreen.tap(x, y)
-  // A change came in while the phone was away. The keyboard opens before the first frame back.
-  const frames = await holdFrames(page)
-  harbor.write(path, harbor.read(path)!.replace('line 150', 'line 150 changed'))
-  await wake(page)
-  await expect(field(page)).toHaveValue(/line 150 changed/)
-  for (const height of [600, 450, 330]) await page.setViewportSize({ width: 393, height }) // the keyboard opens
   const inSight = (words = '') => page.evaluate(words => {
     const range = document.createRange()
     range.selectNodeContents(document.querySelector('.paint > :last-child')!)
@@ -1437,6 +1429,16 @@ test('the caret stays above the keyboard in a long note', async ({ harbor }) => 
     const last = lines[lines.length - 1]
     return last.bottom < document.querySelector('.tools')!.getBoundingClientRect().top + 2 && last.top >= 0
   }, words)
+  await expect.poll(() => inSight('line 299')).toBe(true) // the log can sync before it scrolls to the end
+  const { x, y } = await middle(page, 'line 299')
+  await page.touchscreen.tap(x, y)
+  await expect(field(page)).toBeFocused()
+  // A change came in while the phone was away. The keyboard opens before the first frame back.
+  const frames = await holdFrames(page)
+  harbor.write(path, harbor.read(path)!.replace('line 150', 'line 150 changed'))
+  await wake(page)
+  await expect(field(page)).toHaveValue(/line 150 changed/)
+  for (const height of [600, 450, 330]) await page.setViewportSize({ width: 393, height }) // the keyboard opens
   await expect.poll(() => inSight('line 299')).toBe(true) // before the first letter
   await frames.evaluate(come => come())
   expect(await inSight('line 299')).toBe(true)

@@ -443,21 +443,23 @@ export class Store {
    *  and gives back what they should be: null removes one, and a note that is
    *  not in the list is added. */
   async change(ids: string[], work: (stored: (Note | undefined)[]) => (Note | null | undefined)[]): Promise<(Note | null | undefined)[]> {
-    const changed: string[] = []
-    const next = await this.#db.run('readwrite', async notes => {
+    const { next, changed } = await this.#db.run('readwrite', async notes => {
       const stored = await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
       const next = work(stored)
+      const changed = new Map<string, Note | null>()
       next.forEach((note, i) => {
         if (note === stored[i] || note === undefined) return
         if (note) notes.put(note)
         else notes.delete(ids[i])
-        changed.push(note ? note.id : ids[i])
+        changed.set(note?.id ?? ids[i], note)
       })
-      return next
+      return { next, changed }
     })
-    for (const note of next) if (note && changed.includes(note.id)) this.#have(note)
-    next.forEach((note, i) => { if (note === null) this.notes.delete(ids[i]) }) // but not what is being typed in it
-    if (changed.length) this.#tell(changed)
+    for (const [id, note] of changed) {
+      if (note) this.#have(note)
+      else this.notes.delete(id) // but not what is being typed in it
+    }
+    if (changed.size) this.#tell([...changed.keys()])
     return next
   }
 

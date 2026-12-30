@@ -107,6 +107,13 @@ PDFs and other documents in their folders beside the notes.
 3. Change the name if you like, then press **Import**. Logbook replaces nothing.
    Choose **Show notes** or **Show files** to see what came along.
 
+If the connection drops after you confirm, press **Check import** when you’re
+back online. If the preview has expired, look for the folder before importing
+again. Choosing another name can give you a second copy.
+
+Under **Settings > General**, wait for **This device** to say **Ready offline**.
+Open the pictures and PDFs you’ll need and try them without a connection.
+
 Logbook keeps the files as they are, with the dates in the ZIP. It reads `.md` and
 `.markdown` as notes. When names repeat, short links like `[[Crew]]` or
 `![[map.png]]` can open a different note or picture. Keep the original folder
@@ -655,6 +662,9 @@ seconds apart when there are very many notes.
 A save says which version it was made from. If the file has changed since, the server
 writes nothing. The app then puts both changes together if they are in different lines.
 If they are in the same lines, or if it cannot be sure, it asks which version to keep.
+For example, if both devices check the same task while the connection drops, an
+**Undo** on one device can leave the note marked **Needs review**.
+
 **Show what differs** shows the lines and words. **Keep both** makes yours a note of its
 own. If a note that you changed was deleted or moved in the meantime, and the app cannot
 tell where it is now, it asks what to do with your changes.

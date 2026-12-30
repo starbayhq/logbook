@@ -191,6 +191,10 @@ support checking the file list. An older window may report a server problem
 when you try. Update or reload that window, then open **Files** again. With an
 older server you can still browse the list in the new app.
 
+Before going back, wait for **Synced** on each device. If a note says
+**Needs review**, check both versions. An older server can accept a delayed
+save after you’ve already undone that edit in another window.
+
 To go back, restore the old program and restart Logbook.
 
 ```sh

@@ -288,6 +288,9 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   return out.join('\n')
 }
 
+/** What the device keeps of a note while a move has no answer: the links, and what can make them code. */
+export const linkLines = (text: string) => text.match(/^(?:[^\S\n]*|(?:---|\.\.\.).*|.*(?:\[\[|\][(:]|`|~~~).*)$/gm)?.join('\n')
+
 /** What a link says about the note, and about the place in it. */
 function cut(target: string): [name: string, part: string] {
   const at = target.search(/\\?#/) // \# is the same in an address

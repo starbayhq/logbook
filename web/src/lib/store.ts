@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { ask, Db } from './db.ts'
 import { after, discarded, edited, editTime, isDue, isEmpty, isLocal, newNote, textOf, untrashed, unwritten, type Edit, type Listed, type Move, type Note, type References } from './model.ts'
-import { carry, linkChanges, moved } from './rename.ts'
+import { carry, linkChanges, linkLines, moved } from './rename.ts'
 import { isBlank } from './text.ts'
 
 export interface Skipped { path: string; reason: string }
@@ -679,8 +679,7 @@ export class Store {
       // somebody makes the note it named. Keep those lines too.
       moving.was = Object.fromEntries(this.all().map(note => {
         const { id, path, base, rev } = note
-        const text = textOf(note).match(/^.*(?:\[\[|\][(:]).*$/gm)?.join('\n')
-        return [id, { path, base, rev, text }]
+        return [id, { path, base, rev, text: linkLines(textOf(note)) }]
       }))
     }
     await this.#db.run('readwrite', async (_, device) => { moving ? device.put({ ...moving, undone: undefined }, 'moving') : device.delete('moving') })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { newNote, sending } from '../src/lib/model.ts'
-import { carry, changeLinks, folders, keepLinks, leadsTo, linkChanges, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
+import { carry, changeLinks, folders, keepLinks, leadsTo, linkChanges, linkLines, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
 import { linked } from '../src/lib/text.ts'
 
 test('only unsent drafts with room at the destination follow a folder after a lost reply', () => {
@@ -300,6 +300,16 @@ test('a link never says a folder that it cannot, and an embed stays one', () => 
   assert.equal(to('Trip#2/North/Route.md', 'Other/Route.md'), '![[North/map.png|300]] ![[North/Plan#^lamp|the plan]] ![a](../Trip%232/North/map.png) [p](../Trip%232/North/Plan.md\\#Pier)')
   // [[Trip#2/map.png]] would be a heading in Trip.
   assert.equal(to('Trip#2/Route.md', 'Other/Route.md'), '![[map.png|300]] ![[Plan#^lamp|the plan]] ![a](../Trip%232/map.png) [p](../Trip%232/Plan.md\\#Pier)')
+})
+
+test('the lines a device keeps tell links from code as the whole note does', () => {
+  const text = 'one\n\n```\n[[Plan]]\nx\n```\ntwo\n[[Old/Crew]] `a\nb`'
+  const crew = newNote('1', 'New/Crew.md', 'mine', 1), other = newNote('2', 'Old/Crew.md', 'theirs', 1)
+  const follows: string[] = []
+  const to = relinker([{ path: 'Old/Crew.md' }, { path: 'Home.md' }], 'Old', 'New', [], [crew, other])
+  const now = text.replace('`a', 'now `a')
+  assert.equal(to(now, 'Home.md', linkLines(text), { follows: goal => follows.push(goal) }), now.replace('Old/Crew', 'Crew'))
+  assert.deepEqual(follows, ['Old/Crew.md'])
 })
 
 test('which notes link here', () => {

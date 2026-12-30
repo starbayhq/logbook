@@ -286,6 +286,24 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(panel).toContainText('Written by pilot')
 })
 
+test('About links to the releases and the commit the server was built from', async ({ harbor }) => {
+  const laptop = await harbor.device()
+  const notes = laptop.page.waitForResponse(one => one.url().endsWith('/api/notes') && one.ok())
+  const page = await laptop.signIn()
+  const { 'x-logbook-version': running, 'x-logbook-commit': commit } = (await notes).headers()
+  // Between releases Go also puts the start of the commit in the version.
+  const short = /-([0-9a-f]{12})(?:\+dirty)?$/.exec(running)?.[1]
+  if (short) expect(commit?.slice(0, 12)).toBe(short)
+  await page.keyboard.press('Control+,')
+  const about = page.getByRole('heading', { name: 'About' }).locator('..')
+  const links = about.getByRole('link')
+  const version = /^(Version \d+\.\d+\.\d+|Development build)$/
+  await expect(links).toHaveText([version, ...(commit ? ['Commit ' + commit.slice(0, 7)] : []), 'Website', 'Source code'])
+  await expect(links.first()).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/releases')
+  if (commit) await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/commit/' + commit)
+  if (running.endsWith('+dirty')) await expect(about).toContainText('+ local changes')
+})
+
 test('the sections of the settings do one thing at a time, and nothing once they are closed', async ({ harbor }) => {
   harbor.write('Old/Plan.md', 'old plan\n')
   harbor.write('Projects/Harbor.md', 'x\n')
@@ -321,9 +339,6 @@ test('the sections of the settings do one thing at a time, and nothing once they
   await page.keyboard.press('Enter')
   await expect.poll(adding.count).toBe(1)
   await open('General')
-  const about = panel.getByRole('heading', { name: 'About' }).locator('..').getByRole('link')
-  await expect(about).toHaveText([/^(Version \d+\.\d+\.\d+|Development build)$/, 'Website', 'Source code'])
-  await expect(about.first()).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/releases')
   adding.go()
   const { key } = await (await answer).json()
   await open('Agents')

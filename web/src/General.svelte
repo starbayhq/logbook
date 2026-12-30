@@ -1,6 +1,6 @@
 <script lang="ts">
   import Import from './Import.svelte'
-  import { running } from './lib/api.ts'
+  import { build } from './lib/api.ts'
   import type { App } from './lib/app.svelte.ts'
   import { focus, Left } from './lib/focus.ts'
 
@@ -24,6 +24,8 @@
   const left = $derived(([[app.counts.waiting - app.counts.files, 'note'], [app.counts.files, 'file']] as const)
     .filter(([count]) => count).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`).join(' and '))
 
+  const source = 'https://github.com/starbayhq/logbook'
+  const { version: running, commit } = build
   // The 0.3.0 tag added only documentation and release instructions to this build.
   const version = running.endsWith('-8cd2a1b1b0c4') ? '0.3.0' : /^v?(\d+\.\d+\.\d+)$/.exec(running)?.[1]
   const releases = version ? `Version ${version}` : running ? 'Development build' : 'Releases'
@@ -88,11 +90,19 @@
 
 <section>
   <h2>About</h2>
-  <p class="about">
-    <a class="link" href="https://github.com/starbayhq/logbook/releases" target="_blank" rel="noopener noreferrer" title={version ? undefined : running || undefined}>{releases}</a> ·
-    <a class="link" href="https://logbook.starbayhq.com/" target="_blank" rel="noopener noreferrer">Website</a> ·
-    <a class="link" href="https://github.com/starbayhq/logbook" target="_blank" rel="noopener noreferrer">Source code</a>
-  </p>
+  <div class="about">
+    <p>
+      <a class="link" href="{source}/releases" target="_blank" rel="noopener noreferrer" title={version ? undefined : running || undefined}>{releases}</a>
+      {#if /^[0-9a-f]{40}$/.test(commit)}
+        · <a class="link" href="{source}/commit/{commit}" target="_blank" rel="noopener noreferrer" title={commit}>Commit {commit.slice(0, 7)}</a>
+        {#if running.endsWith('+dirty')}<span>+ local changes</span>{/if}
+      {/if}
+    </p>
+    <p>
+      <a class="link" href="https://logbook.starbayhq.com/" target="_blank" rel="noopener noreferrer">Website</a> ·
+      <a class="link" href={source} target="_blank" rel="noopener noreferrer">Source code</a>
+    </p>
+  </div>
 </section>
 
 {/if}
@@ -105,7 +115,8 @@
   .choices { width: 14rem; }
   .warn { grid-column: 1 / -1; margin-top: 0.5rem; }
   code { font: 0.8125rem/1.5 var(--mono); }
-  .about { margin-inline: -0.25rem; }
+  .about { display: flex; flex-wrap: wrap; column-gap: 1rem; justify-content: space-between; margin-inline: -0.25rem; }
+  .about span { white-space: nowrap; }
   .about a { display: inline-block; padding-inline: 0.25rem; margin: 0; }
   @media (pointer: coarse) { .about { margin-block: -0.75rem; } }
   @media (width < 40em) { .choices { width: 12.5rem; } }

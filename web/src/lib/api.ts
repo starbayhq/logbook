@@ -52,8 +52,8 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   })
 }
 
-/** The version that the server runs. '' if it did not answer yet. */
-export let running = ''
+/** The server's version and commit, once it has answered. */
+export let build = { version: '', commit: '' }
 
 /** The next save this device can make. Another window may have taken its turn. */
 export let nextSave = ''
@@ -68,7 +68,8 @@ async function reach(path: string, request: RequestInit): Promise<Response> {
   } catch (error) {
     throw new Unreachable(String(error))
   }
-  running = answer.headers.get('X-Logbook-Version') ?? running
+  const version = answer.headers.get('X-Logbook-Version')
+  if (version !== null) build = { version, commit: answer.headers.get('X-Logbook-Commit') ?? '' }
   if (path === '/api/notes' || path === '/api/save' && (answer.ok || answer.status === 412)) {
     nextSave = answer.headers.get('X-Logbook-Save') ?? ''
   }

@@ -159,10 +159,14 @@ can change nothing because the disk has only about 1 GB left.
 
 ## Update, and go back
 
-In **Settings > General**, press the version under **About** to open the
-[release notes](https://github.com/starbayhq/logbook/releases). They say what changed
-and what to do before updating. [Download and rename the program](#start-it), or
-build it yourself. Before building, get the release in the folder with the code.
+In **Settings > General**, look under **About**. When a commit ID appears beside
+the version, press it to see the commit on GitHub. **+ local changes** means
+there were uncommitted changes when the server was built.
+
+Press the version to open the [release notes](https://github.com/starbayhq/logbook/releases).
+They say what changed and what to do before updating. [Download and rename the
+program](#start-it), or build it yourself. Before building, get the release in the
+folder with the code.
 
 ```sh
 git fetch --tags

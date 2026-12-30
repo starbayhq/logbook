@@ -29,8 +29,22 @@ import (
 	"github.com/starbayhq/logbook/internal/vault"
 )
 
-// Version is the tag or the commit that this was built from. Go writes that into the program.
-var Version = func() string { info, _ := debug.ReadBuildInfo(); return info.Main.Version }()
+// Version is the tag or development version Go records in the program.
+// The commit is available even when the version is a tag.
+var Version, commit = buildVersion()
+
+func buildVersion() (string, string) {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "(devel)", ""
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" {
+			return info.Main.Version, setting.Value
+		}
+	}
+	return info.Main.Version, ""
+}
 
 const (
 	// maxBody leaves room for a note of the largest size, escaped as JSON.
@@ -315,6 +329,9 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 		return
 	}
 	w.Header().Set("X-Logbook-Version", Version)
+	if commit != "" {
+		w.Header().Set("X-Logbook-Commit", commit)
+	}
 	if r.Method == http.MethodPost && r.Header.Get("X-Logbook-Vault") != id {
 		fail(w, http.StatusConflict, "vault")
 		return

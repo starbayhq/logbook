@@ -149,7 +149,7 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 			"C#/a.md": "[[Far/Rig]] ![[Rio/cafes/pier.png]]", "Pinned.md": "- [[Ship/9\u202fAM: team (2)]]\n- [[Rig]]\n", // the name led to another one
 		}},
 		{"Ship/9\u202fAM: team (2).md", `Ship/W\e.md`, ` Links were updated in "Home.md, Pinned.md, Ship/W\\e.md".`, map[string]string{
-			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[W\\e]], [[W\\e#Names\\|us]] and [them](Ship/W\\e.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // in a property it would be a sign of YAML
+			"Home.md": "\ufeff---\r\nwith: \"[[9\u202fAM: team (2)]]\"\r\n---\r\n[[W\\e]], [[W\\e#Names\\|us]] and [them](Ship/W%5Ce.md#Names).\r\n`[[Crew]]` [a](Crew.txt)\r\n", // in a property it would be a sign of YAML
 		}},
 	} {
 		got, _, linked := strings.Cut(c.do("move", m{"from": one.from, "to": one.to}), "\n")
@@ -162,6 +162,31 @@ func TestLinksAfterAMoveByAnAgent(t *testing.T) {
 	}
 	if last := c.changedBy()[0]; last.From != "Ship/9\u202fAM: team (2).md" || last.Links != 3 {
 		t.Error(last)
+	}
+}
+
+// The app reads the same two files in web/test/rename.test.ts.
+func TestExamplesOfLinksStayAsTheyAre(t *testing.T) {
+	page := func(name string) string {
+		text, err := os.ReadFile("../../web/test/fixtures/" + name + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	for _, end := range []string{"\n", "\r\n"} {
+		before, after := strings.ReplaceAll(page("links"), "\n", end), strings.ReplaceAll(page("links-moved"), "\n", end)
+		c := start(t, map[string]string{"Home.md": before, "Projects/Harbor.md": "", "Projects/pier.png": "", "A/Plan (old (v1)).md": "", "A/my_note.md": "", "Log.md": `[a](A/Plan%20\(old%20\(v1\)\).md) [b](A/Plan%20(old%20(v1)).md) [c](A/my\_note.md#so\_it)`}).agent(Agent{})
+		c.do("move", m{"from": "Projects/Harbor.md", "to": "Garden/Pier.md"})
+		c.file("Home.md", after)
+		if got := c.do("search", m{"linksTo": "Garden/Pier.md"}); !strings.Contains(got, "\n3: up: ") && !strings.Contains(got, "\n2: up: ") {
+			t.Error(got)
+		}
+		if got := c.do("search", m{"linksTo": "A/my_note.md"}); !strings.Contains(got, "Log.md") {
+			t.Error(got)
+		}
+		c.do("move", m{"from": "A", "to": "C"})
+		c.file("Log.md", `[a](C/Plan%20%28old%20%28v1%29%29.md) [b](C/Plan%20%28old%20%28v1%29%29.md) [c](C/my_note.md#so\_it)`)
 	}
 }
 

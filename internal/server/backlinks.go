@@ -58,8 +58,8 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		if looked += len(note.Text); looked > maxLooked {
 			return more(i)
 		}
-		// A Markdown address can spell even a whole name in percent escapes.
-		if !strings.Contains(note.Text, "%") && !strings.Contains(small(note.Text), name) {
+		// A Markdown address can spell even a whole name in percent escapes, or have a \ before each sign.
+		if !strings.ContainsAny(note.Text, `%\`) && !strings.Contains(small(note.Text), name) {
 			continue
 		}
 		goal := linked(note.Path)
@@ -338,16 +338,27 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 // The same three forms as changeLinks in web/src/lib/rename.ts. A reference
 // definition counts on the line that gives its address. A footnote doesn't.
 var (
-	quoteMarks = regexp.MustCompile(`^(?: {0,3}>[ \t]?)+`)
-	listLine   = linkPattern(`^ {0,3}(?:[-*+]|\d{1,9}[.)])[\s]`)
+	quoteMark  = regexp.MustCompile(`^ {0,3}>[ \t]?`)
+	blockStart = linkPattern("^[\\s]*(?:([-*+]|\\d{1,9}[.)])([\\s]+[^\\s]|[\\s]*$)|(\\[\\^[^\\]\\s]+\\]:)|\\[(?:\\\\.|[^\\]\\\\])+\\]:|```|~~~|(#{1,6}(?:[\\s]|$)|\\|))")
+	listMarks  = linkPattern(`^(?:[\s]|[-*+][\s]|\d{1,9}[.)][\s])*`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
 	property   = regexp.MustCompile(`"\[\[([^\[\]|"\n]+)(?:\|[^\[\]"\n]+)?\]\]"`) // at the top, where Obsidian has links only in quotes
-	inlineLink = linkPattern("`+" + `|\[\[([^\[\]|]+)(?:\|(?:(?:\[?[^\[\]])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:[\s]|\))`)
-	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?#]+\.\w+)(?:#.*)?$`)
+	inlineLink = linkPattern("(?s)\\\\.|`+" + `|\[\[([^\[\]|\n]+)(?:\|(?:(?:\[?[^\[\]\n])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>\n]+>|` + addressPattern(4) + `)(?:[^\S\n]|\)|\r?\n[ \t>]*["'()])|[\[\]]`)
+	escape     = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
+	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?]+\.\w+)$`)
 	fileLink   = regexp.MustCompile(`(?i)\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$`) // the app always takes these for files
 	noteEnd    = regexp.MustCompile(`(?i)\.(?:md|markdown)$`)
-	inAddress  = linkPattern(`[\s%#:?()<>]`) // what an address says with a %
+	inAddress  = linkPattern(`[\s%#:?()<>|\\]`) // what an address says with a %
 )
+
+// addressPattern is for an address with brackets in brackets. Nobody has more of them in a name.
+func addressPattern(deep int) string {
+	inner := `(?:\\[^\s]|[^\s()\\])`
+	for range deep - 1 {
+		inner = `(?:\\[^\s]|[^\s()\\]|\(` + inner + `*\))`
+	}
+	return `(?:\\[^\s]|\(` + inner + `*\)|[^\s()\\])+`
+}
 
 func linkSpace(r rune) bool {
 	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
@@ -355,54 +366,117 @@ func linkSpace(r rune) bool {
 
 // In these character classes `\s` includes the same spaces as in JavaScript.
 func linkPattern(pattern string) *regexp.Regexp {
+	pattern = strings.ReplaceAll(pattern, `[^\S\n]`, `[\t\v\f\pZ\x{feff}]`)
 	return regexp.MustCompile(strings.ReplaceAll(pattern, `\s`, `\s\v\pZ\x{feff}`))
 }
 
-// prose gives the lines that are not in the front matter or a block of code, with the place where each begins.
+// prose gives the paragraphs that are not in the front matter or code, with the place where each begins. Code in
+// backticks can go on in the next line. An item, a heading, a row of a table and a [name]: address have their own.
 func prose(text string) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
 		next := len(text) - len(strings.TrimPrefix(text, "\ufeff"))
 		next += len(atTop.FindString(text[next:]))
-		open, quoted := "", 0
-		blank, code, list := true, false, false
+		open, quoted, depth := "", 0, 0
+		blank, code, part := true, false, -1
+		// Where the text of each item around this line begins, in the quote and outside it.
+		var items, outer []int
+		top := func() int {
+			if len(items) == 0 {
+				return 0
+			}
+			return items[len(items)-1]
+		}
+		flush := func(end int) bool {
+			from := part
+			part = -1
+			return from < 0 || yield(from, strings.TrimRight(text[from:end], "\r\n"))
+		}
 		for start := next; start <= len(text); start = next {
 			line, _, _ := strings.Cut(text[start:], "\n")
 			next += len(line) + 1
 			line = strings.TrimSuffix(line, "\r")
-			trim := strings.TrimFunc(line, linkSpace)
 			// A fence in a quote ends with the quote. Extra > signs inside the fence are code.
-			depth := 0
-			var part []string
-			if strings.HasPrefix(trim, ">") {
-				prefix := quoteMarks.FindString(line)
-				depth = strings.Count(prefix, ">")
-				if open == "" || depth <= quoted {
-					part = fence.FindStringSubmatch(line[len(prefix):])
+			body, deep := line, 0
+			for (open == "" || deep < quoted) && strings.Contains(body, ">") {
+				mark := quoteMark.FindString(body)
+				if mark == "" {
+					break
 				}
-			} else if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-				part = fence.FindStringSubmatch(trim)
+				body = body[len(mark):]
+				deep++
 			}
-			if depth < quoted {
-				open, quoted = "", 0
+			empty := strings.TrimFunc(body, linkSpace) == ""
+			indent := body[:len(body)-len(strings.TrimLeft(body, " \t"))]
+			wide := len(indent) + 3*strings.Count(indent, "\t")
+			if deep < quoted || !empty && wide < top() { // it ends with its item too
+				open = ""
 			}
 			before := open
-			if part != nil {
-				if open == "" && (part[1][0] == '~' || !strings.Contains(part[2], "`")) {
-					open, quoted = part[1], depth
-				} else if open != "" && strings.HasPrefix(part[1], open) && part[2] == "" {
-					open, quoted = "", 0
+			var starts []string
+			other := deep != depth
+			if before == "" && other {
+				if depth == 0 {
+					outer = slices.DeleteFunc(items, func(at int) bool { return at > len(line)-len(strings.TrimLeft(line, " ")) })
+				}
+				items = nil
+				if deep == 0 {
+					items = outer
+				}
+				blank = blank || deep > depth
+				depth = deep
+			}
+			if before == "" && !empty {
+				if strings.IndexAny(body, "-*+0123456789[`~#|") == strings.IndexFunc(body, func(r rune) bool { return !linkSpace(r) }) { // the pattern is slow
+					starts = blockStart.FindStringSubmatch(body)
+				}
+				for (blank || code || starts != nil) && top() > wide {
+					items = items[:len(items)-1]
+				}
+				// Four more spaces are code too, but not in the middle of a paragraph.
+				code = (blank || code) && wide >= top()+4
+				if starts != nil && !code {
+					if mark, space := starts[1], utf8.RuneCountInString(starts[2]); mark != "" {
+						if space < 2 || space > 5 {
+							space = 2
+						}
+						items = append(items, wide+len(mark)+space-1)
+					} else if starts[3] != "" {
+						items = append(items, wide+4)
+					}
 				}
 			}
-			indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
-			code = before == "" && indented && (blank || code) && !list
-			if !indented && trim != "" {
-				list = listLine.MatchString(line) || list && !blank
+			if wide-top() <= 3 {
+				if before != "" {
+					if mark := strings.TrimFunc(body, linkSpace); strings.HasPrefix(mark, before) && strings.Trim(mark, before[:1]) == "" {
+						open = ""
+					}
+				} else if !strings.Contains(body, "```") && !strings.Contains(body, "~~~") {
+					// The pattern is slow too.
+				} else if mark := fence.FindStringSubmatch(body[len(listMarks.FindString(body)):]); mark != nil && (mark[1][0] == '~' || !strings.Contains(mark[2], "`")) {
+					open = mark[1]
+				}
 			}
-			blank = trim == ""
-			if before == "" && open == "" && !code && !yield(start, line) {
+			quoted = 0
+			if open != "" {
+				quoted = depth
+			}
+			alone := starts != nil && starts[4] != ""
+			blank = empty || before != "" || open != "" || alone
+			if (starts != nil || other || blank || code) && !flush(start) {
+				return
+			}
+			if before != "" || open != "" || code || empty {
+				continue
+			}
+			alone = alone || strings.Contains(line, "]:") && definition.MatchString(line)
+			if part < 0 {
+				part = start
+			}
+			if alone && !flush(start+len(line)) {
 				return
 			}
 		}
+		flush(len(text))
 	}
 }
 
@@ -431,58 +505,80 @@ func links(text string) iter.Seq[link] {
 				return
 			}
 		}
-		for start, line := range prose(text) {
-			if !strings.Contains(line, "]") {
+		for start, part := range prose(text) {
+			if !strings.Contains(part, "]") {
 				continue
 			}
+			line, first, end := "", 0, -1 // the one that has the link
+			said := func(name string, isPlain bool, at, from, to int) bool {
+				if at > end {
+					first = strings.LastIndexByte(part[:at], '\n') + 1
+					line, _, _ = strings.Cut(part[first:], "\n")
+					end = first + len(line)
+					line = strings.TrimSuffix(line, "\r")
+				}
+				return yield(link{name, line, isPlain, start + first, at - first, start + from, start + to})
+			}
 			plain := func(from, to, at int) bool {
-				if line[from] == '<' {
+				if part[from] == '<' {
 					from, to = from+1, to-1
 				}
-				address := line[from:to]
-				if strings.HasPrefix(address, "//") || !pathLink.MatchString(address) {
+				address := part[from:to]
+				// Split before decoding so %23 stays part of the path.
+				address, _, more := strings.Cut(address, "#")
+				if more {
+					address = strings.TrimSuffix(address, `\`) // \# is the same
+				}
+				written := escape.ReplaceAllString(address, "$1")
+				if strings.HasPrefix(written, "//") || !pathLink.MatchString(written) {
 					return true
 				}
-				// Split before decoding so %23 stays part of the path.
-				said, _, _ := strings.Cut(address, "#")
-				name, err := url.PathUnescape(said)
+				name, err := url.PathUnescape(written)
 				if err != nil || !utf8.ValidString(name) {
-					name = said
+					name = written
 				}
-				return yield(link{name, line, true, start, at, start + from, start + from + len(said)})
+				return said(name, true, at, from, from+len(address))
 			}
-			if pos := definition.FindStringSubmatchIndex(line); pos != nil {
-				key := line[pos[2]:pos[3]]
+			if pos := definition.FindStringSubmatchIndex(part); pos != nil && !strings.Contains(part, "\n") {
+				key := part[pos[2]:pos[3]]
 				if !strings.HasPrefix(key, "^") && strings.TrimRightFunc(key, linkSpace) == key && !plain(pos[4], pos[5], pos[4]) {
 					return
 				}
 			}
-			for at := 0; at < len(line); {
-				skip := strings.IndexAny(line[at:], "`[]") // the pattern is slow
+			brackets := 0
+			for at := 0; at < len(part); {
+				skip := strings.IndexAny(part[at:], "\\`[]") // the pattern is slow
 				if skip < 0 {
 					break
 				}
 				at += skip
-				pos := inlineLink.FindStringSubmatchIndex(line[at:])
+				pos := inlineLink.FindStringSubmatchIndex(part[at:])
 				if pos == nil {
 					break
 				}
+				to := at + pos[1]
+				closes := part[at] == ']' && brackets > 0
+				if closes {
+					brackets--
+				}
 				switch {
 				case pos[2] >= 0:
-					name, _, _ := strings.Cut(strings.TrimSuffix(line[at+pos[2]:at+pos[3]], "\\"), "#")
-					from := start + at + pos[2]
-					if !yield(link{name, line, false, start, at + pos[0], from, from + len(name)}) {
+					from := at + pos[2]
+					name, _, _ := strings.Cut(strings.TrimSuffix(part[from:at+pos[3]], "\\"), "#")
+					if !said(name, false, at, from, from+len(name)) {
 						return
 					}
 				case pos[4] >= 0:
-					if !plain(at+pos[4], at+pos[5], at+pos[0]) {
+					if closes && !plain(at+pos[4], at+pos[5], at) {
 						return
 					}
-				default:
+				case part[at] == '[':
+					brackets++
+				case part[at] == '`':
 					// Inline code closes with as many backticks as it opened with.
-					pos[1] += codeSpan(line[at+pos[1]:], pos[1]-pos[0])
+					to += codeSpan(part[to:], to-at)
 				}
-				at += pos[1]
+				at = to
 			}
 		}
 	}
@@ -492,9 +588,6 @@ func codeSpan(rest string, ticks int) int {
 	for i, units := 0, 0; i < len(rest) && units <= 5000; {
 		if rest[i] != '`' {
 			r, n := utf8.DecodeRuneInString(rest[i:])
-			if r == '\u2028' || r == '\u2029' { // a line end in JavaScript
-				return 0
-			}
 			i += n
 			units += utf16.RuneLen(r)
 			continue

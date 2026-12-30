@@ -292,15 +292,16 @@ test('About links to the releases and the commit the server was built from', asy
   const page = await laptop.signIn()
   const { 'x-logbook-version': running, 'x-logbook-commit': commit } = (await notes).headers()
   // Between releases Go also puts the start of the commit in the version.
-  const short = /-([0-9a-f]{12})(?:\+dirty)?$/.exec(running)?.[1]
-  if (short) expect(commit?.slice(0, 12)).toBe(short)
+  const prefix = /-([0-9a-f]{12})(?:\+dirty)?$/.exec(running)?.[1]
+  if (prefix) expect(commit?.slice(0, 12)).toBe(prefix)
   await page.keyboard.press('Control+,')
   const about = page.getByRole('heading', { name: 'About' }).locator('..')
   const links = about.getByRole('link')
-  const version = /^(Version \d+\.\d+\.\d+|Development build)$/
-  await expect(links).toHaveText([version, ...(commit ? ['Commit ' + commit.slice(0, 7)] : []), 'Website', 'Source code'])
+  const version = /^(Logbook v\d+\.\d+\.\d+|Development build)$/
+  const short = commit?.slice(0, 8)
+  await expect(links).toHaveText([version, ...(short ? [short] : []), 'Website', 'Source code'])
   await expect(links.first()).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/releases')
-  if (commit) await expect(links.nth(1)).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/commit/' + commit)
+  if (short) await expect(about.getByRole('link', { name: 'Commit ' + short })).toHaveAttribute('href', 'https://github.com/starbayhq/logbook/commit/' + commit)
   if (running.endsWith('+dirty')) await expect(about).toContainText('+ local changes')
 })
 

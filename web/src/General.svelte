@@ -28,7 +28,8 @@
   const { version: running, commit } = build
   // The 0.3.0 tag added only documentation and release instructions to this build.
   const version = running.endsWith('-8cd2a1b1b0c4') ? '0.3.0' : /^v?(\d+\.\d+\.\d+)$/.exec(running)?.[1]
-  const releases = version ? `Version ${version}` : running ? 'Development build' : 'Releases'
+  const releases = version ? `Logbook v${version}` : running ? 'Development build' : 'Releases'
+  const short = /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 8) : ''
 
   const THEMES = [['system', 'System'], ['day', 'Day'], ['dawn', 'Dawn']] as const
   const SYNC: Record<string, string> = {
@@ -92,9 +93,9 @@
   <h2>About</h2>
   <div class="about">
     <p>
-      <a class="link" href="{source}/releases" target="_blank" rel="noopener noreferrer" title={version ? undefined : running || undefined}>{releases}</a>
-      {#if /^[0-9a-f]{40}$/.test(commit)}
-        · <a class="link" href="{source}/commit/{commit}" target="_blank" rel="noopener noreferrer" title={commit}>Commit {commit.slice(0, 7)}</a>
+      <a class={['link', { version: running }]} href="{source}/releases" target="_blank" rel="noopener noreferrer" title={version ? 'Release notes' : running || undefined}>{releases}</a>
+      {#if short}
+        <a class="link" href="{source}/commit/{commit}" target="_blank" rel="noopener noreferrer" title={commit} aria-label="Commit {short}"><code>{short}</code></a>
         {#if running.endsWith('+dirty')}<span>+ local changes</span>{/if}
       {/if}
     </p>
@@ -115,9 +116,12 @@
   .choices { width: 14rem; }
   .warn { grid-column: 1 / -1; margin-top: 0.5rem; }
   code { font: 0.8125rem/1.5 var(--mono); }
-  .about { display: flex; flex-wrap: wrap; column-gap: 1rem; justify-content: space-between; margin-inline: -0.25rem; }
+  .about { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.625rem; margin-inline: -0.5rem; padding-inline: 0.25rem; overflow-x: clip; }
+  /* The dot sits in the gap, outside the row when the website links wrap. */
+  .about p + p::before { content: '·'; display: inline-block; width: 0.625rem; margin-inline-start: -0.625rem; text-align: center; }
+  .version:not(:hover, :focus-visible) { color: inherit; text-decoration: none; }
   .about span { white-space: nowrap; }
-  .about a { display: inline-block; padding-inline: 0.25rem; margin: 0; }
+  .about a, .about span { display: inline-block; padding-inline: 0.25rem; margin: 0; }
   @media (pointer: coarse) { .about { margin-block: -0.75rem; } }
   @media (width < 40em) { .choices { width: 12.5rem; } }
 </style>

@@ -541,27 +541,35 @@ export class App {
   /** The pictures and PDFs of pinned notes and of those from the last week are brought along, for when there is no
    *  connection, up to 100 MB. sw.js keeps what comes. */
   async #bring() {
+    const { connection } = navigator as Navigator & { connection?: EventTarget & { saveData: boolean, type?: string } } // only Chrome says
+    const skip = () => this.stale || document.visibilityState !== 'visible' || !navigator.onLine || connection?.saveData || connection?.type === 'cellular'
+    if (skip()) return
     this.#brought = performance.now()
-    await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
-    // Take turns, but let another window carry on if Chrome freezes this one.
     const stop = new AbortController(), { signal } = stop
-    const frozen = new Promise<void>(resolve => {
-      document.addEventListener('freeze', () => {
-        this.#brought = -Infinity // try again when this window wakes
+    // A frozen window must give up its turn even if it cannot read the answer.
+    const stopped = new Promise<void>(resolve => {
+      const cancel = () => {
+        this.#brought = -Infinity // try again on the next sync
         resolve()
         stop.abort()
-      }, { signal })
+        navigator.serviceWorker.controller?.postMessage('stop-preload') // the worker has its own fetch
+      }
+      document.addEventListener('freeze', cancel, { signal })
+      addEventListener('pagehide', cancel, { signal })
+      addEventListener('offline', cancel, { signal })
+      navigator.serviceWorker.addEventListener('controllerchange', cancel, { signal })
+      const check = () => { if (skip()) cancel() }
+      document.addEventListener('visibilitychange', check, { signal })
+      connection?.addEventListener('change', check, { signal })
     })
     try {
-      await navigator.locks.request('logbook.preload', { signal }, () => Promise.race([frozen, this.#bringFiles(signal)]))
+      await new Promise(resolve => setTimeout(resolve, 3000)) // what the owner sees goes first
+      if (!signal.aborted) await navigator.locks.request('logbook.preload', { signal }, () => Promise.race([stopped, this.#bringFiles(signal)]))
     } finally { stop.abort() }
   }
 
   async #bringFiles(signal: AbortSignal) {
-    const { connection } = navigator as Navigator & { connection?: { saveData: boolean, type?: string } } // only Chrome says
-    const skip = () => signal.aborted || connection?.saveData || connection?.type === 'cellular'
-    if (skip()) return
-    const preload = { 'X-Logbook-Preload': '1' }
+    const preload = { 'X-Logbook-Preload': 'check' }
     const here = await caches.open('logbook-files'), week = Date.now() - 7 * 864e5
     const recent = this.#all().filter(note => note.modified > week).sort((a, b) => b.modified - a.modified).slice(0, 1000) // after an import all of them are new
     const seen = new Set<string>()
@@ -569,7 +577,7 @@ export class App {
     for (const note of [...this.pinned, ...recent]) {
       if (performance.now() >= until) { // leave time to type, also after a large import
         await new Promise<void>(idle)
-        if (skip()) return
+        if (signal.aborted) return
         until = performance.now() + 8
       }
       for (const name of named(textOf(note))) {
@@ -577,13 +585,16 @@ export class App {
         const at = fileAddress(name, note.path)
         if (seen.has(at)) continue
         seen.add(at)
-        if (skip() || (room -= 1e5) < 0) return // each costs something, so there is an end
+        if (signal.aborted || (room -= 1e5) < 0) return // each costs something, so there is an end
         const kept = (await here.keys(at))[0]?.headers.get('X-Logbook-Size')
         const answer = kept ? null : await fetch(at, { method: 'HEAD', signal, headers: preload })
-        const size = Number(kept ?? answer?.headers.get('Content-Length'))
-        if (size <= room && (!answer || answer.ok)) {
-          room -= size
-          if (answer && !answer.headers.has('X-Logbook-Kept') && !skip()) await (await fetch(at, { signal, headers: preload })).blob()
+        const tag = answer?.headers.get('X-Logbook-Preload')
+        if (tag === null) return // an older worker would ignore If-Match
+        const size = kept ?? answer?.headers.get('Content-Length')
+        if (size && /^[1-9]\d*$/.test(size) && Number(size) <= room && (!answer || answer.status === 200)) {
+          room -= Number(size)
+          // The file may have grown since the HEAD. Ask only for the version we measured.
+          if (tag && /^"[^"]*"$/.test(tag)) await fetch(at, { signal, headers: { 'X-Logbook-Preload': size, 'If-Match': tag } })
         }
         until = performance.now() + 8
       }

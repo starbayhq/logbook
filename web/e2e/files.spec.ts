@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { command, expect, field, holdFile, newNote, NO_ROUTE, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
@@ -322,19 +322,48 @@ test('keeping pictures offline checks an upload once and gets a replacement', as
   expect(pier).toBe(1)
 })
 
+test('keeping files offline skips a file that grew after the size check', async ({ harbor }) => {
+  harbor.write('Pinned.md', '[[Trip]]\n')
+  harbor.write('Trip.md', '[[map.pdf]] [[plan.pdf]]\n')
+  utimesSync(join(harbor.notes, 'Trip.md'), 1, 1) // only the pin brings it along
+  harbor.write('Today.md', '[[ticket.pdf]] [[map.pdf]] [[missing.pdf]]\n')
+  for (const name of ['map', 'plan', 'ticket']) harbor.write('assets/' + name + '.pdf', name)
+  const { laptop, page } = await harbor.signedIn('/note/Today.md')
+  await laptop.readyOffline()
+  let plan = 0, map = 0, missing = 0
+  harbor.before = path => {
+    if (path.includes('name=plan.pdf') && ++plan === 2) harbor.write('assets/plan.pdf', 'a larger plan')
+    if (path.includes('name=map.pdf')) map++
+    if (path.includes('name=missing.pdf')) missing++
+  }
+  await page.reload()
+  await expect.poll(() => missing).toBe(1)
+  expect(await kept(page)).toBe(2) // the map and ticket
+  expect(plan).toBe(2)
+  await page.reload()
+  await expect.poll(() => missing).toBe(2)
+  expect(await kept(page)).toBe(3) // now the larger plan fits
+  expect(map).toBe(2) // one HEAD and one GET for both notes and visits
+})
+
 test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
   harbor.write('Trip.md', '[[ticket.pdf]]\n')
   harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   const slow = Promise.withResolvers<void>()
-  let asked = 0
-  harbor.before = path => {
-    if (path.includes('name=ticket.pdf')) { asked++; return slow.promise }
+  let asked = 0, closed = 0
+  harbor.before = (path, _, reply) => {
+    if (path.includes('name=ticket.pdf')) {
+      asked++
+      reply.once('close', () => closed++)
+      return slow.promise
+    }
   }
   await page.reload()
   await expect.poll(() => asked).toBe(1)
   await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  await expect.poll(() => closed).toBe(1)
   const other = await laptop.window('/note/Trip.md')
   try {
     await expect.poll(() => asked).toBe(2) // the other window can start before the first has an answer

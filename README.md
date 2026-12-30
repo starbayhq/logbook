@@ -428,8 +428,9 @@ to the trash.
 
 If there is room, each device keeps about the newest 500 MB of pictures and PDFs it
 has shown or added. In a full window, Logbook also tries to bring along up to 100 MB
-from pinned notes and notes changed in the last seven days. It skips this when the
-browser reports mobile data or asks to save data. Otherwise it can use mobile data.
+from pinned notes and notes changed in the last seven days. It skips this while the
+window is hidden, and when the browser reports mobile data or asks to save data.
+Otherwise it can use mobile data.
 Before a trip, try opening what you need offline. On a phone, tap the link for a PDF.
 Other files need a connection after they sync. Signing out clears Logbook’s copies.
 

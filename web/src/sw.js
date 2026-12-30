@@ -39,6 +39,7 @@ self.addEventListener('message', event => {
     self.skipWaiting()
   }
   if (event.data === 'stop') over.abort() // the next version would wait for the files that are on their way
+  if (event.data === 'stop-preload' && along?.client === event.source.id) along.stop.abort()
   if (event.data.added) event.waitUntil(add(event.data))
   const { left, stopPictures } = event.data
   if (left || stopPictures) for (const [stop, { client, url, method, checking }] of pictures) {
@@ -61,10 +62,10 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' && request.method !== 'HEAD' && request.mode !== 'navigate') return
   if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request, event.resultingClientId))
   if (url.pathname.startsWith('/api/file/') && /\.(?:avif|gif|jpe?g|pdf|png|svg|webp)$/i.test(url.searchParams.get('name'))) {
-    const stop = new AbortController()
-    return event.respondWith(file(event, url, stop).catch(() => {
+    const stop = new AbortController(), preload = request.headers.get('X-Logbook-Preload')
+    return event.respondWith(file(event, url, stop, preload).catch(() => {
       pictures.delete(stop)
-      return stop.signal.aborted ? Response.error() : fetch(request)
+      return preload || stop.signal.aborted ? Response.error() : fetch(request)
     }))
   }
   if (/^\/(api|desktop)\//.test(url.pathname) || url.pathname === '/healthz') return
@@ -95,36 +96,46 @@ let along
 
 // The server is asked each time whether a picture or PDF is still the same. If it is, or if no answer comes within a
 // second, it is the one from this device. A new one that comes later than that is there the next time.
-async function file(event, url, stop) {
+async function file(event, url, stop, preload) {
   if (url.searchParams.has('revision')) url.searchParams.delete('revision') // only the window needs it
   const { method, destination } = event.request, [asked, added] = places(url)
-  const preload = event.request.headers.has('X-Logbook-Preload')
-  if (preload && method === 'GET') {
-    while (coming.size) await Promise.allSettled(coming) // it may be among them
-    along = stop
+  const match = preload && event.request.headers.get('If-Match')
+  if (preload) {
+    // An older window sent "1" for both requests and cannot ask for the version it measured.
+    if (method === 'HEAD' ? preload !== 'check' : !match) return new Response(null, { status: 412 })
+    // Only one window holds the preload lock. Its predecessor may still be waiting for a reply.
+    if (along && along.client !== event.clientId) along.stop.abort()
+    along = { client: event.clientId, stop, method }
+    if (method === 'GET') while (coming.size) await Promise.allSettled(coming) // it may be among them
   }
   // The window can leave while we look for either copy.
   if (!preload && (destination === 'image' || method === 'HEAD')) pictures.set(stop, { client: event.clientId, url: event.request.url, method })
   const files = await caches.open(SHOWN), seen = await saved(files, asked)
   // An older version kept the file without its size on the key, or another window got here first.
-  if (preload && seen) return method === 'HEAD' ? keptFile(seen) : new Response(null, { status: 204 })
+  if (preload && seen) return method === 'HEAD' ? fileHead(seen) : new Response(null, { status: 204 })
   const own = seen ?? await saved(files, added)
   // A replacement for a saved picture may arrive after the window has gone on.
   const checking = own && destination === 'image'
   if (checking) pictures.get(stop).checking = true
   if (destination && !own) {
     stop.signal.throwIfAborted()
-    along?.abort() // what somebody looks at goes first
+    if (along?.method === 'GET') along.stop.abort() // what somebody looks at goes first
   }
   let after, late = false
   const signal = AbortSignal.any([stop.signal, over.signal])
   const priority = checking ? 'low' : 'auto' // a new picture goes before a check on a saved one
-  const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
+  const headers = match ? { 'If-Match': match } : own ? { 'If-None-Match': own.headers.get('ETag') } : {}
+  const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.
-    if (own && method === 'HEAD' && answer.status === 304) return keptFile(own)
+    if (own && method === 'HEAD' && answer.status === 304) return fileHead(own)
+    if (preload) {
+      // Never discard a saved copy on a speculative miss or download more than the window allowed.
+      if (method === 'HEAD') return fileHead(answer, answer.headers.get('ETag') ?? '')
+      if (answer.status === 200 && answer.headers.get('ETag') === match && answer.headers.get('Content-Length') === preload) await keep(files, asked, answer)
+      else await answer.body?.cancel()
+      return signal.aborted ? Response.error() : new Response(null, { status: 204 })
+    }
     if (answer.ok && method === 'GET') {
-      // The window waits for a background download but has no use for a second copy.
-      if (preload) return keep(files, asked, answer).then(() => signal.aborted ? Response.error() : new Response(null, { status: 204 }))
       if (own) {
         // Give the whole replacement the same second. The window and the cache can share one blob.
         let body
@@ -138,12 +149,12 @@ async function file(event, url, stop) {
     }
     if (answer.status === 404) after = Promise.all([asked, added].map(one => files.delete(one)))
     return own && (answer.status === 304 || answer.status >= 500) ? own : answer // a gateway can answer for a server that is down
-  }, () => own ?? Response.error())
+  }, () => preload ? Response.error() : own ?? Response.error())
   const all = answer.then(() => after)
   event.waitUntil(all)
   coming.add(all)
   all.catch(() => {}).then(() => { coming.delete(all); pictures.delete(stop) })
-  if (!own) return answer
+  if (preload || !own) return answer
   // A bad connection can take minutes to say no.
   const fallback = new Promise(resolve => setTimeout(() => { late = true; resolve(own) }, 1000))
   return Promise.race([answer, fallback])
@@ -168,9 +179,10 @@ async function add({ added, data }) {
   if (ok && headers.has('ETag') && Number(headers.get('Content-Length')) === data.size) await keep(files, places(url)[1], new Response(body, { headers })) // another program can have put a new one there
 }
 
-function keptFile(answer) {
+// An empty tag tells the window to keep counting sizes, but skip this download.
+function fileHead(answer, tag = '') {
   const head = new Response(null, answer)
-  head.headers.set('X-Logbook-Kept', '1')
+  head.headers.set('X-Logbook-Preload', tag)
   return head
 }
 

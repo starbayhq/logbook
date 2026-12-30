@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { accepted, bytesOf, compare, discarded, doubles, edited, followed, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, unwritten, whole, type Move, type Note } from '../src/lib/model.ts'
+import { accepted, bytesOf, compare, discarded, doubles, edited, followed, freeName, isDue, isWaiting, joined, newNote, received, refuse, removed, resolved, seen, sending, settled, textOf, TRASH_DELAY, untrashed, unwritten, whole, type Move, type Note } from '../src/lib/model.ts'
 
 let n = 0
 const id = () => `id-${++n}`
@@ -359,6 +359,22 @@ test('choosing a version', () => {
   const [left, right] = resolved(note, 'both', id, () => ['Trips/A.markdown', 'Old/a-2.md'], 7) // these keep the links to them
   assert.deepEqual([left!.raw, right!.path, textOf(right!)], ['b\r\n', 'a-3.md', 'mine'])
   assert.equal(bytesOf(right!), 'mine\r\n')
+})
+
+test('a second note gets a name that fits in the same folder', () => {
+  assert.equal(freeName('a/Tide.md', ['b/Tides.md']), 'a/Tide.md')
+  assert.equal(freeName('a/Tide.MD', ['b/tide.markdown', 'tide-2.md']), 'a/Tide-3.MD')
+  assert.equal(freeName('J\u030c.md', ['\u01f0.md', 'j\u030c-2.md']), 'J\u030c-3.md') // only the small one is also a single letter
+  const long = 'a/' + '🌊'.repeat(62) + 'abcd.md' // 255 bytes
+  assert.equal(freeName(long, []), long)
+  assert.equal(freeName(long, [long]), 'a/' + '🌊'.repeat(62) + 'ab-2.md')
+  const waves = 'a/' + '🌊'.repeat(63) + '.md'
+  assert.equal(freeName(waves, [waves]), 'a/' + '🌊'.repeat(62) + '-2.md')
+  // A path has 3000 bytes at most, and here one is left for the name.
+  const deep = ('d'.repeat(249) + '/').repeat(11) + 'p'.repeat(245) + '/'
+  assert.equal(freeName(deep + 'a.md', [deep + 'a.md', 'b/0.md']), deep + '1.md')
+  const full = Array.from({ length: 36 }, (_, i) => i.toString(36) + '.md')
+  assert.equal(freeName(deep + 'a.md', full), deep + '10.md') // too long, so the server says no
 })
 
 test('the trash waits a little and an emptied note is not sent', () => {

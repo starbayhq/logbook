@@ -2,7 +2,7 @@
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
 import { merged, overlap } from './diff.ts'
-import { bare, beside, fileName, folder, freePath, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
+import { bare, fileName, folder, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
 export interface Version { hash: string; text: string; modified: number; agent?: string }
@@ -92,8 +92,20 @@ export function isDue(note: Note, now: number): boolean {
 }
 
 /** The path, or path-2, path-3 … if a note in any folder has its name already, as this one could get the links to that one. */
-export const freeName = (path: string, taken: Iterable<string>) =>
-  freePath(path, Array.from(taken, one => beside(path, bare(one.slice(one.lastIndexOf('/') + 1)) + noteEnd(path))))
+export function freeName(path: string, taken: Iterable<string>): string {
+  const at = path.lastIndexOf('/') + 1, dir = path.slice(0, at), end = noteEnd(path), stem = path.slice(at, path.length - end.length)
+  const key = (name: string) => bare(name).normalize() // the way a Mac writes ü makes no difference
+  const used = new Set<string>()
+  for (const one of taken) used.add(key(one.slice(one.lastIndexOf('/') + 1)))
+  // The server counts bytes, 255 for the name and 3000 for the path. A long name gives up its last letters.
+  const utf8 = new TextEncoder(), room = Math.min(255, 3000 - utf8.encode(dir).length) - end.length
+  let name = stem
+  for (let n = 2; used.has(key(name + end)); n++) {
+    const tail = '-' + n, { read } = utf8.encodeInto(stem, new Uint8Array(Math.max(0, room - tail.length)))
+    name = room < 3 ? (n - 2).toString(36) : stem.slice(0, read) + tail // so deep down there is only room for 0, 1 … z
+  }
+  return dir + name + end // if nothing fits, the server says no and the owner has to choose another
+}
 
 export function newNote(id: string, path: string, text: string, now: number, raw = ''): Note {
   return { id, path, base: null, raw, draft: text, rev: 0, modified: now }

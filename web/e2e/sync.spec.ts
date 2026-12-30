@@ -1133,9 +1133,9 @@ test('a page that shows nothing does not take a note to the trash that nobody em
   expect(harbor.read(ENTRY)).toBe('Important words\n')
 })
 
-async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string) {
+async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string, path = ENTRY) {
   await saveOffline(harbor, page, mine)
-  harbor.write(ENTRY, theirs + '\n')
+  harbor.write(path, theirs + '\n')
   harbor.wire = 'fine'
   await wake(page)
   await expect(status(page)).toHaveText('Needs review')
@@ -1171,6 +1171,27 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await expect(a.locator('.sync')).toHaveText('1 waiting to sync')
   await review(a).getByRole('button', { name: 'Keep only mine' }).click()
   await expect.poll(() => harbor.read(ENTRY)).toBe('second\n')
+})
+
+test('Keep both finds a free name also for the longest one', async ({ harbor }) => {
+  const stem = 'Plans/' + '🌊'.repeat(62), path = stem + 'abcd.md', copy = (n: number) => `${stem}ab-${n}.md`
+  harbor.write(path, 'first\n')
+  harbor.write(copy(2), 'here before\n')
+  const { page } = await harbor.signedIn('/note/' + path)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await conflict(harbor, page, 'mine', 'theirs', path)
+  // This device does not know of the next two, and must not go back and forth between them.
+  harbor.before = url => {
+    if (url === '/api/save') for (const n of [3, 4]) harbor.write(copy(n), `new ${n}\n`)
+  }
+  const before = harbor.saves.length
+  await review(page).getByRole('button', { name: 'Keep both' }).click()
+  await expect.poll(() => harbor.read(copy(5))).toBe('mine\n')
+  expect(harbor.saves).toHaveLength(before + 3)
+  expect([path, copy(2), copy(3), copy(4)].map(one => harbor.read(one))).toEqual(['theirs\n', 'here before\n', 'new 3\n', 'new 4\n'])
+  await page.reload()
+  await expect(status(page)).toHaveText('Synced')
+  await expect(field(page)).toHaveValue('mine')
 })
 
 test('Keep both leaves the next words where they were written', async ({ harbor }) => {

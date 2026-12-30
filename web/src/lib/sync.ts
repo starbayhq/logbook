@@ -552,6 +552,7 @@ export class Sync {
 
   async #tryOne(id: string, stop?: AbortSignal) {
     const vault = this.#store.server.vault!
+    const tried: string[] = [] // a shortened name could come round again, as this device may not know who has it
     let retry: Retry | undefined
     for (let tries = 0; tries < 5; tries++) {
       let note = await this.#store.stored(id, stop)
@@ -595,7 +596,8 @@ export class Sync {
           tries--
           continue
         }
-        if (!(error instanceof Refused) || !await this.#answer(id, note!, error, retry, stop)) throw error
+        if (note) tried.push(note.path)
+        if (!(error instanceof Refused) || !await this.#answer(id, note!, error, tried, retry, stop)) throw error
       }
     }
     // No name was free, so it is a folder that only the server knows. The owner has to choose another.
@@ -603,12 +605,12 @@ export class Sync {
   }
 
   /** Deals with a no that is about this one note. False: it is about more. */
-  async #answer(id: string, asked: Note, error: Refused, retry?: Retry, stop?: AbortSignal): Promise<boolean> {
+  async #answer(id: string, asked: Note, error: Refused, tried: string[], retry?: Retry, stop?: AbortSignal): Promise<boolean> {
     if (error.reason === 'conflict') {
       const current = error.current
       const now = await this.#store.stored(id, stop)
       if (!current) await this.#take(true, stop) // it is gone, or it only moved
-      else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop)
+      else if (now?.base === null && !now.sent?.includes(current.hash)) await this.#rename(id, [], stop, tried)
       else {
         // Without a checked turn the retry itself could have saved too.
         const first = retry?.note, sameNote = first?.path === asked.path && first.base === asked.base
@@ -629,7 +631,7 @@ export class Sync {
       if (assets.some(file => within(dir, same(file.path)))) {
         // No name for the note can turn a file into a folder.
         await this.#one(id, now => now.base === null && now.path === asked.path ? refuse(now, 'path') : now, stop)
-      } else await this.#rename(id, assets, stop)
+      } else await this.#rename(id, assets, stop, tried)
       return true
     }
     if (error.reason === 'name' || error.reason === 'path' || error.reason === 'text') {
@@ -641,7 +643,7 @@ export class Sync {
   }
 
   /** A new note gets another name if its own is taken, or its folder as the server writes it. */
-  async #rename(id: string, assets: Asset[], stop?: AbortSignal) {
+  async #rename(id: string, assets: Asset[], stop?: AbortSignal, tried: string[] = []) {
     const store = this.#store, { notes, server } = store
     const before = notes.get(id)
     if (!before || before.base !== null) return
@@ -659,7 +661,7 @@ export class Sync {
     await store.change([...new Set([id, ...sources])], ([now, ...refs]) => {
       if (!now || now.base !== null || now.path !== before.path) return []
       const path = spelled(now.path, every, same)
-      const renamed = { ...now, path: path === now.path ? freeName(path, paths.concat(path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
+      const renamed = { ...now, path: path === now.path ? freeName(path, paths.concat(tried, path)) : freePath(path, paths.filter(one => one !== now.path)), sent: undefined,
         refused: now.refused === 'path' ? undefined : now.refused }
       if (!sources.length) return [renamed]
       const relink = relinker(all, now.path, renamed.path)

@@ -373,8 +373,13 @@ export function merged(old: string, mine: string, theirs: string): string | null
   }
   // If all edits on one side went along with their lines, only the other side is left.
   const same = (side: string[]) => side.length === lines.length && side.every((line, i) => line === lines[i])
-  if (same(one)) return two.join('\n')
-  if (same(two)) return one.join('\n')
+  // If an edit can also be a new line, check its neighbors below.
+  const shared = (name: string) => here.has(name) && there.has(name)
+  const addedName = (name: string) => !known.has(name) && shared(name)
+  if (!edits.some(([at]) => addedName(unticked(lines[at])))) {
+    if (same(one)) return two.join('\n')
+    if (same(two)) return one.join('\n')
+  }
   const [first, b] = (edits.length ? differences() : initial).map(parts => new Map(parts.map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
   // What both did counts once, and is in nobody's way. But a line that both took away can have come to another place.
   const a = new Map([...first].map(([key, one]) => [key, b.get(key) ?? one])), all: Part[] = []
@@ -453,6 +458,21 @@ export function merged(old: string, mine: string, theirs: string): string | null
     return { text, names: text.map((line, i) => lines[own[i]] === line ? names[own[i]] : called(line)), where }
   }
   const both = write(all), [before, left, right] = [[], a.values(), b.values()].map(write), spots = [before, left, right].map(({ names }) => places(names))
+  // A change to a neighbor can hide a shared addition. Compare whole lines in
+  // the same group, including a neighbor already reworded above.
+  const added = new Map<string, Part>()
+  for (const part of all) for (const [i, line] of part.lines.entries()) {
+    const name = unticked(line)
+    if (isBlank(line) || !shared(name)) continue
+    const [head, , at] = both.where.get(part.numbers[i])!
+    if (part.from + i < part.to && before.names[part.from + i] === both.names[at]) continue
+    const key = `${head}\n${name}`, last = added.get(key)
+    if (last !== part && last?.to === part.from) return null
+    added.set(key, part)
+    if (!known.has(name)) for (const n of [part.from - 1, part.to]) {
+      if (lines[n] && unticked(lines[n]) === name && both.where.get(n)?.[0] === head) return null
+    }
+  }
   /** Ignore a new group above the line, unless it was elsewhere before or stands beside a name like Ada: and starts another list. */
   const below = ({ names, where }: typeof both, at: number) => {
     const [head, , , old] = where.get(at)!

@@ -121,6 +121,40 @@ test('a change carried to the first list cannot settle a conflict in the second'
   assert.equal(merged(old, theirs, mine), null)
 })
 
+test('adding the same task beside a change on either side', () => {
+  const stretch = '- [ ] Stretch', today = stretch + ' today', run = '- [ ] Run', book = '- [ ] Book tickets'
+  const list = (...lines: string[]) => lines.join('\n'), old = list(stretch, run), added = list(book, old)
+  const ticked = list(book, '- [x] Stretch', run), day = '## Tuesday', next = '## Wednesday'
+  for (const [base, mine, theirs, both] of [
+    [old, added, list(book, today, run), null], [old, added, list(book, run), null],
+    [old, list(book, stretch), list(book, today, run), null], [old, list(old, book), list(stretch, book), null],
+    [old, list(today, book, run), list(stretch, book, run + ' early'), null],
+    [old, added, list('- [x] Book tickets', today, run), null],
+    [old, list(today, old), list(today, run), null], // the new task can also look like a longer version of the old one
+    [old, added, list(today, run), list(book, today, run)],
+    [old, added, ticked, ticked],
+    [stretch, list(stretch, next, book), list(next, book), null],
+    [list(stretch, '', run), list(stretch, '', book, run), list(stretch, '', book, run + ' early'), null],
+    ...[book, today].map(task => [list(day, stretch), list(day, task), list(day, stretch, next, task), list(day, task, next, task)] as const),
+  ] as const) {
+    assert.equal(merged(base, mine, theirs), both, `${mine} / ${theirs}`)
+    assert.equal(merged(base, theirs, mine), both, `${theirs} / ${mine}`)
+  }
+})
+
+test('adjacent lines can use the same words with different meanings', () => {
+  const title = 'Alpha later\n## Alpha later'
+  for (const [base, mine, theirs, both] of [
+    ['Alpha', title, title, title], ['Alpha', title, 'Alpha', title],
+    ['Alpha\nBeta', title + '\nBeta', 'Alpha\nGamma', title + '\nGamma'],
+    ['a\nb', '1 + 2\nb', 'a\n1 - 2', '1 + 2\n1 - 2'],
+    ['Plan\nB', 'Plan!\nPlan\nB', 'Plan!\nB', null],
+  ] as const) {
+    assert.equal(merged(base, mine, theirs), both)
+    assert.equal(merged(base, theirs, mine), both)
+  }
+})
+
 test('two changes of one text', () => {
   const tu = '## Tu\n- [ ] a', tick = '## Tu\n- [x] a', we = '\n## We\n- [ ] a', end = '\n## Fr\n- b'
   for (const [old, mine, theirs, both] of [

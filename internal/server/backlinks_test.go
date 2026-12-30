@@ -190,6 +190,18 @@ func TestExamplesOfLinksStayAsTheyAre(t *testing.T) {
 	}
 }
 
+// In [[Trip#2/map.png]] the # would begin a heading.
+func TestLinksInAFolderThatNoneCanSay(t *testing.T) {
+	c := start(t, map[string]string{
+		"Trip#2/Plan.md": "", "Trip#2/map.png": "", "Trip#2/North/Plan.md": "", "Trip#2/North/map.png": "", "Other/Plan.md": "", "Other/map.png": "",
+		"Trip#2/North/Route.md": `![[map.png|300]] ![[Plan#^lamp|the plan]] ![a](map.png) [p](Plan.md\#Pier)`, "Trip#2/Go.md": "![[map.png]] [[Plan]]",
+	}).agent(Agent{})
+	c.do("move", m{"from": "Trip#2/North/Route.md", "to": "Other/Route.md"})
+	c.file("Other/Route.md", `![[North/map.png|300]] ![[North/Plan#^lamp|the plan]] ![a](../Trip%232/North/map.png) [p](../Trip%232/North/Plan.md\#Pier)`)
+	c.do("move", m{"from": "Trip#2/Go.md", "to": "Trip#2/North/Go.md"})
+	c.file("Trip#2/North/Go.md", "![[../map.png]] [[../Plan]]")
+}
+
 // A new link leaves a note where it is in the list. The history has the day on which it changed.
 func TestTheTimeOfANoteWithANewLink(t *testing.T) {
 	c := start(t, map[string]string{"Crew.md": "Sam", "Home.md": "[[Crew]]"}).agent(Agent{})

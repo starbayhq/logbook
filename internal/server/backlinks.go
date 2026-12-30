@@ -207,10 +207,13 @@ func relinked(text, was, here string, before, after func(string) string, moved f
 			break
 		}
 		way, _ := filepath.Rel(path.Dir(here), goal)
-		bare := strings.TrimSuffix(goal, noteEnd.FindString(path.Base(goal)))
-		names := []string{path.Base(bare), path.Base(goal), bare, goal, way}
+		end := noteEnd.FindString(path.Base(goal))
+		bare := strings.TrimSuffix(goal, end)
+		// In Trip#2/North/Plan the # would begin a heading, and North/Plan can be enough.
+		tail := bare[len(unsaid.FindString(bare)):]
+		names := []string{path.Base(bare), path.Base(goal), bare, goal, tail, tail + end, strings.TrimSuffix(way, end), way}
 		if one.plain {
-			names = names[4:]
+			names = names[7:]
 		} else if whole || strings.EqualFold(here, "Pinned.md") {
 			names = names[2:]
 		}
@@ -343,6 +346,7 @@ var (
 	listMarks  = linkPattern(`^(?:[\s]|[-*+][\s]|\d{1,9}[.)][\s])*`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
 	property   = regexp.MustCompile(`"\[\[([^\[\]|"\n]+)(?:\|[^\[\]"\n]+)?\]\]"`) // at the top, where Obsidian has links only in quotes
+	unsaid     = regexp.MustCompile(`^.*[#|\[\]][^/]*/`)                          // folders that a [[link]] cannot have
 	inlineLink = linkPattern("(?s)\\\\.|`+" + `|\[\[([^\[\]|\n]+)(?:\|(?:(?:\[?[^\[\]\n])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>\n]+>|` + addressPattern(4) + `)(?:[^\S\n]|\)|\r?\n[ \t>]*["'()])|[\[\]]`)
 	escape     = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?]+\.\w+)$`)

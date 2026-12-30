@@ -154,7 +154,12 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   // The edit was made where the note was before, and this may be another one.
   if (!same && from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
   // The server's new version came in while the owner was writing, or another window of this device wrote in it.
-  const now = textOf(stored), both = same || now === text ? text : stored.trashed || stored.conflict ? null : together(textOf(from), text, now)
+  const now = textOf(stored)
+  // A matching edit arrived while Undo was still on screen. A confirmed save
+  // leaves the revision alone and takes the ordinary path through same.
+  const matched = !stored.conflict && from.base !== null && stored.base !== null && from.base !== stored.base && from.draft === now
+  const both = same || now === text ? text : stored.trashed || stored.conflict ? null
+    : matched ? continued(toEditor(from.raw), text, toEditor(stored.raw)) : together(textOf(from), text, now)
   if (both !== null) {
     const { refused: _refused, ...rest } = stored
     const next = withDraft({ ...rest, rev: stored.rev + 1, ...when }, both)
@@ -162,7 +167,7 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
     if (other && other !== 'gone' && toEditor(other.text) === both) return [{ ...clean(next), base: other.hash, raw: other.text, draft: null }]
     return [next]
   }
-  if (!stored.trashed && (stored.draft === null || now === together(toEditor(from.raw), textOf(from), toEditor(stored.raw)))) {
+  if (!stored.trashed && (matched || stored.draft === null || now === together(toEditor(from.raw), textOf(from), toEditor(stored.raw)))) {
     // All of it is on the server or in these words, so nothing else can get lost.
     return [{ ...clean(from), path: stored.path, draft: text, rev: stored.rev + 1, ...when,
       conflict: { hash: stored.base!, text: stored.raw, modified: stored.modified, agent: stored.agent } }]
@@ -199,9 +204,8 @@ export const sending = (note: Note, hash: string): Note =>
 export function accepted(note: Note, hash: string, text: string, modified = note.modified, written = true): Note {
   // The server also says yes when someone else already ticked the same box.
   // If we undid it meanwhile, that answer alone cannot undo their tick.
-  if (!written && note.base !== null && note.base !== hash && note.trashed === undefined && note.draft !== null) {
-    const sent = toEditor(text)
-    if (note.draft !== sent) return received(note, { hash, text, modified }, { open: false, retry: sent })
+  if (!written && note.base !== hash && note.draft !== null && !expected(note, text)) {
+    return received(note, { hash, text, modified }, { open: false, retry: toEditor(text) })
   }
   const { agent: _agent, sent: _sent, source: _source, refs: _refs, ...rest } = note
   // Meanwhile the owner was asked about somebody else's words. They are in this text too, so now it is the other version.
@@ -214,20 +218,37 @@ function fromServer(note: Note, version: Version, modified = version.modified): 
   return { ...clean(note), base: version.hash, raw: version.text, agent: version.agent, draft: null, rev: note.rev + 1, modified }
 }
 
+/** A new file, a restored original or a note going to the trash with its last words. */
+function expected(note: Note, text: string) {
+  return note.base === null && (!note.raw || note.raw === text) ||
+    note.trashed !== undefined && (note.draft === null || isBlank(note.draft) || note.draft === toEditor(text))
+}
+
+/** Both devices sent the same words. Later typing can stay when it only
+ *  appends to an addition or changes separate lines. */
+function continued(old: string, mine: string, sent: string): string | null {
+  if (isBlank(mine) || isBlank(sent)) return null
+  if (sent.startsWith(old) && mine.startsWith(sent)) return mine
+  return overlap(sent, old, mine) ? null : mine
+}
+
 /** The server has this version now, whoever wrote it. Open: a save got no answer, so nobody knows whether
  *  those words are in it. */
 export function received(note: Note, version: Version, answer: { open?: boolean; retry?: string; saved?: string } = {}): Note {
   const { open = Boolean(note.sent), retry, saved } = answer
   if (note.base === version.hash) return note.conflict ? settled(note) : note
   // For an edit to an existing note, a matching hash alone is no receipt.
-  if (note.sent?.includes(version.hash) && (note.base === null || note.trashed !== undefined || saved === version.hash)) {
+  const match = note.sent?.includes(version.hash)
+  if (match && (saved === version.hash || expected(note, version.text))) {
     return accepted(note, version.hash, version.text, version.modified)
   }
   // Something else changed it after it was put in the trash here: keep it.
   if (note.draft === null) return fromServer(note, version)
   // Once the owner is asked, nobody else decides. They may be putting it together by hand.
   const theirs = toEditor(version.text)
-  const both = theirs === note.draft ? theirs : note.conflict || note.trashed || open ? null : together(toEditor(note.raw), note.draft, theirs, retry)
+  const both = theirs === note.draft ? theirs : note.conflict || note.trashed ? null
+    : match || retry === theirs ? continued(toEditor(note.raw), note.draft, theirs)
+    : open ? null : together(toEditor(note.raw), note.draft, theirs, retry)
   if (both !== null) {
     return withDraft({ ...fromServer(note, version, Math.max(note.modified, version.modified)), links: note.links }, both)
   }

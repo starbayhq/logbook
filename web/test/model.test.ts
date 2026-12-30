@@ -254,9 +254,42 @@ test('emptied and put in the trash while a save is under way', () => {
   const stays = (note: Note) => assert.deepEqual([note.base, textOf(note), note.draft, note.trashed], ['#b\n', 'a', 'a', undefined])
   stays(accepted(untrashed(kept, 6), '#b\n', 'b\n'))
   stays(received(untrashed(kept, 6), version('b\n'), { saved: '#b\n' })) // the receipt confirms the earlier save
-  const waiting = received(untrashed(kept, 6), version('b\n'))
-  assert.deepEqual([textOf(waiting), waiting.conflict], ['a', version('b\n')])
-  stays(received(untrashed(kept, 5 + TRASH_DELAY), version('b\n')))
+  for (const now of [6, 5 + TRASH_DELAY]) {
+    const waiting = received(untrashed(kept, now), version('b\n'))
+    assert.deepEqual([textOf(waiting), waiting.conflict], ['a', version('b\n')])
+  }
+})
+
+test('a matching edit can arrive before Undo reaches storage', () => {
+  const task = '- [ ] Buy tickets', done = '- [x] Buy tickets'
+  for (const [old, sent, mine, ask] of [
+    [task, done, task, true],
+    ['Call Jo', 'Call', 'Call Jo later', true],
+    ['A\nB', 'A', 'A\nB\nC', true],
+    ['a', 'a little', 'a little longer', false],
+    [task + '\nCall Jo', done + '\nCall Jo', done + '\nCall Sam', false],
+    ['A\nB', 'A\nAdded\nB', 'A\nAdded\nB later', false],
+  ] as const) {
+    const other = version(sent + '\n')
+    const note = sending(synced('a.md', old + '\n', { draft: sent }), other.hash)
+    const edit = { from: note, text: mine, at: 3 }
+    const reply = (note: Note) => accepted(note, other.hash, other.text, 2, false)
+    for (const next of [
+      received({ ...note, draft: mine }, other), reply({ ...note, draft: mine }),
+      edited(reply(note), edit, id, none)[0], edited(received(note, other), edit, id, none)[0],
+    ]) assert.deepEqual([next.draft, !!next.conflict], [mine, ask], mine)
+    assert.equal(edited(accepted(note, other.hash, other.text), edit, id, none)[0].conflict, undefined)
+  }
+})
+
+test('a matching edit in the trash cannot turn Undo into an overwrite', () => {
+  const note = sending(synced('a.md', 'a\n', { draft: 'b' }), '#b\n')
+  const kept = discarded({ ...note, draft: 'a' }, 4)!
+  for (const next of [accepted(kept, '#b\n', 'b\n', 5, false), received(kept, version('b\n'))]) {
+    assert.ok(next.conflict)
+    assert.equal(next.draft, 'a')
+    assert.equal(isDue(untrashed(next, 6), 7), false)
+  }
 })
 
 test('a draft that the server will never take', () => {

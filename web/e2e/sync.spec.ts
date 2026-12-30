@@ -298,14 +298,15 @@ test('a change that was undone before this device asked for it does not end the 
 for (const how of ['closed', 'frozen']) test(`a save from a ${how} window cannot arrive over an undo`, async ({ harbor }) => {
   harbor.write(ENTRY, 'original\n')
   const { laptop, page } = await harbor.signedIn('/log')
-  const other = await laptop.window()
-  await expect(field(other)).toHaveValue('original')
   const { asked, go } = hold(harbor, '/api/save')
+  let other: Page
   try {
     await field(page).fill('intermediate')
     await page.keyboard.press('Control+s')
     await asked
     harbor.before = () => {} // only the first save is late
+    // Open it after the request starts, or it can send the save we mean to freeze.
+    other = await laptop.window()
     await expect(field(other)).toHaveValue('intermediate')
     await field(other).fill('original')
     await expect(status(other)).toHaveText('Saved on device')

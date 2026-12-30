@@ -285,6 +285,47 @@ test('the words in sight while writing stay there as pictures load above them', 
   await expect(field(page)).toHaveValue(/## Breakwater!\n/)
 })
 
+for (const hide of [false, true]) test(`missing pictures give up their connections when ${hide ? 'the window hides' : 'the note changes'}`, async ({ harbor }) => {
+  harbor.write('Trip.md', '[[Pier]]\n')
+  harbor.write('Pier.md', '[[Bay]]\n\n![[boat.png]] ![[map.png]]\n')
+  harbor.write('Bay.md', '![[boat.png]]\n')
+  for (const path of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, path), 1, 1)
+  const laptop = await harbor.device(), { page } = laptop
+  await page.clock.install()
+  await laptop.signIn('/note/Trip.md')
+  await laptop.readyOffline()
+  await page.getByRole('link', { name: 'Pier' }).click()
+  await expect(page.locator('article .missing')).toHaveCount(2)
+
+  // One picture is waiting for a HEAD and the other is decoding off the page.
+  for (const name of ['boat', 'map']) harbor.write('assets/' + name + '.png', PIXEL)
+  let held = 0, closed = 0
+  const slow = Promise.withResolvers<void>()
+  harbor.before = (path, _, reply) => {
+    if (path.includes('name=boat.png') && reply.req.method === 'HEAD' || path.includes('name=map.png') && reply.req.method === 'GET') {
+      held++
+      reply.once('close', () => closed++)
+      return slow.promise
+    }
+  }
+  try {
+    await page.clock.fastForward(5000)
+    await expect.poll(() => held).toBe(2)
+    if (hide) await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    else await page.getByRole('link', { name: 'Bay' }).click() // Bay needs the same boat, but cannot use that HEAD
+    await expect.poll(() => closed).toBe(2)
+  } finally { slow.resolve() }
+  if (hide) await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByAltText('boat.png')).toHaveJSProperty('naturalWidth', 1)
+  if (hide) await expect(page.getByAltText('map.png')).toHaveJSProperty('naturalWidth', 1)
+})
+
 test('a picture and a PDF come after their note', async ({ harbor }) => {
   harbor.write('Pier.md', '![[here.png]] ![[late.png|160]] ![[never.png]]\n\n[![Map](late.png)](Bay.md)\n\n![[plan.pdf#page=2]]\n\n## Watch\n\n' + 'The tide is in.\n\n'.repeat(40))
   harbor.write('assets/here.png', PIXEL)

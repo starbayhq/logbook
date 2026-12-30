@@ -40,8 +40,9 @@ self.addEventListener('message', event => {
   }
   if (event.data === 'stop') over.abort() // the next version would wait for the files that are on their way
   if (event.data.added) event.waitUntil(add(event.data))
-  if (event.data.left) for (const [stop, { client, url }] of pictures) {
-    if (client === event.source.id && event.data.left.has(url)) stop.abort()
+  const { left, stopPictures } = event.data
+  if (left || stopPictures) for (const [stop, { client, url, method, checking }] of pictures) {
+    if (client === event.source.id && (stopPictures === 'all' || stopPictures === method || !checking && left?.has(url))) stop.abort()
   }
   if (event.data !== 'files') return
   event.source.postMessage(sent.get(event.source.id) ?? [])
@@ -52,6 +53,10 @@ self.addEventListener('fetch', event => {
   const { request } = event
   const url = new URL(request.url)
   if (url.origin !== location.origin) return
+  // A cached picture can still be checking for a replacement after we leave. A save goes first.
+  if (request.method === 'POST' && url.pathname === '/api/save') for (const [stop, { client, checking }] of pictures) {
+    if (checking && client === event.clientId) stop.abort()
+  }
   // Safari reloads a page that came by POST in the same way, also at the address it has since.
   if (request.method !== 'GET' && request.method !== 'HEAD' && request.mode !== 'navigate') return
   if (request.method === 'POST' && url.pathname === '/share') return event.respondWith(shared(request, event.resultingClientId))
@@ -99,20 +104,20 @@ async function file(event, url, stop) {
     along = stop
   }
   // The window can leave while we look for either copy.
-  if (destination === 'image' && !preload) pictures.set(stop, { client: event.clientId, url: event.request.url })
+  if (!preload && (destination === 'image' || method === 'HEAD')) pictures.set(stop, { client: event.clientId, url: event.request.url, method })
   const files = await caches.open(SHOWN), seen = await saved(files, asked)
   // An older version kept the file without its size on the key, or another window got here first.
   if (preload && seen) return method === 'HEAD' ? keptFile(seen) : new Response(null, { status: 204 })
   const own = seen ?? await saved(files, added)
   // A replacement for a saved picture may arrive after the window has gone on.
   const checking = own && destination === 'image'
-  if (checking) pictures.delete(stop)
+  if (checking) pictures.get(stop).checking = true
   if (destination && !own) {
     stop.signal.throwIfAborted()
     along?.abort() // what somebody looks at goes first
   }
   let after, late = false
-  const signal = checking ? over.signal : AbortSignal.any([stop.signal, over.signal])
+  const signal = AbortSignal.any([stop.signal, over.signal])
   const priority = checking ? 'low' : 'auto' // a new picture goes before a check on a saved one
   const answer = fetch(asked, { method, cache: 'no-store', priority, signal, headers: own ? { 'If-None-Match': own.headers.get('ETag') } : {} }).then(async answer => {
     // A file added here is kept by name. Once the server confirms it is the right one, the window can skip the GET.

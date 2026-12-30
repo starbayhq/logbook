@@ -96,7 +96,10 @@
   }
 
   let waiting: ReturnType<typeof addresses> | undefined
-  $effect(() => () => waiting?.forget())
+  $effect(() => () => {
+    waiting?.forget()
+    if (html.includes('<img ')) stop('all') // leave the connections for Edit
+  })
 
   // A phone may open a PDF and still show nothing in a frame.
   const frames = navigator.pdfViewerEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -217,15 +220,24 @@
   /** The note can come before its files. Only ask again for the ones that did not come. */
   const lost = new Map<() => void, ReturnType<typeof setTimeout> | undefined>()
   const copies = new Map<string, (() => void)[]>()
+  let checks: AbortController | undefined
+  function stop(stopPictures: 'HEAD' | 'all') {
+    checks?.abort()
+    checks = undefined
+    navigator.serviceWorker?.controller?.postMessage({ stopPictures })
+  }
   $effect.pre(() => {
     const pictures = html.includes('<img ')
     return () => {
       for (const timer of lost.values()) clearTimeout(timer)
       lost.clear()
+      // A new page can use the same download, but never the old page's HEAD.
+      if (checks) stop('HEAD')
+      if (!pictures || !page) return
+      // A missing picture stays off the page while we check for it and decode it.
+      const left = new Set(copies.keys())
       copies.clear()
       // A slow page can take every connection. Leave the pictures the next one needs alone.
-      if (!pictures || !page) return
-      const left = new Set<string>()
       for (const picture of page.querySelectorAll('img')) if (!picture.complete) left.add(picture.src)
       if (left.size) void tick().then(() => {
         if (page) for (const picture of page.querySelectorAll('img')) left.delete(picture.src)
@@ -238,13 +250,16 @@
   }
   $effect(wake)
 
+  const paused = () => document.visibilityState !== 'visible' || app.sync === 'offline'
   function later(at: Element, load: () => Promise<boolean>, put: () => void, done?: () => void, delay = 5000) {
     if (!at.isConnected) return
     async function run() {
-      if (document.visibilityState !== 'visible' || app.sync === 'offline') return void lost.set(run, undefined)
+      if (paused()) return void lost.set(run, undefined)
       lost.delete(run)
       const came = await load()
       if (!at.isConnected) return
+      // Hiding the window can interrupt even the last try. Give it back on return.
+      if (!came && paused()) return void lost.set(run, undefined)
       if (!came && delay < 80_000) return later(at, load, put, done, delay * 2)
       done?.()
       if (!came) return
@@ -252,13 +267,16 @@
       put()
       back?.()
     }
-    lost.set(run, app.sync === 'offline' ? undefined : setTimeout(run, delay))
+    lost.set(run, paused() ? undefined : setTimeout(run, delay))
   }
 
   // The arrow keys scroll it, but not while they go through the list.
   $effect(() => { if (!document.activeElement?.closest('.row, input')) page.focus({ preventScroll: true }) })
 
-  const there = (href: string) => fetch(href, { method: 'HEAD' }).then(answer => answer.ok, () => false)
+  function there(href: string) {
+    checks ??= new AbortController()
+    return fetch(href, { method: 'HEAD', signal: checks.signal }).then(answer => answer.ok, () => false)
+  }
 
   /** Without the file, the line above the frame is enough. */
   async function fill(frame: HTMLIFrameElement) {
@@ -526,7 +544,8 @@
   }
 </script>
 
-<svelte:document onvisibilitychange={wake} />
+<svelte:window onpagehide={() => stop('all')} onoffline={() => stop('all')} />
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' ? wake() : stop('all')} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (only links and boxes react, and they have their own keys) -->
 <article bind:this={page} class={{ long: html.length > 40_000, switching }} tabindex="-1" onpointerdown={event => { pointer = { id: event.pointerId, at: event.timeStamp } }} onpointercancel={() => { pointer = undefined }}

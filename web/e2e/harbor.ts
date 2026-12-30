@@ -3,7 +3,7 @@
 import { test as base, chromium, expect, webkit, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, request, type IncomingMessage, type Server } from 'node:http'
+import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -29,7 +29,7 @@ export class Harbor {
   /** Changes what the server sends for a file. */
   rewrite: (path: string, body: string) => string = (_, body) => body
   /** Hears of every request, and can hold it up. */
-  before: (path: string, body: string) => unknown = () => {}
+  before: (path: string, body: string, reply: ServerResponse) => unknown = () => {}
   #server: ChildProcess | undefined
   #port = 0
   #wire: Server | undefined
@@ -45,7 +45,7 @@ export class Harbor {
       ask.on('data', chunk => chunks.push(chunk))
       ask.on('end', async () => {
         const body = Buffer.concat(chunks)
-        await this.before(ask.url!, body.toString())
+        await this.before(ask.url!, body.toString(), answer)
         if (ask.socket.destroyed) return
         if (ask.url === '/api/save') this.saves.push(JSON.parse(body.toString()))
         const lose = this.wire === 'lose answers' && ask.method === 'POST'

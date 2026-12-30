@@ -77,7 +77,7 @@ func (s *Server) discard(p *preview) {
 
 // Sign-out may have won the lock since owner checked this device. A new
 // key, made outside the server, may have signed the previous one out too.
-func (s *Server) beginImport(w http.ResponseWriter, p *preview) bool {
+func (s *Server) beginImport(w http.ResponseWriter, p *preview, checkOnly bool) bool {
 	q := &s.imports
 	q.Lock()
 	defer q.Unlock()
@@ -106,6 +106,10 @@ func (s *Server) beginImport(w http.ResponseWriter, p *preview) bool {
 		fail(w, http.StatusConflict, "busy")
 		return false
 	}
+	if checkOnly { // Only the upload can take the slot or replace a preview.
+		w.WriteHeader(http.StatusNoContent)
+		return false
+	}
 	s.discard(q.pending)
 	q.pending = p
 	q.preparing.Add(1)
@@ -121,7 +125,7 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request, id string
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	p := &preview{ID: rand.Text(), device: pass(secret(r)), vault: id, stop: cancel}
-	if !s.beginImport(w, p) {
+	if !s.beginImport(w, p, false) {
 		return
 	}
 	defer q.preparing.Done()
@@ -188,6 +192,10 @@ func (s *Server) finishImport(w http.ResponseWriter, r *http.Request, id string)
 		return
 	}
 	device := pass(secret(r))
+	if body.Action == "check" && body.ID == "" {
+		s.beginImport(w, &preview{device: device, vault: id}, true)
+		return
+	}
 	q := &s.imports
 	q.Lock()
 	defer q.Unlock()

@@ -71,8 +71,19 @@ func TestImport(t *testing.T) {
 		}
 		return out
 	}
+	// Asking before a large upload leaves the first preview usable.
+	check := m{"action": "check"}
+	if status, out, _ := f.do("POST", "/api/import", check, "X-Logbook-Vault", "another"); status != 409 || out["error"] != "vault" {
+		t.Fatal(status, out)
+	}
+	if status, _, _ := f.do("POST", "/api/import", check); status != 204 {
+		t.Fatal(status)
+	}
 	device := f.secret
 	f.signIn()
+	if status, out, _ := f.do("POST", "/api/import", check); status != 409 || out["error"] != "busy" {
+		t.Fatal(status, out)
+	}
 	f.preview(bytes.NewReader(zip), 409)
 	commit("confirm", "Port", 410)
 	f.secret = device

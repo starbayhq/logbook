@@ -96,6 +96,18 @@ test('a ZIP waits for confirmation and a lost reply cannot import it twice', asy
     await expect(page.getByRole('tabpanel')).toContainText('1 note and 1 file')
   }
   await pick()
+  // A second device should hear why it must wait before it sends a large ZIP.
+  const { page: other, laptop } = await harbor.signedIn('/')
+  await other.getByRole('button', { name: 'Settings', exact: true }).click()
+  const chooser = other.waitForEvent('filechooser')
+  await other.getByRole('button', { name: 'Import', exact: true }).click()
+  const requests: string[] = []
+  harbor.before = url => { if (url.startsWith('/api/import')) requests.push(url) }
+  await (await chooser).setFiles({ name: 'More.zip', mimeType: 'application/zip', buffer: Buffer.alloc(256 << 10) })
+  await expect(other.getByRole('alert')).toContainText('Another import is open')
+  expect(requests).toEqual(['/api/import'])
+  harbor.before = () => {}
+  await laptop.context.close()
   await page.keyboard.press('Escape')
   await expect(button('Import')).toBeFocused()
   await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])

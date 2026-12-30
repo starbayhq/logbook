@@ -1,8 +1,8 @@
 // What it takes to give a note or a folder another path: a name that can be had,
 // and links that still lead where they led.
 import type { Asset } from './api.ts'
-import { finder } from './files.ts'
-import { after, isListLine, type Inside } from './markdown.ts'
+import { ADDRESS, finder, unescaped } from './files.ts'
+import { after, type Inside } from './markdown.ts'
 import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
 import { freeName, textOf, type Move, type Note, type References } from './model.ts'
 import type { Moving, Server } from './store.ts'
@@ -169,9 +169,10 @@ export function pathProblem(path: string, old: string, others: string[], logs: s
   return near ? `There is a folder called ${near} already. Write it with the same capitals.` : null
 }
 
-/** Code, [[a wiki link|with a label]] or [a link](to/a.md). Code has a limit, or a
- *  long line of backticks takes minutes. */
-const LINK = /(?<!`)(`{1,9})(?!`).{1,5000}?(?<!`)\1(?!`)|\[\[([^[\]|\n]+)(?=(?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])|\]\([ \t]*(<[^<>]+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?=[\s)])/g
+/** An escaped character, code, [[a wiki link|with a label]], [a link](to/a.md) or another bracket. Code has a limit,
+ *  or a long line of backticks takes minutes. */
+const LINK = new RegExp(/\\.|(`{1,9})(?!`)[^]{1,5000}?(?<!`)\1(?!`)|`+|\[\[([^[\]|\n]+)((?:\|(?:\[(?!\[)|[^[\]\n])+)?\]\])/.source +
+  `|\\]\\([ \\t]*(<[^<>\\n]+>|${ADDRESS})(?=[^\\S\\n]|\\)|\\n[ \\t>]*["'()])|[[\\]]`, 'g')
 
 /** [name]: to/a.md on a line of its own says where [x][name] leads. */
 const DEFINITION = /^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[(?!\^)(?:\\.|[^[\]\\])*\S\]:[ \t]*(<[^<>]+>|[^\s<]\S*)(?=\s*$|\s+["'(])/
@@ -182,14 +183,20 @@ const PROPERTY = /(?<=")\[\[([^[\]|"\n]+)(?=(?:\|[^[\]"\n]+)?\]\]")/g
 /** A link to a file that is not a note. */
 const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
 
+/** What does not go on with the paragraph above it: an item, a footnote, where a [name] leads, a fence, and a heading
+ *  or a row of a table, which have only one line. */
+const STARTS = /^\s*(?:([-*+]|\d{1,9}[.)])(\s+\S|\s*$)|(\[\^[^\]\s]+\]:)|\[(?:\\.|[^\]\\])+\]:|`{3}|~{3}|(#{1,6}(?:\s|$)|\|))/
+
 /** The text with every link to a note or a file changed. Code stays as it is. */
 export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string, skipSite?: (target: string) => void): string {
   if (!/\[\[|\][(:]/.test(text)) return text
   let now = ''
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
-    const target = angle ? url.slice(1, -1) : url
-    if (target.length >= 5000 || !(NOTE_LINK.test(target) || FILE_LINK.test(target))) return all // or it can take minutes
+    const written = angle ? url.slice(1, -1) : url
+    if (written.length >= 5000) return all // or it can take minutes
+    const [said, place] = cut(written), address = unescaped(said), target = address + place
+    if (!(NOTE_LINK.test(address) || FILE_LINK.test(address))) return all
     if (target.startsWith('//')) {
       // Drafts saved by older versions count this address in their link positions.
       skipSite?.(target)
@@ -198,45 +205,92 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     const next = change(target, true, now)
     if (next === target) return all
     const [name, part] = cut(next)
-    return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/[\s<>]/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
+    return all.slice(0, -url.length) + (angle ? `<${next}>` : name.replace(/\s/g, encodeURIComponent).replaceAll('(', '%28').replaceAll(')', '%29') + part)
+  }
+  // Code in backticks can go on in the next line, so a paragraph is looked at as a whole.
+  const inline = (text: string) => {
+    if (!/\[\[|\]\(/.test(text)) return text
+    let brackets = 0, end = -1
+    return text.replace(LINK, (all, _code, wiki?: string, rest?: string, url?: string, at = 0) => {
+      const closes = all[0] === ']' && brackets > 0
+      if (closes) brackets--
+      else if (all === '[') brackets++
+      if (!wiki && !(url && closes)) return all
+      if (at > end) {
+        end = text.indexOf('\n', at)
+        if (end < 0) end = text.length
+        now = text.slice(text.lastIndexOf('\n', at) + 1, end)
+      }
+      return url ? lead(all, url) : '[[' + change(wiki!.replace(/\\$/, ''), false, now) + (wiki!.endsWith('\\') ? '\\' : '') + rest // \| in a table
+    })
+  }
+  const out: string[] = []
+  let paragraph: string[] = []
+  const flush = () => {
+    if (paragraph.length) out.push(inline(paragraph.join('\n')))
+    paragraph = []
   }
   const fences = text.includes('```') || text.includes('~~~')
   let inside: Inside = frontMatter(text) ? 'top' : null
-  let blank = true, code = false, list = false, quoted = 0
-  return text.split('\n').map(line => {
-    let before = inside
-    if (inside || fences) {
-      // A fence in a quote ends with the quote. Extra > signs inside the fence are code.
-      let body = line, depth = 0
-      while (!inside || depth < quoted) {
-        const mark = /^ {0,3}>[ \t]?/.exec(body)
-        if (!mark) break
-        body = body.slice(mark[0].length)
-        depth++
-      }
-      if (depth < quoted) before = null
-      inside = depth && !/^ {0,3}[`~]/.test(body) ? before : after(body, before)
-      quoted = inside ? depth : 0
+  let blank = true, code = false, quoted = 0, depth = 0
+  // Where the text of each item around this line begins, in the quote and outside it.
+  let items: number[] = [], outer: number[] = []
+  for (const line of text.split('\n')) {
+    // A fence in a quote ends with the quote. Extra > signs inside the fence are code.
+    let before = inside, body = line, deep = 0
+    while (!inside || deep < quoted) {
+      const mark = /^ {0,3}>[ \t]?/.exec(body)
+      if (!mark) break
+      body = body.slice(mark[0].length)
+      deep++
     }
-    if (before === 'top' || before === '---') return line.replace(PROPERTY, (all, said: string) => {
-      const next = change(said, false, line)
-      return /["\\]/.test(next) ? all : '[[' + next // or no app can read the properties
-    })
-    // Four spaces are code too, but not in a list or in the middle of a paragraph.
-    code = !before && /^(?: {4}|\t)/.test(line) && (blank || code) && !list
-    if (/^ {0,3}\S/.test(line)) list = isListLine(line, 0) || (list && !blank)
-    blank = line.trim() === ''
-    if (before || inside || code) return line
+    const empty = body.trim() === '', wide = /^[ \t]*/.exec(body)![0].replaceAll('\t', '    ').length
+    // It ends with its item too.
+    if (deep < quoted || !empty && wide < (items.at(-1) ?? 0)) before = null
+    const starts = before || empty ? null : STARTS.exec(body), other = deep !== depth
+    if (!before && other) {
+      if (!depth) outer = items.filter(at => at <= /^ */.exec(line)![0].length)
+      items = deep ? [] : outer
+      blank ||= deep > depth
+      depth = deep
+    }
+    if (!before && !empty) {
+      if (blank || code || starts) while (items.at(-1)! > wide) items.pop()
+      // Four more spaces are code too, but not in the middle of a paragraph.
+      code = (blank || code) && wide >= (items.at(-1) ?? 0) + 4
+      if (starts && !code) {
+        const [, mark, space, note] = starts
+        if (mark) items.push(wide + mark.length + (space.length > 1 && space.length < 6 ? space.length - 1 : 1))
+        else if (note) items.push(wide + 4)
+      }
+    }
+    if (inside || fences) inside = wide - (items.at(-1) ?? 0) > 3 ? before : after(body, before)
+    quoted = inside ? depth : 0
+    blank = empty || Boolean(before || inside || starts?.[4])
+    if (before === 'top' || before === '---') {
+      out.push(line.replace(PROPERTY, (all, said: string) => {
+        const next = change(said, false, line)
+        return /["\\]/.test(next) ? all : '[[' + next // or no app can read the properties
+      }))
+      continue
+    }
+    if (starts || other || blank || code) flush()
+    if (before || inside || code || empty) {
+      out.push(line)
+      continue
+    }
     now = line
-    return line.replace(DEFINITION, lead).replace(LINK, (all, _code, wiki?: string, url?: string) =>
-      wiki ? '[[' + change(wiki.replace(/\\$/, ''), false, line) + (wiki.endsWith('\\') ? '\\' : '') // \| in a table
-        : url ? lead(all, url) : all)
-  }).join('\n')
+    const defined = line.includes(']:') && DEFINITION.test(line)
+    paragraph.push(defined ? line.replace(DEFINITION, lead) : line)
+    if (defined || starts?.[4]) flush()
+  }
+  flush()
+  return out.join('\n')
 }
 
 /** What a link says about the note, and about the place in it. */
 function cut(target: string): [name: string, part: string] {
-  const at = target.indexOf('#')
+  const at = target.search(/\\?#/) // \# is the same in an address
   return at < 0 ? [target, ''] : [target.slice(0, at), target.slice(at)]
 }
 
@@ -343,7 +397,7 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   const end = noteEnd(path)
   const way = path.slice(0, path.length - end.length).split('/')
   const ends = plain ? [end] : end.toLowerCase() === '.md' ? [''] : ['', end]
-  const leads = (name: string) => !/[|[\]]|\s$/.test(name) && (markdown || !name.includes('#')) && resolve(name, from, notes)?.path === path
+  const leads = (name: string) => (markdown || !/[#|[\]]|\s$/.test(name)) && resolve(name, from, notes)?.path === path
   const names = way.map((_, i) => way.slice(i).join('/'))
   if (!whole(from)) names.reverse()
   const short = ends.flatMap(end => names.map(name => name + end)).find(leads)
@@ -386,7 +440,7 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       if (room < 0 || keep?.(target, index, line)) return target
       const [said, part] = cut(target)
       const write = (to: string) => {
-        const next = (plain ? to.replace(/[%#:?]/g, encodeURIComponent) : to) + part
+        const next = (plain ? to.replace(/[%#:?|<>\\]/g, encodeURIComponent) : to) + part
         return (room -= size(next) - size(target)) < 0 ? target : next
       }
       const name = named(said, plain)

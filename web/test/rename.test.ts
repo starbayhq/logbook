@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { newNote, sending } from '../src/lib/model.ts'
 import { carry, changeLinks, folders, keepLinks, leadsTo, linkChanges, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
@@ -250,6 +251,44 @@ test('code is left alone', () => {
   assert.equal(a('---\nup: "[[Harbor#Top|x]]"\nall: ["[[Harbor]]", "[[Crew]]"]\n---\n'), '---\nup: "[[Pier#Top|x]]"\nall: ["[[Pier]]", "[[Crew]]"]\n---\n') // as Obsidian has them
   for (const name of ['The "Pier"', 'The \\pier']) assert.equal(relinker(notes, 'Projects/Harbor.md', name + '.md')('---\nup: "[[Harbor]]"\n---\n[[Harbor]]', 'Logs/a.md'), `---\nup: "[[Harbor]]"\n---\n[[${name}]]`)
   assert.equal(a('- one\n\n    [[Harbor]]\ntext\n    [[Harbor]]\n`x` [[Harbor]]'), '- one\n\n    [[Pier]]\ntext\n    [[Pier]]\n`x` [[Pier]]')
+})
+
+// The server reads the same two files in backlinks_test.go.
+const page = (name: string) => readFileSync(new URL(`fixtures/${name}.md`, import.meta.url), 'utf8')
+
+test('a note about links keeps its examples, and its links go along', () => {
+  const before = page('links'), after = page('links-moved')
+  const some = ['Home.md', 'Projects/Harbor.md'].map(path => ({ path }))
+  assert.equal(relinker(some, 'Projects/Harbor.md', 'Garden/Pier.md')(before, 'Home.md'), after)
+  const back = [{ path: 'Home.md' }, { path: 'Garden/Pier.md' }]
+  const again = relinker(back, 'Garden/Pier.md', 'Projects/Harbor.md')(after, 'Home.md')
+  assert.equal(again.replaceAll('[[Harbor', '[[Projects/Harbor'), before) // the shortest form that leads there
+})
+
+test('code ends with its item, its quote and its paragraph', () => {
+  const to = relinker(notes, 'Projects/Harbor.md', 'Pier.md')
+  const a = (text: string) => to(text, 'Logs/a.md')
+  assert.equal(a('- ```\n  [[Harbor]]\n\n[[Harbor]]'), '- ```\n  [[Harbor]]\n\n[[Pier]]')
+  assert.equal(a('- one\n\n> - ```\n>   [[Harbor]]\n\n    [[Harbor]]'), '- one\n\n> - ```\n>   [[Harbor]]\n\n    [[Harbor]]')
+  assert.equal(a('- one\n  > two\n\n    [[Harbor]]'), '- one\n  > two\n\n    [[Pier]]')
+  assert.equal(a('> - one\n\n>     [[Harbor]]'), '> - one\n\n>     [[Harbor]]')
+  for (const next of ['- ', '> ', '# ', '| ', '\n', '[q]: Crew.md\n']) assert.equal(a(`one \`\n${next}[[Harbor]] \``), `one \`\n${next}[[Pier]] \``)
+  assert.equal(a('1. one\n   - two\n\n     [[Harbor]]\n\n         [[Harbor]]'), '1. one\n   - two\n\n     [[Pier]]\n\n         [[Harbor]]')
+})
+
+test('every way to write an address, and every name in one', () => {
+  const some = ['Home.md', 'A/Plan (old (v1)).md', 'A/my_note.md', 'A/Plan.md', 'B/Plan.md'].map(path => ({ path }))
+  const to = relinker(some, 'A', 'C')
+  assert.equal(to('[a](A/Plan%20\\(old%20\\(v1\\)\\).md) [b](A/Plan%20(old%20(v1)).md) [c](A/my\\_note.md#so\\_it)', 'Home.md'),
+    '[a](C/Plan%20%28old%20%28v1%29%29.md) [b](C/Plan%20%28old%20%28v1%29%29.md) [c](C/my_note.md#so\\_it)')
+  assert.equal(to('[p]: A/my\\_note.md\n[a](B/Plan\\.md)', 'Home.md'), '[p]: C/my_note.md\n[a](B/Plan\\.md)')
+  // A | would end the cell of a table, and a \\ before a sign would be gone.
+  for (const [name, said] of [['a|b', 'a%7Cb'], ['a\\(b', 'a%5C%28b'], ['a [1]', 'a%20[1]']]) {
+    const move = relinker(some, 'A/Plan.md', `C/${name}.md`)
+    assert.equal(move('| [a](A/Plan.md) |', 'Home.md'), `| [a](C/${said}.md) |`)
+    assert.equal(move('[a](Plan.md)', 'A/../D/x.md'), `[a](${said}.md)`)
+  }
+  assert.equal(relinker(some, 'A/Plan.md', 'C/a > b.md')('[a](<A/Plan.md>)', 'Home.md'), '[a](<C/a %3E b.md>)')
 })
 
 test('which notes link here', () => {

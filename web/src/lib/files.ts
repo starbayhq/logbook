@@ -9,14 +9,19 @@ import { beside, decoded } from './text.ts'
 // if there is no doubt.
 const WIKI = /(?<!\[)\[\[+((?:(?!\[\[)[^\]|\n])+)/g
 // An address can have brackets in brackets. Nobody has more of them than this in a name.
-const BRACKETS = Array.from({ length: 4 }).reduce((inner: string) => `\\((?:[^\\s()]|${inner})*\\)`, '(?!)')
-const LINK = new RegExp(`\\](?:\\(|:)\\s*(?:<([^<>\\n]+)>|((?:\\\\\\S|${BRACKETS}|[^\\s()\\\\])+))|\\b(?:src|href)\\s*=\\s*["']([^"'\\n]+)`, 'gi')
+const BRACKETS = Array.from({ length: 4 }).reduce((inner: string) => `\\((?:\\\\\\S|[^\\s()\\\\]|${inner})*\\)`, '(?!)')
+/** Where [a link](to/a.md) leads, without the < and > that it can have. */
+export const ADDRESS = `(?:\\\\\\S|${BRACKETS}|[^\\s()\\\\])+`
+const LINK = new RegExp(`\\](?:\\(|:)\\s*(?:<([^<>\\n]+)>|(${ADDRESS}))|\\b(?:src|href)\\s*=\\s*["']([^"'\\n]+)`, 'gi')
+
+/** An address without the \ before a sign that would mean something else. */
+export const unescaped = (address: string) => address.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 
 /** The names of files in a text, and other things that are none. */
 export function named(text: string): string[] {
   const wiki = Array.from(text.matchAll(WIKI), ([, name]) => name.split('#')[0].replace(/\\$/, '').trim()) // \| in a table
   const plain = Array.from(text.matchAll(LINK), ([, angle, bare, html]) =>
-    decoded((angle ?? bare ?? html).replace(/\\([!-/:-@[-`{-~])/g, '$1').split('#')[0]))
+    decoded(unescaped(angle ?? bare ?? html).split('#')[0]))
   return wiki.concat(plain)
 }
 

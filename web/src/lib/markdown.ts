@@ -11,7 +11,7 @@ const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 export const esc = (text: string) => text.replace(/[&<>"']/g, c => ESCAPES[c])
 
 const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/
-const OPEN_FENCE = /^\s*(`{3,}(?!`)(?!.*`)|~{3,})/ // ```code``` in one line opens nothing
+const OPEN_FENCE = /^(?:\s|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?!`)(?!.*`)|~{3,})/ // ```code``` in one line opens nothing
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(?!\s)(\[[ xX]\](?=\s|$))?(.*)$/
 const TASK = /^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])\](?=\s|$)/
 /** A longer line has no colors, because finding them takes the square of its length. */

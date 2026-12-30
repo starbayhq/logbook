@@ -226,6 +226,10 @@ test('tags', () => {
   assert.match(paint('https://a.example/#x'), /md-url/)
 })
 
+test('a block of code can begin with its item', () => {
+  assert.deepEqual(tasks('- ```\n  - [ ] x\n  ```\n1. ~~~\n   - [ ] x\n   ~~~\n- [ ] y'), [47])
+})
+
 test('code in one line opens nothing', () => {
   assert.deepEqual(tasks('```code``` start\n- [ ] a\n~~~ `x`\n- [ ] b\n~~~\n- [ ] c'), [17, 45])
   assert.match(paint('```code``` start\n# Title'), /md-heading/)

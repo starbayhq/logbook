@@ -365,6 +365,9 @@ note twice, the first link wins. **Logs** shows only the logs among them.
 A folder moves with everything in it, also pictures and hidden files. It never joins
 another one. Links that would lead nowhere or to another note are updated, also those of
 Obsidian in the properties at the top of a note, and all others stay as they are.
+Examples of links in code also stay as you wrote them. In `[[…]]` you cannot name a folder
+that has `#`, `|`, `[` or `]` in its name. If a note leaves such a folder and no shorter
+link works, its `[[…]]` links stay the same and need a check.
 A note where only links changed keeps its place in **Latest first**.
 `Logs` and `trash` keep their names and places.
 

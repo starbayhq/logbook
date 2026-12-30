@@ -400,11 +400,8 @@ export function shortest(path: string, from: string, notes: Named[], plain = fal
   const leads = (name: string) => (markdown || !/[#|[\]]|\s$/.test(name)) && resolve(name, from, notes)?.path === path
   const names = way.map((_, i) => way.slice(i).join('/'))
   if (!whole(from)) names.reverse()
-  const short = ends.flatMap(end => names.map(name => name + end)).find(leads)
-  if (short || !plain && end.toLowerCase() === '.md') return short
-  // Even the whole path may lead to a nearer note. Start in the folder of the link.
-  const relative = between(from, path)
-  return leads(relative) ? relative : undefined
+  // Even the whole path may lead to a nearer note, or have a folder that no link can say. Then start in the folder of the link.
+  return ends.flatMap(end => names.map(name => name + end)).find(leads) ?? ends.map(end => between(from, way.join('/') + end)).find(leads)
 }
 
 interface LinkOptions {
@@ -462,7 +459,12 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
       const longer = goal !== now(goal) && whole(now(path))
       if (!longer && (note ? resolve(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
-      if (!note) return write(plain || findNow(now(goal), now(path))?.path !== now(goal) ? between(now(path), now(goal)) : now(goal))
+      if (!note) {
+        const whole = now(goal), way = between(now(path), whole)
+        // In Trip#2/map.png the # would begin a heading.
+        const next = plain ? way : [whole, whole.replace(/^.*[#|[\]][^/]*\//, ''), way].find(one => !/[#|[\]]/.test(one) && findNow(one, now(path))?.path === whole)
+        return next ? write(next) : target
+      }
       const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
       return short ? write(short) : target
     }, () => { index++ })

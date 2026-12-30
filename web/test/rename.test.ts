@@ -291,6 +291,17 @@ test('every way to write an address, and every name in one', () => {
   assert.equal(relinker(some, 'A/Plan.md', 'C/a > b.md')('[a](<A/Plan.md>)', 'Home.md'), '[a](<C/a %3E b.md>)')
 })
 
+test('a link never says a folder that it cannot, and an embed stays one', () => {
+  const some = ['Trip#2/Route.md', 'Trip#2/Plan.md', 'Trip#2/North/Plan.md', 'Trip#2/North/Route.md', 'Other/Plan.md', 'Trip.md'].map(path => ({ path }))
+  const files = ['Trip#2/map.png', 'Trip#2/North/map.png', 'Other/map.png'].map(path => ({ path, size: 1, modified: 1 }))
+  const text = '![[map.png|300]] ![[Plan#^lamp|the plan]] ![a](map.png) [p](Plan.md\\#Pier)'
+  const to = (from: string, to: string) => relinker(some, from, to, files)(text, from)
+  assert.equal(to('Trip#2/Route.md', 'Trip#2/North/Go.md'), '![[../map.png|300]] ![[../Plan#^lamp|the plan]] ![a](../map.png) [p](../Plan.md\\#Pier)')
+  assert.equal(to('Trip#2/North/Route.md', 'Other/Route.md'), '![[North/map.png|300]] ![[North/Plan#^lamp|the plan]] ![a](../Trip%232/North/map.png) [p](../Trip%232/North/Plan.md\\#Pier)')
+  // [[Trip#2/map.png]] would be a heading in Trip.
+  assert.equal(to('Trip#2/Route.md', 'Other/Route.md'), '![[map.png|300]] ![[Plan#^lamp|the plan]] ![a](../Trip%232/map.png) [p](../Trip%232/Plan.md\\#Pier)')
+})
+
 test('which notes link here', () => {
   const leads = (text: string, path = 'Projects/Harbor.md') => leadsTo(path, notes)(text, 'Logs/a.md')
   assert.equal(leads('[[harbor#Top|x]]'), true)

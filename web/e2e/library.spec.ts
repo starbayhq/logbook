@@ -82,7 +82,7 @@ test('the export has every note', async ({ harbor }) => {
 test('a ZIP waits for confirmation and a lost reply cannot import it twice', async ({ harbor }) => {
   harbor.write('Map.md', '![Port](files/port.png)\r\n')
   harbor.write('files/port.png', Buffer.from([137, 80, 78, 71, 0, 255]))
-  const { page } = await harbor.onPhone('/')
+  const { page, device } = await harbor.onPhone('/')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('Settings').tap()
   const download = page.waitForEvent('download')
@@ -112,8 +112,13 @@ test('a ZIP waits for confirmation and a lost reply cannot import it twice', asy
   await expect(button('Import')).toBeFocused()
   await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])
   await pick()
-  // Reloading releases the preview so another device can import right away.
+  // A reload can drop the last request. Release the preview when the phone reconnects.
+  await device.readyOffline()
+  harbor.cut()
   await page.reload()
+  await expect(page.locator('.sync')).toContainText('No connection')
+  harbor.wire = 'fine'
+  await wake(page)
   await expect.poll(() => harbor.files()).toEqual(['Map.md', 'files/port.png'])
   await button('Settings').tap()
   await pick()

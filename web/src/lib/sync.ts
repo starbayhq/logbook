@@ -90,6 +90,7 @@ export class Sync {
 
   /** All notes on this device were read. Before that, nothing is synced. */
   #started = false
+  #abandonedPreview: string | null = null
 
   constructor(store: Store) {
     this.#store = store
@@ -108,6 +109,7 @@ export class Sync {
 
   start() {
     this.#started = true
+    try { this.#abandonedPreview = sessionStorage.getItem('logbook.discard') } catch { /* storage is unavailable */ }
     const now = () => {
       if (document.visibilityState !== 'visible') return
       this.#old = this.#told = ''
@@ -212,6 +214,12 @@ export class Sync {
       })
       this.#failures = 0
       this.#set('idle')
+      // A phone can reload offline. Wait for the first successful sync to release its ZIP preview.
+      if (this.#abandonedPreview) {
+        void finishImport(this.#store.server.vault!, this.#abandonedPreview, 'discard').catch(() => {})
+        this.#abandonedPreview = null
+        try { sessionStorage.removeItem('logbook.discard') } catch { /* a repeat is harmless */ }
+      }
       void this.#sendFiles()
       void this.#listen()
     } catch (error) {

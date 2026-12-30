@@ -41,7 +41,11 @@
   function leave(event?: PageTransitionEvent) {
     if (event?.persisted || stop.signal.aborted) return // Back may bring this preview back
     stop.abort()
-    if (plan && !busy && !done && !expired) discard(plan.id)
+    if (plan && !busy && !done && !expired) {
+      // The browser can drop the last request. Let this tab try again after a reload.
+      if (event) try { sessionStorage.setItem('logbook.discard', plan.id) } catch { /* otherwise it expires */ }
+      discard(plan.id)
+    }
   }
 
   onMount(() => {

@@ -1,42 +1,39 @@
 // How a file becomes text in the editor and goes back, and what a note is called.
 
-const LINE = /([^\r\n]*)(\r\n|\r|\n|$)/g
-
 /** The text to edit: without a byte order mark, with \n line endings and
  *  without the newline that closes the file. */
 export function toEditor(raw: string): string {
-  const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  return text.endsWith('\n') ? text.slice(0, -1) : text
+  const text = raw.includes('\r') ? raw.replace(/\r\n?/g, '\n') : raw
+  return text.slice(text.startsWith('\uFEFF') ? 1 : 0, text.endsWith('\n') ? -1 : undefined)
 }
 
 /** The file for an edited text. Lines that were not touched keep their bytes,
  *  so a note from Windows does not change as a whole. For every text,
  *  toEditor(fromEditor(raw, text)) is the text again. */
 export function fromEditor(raw: string, text: string): string {
-  if (text === toEditor(raw)) return raw
-  if (text === '') return ''
+  if (text === '') return toEditor(raw) ? '' : raw
   const mark = raw.startsWith('\uFEFF') ? '\uFEFF' : ''
   const close = raw.length === mark.length || /[\r\n]$/.test(raw) || text.endsWith('\n')
-  if (!raw.includes('\r')) return mark + text + (close ? '\n' : '')
+  const whole = mark + text + (close ? '\n' : '')
+  if (!raw.includes('\r')) return whole
+  if (!raw.includes('\n')) return whole.replace(/\n/g, '\r')
+  if (!/\r(?!\n)|(?<!\r)\n/.test(raw)) return whole.replace(/\n/g, '\r\n')
 
-  const old: { text: string; end: string }[] = []
+  // Only mixed endings need a comparison line by line.
+  const old = toEditor(raw).split('\n'), ends = raw.match(/\r\n?|\n/g)!
   const count: Record<string, number> = {}
-  for (const [all, line, end] of raw.slice(mark.length).matchAll(LINE)) {
-    if (all === '') break
-    old.push({ text: line, end })
-    if (end) count[end] = (count[end] ?? 0) + 1
-  }
+  for (const end of ends) count[end] = (count[end] ?? 0) + 1
   const usual = Object.keys(count).sort((a, b) => count[b] - count[a])[0]
   const lines = text.split('\n')
   let head = 0
-  while (head < lines.length && head < old.length && lines[head] === old[head].text) head++
+  while (head < lines.length && head < old.length && lines[head] === old[head]) head++
   let tail = 0
   while (tail < lines.length - head && tail < old.length - head &&
-    lines[lines.length - 1 - tail] === old[old.length - 1 - tail].text) tail++
+    lines[lines.length - 1 - tail] === old[old.length - 1 - tail]) tail++
   return mark + lines.map((line, i) => {
-    const same = i < head ? old[i] : i >= lines.length - tail ? old[old.length - lines.length + i] : null
+    const same = i < head ? ends[i] : i >= lines.length - tail ? ends[old.length - lines.length + i] : null
     const last = i === lines.length - 1
-    return line + (last && !close ? '' : same?.end || usual)
+    return line + (last && !close ? '' : same || usual)
   }).join('')
 }
 
@@ -97,22 +94,6 @@ export function beside(from: string, target: string): string {
   return way.filter(Boolean).join('/')
 }
 
-/** The note a link means: [[Crew]], [[Projects/Crew#Names]] or ../Crew.md. Of
- *  several with the name, the one in the same folder comes first. Crew.markdown is
- *  only meant if the link says so, or if no .md file has the name. */
-export function linked<N extends { path: string }>(target: string, from: string, notes: N[]): N | undefined {
-  const name = target.replace(/#.*/, '').trim()
-  if (PICTURE.test(name) || PDF.test(name)) return // Preview always opens these as files.
-  const end = noteEnd(name).toLowerCase()
-  const exact = end || name.startsWith('.') ? bare(beside(from, name)) : ''
-  const want = bare(name.replace(/^(?:\.{0,2}\/)+/, ''))
-  const called = notes.filter(note => `/${bare(note.path)}`.endsWith(`/${want}`))
-  const some = called.filter(note => noteEnd(note.path).toLowerCase() === (end || '.md'))
-  const found = end || some.length ? some : called
-  return found.find(note => bare(note.path) === exact) ?? found.find(note => bare(note.path) === want) ?? found.find(note => folder(note.path) === folder(from)) ??
-    found.sort((a, b) => a.path.length - b.path.length || (a.path < b.path ? -1 : 1))[0]
-}
-
 /** What the list shows. A note with a name of its own goes by its heading or
  *  that name. An entry, named after the moment it was made, goes by its first line. */
 export function summary(raw: string, path: string, withPreview = true): { title: string; preview: string } {
@@ -132,8 +113,9 @@ export function summary(raw: string, path: string, withPreview = true): { title:
 
 /** A line without its Markdown, for a list that shows text only. */
 export function plain(line: string): string {
-  return line
-    .replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)/, '')
+  const text = line.replace(/^\s*(?:#{1,6}\s+|>\s*|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)/, '')
+  if (!/[\\[*_~`]/.test(text)) return text.trim() || line.trim()
+  return text
     .replace(/!?\[((?:\\.|[^\]\\])*)\]\([^)]*\)/g, '$1')
     .replace(/(?<!\\)(\*\*|__|~~|`)(.+?)\1/g, '$2')
     .replace(/(^|[^\w*])([*_])(\S.*?)\2(?![\w*])/g, '$1$3')

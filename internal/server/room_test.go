@@ -30,6 +30,7 @@ func (c *client) left(size int64) {
 }
 
 func TestWhatCountsForAnAgent(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{"a.md": "one\n", "b.md": "two\n"}).agent(Agent{})
 	now := time.Now()
 	c.inner.now = func() time.Time { return now }
@@ -120,6 +121,7 @@ func (c *client) refusedAll(why string) {
 }
 
 func TestAnAgentAddsOnlySoMuch(t *testing.T) {
+	t.Parallel()
 	f := start(t, map[string]string{"a.md": "one\n", "trash/b.md": "two\n"})
 	c, other := f.agent(Agent{}), f.agent(Agent{Name: "other"})
 	now := time.Now()
@@ -212,6 +214,7 @@ func TestFilesAtOnceDoNotGoOverTheLimit(t *testing.T) {
 
 // An agent can make folders in many ways. None of them is much cheaper than another.
 func TestNoLoopMakesFoldersForNothing(t *testing.T) {
+	t.Parallel()
 	deep := strings.Repeat("/d", deepest-2)
 	for name, round := range map[string]func(c *client, i int){
 		"trash all and restore one": func(c *client, i int) {
@@ -238,6 +241,7 @@ func TestNoLoopMakesFoldersForNothing(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := start(t, nil).agent(Agent{})
 			c.do("write", m{"path": "a" + deep + "/n.md", "text": "x"})
 			used, there := c.uses(), c.count()

@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"compress/gzip"
@@ -9,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -80,9 +83,9 @@ func (one Version) current(now *Content) Version {
 
 // versions are the names of the files, the oldest first.
 func (v *Vault) versions(p string) (all []string, err error) {
-	entries, err := tree{v.past.root}.ReadDir(p)
+	entries, err := tree{v.past.root}.entries(p)
 	for _, entry := range entries {
-		if _, err := time.Parse(versionName, entry.Name()); err == nil && entry.Type().IsRegular() {
+		if _, err := time.Parse(versionName, entry.Name()); err == nil && entry.Mode().IsRegular() {
 			all = append(all, entry.Name())
 		}
 	}
@@ -91,6 +94,15 @@ func (v *Vault) versions(p string) (all []string, err error) {
 	}
 	return all, err
 }
+
+// A sync can read thousands of version headers for the names of the writers.
+// Even a header needs gzip's buffers.
+type versionReader struct {
+	in bufio.Reader
+	z  gzip.Reader
+}
+
+var readers = sync.Pool{New: func() any { return new(versionReader) }}
 
 // version reads one of them, or only its head if text is nil.
 func (v *Vault) version(p, id string, text *string) (one Version, err error) {
@@ -103,30 +115,79 @@ func (v *Vault) version(p, id string, text *string) (one Version, err error) {
 	if err != nil {
 		return one, err
 	}
-	z, err := gzip.NewReader(file)
-	if err != nil {
+	return readVersion(file, info, id, text)
+}
+
+func readVersion(file io.Reader, info fs.FileInfo, id string, text *string) (one Version, err error) {
+	r := readers.Get().(*versionReader)
+	defer readers.Put(r)
+	r.in.Reset(file)
+	if err := r.z.Reset(&r.in); err != nil {
 		return one, err
 	}
-	if err := json.Unmarshal(z.Extra, &one); err != nil {
+	defer r.z.Close()
+	if err := json.Unmarshal(r.z.Extra, &one); err != nil {
 		return Version{}, err
 	}
 	one.ID, one.Until = id, info.ModTime().UnixMilli()
 	if text != nil {
 		var data []byte
-		data, err = io.ReadAll(io.LimitReader(z, MaxNote+1)) // up to the end, where gzip sees if something is damaged
+		data, err = io.ReadAll(io.LimitReader(&r.z, MaxNote+1)) // up to the end, where gzip sees if something is damaged
 		*text = string(data)
 	}
 	return one, err
 }
 
-// newest is the last version of a note, with the names of all. If there is none, or nobody can read it, it says nothing.
-func (v *Vault) newest(p string) (last Version, ids []string, err error) {
-	ids, err = v.versions(p)
-	if len(ids) > 0 {
-		last, _ = v.version(p, ids[len(ids)-1], nil)
+// listedHeader reports whether it opened the file. A damaged header
+// means the writer is unknown, even when this is the newest version.
+func listedHeader(dir *os.File, id string) (Version, bool) {
+	file, info := openListed(dir, id)
+	if file == nil {
+		return Version{}, false
 	}
-	return last, ids, err
+	defer file.Close()
+	one, _ := readVersion(file, info, id, nil)
+	return one, true
 }
+
+// A save or a sync needs only the last version. Check names from the end
+// so a long history still takes just one file lookup in the usual case.
+func (v *Vault) newest(p string) (last Version, err error) {
+	dir, err := v.past.root.Open(asFolder(p))
+	if errors.Is(err, fs.ErrNotExist) {
+		return last, nil
+	}
+	if err != nil {
+		return last, err
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return last, err
+	}
+	slices.Sort(names)
+	for _, id := range slices.Backward(names) {
+		if _, bad := time.Parse(versionName, id); bad != nil {
+			continue
+		}
+		if one, ok := listedHeader(dir, id); ok {
+			return one, nil
+		}
+		// Without openat2, check that this name belongs to an ordinary file.
+		info, err := v.past.root.Lstat(path.Join(p, id))
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+			continue
+		}
+		if err != nil {
+			return last, err
+		}
+		last, _ = v.version(p, id, nil)
+		break
+	}
+	return last, nil
+}
+
+var writers = sync.Pool{New: func() any { return gzip.NewWriter(io.Discard) }}
 
 // remember keeps what the note at p says now, before the text next with this hash takes its place.
 // The history of a new note begins with a version that says nothing, and so tells who made it.
@@ -143,7 +204,7 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 	if by.Owner && !back && path.Dir(p) == v.logs { // a log changes all the time, so only what an agent replaces is kept
 		return nil
 	}
-	last, _, err := v.newest(p)
+	last, err := v.newest(p)
 	if err != nil {
 		return err
 	}
@@ -162,10 +223,13 @@ func (v *Vault) remember(p string, now *Content, hash, next string, by Writer, b
 		return err
 	}
 	var data bytes.Buffer
-	z := gzip.NewWriter(&data)
+	z := writers.Get().(*gzip.Writer)
+	z.Reset(&data)
 	z.Extra = head
 	io.WriteString(z, now.Text)
 	z.Close()
+	z.Reset(io.Discard)
+	writers.Put(z)
 	at := time.Now().UTC().Truncate(time.Millisecond)
 	if before, err := time.Parse(versionName, last.ID); err == nil && !at.After(before) {
 		at = before.Add(time.Millisecond) // two at once, or the clock went back
@@ -212,14 +276,15 @@ func (v *Vault) shelve(p string) error {
 
 // follow takes the history to where its note or folder is now, if that has moved.
 func (v *Vault) follow() error {
-	moving, _, err := v.past.load(onItsWay)
+	var moving bytes.Buffer
+	_, err := v.past.loadInto(nil, onItsWay, &moving)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	from, to, _ := strings.Cut(string(moving), "\n")
+	from, to, _ := strings.Cut(moving.String(), "\n")
 	to, number, _ := strings.Cut(to, "\n")
 	_, left := v.root.Lstat(from)
 	info, there := v.root.Lstat(to)
@@ -237,7 +302,7 @@ func (v *Vault) follow() error {
 
 // WrittenBy is who wrote the text with this hash, which the note at p has now.
 func (v *Vault) WrittenBy(p, hash string) Writer {
-	last, _, _ := v.newest(p)
+	last, _ := v.newest(p)
 	return last.writer(hash)
 }
 
@@ -252,16 +317,33 @@ func (v *Vault) History(p string) ([]Version, error) {
 		err = &Conflict{}
 	}
 	behind := v.follow()
-	last, ids, bad := v.newest(p)
+	ids, bad := v.versions(p)
+	var dir *os.File
+	if len(ids) > 1 { // Open the folder once for all the older versions.
+		dir, _ = v.past.root.Open(asFolder(p))
+		if dir != nil {
+			defer dir.Close()
+		}
+	}
+	var last Version
+	if len(ids) > 0 {
+		last, _ = v.version(p, ids[len(ids)-1], nil)
+	}
 	v.mu.Unlock() // a version never changes, and thousands of them take a while
 	if err := cmp.Or(err, behind, bad); err != nil {
 		return nil, err
 	}
 	all := []Version{last.current(now)}
 	agents := map[string]bool{all[0].Agent: true} // those with a row since anybody else wrote
-	for _, id := range slices.Backward(ids) {
-		one, err := v.version(p, id, nil)
-		if err == nil && one.Hash != "" && one.Hash != all[len(all)-1].Hash && // it came back by hand, or a crash was faster
+	for i, id := range slices.Backward(ids) {
+		one := last
+		if i != len(ids)-1 {
+			var ok bool
+			if one, ok = listedHeader(dir, id); !ok {
+				one, _ = v.version(p, id, nil)
+			}
+		}
+		if one.Hash != "" && one.Hash != all[len(all)-1].Hash && // it came back by hand, or a crash was faster
 			(len(all) < most || one.Agent == "" || !agents[one.Agent]) {
 			if one.Agent == "" {
 				clear(agents)

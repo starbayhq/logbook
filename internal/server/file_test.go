@@ -195,6 +195,7 @@ type zeros struct{}
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 func TestTheLargestFile(t *testing.T) {
+	t.Parallel()
 	f := start(t, nil)
 	f.signIn()
 	if status, out := f.file("assets/large.zip", io.LimitReader(zeros{}, maxFile+1)); status != 413 || out["error"] != "large" {
@@ -233,6 +234,7 @@ func reads(conn net.Conn, into []byte) bool {
 }
 
 func TestABrokenConnectionLeavesNothing(t *testing.T) {
+	t.Parallel()
 	f := start(t, nil)
 	f.signIn()
 	for _, start := range []string{"Content-Length: 1000\r\n", "Transfer-Encoding: chunked\r\n"} {
@@ -312,6 +314,7 @@ func (d *drip) Read(p []byte) (int, error) {
 }
 
 func TestOnlyAFileMayTakeLong(t *testing.T) {
+	t.Parallel()
 	f := start(t, nil)
 	f.signIn()
 	handler := f.server.Config.Handler
@@ -346,11 +349,14 @@ func TestOnlyAFileMayTakeLong(t *testing.T) {
 }
 
 func TestNobodyHoldsAConnectionForever(t *testing.T) {
+	t.Parallel()
+	silent, end := io.Pipe()
+	defer end.Close() // wake the sender when the test ends
 	for name, c := range map[string]struct {
 		body       io.Reader
 		end, pause time.Duration
 	}{
-		"nothing comes":         {&drip{2, 5 * time.Second}, time.Minute, 100 * time.Millisecond},
+		"nothing comes":         {silent, time.Minute, 100 * time.Millisecond},
 		"a letter now and then": {&drip{1000, 20 * time.Millisecond}, 200 * time.Millisecond, time.Minute},
 	} {
 		took := make(chan time.Duration, 1)
@@ -362,7 +368,12 @@ func TestNobodyHoldsAConnectionForever(t *testing.T) {
 			}
 			took <- time.Since(began)
 		}))
-		go http.Post(srv.URL, "", c.body)
+		defer srv.Close()
+		go func() {
+			if res, err := srv.Client().Post(srv.URL, "", c.body); err == nil {
+				res.Body.Close()
+			}
+		}()
 		select {
 		case d := <-took:
 			if d > 2*time.Second {
@@ -372,7 +383,6 @@ func TestNobodyHoldsAConnectionForever(t *testing.T) {
 			t.Errorf("%s: still held", name)
 		}
 		srv.CloseClientConnections()
-		srv.Close()
 	}
 }
 

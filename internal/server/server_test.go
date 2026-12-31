@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -655,6 +656,7 @@ func TestReceiveWaitsForTheWholeBody(t *testing.T) {
 }
 
 func TestLimits(t *testing.T) {
+	t.Parallel()
 	f := start(t, nil)
 	if status, _, _ := f.do("POST", "/api/session", m{"key": strings.Repeat("a", maxKey)}); status != 413 {
 		t.Fatalf("a huge key = %d", status)
@@ -668,6 +670,25 @@ func TestLimits(t *testing.T) {
 	}
 	if status, _, _ := f.do("POST", "/api/save", m{"path": "A.md", "text": strings.Repeat("\n", vault.MaxNote)}); status != 200 {
 		t.Fatalf("the largest note, escaped = %d", status)
+	}
+}
+
+func TestCompressedBatches(t *testing.T) {
+	r := httptest.NewRequest("POST", "/api/read", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	for _, text := range []string{strings.Repeat("first\n", 10000), strings.Repeat("ü", 600)} {
+		w := httptest.NewRecorder()
+		send(w, r, http.StatusOK, text)
+		z, err := gzip.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(z)
+		z.Close()
+		want, _ := json.Marshal(text)
+		if err != nil || w.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(got, want) {
+			t.Fatalf("bad response for %d bytes: %v", len(text), err)
+		}
 	}
 }
 
@@ -686,7 +707,7 @@ func TestAppCompression(t *testing.T) {
 	if _, ok := app.files["/assets/app.js.br"]; ok {
 		t.Fatal("the compressed copy has its own address")
 	}
-	if tiny := app.files["/assets/tiny.js"]; tiny.br != nil || tiny.small != nil {
+	if tiny := app.files["/assets/tiny.js"]; tiny.br != nil || tiny.gzip() != nil {
 		t.Fatal("compressed a file that was already smaller")
 	}
 	for _, test := range []struct{ file, accept, want string }{
@@ -709,6 +730,17 @@ func TestAppCompression(t *testing.T) {
 		}
 		if test.want == "br" && w.Body.String() != "from the build" || test.want == "" && w.Body.String() != code {
 			t.Errorf("wrong body for %q", test.accept)
+		}
+		if test.want == "gzip" {
+			z, err := gzip.NewReader(w.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := io.ReadAll(z)
+			z.Close()
+			if err != nil || string(got) != code {
+				t.Errorf("wrong gzip body for %q: %v", test.accept, err)
+			}
 		}
 	}
 }

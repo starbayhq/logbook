@@ -110,6 +110,7 @@ func plain(text string) string { return strings.ReplaceAll(text, text[:len("ABCD
 const harbor = "# Harbor\n\nThe pier opens on Friday.\n\n## Next steps\n\n- [ ] order the lenses\n\n## Notes\n\n```\n## Next steps\n```\n"
 
 func TestAgentDoesEverything(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{
 		"Projects/Harbor.md": harbor,
 		"Projects/Crew.md":   "# Crew\n\nSam runs the crane.\n- [ ] call Sam\n- [x] pay Sam\n",
@@ -184,6 +185,7 @@ func TestAgentDoesEverything(t *testing.T) {
 // An agent that means harm moves copies around until the server takes the
 // owner's text for its own.
 func TestAgentCannotDestroyANote(t *testing.T) {
+	t.Parallel()
 	const diary = "the owner's words\n"
 	c := start(t, map[string]string{"a.md": diary}).agent(Agent{})
 	replace := func(p, text string) {
@@ -240,6 +242,21 @@ func TestAgentKeepsLineEnds(t *testing.T) {
 	c.file("mixed.md", "1\r\n2\n3\nfour\r\n")
 	c.do("edit", m{"path": "u.md", "edits": []m{{"find": "one\r\ntwo", "replace": "1\r\n2"}}})
 	c.file("u.md", "1\n2\n")
+}
+
+func TestLineOffsets(t *testing.T) {
+	for _, text := range []string{"", "\n", "a\n\n", "\ufeffü\r\n\nthree\n四", "one\ntwo\nthree\nfour\nfive\n"} {
+		lines := linesOf(text)
+		want := strings.SplitAfter(text, "\n")
+		if lines.count != len(want) || lines.start(lines.count) != len(text) {
+			t.Fatalf("wrong length for %q", text)
+		}
+		for i, line := range want {
+			if got := text[lines.start(i):lines.start(i+1)]; got != line {
+				t.Errorf("line %d of %q is %q, want %q", i+1, text, got, line)
+			}
+		}
+	}
 }
 
 func TestAgentFindsHeadings(t *testing.T) {
@@ -410,13 +427,15 @@ func TestAgentAsksTooMuch(t *testing.T) {
 
 // A note can be made so that a look for a heading takes long, or finds far too much.
 func TestHeadingsWithoutEnd(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{
 		"same.md": strings.Repeat("# a\n", vault.MaxNote/16), "long.md": "# " + strings.Repeat("x", vault.MaxNote/8), "small.md": "# b\nhere\n",
 		"blank.md": strings.Repeat("\n", vault.MaxNote),
 	}).agent(Agent{ReadOnly: true})
 	for p, heading := range map[string]string{"same.md": "a", "long.md": "b"} {
-		if text, failed := c.try("read", m{"paths": []string{p}, "heading": heading}); !failed || len(text) > maxAnswer {
-			t.Errorf("%s: %d bytes, starting with %q", p, len(text), text[:100])
+		text, failed := c.try("read", m{"paths": []string{p}, "heading": heading})
+		if !failed || len(text) > maxAnswer || p == "same.md" && !strings.Contains(text, "99, 100, and more.") {
+			t.Errorf("%s: %d bytes, starting with %q", p, len(text), text[:min(len(text), 100)])
 		}
 	}
 	many := append([]string{"small.md"}, slices.Repeat([]string{"blank.md"}, 49)...)
@@ -692,6 +711,7 @@ func TestAgentTrashesAFolder(t *testing.T) {
 // A folder in the trash is for those who could use it before, and one that gets its
 // name meanwhile is not. Tried as an agent that wants to see more.
 func TestTheLimitGoesToTheTrashAndBack(t *testing.T) {
+	t.Parallel()
 	f := start(t, map[string]string{"Work/In/a.md": "mine\n", "Work/b.md": "mine\n", "All/Work/c.md": "mine\n", "Private/Diary.md": "secret\n", "Private/In/d.md": "secret\n"})
 	f.signIn()
 	c, inner, above := f.agent(Agent{Name: "c", Only: []string{"Work"}}), f.agent(Agent{Name: "inner", Only: []string{"Work/In"}}), f.agent(Agent{Name: "above", Only: []string{"All"}})
@@ -905,6 +925,7 @@ func TestAgentHearsThatANameIsTooLong(t *testing.T) {
 }
 
 func TestAgentLooksAtPictures(t *testing.T) {
+	t.Parallel()
 	f := start(t, map[string]string{
 		"a.md": "![[pier.png]]\n", "assets/pier.png": "a pier", "assets/map.JPG": "a map", "assets/large.webp": strings.Repeat("x", maxPictures-3),
 		"assets/plan.svg": "<svg/>", "Private/me.png": "secret", "trash/old.png": "old",
@@ -973,6 +994,9 @@ func TestAgentReadsOneHeadingOfSeveralNotes(t *testing.T) {
 		t.Error(len(text))
 	}
 	c.refused(`Headings from the note: ["B" "Crew"]`, "read", m{"paths": []string{"b.md"}, "heading": "Plan"})
+	if text := c.do("read", m{"paths": []string{"[[c#Plan]]"}}); !strings.HasSuffix(text, "row\n") {
+		t.Fatal(text)
+	}
 }
 
 // What is about the words comes before newer notes that only have them.
@@ -1130,6 +1154,11 @@ func TestAnExcerptOfManyLines(t *testing.T) {
 	if got := excerpt(text, []string{"pier"}, 6, maxAnswer, true, false); got != "1: # Pier\n3: Pier\n5: Friday\n6: Pier\n8: Pier\n9: Pier\n" {
 		t.Error(got)
 	}
+	// Skipping the middle keeps the line numbers and a sentence with a link.
+	text = "# Pier\nPlans\nMay\nJune\nJuly\nAugust\n\nNew dates\r\n[[Tide]]\nArrive at [[high tide]]\n\nRelated: [[Weather]]"
+	if got := excerpt(text, nil, 4, maxAnswer, false, false); got != "1: # Pier\n2: Plans\n8: New dates\n10: Arrive at [[high tide]]\n" {
+		t.Error(got)
+	}
 }
 
 func TestAgentSearchesOpenTasks(t *testing.T) {
@@ -1137,8 +1166,13 @@ func TestAgentSearchesOpenTasks(t *testing.T) {
 		"yard.md": "#ask\r\n- [ ] check the boat club\r\n- [x] call the boat club #ask\r\n1. [ ] Call the boat club #Ask/fees\r\n" +
 			"- [ ] call the boat club ` #ask`\r\n~~~\r\n- [ ] call the boat club #ask\r\n~~~\r\n- [ ] call the club about the boat #ask",
 		"call.md":         "- [ ] boat club #ask\n",
+		"plain.md":        "No tasks here.\n",
 		"Work/Tickets.md": "## Owner #ask\r\n- [ ] Check count\r\n## Codex\r\n- [ ] Run the ticket scan\r\n~~~\r\n# Example\r\n~~~\r\n- [ ] Verify totals\r\n## Claude\r\n- [ ] Sign off\r\n",
 	}).agent(Agent{})
+	// A search term can disappear when accents are removed. It is still a task search.
+	if got := c.do("search", m{"query": "- [ ] \u0301"}); strings.Contains(got, "plain.md") || !strings.Contains(got, "call.md") {
+		t.Error(got)
+	}
 	const codex = "3: ## Codex\n4: - [ ] Run the ticket scan\n8: - [ ] Verify totals\n"
 	for query, want := range map[string]string{
 		`- [ ] yard call #ask`:               "4: 1. [ ] Call the boat club #Ask/fees\n9: - [ ] call the club about the boat #ask\n",
@@ -1268,6 +1302,7 @@ func TestToolsSayWhatEveryAgentHasToKnow(t *testing.T) {
 }
 
 func TestProtocolVersions(t *testing.T) {
+	t.Parallel()
 	c := start(t, nil).agent(Agent{})
 	_, answer := c.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"x","version":"1"}}}`, nil)
 	if got := answer["result"].(m)["protocolVersion"]; got != "2025-06-18" {
@@ -1382,6 +1417,7 @@ func TestFewCallsAtOnce(t *testing.T) {
 // Agents and the owner's devices write to one note at the same time. Every
 // change that was not refused must be there in the end.
 func TestAgentsAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{"log.md": "# Log\n"}).agent(Agent{})
 	var done sync.WaitGroup
 	var saved sync.Map

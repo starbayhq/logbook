@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -123,6 +124,29 @@ func TestWaitSeesOtherPrograms(t *testing.T) {
 	})
 }
 
+func TestUnchangedList(t *testing.T) {
+	f := prepare(t, map[string]string{"A.md": "one"})
+	for _, change := range []func() error{
+		func() error { return os.Mkdir(filepath.Join(f.dir, "Empty"), 0o700) },
+		func() error { return os.WriteFile(filepath.Join(f.dir, "map.png"), nil, 0o600) },
+		func() error { return os.WriteFile(filepath.Join(f.dir, "bad.md"), []byte{0xff}, 0o600) },
+	} {
+		before, err := f.inner.look(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if same, err := f.inner.look(true); err != nil || same.name != before.name || same.mark != before.mark {
+			t.Fatal("the same list got another name", err)
+		}
+		if err := change(); err != nil {
+			t.Fatal(err)
+		}
+		if next, err := f.inner.look(true); err != nil || next.mark == before.mark || next.name == before.name {
+			t.Fatal("a change outside the notes was missed", err)
+		}
+	}
+}
+
 func TestWaitEndsWithTheSession(t *testing.T) {
 	waiters(t, func(t *testing.T, f *fixture) {
 		waits := f.wait(f.tag())
@@ -196,14 +220,22 @@ func TestADeviceGetsOnlyWhatChanged(t *testing.T) {
 			if _, there := notes[p]; there && rand.IntN(2) > 0 {
 				delete(notes, p)
 			} else {
-				notes[p] = vault.Note{Path: p, Hash: fmt.Sprint(changes)}
+				notes[p] = vault.Note{Path: p, Hash: fmt.Sprintf("%08x", changes)}
 			}
 		}
 		now := look{}
 		for _, p := range slices.Sorted(maps.Keys(notes)) {
 			now.notes = append(now.notes, notes[p])
 		}
-		w.add(&now)
+		w.add(&now, "Logs")
+		var sum uint64
+		for _, n := range now.notes {
+			first, _ := strconv.ParseUint(n.Hash, 16, 64)
+			sum += first
+		}
+		if now.summary.Sum != sum || now.mark != vault.Fingerprint("Logs", now.notes, nil, nil) {
+			t.Fatalf("turn %d: summary differs from the full list", turn)
+		}
 		for i := range devices {
 			d := &devices[i]
 			if turn%(1<<i) > 0 {

@@ -45,21 +45,23 @@ func (d *desk) linkedFrom(target, folder string, limit, offset int, since int64)
 		return out.String(), nil
 	}
 	looked, shown := 0, 0
-	for i := offset; i < len(notes); i++ {
-		// One at a time, so a full page needs no more reads and a save need not wait.
-		found, _, err := d.vault.Read([]string{notes[i].Path})
+	i := offset - 1
+	for note, err := range d.vault.Contents(notes[min(offset, len(notes)):]) {
+		i++
 		if err != nil {
 			return "", err
 		}
-		if len(found) == 0 {
+		if note == nil {
 			continue
 		}
-		note := found[0]
 		if looked += len(note.Text); looked > maxLooked {
 			return more(i)
 		}
+		if !strings.Contains(note.Text, "[") {
+			continue
+		}
 		// A Markdown address can spell even a whole name in percent escapes, or have a \ before each sign.
-		if !strings.ContainsAny(note.Text, `%\`) && !strings.Contains(small(note.Text), name) {
+		if !strings.Contains(note.Text, "%") && !strings.Contains(note.Text, `\`) && !strings.Contains(small(note.Text), name) {
 			continue
 		}
 		goal := linked(note.Path)
@@ -190,7 +192,7 @@ func (d *desk) relink(from, to string, notes []vault.Note, files []vault.File) (
 // because the agent cannot know which other notes have the name.
 func relinked(text, was, here string, before, after func(string) string, moved func(string) string, whole bool) string {
 	var out strings.Builder
-	done, top := 0, len(atTop.FindString(text))
+	done := 0
 	left, dir := folderOf(was), folderOf(here)
 	for one := range links(text) {
 		goal := before(one.name)
@@ -218,7 +220,7 @@ func relinked(text, was, here string, before, after func(string) string, moved f
 			names = names[2:]
 		}
 		for _, name := range names {
-			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") || one.from < top && strings.ContainsAny(name, `"\`) {
+			if after(name) != goal || !one.plain && strings.ContainsAny(name, "|[]#") || one.property && strings.ContainsAny(name, `"\`) {
 				continue
 			}
 			if one.plain {
@@ -235,8 +237,10 @@ func relinked(text, was, here string, before, after func(string) string, moved f
 // small is for comparing. Greek has two small letters for one capital, and the app knows which one is meant.
 func small(s string) string { return strings.ReplaceAll(strings.ToLower(s), "ς", "σ") }
 
-func bareName(p string) string {
-	p = small(p)
+func bareName(p string) string { return withoutNoteEnd(small(p)) }
+
+// withoutNoteEnd takes a name that is already in lowercase.
+func withoutNoteEnd(p string) string {
 	if end := path.Ext(p); end == ".md" || end == ".markdown" {
 		return strings.TrimSuffix(p, end)
 	}
@@ -256,35 +260,52 @@ func under(dir, name string) string {
 	return strings.TrimPrefix(dir+"/"+name, "/")
 }
 
-// noteLinks follows linked in web/src/lib/text.ts, for the links of one note after the other. Remember the
+// noteLinks follows resolve in web/src/lib/rename.ts, for the links of one note after the other. Remember the
 // shortest path for each name, so every [[Index]] need not look at all the notes again.
 // For backlinks only notes with the target's name can matter. If there are other
 // files among the notes, a link leads to them as Find in internal/vault does.
 func noteLinks(notes []vault.Note, target string) func(from string) func(name string) string {
 	// The app compares both lengths and letters as UTF-16. Of files, Find in vault.go takes the one with the
 	// fewest bytes, and of these the first on its way through the folders.
-	earlier := func(a, b string) bool {
-		if bareName(a) == small(a) {
-			return cmp.Or(cmp.Compare(len(a), len(b)), slices.Compare(strings.Split(a, "/"), strings.Split(b, "/"))) < 0
+	units := func(p string) int {
+		n := 0
+		for _, r := range p {
+			n += utf16.RuneLen(r)
 		}
-		left, right := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
-		return cmp.Or(cmp.Compare(len(left), len(right)), slices.Compare(left, right)) < 0
+		return n
+	}
+	earlier := func(a, b string, file bool) bool {
+		if !file {
+			return cmp.Or(cmp.Compare(units(a), units(b)), vault.CompareNames(a, b)) < 0
+		}
+		if len(a) != len(b) {
+			return len(a) < len(b)
+		}
+		for {
+			left, rest, more := strings.Cut(a, "/")
+			right, next, _ := strings.Cut(b, "/")
+			if left != right || !more {
+				return left < right
+			}
+			a, b = rest, next
+		}
 	}
 	goal := bareName(path.Base(target))
 	exact, short := map[string]string{}, map[string]string{}
 	for _, note := range notes {
-		name := small(note.Path)
-		if target != "" && bareName(path.Base(name)) != goal {
+		if target != "" && bareName(path.Base(note.Path)) != goal {
 			continue
 		}
+		name := small(note.Path)
 		if exact[name] == "" {
 			exact[name] = note.Path
 		}
-		if bareName(name) == name {
+		file := withoutNoteEnd(name) == name
+		if file {
 			exact[note.Path] = note.Path // Map.png and map.png are two files
 		}
 		for key, more := name, true; more; _, key, more = strings.Cut(key, "/") {
-			if old := short[key]; old == "" || earlier(note.Path, old) {
+			if old := short[key]; old == "" || earlier(note.Path, old, file) {
 				short[key] = note.Path
 			}
 		}
@@ -333,7 +354,10 @@ func noteLinks(notes []vault.Note, target string) func(from string) func(name st
 			if p := exact[under(low, path.Base(want)+end)]; full(p) && folderOf(p) == dir {
 				return p
 			}
-			return cmp.Or(short[want+end], file(name))
+			if p := short[want+end]; p != "" {
+				return p
+			}
+			return file(name)
 		}
 	}
 }
@@ -345,8 +369,7 @@ var (
 	blockStart = linkPattern("^[\\s]*(?:([-*+]|\\d{1,9}[.)])([\\s]+[^\\s]|[\\s]*$)|(\\[\\^[^\\]\\s]+\\]:)|\\[(?:\\\\.|[^\\]\\\\])+\\]:|```|~~~|(#{1,6}(?:[\\s]|$)|\\|))")
 	listMarks  = linkPattern(`^(?:[\s]|[-*+][\s]|\d{1,9}[.)][\s])*`)
 	definition = linkPattern(`^(?:[\s>]|[-*+] |\d{1,9}[.)] )*\[((?:\\.|[^\[\]\\])+)\]:[ \t]*(<[^<>]+>|[^\s<][^\s]*)(?:[\s]*$|[\s]+["'(])`)
-	property   = regexp.MustCompile(`"\[\[([^\[\]|"\n]+)(?:\|[^\[\]"\n]+)?\]\]"`) // at the top, where Obsidian has links only in quotes
-	unsaid     = regexp.MustCompile(`^.*[#|\[\]][^/]*/`)                          // folders that a [[link]] cannot have
+	unsaid     = regexp.MustCompile(`^.*[#|\[\]][^/]*/`) // folders that a [[link]] cannot have
 	inlineLink = linkPattern("(?s)\\\\.|`+" + `|\[\[([^\[\]|\n]+)(?:\|(?:(?:\[?[^\[\]\n])+\[?|\[))?\]\]|\]\([ \t]*(<[^<>\n]+>|` + addressPattern(4) + `)(?:[^\S\n]|\)|\r?\n[ \t>]*["'()])|[\[\]]`)
 	escape     = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 	pathLink   = regexp.MustCompile(`(?i)^(?:[^:]+\.(?:md|markdown)|[^:?]+\.\w+)$`)
@@ -376,10 +399,13 @@ func linkPattern(pattern string) *regexp.Regexp {
 
 // prose gives the paragraphs that are not in the front matter or code, with the place where each begins. Code in
 // backticks can go on in the next line. An item, a heading, a row of a table and a [name]: address have their own.
-func prose(text string) iter.Seq2[int, string] {
+func prose(text string, afterFrontMatter int) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
-		next := len(text) - len(strings.TrimPrefix(text, "\ufeff"))
-		next += len(atTop.FindString(text[next:]))
+		next := afterFrontMatter
+		if next == 0 && strings.HasPrefix(text, "\ufeff") {
+			next = len("\ufeff")
+			next += len(frontMatter(text[next:]))
+		}
 		open, quoted, depth := "", 0, 0
 		blank, code, part := true, false, -1
 		// Where the text of each item around this line begins, in the quote and outside it.
@@ -488,6 +514,7 @@ func prose(text string) iter.Seq2[int, string] {
 type link struct {
 	name, line string
 	plain      bool // [a](b.md) or [a]: b.md, and not [[b]]
+	property   bool // quoted in the front matter
 	start, at  int  // where the line begins in the text, and the link in the line
 	from, to   int  // where the text has the name
 }
@@ -499,17 +526,37 @@ func links(text string) iter.Seq[link] {
 			return
 		}
 		start, line := 0, ""
-		for _, pos := range property.FindAllStringSubmatchIndex(atTop.FindString(text), -1) {
-			if pos[0] >= start+len(line) { // thousands can be in one line
-				start = strings.LastIndexByte(text[:pos[0]], '\n') + 1
-				line, _, _ = strings.Cut(text[start:], "\n")
+		front := frontMatter(text)
+		// Only quoted links count in front matter. Parse them as we go, since
+		// a whole list can be on one line and the caller can stop at any link.
+		for next := 0; next < len(front); {
+			startLink := strings.Index(front[next:], `"[[`)
+			if startLink < 0 {
+				break
 			}
-			name, _, _ := strings.Cut(text[pos[2]:pos[3]], "#")
-			if !yield(link{name, strings.TrimSuffix(line, "\r"), false, start, pos[0] - start, pos[2], pos[2] + len(name)}) {
+			at := next + startLink
+			from := at + 3
+			next = from
+			size := strings.IndexAny(front[from:], "[]\"\n")
+			if size <= 0 || !strings.HasPrefix(front[from+size:], `]]"`) {
+				continue
+			}
+			name, alias, named := strings.Cut(front[from:from+size], "|")
+			if name == "" || named && alias == "" {
+				continue
+			}
+			next = from + size + 3
+			if at >= start+len(line) {
+				start = strings.LastIndexByte(text[:at], '\n') + 1
+				line, _, _ = strings.Cut(text[start:], "\n")
+				line = strings.TrimSuffix(line, "\r")
+			}
+			name, _, _ = strings.Cut(name, "#")
+			if !yield(link{name, line, false, true, start, at - start, from, from + len(name)}) {
 				return
 			}
 		}
-		for start, part := range prose(text) {
+		for start, part := range prose(text, len(front)) {
 			if !strings.Contains(part, "]") {
 				continue
 			}
@@ -521,7 +568,7 @@ func links(text string) iter.Seq[link] {
 					end = first + len(line)
 					line = strings.TrimSuffix(line, "\r")
 				}
-				return yield(link{name, line, isPlain, start + first, at - first, start + from, start + to})
+				return yield(link{name, line, isPlain, false, start + first, at - first, start + from, start + to})
 			}
 			plain := func(from, to, at int) bool {
 				if part[from] == '<' {

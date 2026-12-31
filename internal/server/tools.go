@@ -320,10 +320,42 @@ var quoted = linkPattern(`"([^"]+)"[,;:.!?]*|[^\s]+`)
 var (
 	aColor  = regexp.MustCompile(`^#[a-f]*[0-9][0-9a-f]*$`)
 	aTag    = regexp.MustCompile(`^#[\p{L}\p{M}\p{N}_/-]*[\p{L}\p{M}_/-][\p{L}\p{M}\p{N}_/-]*$`)
-	atTop   = regexp.MustCompile(`(?s)^\x{feff}?---[ \t\r]*\n(.*?\n)??(?:---|\.\.\.)[ \t\r]*(?:\n|$)`)
 	tagList = regexp.MustCompile(`(?m)^tags?:(.*(?:\n[ \t]*-[ \t].*)*)`)
 	inList  = regexp.MustCompile(`[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_/-]*`)
 )
+
+// frontMatter includes both fence lines. Check only the start of each line,
+// even when a note begins with a long list of properties.
+func frontMatter[T string | []byte](text T) T {
+	first := 0
+	if len(text) >= 3 && string(text[:3]) == "\ufeff" {
+		first = 3
+	}
+	for start := first; start+3 <= len(text); {
+		mark := string(text[start : start+3])
+		if mark == "---" || start > first && mark == "..." {
+			end := start + 3
+			for end < len(text) && (text[end] == ' ' || text[end] == '\t' || text[end] == '\r') {
+				end++
+			}
+			if end == len(text) || text[end] == '\n' {
+				if start > first {
+					return text[:min(end+1, len(text))]
+				}
+				start = end + 1
+				continue
+			}
+		}
+		if start == first {
+			break
+		}
+		for start < len(text) && text[start] != '\n' {
+			start++
+		}
+		start++
+	}
+	return text[:0]
+}
 
 func inTag(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.M, unicode.N) || strings.ContainsRune("_/-", r)
@@ -336,11 +368,16 @@ func tagged(text []byte, tags []string) bool {
 		return true
 	}
 	var listed [][]byte
-	if top := atTop.FindSubmatch(text); top != nil {
-		if list := tagList.FindSubmatch(top[1]); list != nil {
+	if top := frontMatter(text); len(top) > 0 {
+		if list := tagList.FindSubmatch(top); list != nil {
 			listed = inList.FindAll(list[1], -1)
 		}
-		text = text[len(top[0]):]
+		text = text[len(top):]
+	}
+	// Most notes won't mention the tag at all. Rule them out before copying
+	// the body to take out code and links.
+	if len(listed) == 0 && !bytes.Contains(text, []byte(tags[0])) {
+		return false
 	}
 	text = uncoded(text)
 	ends := func(rest []byte) bool {
@@ -373,7 +410,7 @@ func tagged(text []byte, tags []string) bool {
 
 // uncoded leaves one mark in the place of all code and of each [[link]], as the app does before it looks for tags.
 func uncoded(text []byte) []byte {
-	if !bytes.ContainsAny(text, "`[") && !bytes.Contains(text, []byte("~~~")) {
+	if bytes.IndexByte(text, '`') < 0 && !bytes.Contains(text, []byte("[[")) && !bytes.Contains(text, []byte("~~~")) {
 		return text
 	}
 	out, start := make([]byte, 0, len(text)), true // of a line
@@ -484,7 +521,8 @@ func taskLines(text []byte, name string, words, tags []string, first bool) (task
 		tasks = append(tasks, strings.Repeat("\n", bytes.Count(text[last:start], []byte("\n")))+line...)
 		last = start
 	}
-	for start, line := range prose(string(text)) {
+	body := string(text)
+	for start, line := range prose(body, len(frontMatter(body))) {
 		if strings.Contains(line, "#") && isTitle(line) {
 			at, heading = start, line
 			lower := string(low([]byte(line)))
@@ -585,9 +623,6 @@ func (d *desk) search(in struct {
 		return n.Modified < since || !within(d.vault.Origin(n.Path), origin) || !d.may(n.Path)
 	})
 	empty = slices.DeleteFunc(empty, func(p string) bool { return !within(p, origin) || !d.may(p) })
-	latest := func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) }
-	slices.SortStableFunc(notes, latest)
-
 	var others []vault.Note
 	room := int64(maxLooked)
 	for _, f := range files {
@@ -602,12 +637,12 @@ func (d *desk) search(in struct {
 		}
 		others = append(others, one)
 	}
-	slices.SortStableFunc(others, latest)
-
 	own, total := len(notes), len(notes)+len(others)
 	if len(words) == 0 {
+		latest := func(a, b vault.Note) int { return cmp.Compare(b.Modified, a.Modified) }
 		place := func(n vault.Note) int { return cmp.Or(top[n.Path], math.MaxInt) }
-		slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Compare(place(a), place(b)) })
+		slices.SortStableFunc(notes, func(a, b vault.Note) int { return cmp.Or(cmp.Compare(place(a), place(b)), latest(a, b)) })
+		slices.SortStableFunc(others, latest)
 	}
 	notes = append(notes, others...) // last, so that many of them leave room for the latest notes
 	if len(words) == 0 {
@@ -624,18 +659,23 @@ func (d *desk) search(in struct {
 	logs := d.vault.Logs()
 	hits := make([]hit, len(notes))
 	err = d.vault.Scan(notes, func(i int, text []byte) {
-		name := string(low([]byte(notes[i].Path)))
-		if tasks {
-			text = taskLines(text, name, words, tags, true)
-			if len(text) == 0 {
-				return
-			}
-		}
-		lower := low(text)
-		if !tasks && !tagged(lower, tags) {
+		if len(words) == 0 && !tasks {
+			hits[i].Note = notes[i]
 			return
 		}
-		first, _, _ := bytes.Cut(bytes.TrimSpace(lower[len(atTop.Find(lower)):]), []byte("\n"))
+		name := string(low([]byte(notes[i].Path)))
+		var lower, first []byte
+		if tasks {
+			if len(taskLines(text, name, words, tags, true)) == 0 {
+				return
+			}
+		} else {
+			lower = low(text)
+			if !tagged(lower, tags) {
+				return
+			}
+			first, _, _ = bytes.Cut(bytes.TrimSpace(lower[len(frontMatter(lower)):]), []byte("\n"))
+		}
 		one := hit{Note: notes[i]}
 		for _, word := range words {
 			switch {
@@ -677,8 +717,9 @@ func (d *desk) search(in struct {
 		in.Limit, in.Lines, strongest = min(in.Limit, 3), min(in.Lines, 2), 2
 	}
 	if len(words) > 0 {
+		// Only the matches need to be put in order.
 		slices.SortStableFunc(hits, func(a, b hit) int {
-			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank))
+			return cmp.Or(cmp.Compare(b.about, a.about), cmp.Compare(b.rank, a.rank), cmp.Compare(b.Modified, a.Modified))
 		})
 		if !tasks && len(hits) > strongest {
 			slices.SortStableFunc(hits[strongest:], func(a, b hit) int {
@@ -759,6 +800,21 @@ var wholeLink = regexp.MustCompile(`\[\[[^\[\]]+\]\]|\[[^\[\]]*\]\([^()]*\)`)
 // besideLinks is what else a line has that only leads somewhere, as "Related:" does.
 var besideLinks = regexp.MustCompile(`(?i)^[\s\d.>*+,;|-]*(?:(?:related|see|also|links?|sources?|back)\b.{0,12})?$`)
 
+// lastProse finds a suffix with at least n lines of prose, or keeps the whole text.
+// A line with a bracket might be just a link. Leave those for excerpt to decide.
+func lastProse(text string, n int) int {
+	start := len(text)
+	for start > 0 && n > 0 {
+		end := start
+		start = strings.LastIndexByte(text[:end-1], '\n') + 1
+		line := text[start:end]
+		if !strings.Contains(line, "[") && strings.TrimSpace(line) != "" {
+			n--
+		}
+	}
+	return start
+}
+
 // excerpt shows the lines with the most of the words, in their order. With
 // room to spare it can show what comes right after each match too. Without
 // words it shows how a note begins, and its end, where the latest often is.
@@ -772,7 +828,7 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 	var links []match
 	last := make([]match, len(words)+1)
 	if len(words) == 0 {
-		top = strings.Count(atTop.FindString(text), "\n") // says little of what the note is about
+		top = strings.Count(frontMatter(text), "\n") // says little of what the note is about
 	}
 	var heading string
 	for rest := text; rest != ""; {
@@ -835,6 +891,12 @@ func excerpt(text string, words []string, most, room int, beside, tasks bool) st
 		best = slices.Insert(best[:min(len(best), most-1)], at, one)
 		if len(words) == 0 && (beside || most == 1) {
 			break // only the path matched, or nobody wants more
+		}
+		if len(words) == 0 && !tasks && len(best) == most {
+			// Only the last few lines of prose can still replace one.
+			start := lastProse(rest, most/2)
+			number += strings.Count(rest[:start], "\n")
+			rest = rest[start:]
 		}
 	}
 	if total == 0 && len(words) > 0 {
@@ -1045,16 +1107,16 @@ func (d *desk) read(in struct {
 			break
 		}
 		text, _ := unix(note.Text)
-		lines := strings.SplitAfter(strings.TrimSuffix(text, "\n"), "\n")
-		from, to := 0, len(lines)
+		lines := linesOf(strings.TrimSuffix(text, "\n"))
+		from, to := 0, lines.count
 		heading := cmp.Or(in.Heading, part)
 		if file || in.Heading == "" && strings.HasPrefix(part, "^") { // a paragraph link reads the note, never a heading of the same name
 			heading = ""
 		} else if heading != "" {
-			from, to, err = section(lines, heading, in.Heading == "")
+			from, to, err = lines.section(heading, in.Heading == "")
 		}
 		if err != nil && in.Heading == "" { // this heading is gone
-			heading, from, to, err = "", 0, len(lines), nil
+			heading, from, to, err = "", 0, lines.count, nil
 		}
 		if err == nil && in.Line > to {
 			what := "note"
@@ -1079,15 +1141,20 @@ func (d *desk) read(in struct {
 		}
 		most, more := in.Lines, ""
 		if !file && heading == "" && in.Line == 0 && most == 0 && len(text) > maxAnswer { // or whoever needs one line gets thousands
-			most, more = 12, "This is the beginning of a long note. To find something in it, search with its path as folder, or read by heading. "+outline(lines)+" "
+			most, more = 12, "This is the beginning of a long note. To find something in it, search with its path as folder, or read by heading. "+outline(lines.text)+" "
 		}
-		end, size, whole := from, out.Len(), heading == "" && (in.Line >= 0 || from == 0)
-		for end < to && (most <= 0 || end-from < most) && size+len(lines[end]) <= maxAnswer {
-			size += len(lines[end])
+		end, size, whole := from, 0, heading == "" && (in.Line >= 0 || from == 0)
+		rest := lines.text[lines.start(from):]
+		for line := range strings.SplitAfterSeq(rest, "\n") {
+			if end == to || most > 0 && end-from == most || out.Len()+size+len(line) > maxAnswer {
+				break
+			}
+			size += len(line)
 			end++
 		}
+		said := strings.TrimSuffix(rest[:size], "\n")
 		if end == from {
-			if size > 0 {
+			if out.Len() > 0 {
 				fmt.Fprintf(&out, "\n%s There was no room for: %s\n", mark, strings.Join(in.Paths[i:], ", "))
 				break
 			}
@@ -1096,7 +1163,7 @@ func (d *desk) read(in struct {
 				continue
 			}
 			// One line that is longer than an answer.
-			lines[end] = strings.ToValidUTF8(lines[end][:maxAnswer], "") + "… (This line goes on. Search shows the part of it around a word.)\n"
+			said = strings.ToValidUTF8(rest[:maxAnswer], "") + "… (This line goes on. Search shows the part of it around a word.)"
 			end++
 			whole = false
 		}
@@ -1104,16 +1171,15 @@ func (d *desk) read(in struct {
 		if file {
 			fmt.Fprintf(&out, "%s, %s, ", d.day(note.Note), count(len(note.Text), "byte"))
 		} else {
-			if whole && end == len(lines) { // reading on can give the version, a look at the end alone cannot
+			if whole && end == lines.count { // reading on can give the version, a look at the end alone cannot
 				fmt.Fprintf(&out, "version %s, ", version(note.Note))
 			}
 			fmt.Fprintf(&out, "%s%s, ", d.day(note.Note), d.by(note.Note))
 		}
-		if from > 0 || end < len(lines) {
+		if from > 0 || end < lines.count {
 			fmt.Fprintf(&out, "lines %d to %d of ", from+1, end)
 		}
-		said := strings.TrimSuffix(strings.Join(lines[from:end], ""), "\n")
-		fmt.Fprintf(&out, "%s)\n%s\n", count(len(lines), "line"), said)
+		fmt.Fprintf(&out, "%s)\n%s\n", count(lines.count, "line"), said)
 		if file {
 			more = "Use download to get the whole file. "
 		} else if other, err := d.apart(p, said); err != nil {
@@ -1227,12 +1293,12 @@ func (d *desk) edit(in struct {
 		text, windows := unix(note.Text)
 		before, after, where := "", "", "note"
 		if in.Heading != "" { // an edit can change the heading itself
-			lines := strings.SplitAfter(text, "\n")
-			from, to, err := section(lines, in.Heading, false)
+			lines := linesOf(text)
+			from, to, err := lines.section(in.Heading, false)
 			if err != nil {
 				return "", err
 			}
-			before, after, where = strings.Join(lines[:from], ""), strings.Join(lines[to:], ""), "section"
+			before, after, where = text[:lines.start(from)], text[lines.start(to):], "section"
 			text = text[len(before) : len(text)-len(after)]
 		}
 		for i, one := range in.Edits {
@@ -1482,9 +1548,38 @@ func letters(heading string) string {
 	return strings.Join(strings.FieldsFunc(strings.ToLower(unshown.ReplaceAllString(heading, " ")), func(r rune) bool { return !unicode.In(r, unicode.L, unicode.M, unicode.N) }), " ")
 }
 
+// A 2 MB note can have two million lines. Keep it in one piece, even to read a single line.
+type noteLines struct {
+	text  string
+	count int
+}
+
+func linesOf(text string) noteLines { return noteLines{text, strings.Count(text, "\n") + 1} }
+
+// start counts from the nearer end. A request for the last line is common.
+func (l noteLines) start(line int) int {
+	if line == l.count {
+		return len(l.text)
+	}
+	if line > l.count/2 {
+		at := len(l.text)
+		for range l.count - line {
+			at = strings.LastIndexByte(l.text[:at], '\n')
+		}
+		return at + 1
+	}
+	at := 0
+	for range line {
+		at += strings.IndexByte(l.text[at:], '\n') + 1
+	}
+	return at
+}
+
+const maxHeadings = 100
+
 // section finds the lines of the section under a heading, with the heading.
 // It ends before the next heading of the same or a higher level. A link means the first of several.
-func section(lines []string, heading string, link bool) (from, to int, err error) {
+func (l noteLines) section(heading string, link bool) (from, to int, err error) {
 	said := strings.ToLower
 	if link {
 		said = letters
@@ -1495,12 +1590,18 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 		want[i] = said(strings.TrimSpace(name))
 	}
 	var above []int
-	var found []string
+	var found, names []string
 	level := 0
-	from, to = -1, len(lines)
-	for i, part := range titles(lines) {
-		if from >= 0 && to == len(lines) && len(part[1]) <= level {
+	from, to = -1, l.count
+	for i, part := range titles(l.text) {
+		if from < 0 && len(names) <= maxHeadings {
+			names = append(names, part[2]) // in case the heading is missing
+		}
+		if from >= 0 && to == l.count && len(part[1]) <= level {
 			to = i
+			if link {
+				break // a link takes the first match
+			}
 		}
 		for len(above) > 0 && above[len(above)-1] >= len(part[1]) {
 			above = above[:len(above)-1]
@@ -1510,6 +1611,9 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 			above = append(above, len(part[1]))
 		} else if name == want[at] || !link && strings.EqualFold(part[2], heading) { // also a name like C#
 			found = append(found, fmt.Sprint(i+1))
+			if !link && len(found) > maxHeadings {
+				break // few shows no more
+			}
 			if from < 0 {
 				from, level = i, len(part[1])
 			}
@@ -1517,20 +1621,24 @@ func section(lines []string, heading string, link bool) (from, to int, err error
 	}
 	switch {
 	case len(found) == 0:
-		return 0, 0, advice("There is no such heading. " + outline(lines))
+		return 0, 0, advice("There is no such heading. " + headingNames(names))
 	case len(found) > 1 && !link:
 		return 0, 0, advice("More than one heading has this name, at lines " + strings.Join(few(found), ", ") + ". Name a heading above it too, as in South#Check, or use line or edits.")
 	}
 	return from, to, nil
 }
 
-func outline(lines []string) string {
+func outline(text string) string {
 	var names []string
-	for _, part := range titles(lines) {
-		if names = append(names, part[2]); len(names) > 100 {
+	for _, part := range titles(text) {
+		if names = append(names, part[2]); len(names) > maxHeadings {
 			break // few shows no more
 		}
 	}
+	return headingNames(names)
+}
+
+func headingNames(names []string) string {
 	if len(names) == 0 {
 		return "The note has no headings."
 	}
@@ -1538,12 +1646,24 @@ func outline(lines []string) string {
 }
 
 // titles goes through the headings, each with its line, its marks and its words. In code and among the properties at the top, # is no heading.
-func titles(lines []string) iter.Seq2[int, []string] {
+func titles(text string) iter.Seq2[int, []string] {
 	return func(yield func(int, []string) bool) {
-		open, top := "", strings.Count(atTop.FindString(strings.Join(lines, "")), "\n")
-		for i, line := range lines {
-			if start := strings.TrimLeft(line, " "); i < top || start == "" || !strings.ContainsRune("#`~", rune(start[0])) {
-				continue // as most are, and the patterns take long for many lines
+		if !strings.Contains(text, "#") {
+			return
+		}
+		open, top := "", strings.Count(frontMatter(text), "\n")
+		for i := 0; ; i++ {
+			// Count whole stretches of ordinary lines at once.
+			at := strings.IndexAny(text, "#`~")
+			if at < 0 {
+				return
+			}
+			start := strings.LastIndexByte(text[:at], '\n') + 1
+			i += strings.Count(text[:start], "\n")
+			line, rest, _ := strings.Cut(text[start:], "\n")
+			text = rest
+			if i < top || at-start > 3 {
+				continue
 			}
 			if mark := fence.FindStringSubmatch(line); mark != nil {
 				// ```code``` in one line opens nothing, and a fence closes with nothing after it.
@@ -1563,7 +1683,7 @@ func titles(lines []string) iter.Seq2[int, []string] {
 
 // Leave room to quote the headings. One control character can take four bytes.
 func few(all []string) []string {
-	some := slices.Clone(all[:min(len(all), 100)])
+	some := slices.Clone(all[:min(len(all), maxHeadings)])
 	size := 0
 	for i, one := range some {
 		some[i] = clip(one, 0)

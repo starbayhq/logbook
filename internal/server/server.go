@@ -197,6 +197,12 @@ func fail(w http.ResponseWriter, status int, reason string) {
 	json.NewEncoder(w).Encode(map[string]string{"error": reason})
 }
 
+// During a sync, reuse the compressor for one batch of notes after another.
+var compressors = sync.Pool{New: func() any {
+	z, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+	return z
+}}
+
 // send writes JSON, compressed if it is long enough to matter on a phone.
 func send(w http.ResponseWriter, r *http.Request, status int, value any) {
 	data, err := json.Marshal(value)
@@ -213,9 +219,12 @@ func send(w http.ResponseWriter, r *http.Request, status int, value any) {
 	}
 	w.Header().Set("Content-Encoding", "gzip")
 	w.WriteHeader(status)
-	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z := compressors.Get().(*gzip.Writer)
+	z.Reset(w)
 	z.Write(data)
 	z.Close()
+	z.Reset(io.Discard) // release the response
+	compressors.Put(z)
 }
 
 func receive(w http.ResponseWriter, r *http.Request, into any) bool {
@@ -446,7 +455,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	list := map[string]any{"vault": id, "folder": s.vault.Dir(), "logs": s.vault.Logs(), "notes": now.notes, "skipped": now.skipped, "empty": now.empty, "hasFiles": now.files, "name": now.name}
 	if notes, gone, known := s.waiting.since(r.Header.Get("X-Logbook-List"), now); known {
-		list["notes"], list["gone"], list["sum"] = notes, gone, now.sum()
+		list["notes"], list["gone"], list["sum"] = notes, gone, now.summary.Sum
 	}
 	send(w, r, http.StatusOK, list)
 }
@@ -905,8 +914,9 @@ func (s *Server) pack(w http.ResponseWriter, _ *http.Request, _ string) {
 type assets struct{ files map[string]asset }
 
 type asset struct {
-	kind, cache     string
-	data, small, br []byte
+	kind, cache string
+	data, br    []byte
+	gzip        func() []byte
 }
 
 func appRoute(p string) bool {
@@ -931,17 +941,20 @@ func newAssets(web fs.FS) (*assets, error) {
 			one.cache = "public, max-age=31536000, immutable"
 		}
 		if strings.HasPrefix(one.kind, "text/") || strings.Contains(one.kind, "json") || strings.Contains(one.kind, "svg") {
-			var b strings.Builder
-			z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
-			z.Write(data)
-			z.Close()
-			if b.Len() < len(data) {
-				one.small = []byte(b.String())
-				// The build does the slower compression once, for scripts and styles.
-				if br, err := fs.ReadFile(web, p+".br"); err == nil && len(br) > 0 && len(br) < b.Len() {
-					one.br = br
-				}
+			// Most browsers take the build's Brotli copy. Make gzip only on first use.
+			if br, err := fs.ReadFile(web, p+".br"); err == nil && len(br) > 0 && len(br) < len(data) {
+				one.br = br
 			}
+			one.gzip = sync.OnceValue(func() []byte {
+				var b bytes.Buffer
+				z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
+				z.Write(data)
+				z.Close()
+				if b.Len() >= len(data) {
+					return nil
+				}
+				return b.Bytes()
+			})
 		}
 		a.files["/"+p] = one
 		return nil
@@ -1026,15 +1039,17 @@ func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", one.kind)
 	h.Set("Cache-Control", one.cache)
 	data := one.data
-	if one.small != nil {
+	if one.gzip != nil {
 		h.Add("Vary", "Accept-Encoding")
 		switch compression(r, one.br != nil) {
 		case "br":
 			h.Set("Content-Encoding", "br")
 			data = one.br
 		case "gzip":
-			h.Set("Content-Encoding", "gzip")
-			data = one.small
+			if small := one.gzip(); small != nil {
+				h.Set("Content-Encoding", "gzip")
+				data = small
+			}
 		}
 	}
 	w.Write(data)

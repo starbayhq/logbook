@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -181,6 +182,7 @@ func TestTheCommandsWork(t *testing.T) {
 }
 
 func TestWhatCannotBeAdded(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{"a.md": "a\n"}).agent(Agent{})
 	before := c.all()
 	for _, name := range []string{"", ".", "..", "../a.png", "/a.png", "assets/a.png", `..\a.png`, ".hidden.png", "a.md", "a.MARKDOWN", "a\n.png", "a\u202egnp.exe",
@@ -280,22 +282,25 @@ func TestASecretForAFileEnds(t *testing.T) {
 	}
 }
 
+// A background request must answer even on a transport error.
+func (c *client) sendFile(secret string, body io.Reader, done chan<- int) {
+	req, _ := http.NewRequest("PUT", c.url+"/mcp/file", body)
+	req.Header.Set("Authorization", "Bearer "+secret)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		done <- 0
+		return
+	}
+	res.Body.Close()
+	done <- res.StatusCode
+}
+
 func TestTwoFilesWithOneSecret(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	secret := c.added("a.png", 1)
 	got := make(chan int)
 	for _, text := range []string{"a", "b"} {
-		go func() {
-			req, _ := http.NewRequest("PUT", c.url+"/mcp/file", strings.NewReader(text))
-			req.Header.Set("Authorization", "Bearer "+secret)
-			res, err := http.DefaultClient.Do(req)
-			if err != nil {
-				got <- 0
-				return
-			}
-			res.Body.Close()
-			got <- res.StatusCode
-		}()
+		go c.sendFile(secret, strings.NewReader(text), got)
 	}
 	if one, other := <-got, <-got; one+other != 200+403 || len(c.all()) != 1 {
 		t.Fatal(one, other, c.all())
@@ -316,18 +321,9 @@ func TestAFileOfARemovedAgentIsNotAdded(t *testing.T) {
 		c := start(t, map[string]string{"Projects/a.md": "a\n"}).agent(Agent{Only: []string{"Projects"}})
 		secret := c.added("a.png", 4)
 		body, more := io.Pipe()
-		status := make(chan int)
-		go func() {
-			req, _ := http.NewRequest("PUT", c.url+"/mcp/file", body)
-			req.Header.Set("Authorization", "Bearer "+secret)
-			res, err := http.DefaultClient.Do(req)
-			if err != nil {
-				status <- 0
-				return
-			}
-			res.Body.Close()
-			status <- res.StatusCode
-		}()
+		defer more.Close()
+		status := make(chan int, 1)
+		go c.sendFile(secret, body, status)
 		io.WriteString(more, "ab")
 		wait(t, "the half file", func() bool { return len(c.all()) == 2 })
 		stop(c)
@@ -342,17 +338,30 @@ func TestAFileOfARemovedAgentIsNotAdded(t *testing.T) {
 	}
 }
 
+// Hold the vault lock at the confirmation step. A failed check must let go too,
+// or the server cannot finish the request when the test ends.
+func (c *client) holdFolder(name string) func() {
+	c.t.Helper()
+	held, free := make(chan bool), make(chan bool)
+	release := sync.OnceFunc(func() { close(free) })
+	c.t.Cleanup(release)
+	go func() {
+		defer close(held)
+		c.notes.TrashFolder(name, func(vault.Folder) bool { held <- true; <-free; return false })
+	}()
+	if !<-held {
+		c.t.Fatal("could not hold " + name)
+	}
+	return release
+}
+
 // Nor when it is removed after the last byte, while the file waits for its place.
 func TestAFileThatWaitsForItsPlace(t *testing.T) {
 	c := start(t, map[string]string{"Busy/b.md": "b\n"}).agent(Agent{})
 	secret := c.added("a.png", 1)
-	held, free, done := make(chan bool), make(chan bool), make(chan int)
-	go c.notes.TrashFolder("Busy", func(vault.Folder) bool { held <- true; <-free; return false })
-	<-held
-	go func() {
-		status, _ := c.carry("PUT", secret, strings.NewReader("x"))
-		done <- status
-	}()
+	free := c.holdFolder("Busy")
+	done := make(chan int, 1)
+	go c.sendFile(secret, strings.NewReader("x"), done)
 	wait(t, "the whole file", func() bool {
 		half, _ := filepath.Glob(filepath.Join(c.dir, "assets/.logbook-*"))
 		if len(half) != 1 {
@@ -362,7 +371,7 @@ func TestAFileThatWaitsForItsPlace(t *testing.T) {
 		return err == nil && info.Size() == 1
 	})
 	c.state.RemoveAgent("pilot")
-	close(free)
+	free()
 	if status := <-done; status != 422 || len(c.all()) != 1 {
 		t.Fatal(status, c.all())
 	}
@@ -373,26 +382,16 @@ func TestAFileAndAFolderAtOnce(t *testing.T) {
 	c := start(t, map[string]string{"Work/a.md": "a\n", "Other/b.md": "b\n"}).agent(Agent{Only: []string{"Work"}})
 	secret := c.added("a.png", 4)
 	body, more := io.Pipe()
+	defer more.Close()
 	done := make(chan int, 2)
-	go func() {
-		req, _ := http.NewRequest("PUT", c.url+"/mcp/file", body)
-		req.Header.Set("Authorization", "Bearer "+secret)
-		if res, err := http.DefaultClient.Do(req); err == nil {
-			res.Body.Close()
-			done <- res.StatusCode
-		} else {
-			done <- 0
-		}
-	}()
+	go c.sendFile(secret, body, done)
 	io.WriteString(more, "ab")
 	wait(t, "the half file", func() bool { return len(c.all()) == 3 })
 	if _, err := c.state.leave("Work", "New", 1); err != nil { // nobody can say where that one is
 		t.Fatal(err)
 	}
 	// First the end of the file waits for the vault, and then the move does.
-	begun, held := make(chan bool), make(chan bool)
-	go c.notes.TrashFolder("Other", func(vault.Folder) bool { held <- true; <-begun; return false })
-	<-held
+	free := c.holdFolder("Other")
 	io.WriteString(more, "cd")
 	more.Close()
 	wait(t, "the whole file", func() bool {
@@ -405,7 +404,7 @@ func TestAFileAndAFolderAtOnce(t *testing.T) {
 	})
 	time.Sleep(50 * time.Millisecond)
 	go func() {
-		c.inner.carry(func() error { close(begun); return c.notes.Move("Other", "Else") })
+		c.inner.carry(func() error { free(); return c.notes.Move("Other", "Else") })
 		done <- 200
 	}()
 	for range 2 {
@@ -435,16 +434,14 @@ func TestADownloadEndsWithItsAgent(t *testing.T) {
 
 func TestFewFilesAtOnce(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
-	done := make(chan int)
+	done := make(chan int, maxCarried)
 	var bodies []*io.PipeWriter
 	for range maxCarried {
 		body, more := io.Pipe()
+		defer more.Close()
 		bodies = append(bodies, more)
 		secret := c.added("a.png", 2)
-		go func() {
-			status, _ := c.carry("PUT", secret, body)
-			done <- status
-		}()
+		go c.sendFile(secret, body, done)
 		io.WriteString(more, "a")
 	}
 	wait(t, "the half files", func() bool { return len(c.all()) == maxCarried })

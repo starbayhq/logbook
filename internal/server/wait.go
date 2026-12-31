@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"iter"
 	"net/http"
 	"slices"
 	"strconv"
@@ -48,6 +49,7 @@ type look struct {
 	empty   []string
 	files   bool
 	mark    string
+	summary vault.NoteSummary
 	number  int
 	name    string // of the list, for a device that wants to know what is different later, see since
 }
@@ -66,48 +68,87 @@ func (s *Server) look(now bool) (look, error) {
 	s.waiting.mu.Lock()
 	defer s.waiting.mu.Unlock()
 	changed := s.vault.Changed()
-	if !now && changed == s.waiting.last.changed && time.Since(s.waiting.last.at) < s.waiting.last.next() {
-		return s.waiting.last, nil
+	last := &s.waiting.last
+	if !now && changed == last.changed && time.Since(last.at) < last.next() {
+		return *last, nil
 	}
 	begun := time.Now()
 	notes, skipped, empty, hasFiles, err := s.vault.List()
 	if err != nil {
 		return look{}, err
 	}
-	next := look{at: time.Now(), took: time.Since(begun), changed: changed, notes: notes, skipped: skipped, empty: empty,
-		mark: vault.Fingerprint(s.vault.Logs(), notes, skipped, empty)}
-	// The first and last file change the hint on an empty note list.
-	// Keep it separate from the last 32 digits, which a note save updates.
-	if hasFiles {
-		next.files = true
-		next.mark = "f" + next.mark
+	at := time.Now()
+	// Most checks for changes by other programs find none. Keep the fingerprint
+	// and the list name, but start the wait again with the current channel.
+	if last.mark != "" && hasFiles == last.files && slices.Equal(skipped, last.skipped) &&
+		slices.Equal(empty, last.empty) && slices.Equal(notes, last.notes) {
+		last.at, last.took, last.changed = at, at.Sub(begun), changed
+		return *last, nil
 	}
-	s.waiting.add(&next)
+	next := look{at: at, took: at.Sub(begun), changed: changed, notes: notes, skipped: skipped, empty: empty, files: hasFiles}
+	s.waiting.add(&next, s.vault.Logs())
 	return next, nil
 }
 
-// add makes this the last look, and remembers which notes are not as they were at the one before.
-// Both are sorted by path.
-func (w *waiting) add(next *look) {
+// changes walks two lists sorted by path, yielding a note and whether it left the list.
+// An edit both adds the new version and takes the old one out.
+func changes(old, now []vault.Note) iter.Seq2[vault.Note, bool] {
+	return func(yield func(vault.Note, bool) bool) {
+		before := old
+		for _, one := range now {
+			for len(before) > 0 && before[0].Path < one.Path {
+				if !yield(before[0], true) {
+					return
+				}
+				before = before[1:]
+			}
+			if len(before) > 0 && before[0] == one {
+				before = before[1:]
+			} else if !yield(one, false) {
+				return
+			}
+		}
+		for _, one := range before {
+			if !yield(one, true) {
+				return
+			}
+		}
+	}
+}
+
+// add remembers the paths a device needs to hear about after its last list.
+func (w *waiting) add(next *look, logs string) {
 	next.number = w.last.number + 1
-	old := w.last.notes
-	if w.news == nil { // this is the first one
-		old = next.notes
-	}
-	for _, one := range next.notes {
-		for len(old) > 0 && old[0].Path < one.Path {
-			w.news[old[0].Path], old = next.number, old[1:]
-		}
-		if len(old) > 0 && old[0] == one {
-			old = old[1:]
-		} else {
-			w.news[one.Path] = next.number
+	changed := changes(w.last.notes, next.notes)
+	count := 0
+	if w.news != nil {
+		for note := range changed {
+			w.news[note.Path] = next.number
+			count++
+			if len(w.news) > maxNews {
+				w.news = nil
+				break
+			}
 		}
 	}
-	for _, one := range old {
-		w.news[one.Path] = next.number
+	// Count before hashing. A folder move can change more paths than there
+	// are notes. Then starting over is cheaper than adding and subtracting.
+	if w.news == nil || count >= len(next.notes) {
+		for _, note := range next.notes {
+			next.summary.Update(note, false)
+		}
+	} else {
+		next.summary = w.last.summary
+		for note, removed := range changed {
+			next.summary.Update(note, removed)
+		}
 	}
-	if w.news == nil || len(w.news) > maxNews {
+	next.mark = next.summary.Fingerprint(logs, next.skipped, next.empty)
+	// Keep the files hint separate from the last 32 digits that a save updates.
+	if next.files {
+		next.mark = "f" + next.mark
+	}
+	if w.news == nil {
 		w.beginning, w.news = rand.Text(), map[string]int{}
 	}
 	next.name = w.beginning + strconv.Itoa(next.number)
@@ -136,16 +177,6 @@ func (w *waiting) since(name string, now look) (notes []vault.Note, gone []strin
 		}
 	}
 	return notes, gone, true
-}
-
-// sum adds up the first digits of all hashes. A device that puts the list together from an older one
-// and what is different can tell with it whether that is the list.
-func (l look) sum() (sum uint64) {
-	for _, one := range l.notes {
-		first, _ := strconv.ParseUint(one.Hash[:8], 16, 64)
-		sum += first
-	}
-	return sum
 }
 
 // has tells whether the app has the list with this tag. A proxy may have marked it as weak.

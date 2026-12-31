@@ -195,6 +195,27 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+func TestNewestVersion(t *testing.T) {
+	v, _ := open(t, nil)
+	n, err := v.SaveBy(Writer{Agent: "pilot"}, "P/Map.md", "", "north")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(v.past.Dir(), n.Path)
+	put(t, dir, "notes.txt", "unrelated")
+	if err := os.Mkdir(filepath.Join(dir, "2999-01-01 00.00.00.000.gz"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.WrittenBy(n.Path, n.Hash); got.Agent != "pilot" {
+		t.Fatalf("a name that comes later hid the writer: %+v", got)
+	}
+	// A damaged header on the newest file leaves the writer unknown.
+	put(t, dir, "2998-01-01 00.00.00.000.gz", "damaged")
+	if got := v.WrittenBy(n.Path, n.Hash); got != (Writer{}) {
+		t.Fatalf("used an older version: %+v", got)
+	}
+}
+
 // What cannot be kept is not replaced, and a move that stops in the middle is finished later.
 func TestTheHistoryIsNeverLeftBehind(t *testing.T) {
 	v, dir := open(t, map[string]string{"P/a.md": "mine"})

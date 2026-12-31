@@ -424,12 +424,12 @@ func (i *Import) destination(name string, suggest bool) (string, error) {
 	}
 	taken := make(map[string]bool)
 	for _, root := range []*os.Root{i.v.root, i.v.past.root} {
-		entries, err := (tree{root}).ReadDir(".")
+		entries, err := (tree{root}).names(".")
 		if err != nil {
 			return "", err
 		}
 		for _, entry := range entries {
-			taken[folded(entry.Name())] = true
+			taken[folded(entry)] = true
 		}
 	}
 	check := func(folder string) error {

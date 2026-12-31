@@ -112,6 +112,16 @@ func TestListShowsNotesAndChangesNothing(t *testing.T) {
 	if after := files(t, dir); !slices.Equal(before, after) {
 		t.Fatalf("listing changed the folder: %q", after)
 	}
+	batch := []string{"Home.md", "Folder/secret.md", "Büro/Notiz.markdown", "Latin.md", "Link.md", "Projects/Harbor.MD"}
+	notes, done, err := v.Read(batch)
+	if err != nil || done != len(batch) || len(notes) != 3 {
+		t.Fatalf("%d notes, %d done, %v", len(notes), done, err)
+	}
+	for i, text := range []string{"home", "ü", "x"} {
+		if notes[i].Text != text || notes[i].Hash != hashOf([]byte(text)) {
+			t.Errorf("read %q for %q, want %q", notes[i].Text, notes[i].Path, text)
+		}
+	}
 }
 
 func TestSaveKeepsExactBytes(t *testing.T) {
@@ -329,6 +339,56 @@ func TestReadStopsEarly(t *testing.T) {
 	notes, done, err := v.Read([]string{"gone.md", "1.md", "2.md", "3.md"})
 	if err != nil || len(notes) != 2 || done != 3 {
 		t.Fatalf("%d notes, %d done, %v", len(notes), done, err)
+	}
+}
+
+func TestContentsKeepsThePlaceOfMissingNotes(t *testing.T) {
+	v, _ := open(t, map[string]string{"first.md": "one", "bad.md": "\xff"})
+	notes := []Note{{Path: "first.md"}, {Path: "gone.md"}, {Path: "bad.md"}, {Path: "next.md"}, {Path: "first.md"}}
+	var got []string
+	for note, err := range v.Contents(notes) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if note == nil {
+			got = append(got, "")
+			continue
+		}
+		got = append(got, note.Text)
+		if note.Path == "next.md" {
+			break
+		}
+		// No lock or read ahead while the caller looks at one note.
+		if !v.mu.TryLock() {
+			t.Fatal("holding up a save")
+		}
+		v.mu.Unlock()
+		if _, err := v.Save("next.md", "", "two"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(got, []string{"one", "", "", "two"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestScanAfterFilesGrow(t *testing.T) {
+	v, dir := open(t, map[string]string{"big.md": "a", "big.txt": "b", "small.md": "c"})
+	for _, p := range []string{"big.md", "big.txt"} {
+		if err := os.Truncate(filepath.Join(dir, p), MaxNote+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A large note drops out. An attachment can still be found by name.
+	var seen [3]bool
+	err := v.Scan([]Note{{Path: "big.md"}, {Path: "big.txt"}, {Path: "small.md"}}, func(i int, text []byte) {
+		seen[i] = true
+		if i == 1 && text != nil || i == 2 && string(text) != "c" {
+			t.Errorf("file %d had %d bytes", i, len(text))
+		}
+	})
+	if err != nil || seen != [3]bool{false, true, true} {
+		t.Fatal(seen, err)
 	}
 }
 
@@ -781,39 +841,48 @@ func TestEmptyFolders(t *testing.T) {
 // told is saved must still be there.
 func TestMovingAFolderLosesNoSave(t *testing.T) {
 	v, dir := open(t, map[string]string{"a/x.md": "x"})
-	stop, saved := make(chan bool), make(chan int)
-	go func() {
-		n := 0
-		for {
-			select {
-			case <-stop:
-				saved <- n
-				return
-			default:
-			}
-			for _, p := range []string{"a", "b"} {
-				if os.WriteFile(filepath.Join(dir, p, fmt.Sprintf("%d.md", n)), []byte("new"), 0o644) == nil {
-					n++
+	const moves = 64
+	var writing sync.WaitGroup
+	saved := 0
+	// Start saving after the walk of the folder, just before the rename.
+	v.Leaving = func(from, to string, _ uint64) (bool, error) {
+		started := make(chan struct{})
+		writing.Go(func() {
+			for i := range 8 {
+				for _, p := range []string{from, to} {
+					name := filepath.Join(dir, p, fmt.Sprintf("%d.md", saved))
+					if err := os.WriteFile(name, []byte("new"), 0o644); err == nil {
+						saved++
+					} else if !errors.Is(err, fs.ErrNotExist) {
+						t.Error(err)
+					}
+				}
+				if i == 0 {
+					close(started)
 				}
 			}
-		}
-	}()
-	moves := 0
-	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); moves++ {
-		from, to := "a", "b"
-		if moves%2 == 1 {
-			from, to = to, from
-		}
-		if err := v.Move(from, to); err != nil {
+		})
+		<-started
+		return false, nil
+	}
+	from, to := "a", "b"
+	for range moves {
+		err := v.Move(from, to)
+		writing.Wait()
+		if err != nil {
 			t.Fatal(err)
 		}
+		from, to = to, from
 	}
-	close(stop)
-	n := <-saved
-	if got := len(files(t, dir)); got != n+1 {
-		t.Fatal(got, "files, not", n+1)
+	if got := len(files(t, dir)); saved < moves || got != saved+1 {
+		t.Fatal(got, "files after", saved, "saves")
 	}
-	t.Log(moves, "moves and", n, "saves")
+	for i := range saved {
+		if get(t, dir, fmt.Sprintf("%s/%d.md", from, i)) != "new" {
+			t.Fatal("lost save", i)
+		}
+	}
+	t.Log(moves, "moves and", saved, "saves")
 }
 
 // during does something in the middle of an export.
@@ -1094,6 +1163,24 @@ func TestAFolderInTheWayIsSaidAtOnce(t *testing.T) {
 }
 
 func yes(Folder) bool { return true }
+
+func TestTrashFolderNamesFollowTheBrowser(t *testing.T) {
+	// In UTF-16, all supplementary characters come between U+D7FF and U+E000.
+	paths := []string{"A.md", "A/B.md", "\ud7ff.md", "\U00010000.md", "🛶.md", "\U0010fffd.md", "\ue000.md", "\ufffd.md"}
+	notes := map[string]string{}
+	for _, p := range paths {
+		notes["Trip/"+p] = ""
+	}
+	v, _ := open(t, notes)
+	var names string
+	_, err := v.TrashFolder("Trip", func(f Folder) bool {
+		names = f.Names
+		return false
+	})
+	if !errors.Is(err, ErrFull) || names != hashOf([]byte(strings.Join(paths, "\n"))) {
+		t.Fatal(names, err)
+	}
+}
 
 func TestTrashAFolder(t *testing.T) {
 	all := map[string]string{

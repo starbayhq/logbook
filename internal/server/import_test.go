@@ -202,6 +202,7 @@ func TestSignOutBeforeImport(t *testing.T) {
 }
 
 func TestSignOutDuringImport(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"sign out", "new key"} {
 		t.Run(how, func(t *testing.T) {
 			f := start(t, nil)
@@ -318,6 +319,7 @@ func TestInterruptedImportDeadline(t *testing.T) {
 }
 
 func TestStalledImport(t *testing.T) {
+	t.Parallel()
 	f := prepare(t, nil)
 	// Make the real network read time out without waiting a minute. This
 	// cancels the request context as well as breaking the body.

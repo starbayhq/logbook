@@ -161,9 +161,10 @@ func TestAnAgentCannotManageAgents(t *testing.T) {
 func TestARemovedAgentDoesNotFinish(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
 	body, more := io.Pipe()
+	defer more.Close()
 	req, _ := http.NewRequest("POST", c.url+"/mcp", body)
 	req.Header.Set("Authorization", "Bearer "+c.key)
-	status := make(chan int)
+	status := make(chan int, 1)
 	go func() {
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -174,13 +175,16 @@ func TestARemovedAgentDoesNotFinish(t *testing.T) {
 		status <- res.StatusCode
 	}()
 	io.WriteString(more, `{"jsonrpc":"2.0","id":1,"method":"tools/call",`)
-	for { // until the server has let the request in
-		if all, _ := c.state.Agents(); !all[0].Used.IsZero() {
-			break
+	wait(t, "the server to let the request in", func() bool {
+		all, err := c.state.Agents()
+		if err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(time.Millisecond)
+		return len(all) == 1 && !all[0].Used.IsZero()
+	})
+	if err := c.state.RemoveAgent("pilot"); err != nil {
+		t.Fatal(err)
 	}
-	c.state.RemoveAgent("pilot")
 	io.WriteString(more, `"params":{"name":"write","arguments":{"path":"late.md","text":"x"}}}`)
 	more.Close()
 	if got := <-status; got != 401 {
@@ -248,6 +252,7 @@ func TestLastUsedIsWrittenOnceAnHour(t *testing.T) {
 }
 
 func TestTheRecordOfChanges(t *testing.T) {
+	t.Parallel()
 	c := start(t, map[string]string{"Projects/a.md": "whale\n", "Private/b.md": "b\n"}).agent(Agent{})
 	c.signIn()
 	c.do("search", m{"query": "whale"})
@@ -349,6 +354,7 @@ func TestAFolderStaysIfTheLimitsCannotGoAlong(t *testing.T) {
 
 // The folder went, but the server stopped or its disk was full before it wrote where the limit is now.
 func TestALimitFindsItsFolderAfterACrash(t *testing.T) {
+	t.Parallel()
 	begin := func() (*fixture, *client) {
 		f := start(t, map[string]string{"Work/In/a.md": "a"})
 		f.signIn()

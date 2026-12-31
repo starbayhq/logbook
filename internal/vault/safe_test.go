@@ -496,10 +496,18 @@ func TestListSeesAChangeWithTheSameTime(t *testing.T) {
 				t.Error("the tag is the same")
 			}
 			// Now with one that is remembered.
+			put(t, dir, "gone.md", "a second note")
 			time.Sleep(racy + 20*time.Millisecond)
 			v.List()
-			if _, ok := v.hashes["a.md"]; !ok {
-				t.Error("the hash is not remembered")
+			if len(v.hashes) != 2 {
+				t.Error("the hashes are not remembered")
+			}
+			if err := os.Remove(filepath.Join(dir, "gone.md")); err != nil {
+				t.Fatal(err)
+			}
+			v.List()
+			if _, ok := v.hashes["a.md"]; !ok || len(v.hashes) != 1 {
+				t.Error("the list must keep only the remaining note's hash")
 			}
 			if set("six") == before {
 				t.Error("the tag is the same")

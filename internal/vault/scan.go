@@ -4,4 +4,4 @@ package vault
 
 import "os"
 
-func openListed(*os.File, string) *os.File { return nil }
+func openListed(*os.File, string) (*os.File, os.FileInfo) { return nil, nil }

@@ -16,6 +16,7 @@ import (
 // The app has to find the same links, so its tests read these examples too: a note, another one, the note with
 // a link, its text, and the line that leads to the first one. 0 is for none.
 func TestLinkedFrom(t *testing.T) {
+	t.Parallel()
 	var examples [][5]any
 	if data, err := os.ReadFile("testdata/backlinks.json"); err != nil || json.Unmarshal(data, &examples) != nil {
 		t.Fatal(err)
@@ -92,7 +93,19 @@ func TestWhereLinksOfANoteLead(t *testing.T) {
 	}
 }
 
+func TestFileLinksFollowFolderOrder(t *testing.T) {
+	// A comes before A! in the walk even though "A!/" comes before "A/".
+	notes := []vault.Note{{Path: "A!/B/Map.png"}, {Path: "A/BB/Map.png"}}
+	for range 2 {
+		if got := noteLinks(notes, "")("Home.md")("Map.png"); got != "A/BB/Map.png" {
+			t.Fatal(got)
+		}
+		notes[0], notes[1] = notes[1], notes[0]
+	}
+}
+
 func TestLinkedFromInParts(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"Crew.md": ""}
 	for i := range 250 {
 		files[fmt.Sprintf("pages/%03d.md", i)] = strings.Repeat("x", 45_000) + " [[Crew]]" // more than one call looks at
@@ -247,6 +260,24 @@ func TestLinksAfterAMoveOnlyHere(t *testing.T) {
 	}
 }
 
+func TestLinksInProperties(t *testing.T) {
+	const front = "\ufeff--- \r\n" + `up: ["[[A#here|one]]", [[B]], "[[C|]]", "[[D|a|b]]"]` + "\r\n--- more\n...\t\r\n"
+	const text = front + "[[E]]\n"
+	if frontMatter(text) != front || string(frontMatter([]byte(text))) != front || frontMatter("---\nno end\n--- more") != "" {
+		t.Fatal("wrong end of front matter")
+	}
+	var names []string
+	for one := range links(text) {
+		if text[one.from:one.to] != one.name || one.property != (one.from < len(front)) {
+			t.Fatal(one)
+		}
+		names = append(names, one.name)
+	}
+	if strings.Join(names, ",") != "A,D,E" {
+		t.Fatal(names)
+	}
+}
+
 // An agent could stop the server with a name like this, or with many links to a note that gets a long one.
 func TestLinksThatAreTooMuch(t *testing.T) {
 	c := start(t, map[string]string{"A/Crew.md": "", "A/[[A/Crew]].md": "", "b.md": "[x]: A/[[A/Crew]].md"}).agent(Agent{})
@@ -257,28 +288,38 @@ func TestLinksThatAreTooMuch(t *testing.T) {
 	if got := relinked(strings.Repeat("[[A]]", 100_000), "b.md", "b.md", leads, leads, long, true); len(got) > 2*vault.MaxNote {
 		t.Error(len(got))
 	}
+	count := 0
 	took := cost(func() {
 		for range links("---\nup: " + strings.Repeat(`"[[A]]"`, 60_000) + "\n---\n") {
+			count++
 		}
 	})
-	if took > 3*time.Second { // the race detector alone needs more than one
-		t.Error(took)
+	if count != 60_000 || took > 3*time.Second {
+		t.Error(count, took)
 	}
 }
 
 // Another one moves the note on as soon as it is there.
 func TestLinksAfterTwoMovesAtOnce(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"A.md": "", "Pinned.md": "- [[A]]\n"}
 	for i := range 60 {
 		files[fmt.Sprint(i, ".md")] = "[[A]]"
 	}
 	c := start(t, files).agent(Agent{})
-	done := make(chan bool)
+	done := make(chan struct{})
 	go func() {
-		for failed := true; failed; {
-			_, failed = c.try("move", m{"from": "B.md", "to": "C.md"})
+		defer close(done)
+		for end := time.Now().Add(5 * time.Second); ; {
+			text, failed := c.try("move", m{"from": "B.md", "to": "C.md"})
+			if !failed {
+				return
+			}
+			if !strings.Contains(text, "no note or folder at B.md.") || time.Now().After(end) {
+				t.Error(text)
+				return
+			}
 		}
-		close(done)
 	}()
 	c.do("move", m{"from": "A.md", "to": "B.md"})
 	<-done

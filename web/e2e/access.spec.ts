@@ -2,7 +2,7 @@
 import { renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { command, ENTRY, expect, field, holdNotes, kept, phone, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, holdNotes, kept, phone, readAll, safari, saveOffline, status, test, wake, type Harbor } from './harbor.ts'
 
 const lines = (whose: string, count = 60) => Array.from({ length: count }, (_, i) => `Line ${i} of ${whose} plan for the harbor`).join('\n')
 const path = (page: Page) => page.locator('main > header .path')
@@ -22,9 +22,7 @@ const still = (node: Element) => new Promise<void>(done => {
 /** Two long versions of one note, and the page that asks which one to keep. */
 async function review(harbor: Harbor, page: Page, count?: number) {
   await expect(field(page)).toHaveValue(/the old plan/)
-  harbor.wire = 'cut'
-  await field(page).fill(lines('my', count))
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, lines('my', count))
   harbor.write(ENTRY, lines('their', count) + '\n')
   harbor.wire = 'fine'
   await wake(page)
@@ -140,10 +138,12 @@ test('a long comparison leaves room for the note above the keyboard', async ({ h
   await review(harbor, page)
   const mine = page.getByRole('button', { name: 'Keep only mine' }), show = page.getByRole('button', { name: 'Show what differs' })
   await page.setViewportSize({ width: 760, height: 393 })
+  await expect(page.locator('.app')).not.toHaveAttribute('data-show')
   const { x, y } = (await show.boundingBox())!
   for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + 9, y + 9) // and the second one drops nothing
   await page.getByRole('button', { name: 'Hide what differs' }).tap()
   await page.setViewportSize({ width: 393, height: 760 })
+  await expect(page.locator('.app')).toHaveAttribute('data-show', 'page')
   const before = await mine.boundingBox()
   await show.tap()
   expect(await mine.boundingBox()).toEqual(before)
@@ -246,7 +246,10 @@ test('everything has room at twice the text size', async ({ harbor }) => {
   harbor.write(ENTRY, 'the old plan\n')
   const { page } = await harbor.onPhone()
   await review(harbor, page, 3)
-  await page.getByRole('button', { name: 'Show what differs' }).click()
+  const show = page.getByRole('button', { name: 'Show what differs' })
+  await expect(show).toBeInViewport({ ratio: 1 })
+  await show.press('Enter')
+  await expect(page.getByRole('region', { name: 'What differs' })).toBeVisible()
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
   const fits = (one: Locator) => one.evaluate(node => node.scrollWidth <= node.clientWidth)
   const choices = page.getByRole('region', { name: 'Needs review' })
@@ -666,9 +669,7 @@ test('Undo brings back the version that was dropped', async ({ harbor }) => {
 
   await page.locator('.row', { hasText: 'of my plan' }).click()
   await expect(field(page)).toHaveValue(lines('my', 2))
-  harbor.wire = 'cut'
-  await field(page).fill('what I wrote')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'what I wrote')
   harbor.write(ENTRY, 'what they wrote\n')
   harbor.wire = 'fine'
   await wake(page)
@@ -689,9 +690,7 @@ test('Undo brings back what was removed in two places', async ({ harbor }) => {
   utimesSync(join(harbor.notes, 'Logs/2026-11-01-080000.md'), 1e9, 1e9)
   const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('the old plan')
-  harbor.wire = 'cut'
-  await field(page).fill('my plan')
-  await expect(status(page)).toHaveText('Saved on device')
+  await saveOffline(harbor, page, 'my plan')
   rmSync(join(harbor.notes, ENTRY))
   harbor.wire = 'fine'
   await wake(page)
@@ -705,6 +704,7 @@ test('Undo brings back what was removed in two places', async ({ harbor }) => {
 test('Undo with the keys, and in time', async ({ harbor }) => {
   for (const name of ['Crew', 'Harbor', 'Pier']) harbor.write(name + '.md', name + '\n')
   const { page } = await harbor.signedIn('/')
+  await page.clock.install()
   const row = page.locator('.row', { hasText: 'Harbor' })
   const box = page.locator('[role="status"]').filter({ has: page.locator('.toast') })
   await row.focus()
@@ -721,7 +721,6 @@ test('Undo with the keys, and in time', async ({ harbor }) => {
   await page.keyboard.press('Control+z')
   await expect(row).toHaveCount(0)
   // It waits for the mouse and for the keys.
-  await page.clock.install()
   await page.getByRole('button', { name: 'Undo' }).hover()
   await page.clock.runFor(20_000)
   await page.getByRole('button', { name: 'Undo' }).focus()
@@ -1027,9 +1026,11 @@ test('Undo takes back what went to the trash, and not an earlier version', async
   const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('now')
+  await page.clock.install()
   await command(page, 'd')
   const undo = page.getByRole('button', { name: 'Undo' })
   await undo.focus() // so it stays
+  await page.clock.fastForward(11_000) // past the delay before the device sends a deletion
   await expect.poll(() => harbor.files(), { timeout: 20_000 }).toEqual(['trash/Logs/2026-12-01-080000-2.md', 'trash/' + ENTRY])
   await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it
   await undo.press('Enter')
@@ -1057,9 +1058,11 @@ test('the address is that of the open note, also after the browser did not take 
   await expect(page).toHaveURL(/\/note\/Two.md$/)
 
   renameSync(join(harbor.notes, 'Two.md'), join(harbor.notes, 'Four.md'))
+  await wake(page)
   await expect(path(page)).toHaveText('Four.md')
   await expect(page).toHaveURL(/\/note\/Four.md$/)
   for (const name of ['One', 'Three', 'Four']) rmSync(join(harbor.notes, `${name}.md`))
+  await wake(page)
   await expect(path(page)).toHaveText('New note')
   await expect(page).toHaveURL(/\d\/$/)
 })

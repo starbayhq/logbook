@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { brotliDecompressSync, gzipSync } from 'node:zlib'
 import { join } from 'node:path'
-import { field, Harbor } from './harbor.ts'
+import { command, field, Harbor } from './harbor.ts'
 
 const NOTES = 5000
 const WORDS = 'harbor light tide rope anchor crew fog signal deck map wind chart buoy pier lamp storm quiet morning engine paint'.split(' ')
@@ -69,11 +69,12 @@ try {
 
   const laptop = await harbor.device()
   const page = laptop.page
-  let from = performance.now()
+  const from = performance.now()
   await page.goto('/log')
   await page.getByLabel('Access key').fill(harbor.key)
   await page.keyboard.press('Enter')
-  await page.locator('.sync').filter({ hasText: 'Synced' }).waitFor()
+  // Sample every frame. A locator's increasing retry intervals can add half a second.
+  await page.waitForFunction(() => document.querySelector('.sync')?.textContent?.trim() === 'Synced')
   say(`First sync of ${NOTES} notes`, performance.now() - from, 'ms', 10_000)
   await laptop.readyOffline()
   const pid = execFileSync('pgrep', ['-f', harbor.notes]).toString().trim().split('\n')[0]
@@ -124,8 +125,7 @@ try {
     say(`A letter of a name after [[, ${name}`, Math.max(...await times()), 'ms', 50 * slack)
     await page.keyboard.press('Escape')
 
-    await page.keyboard.press('Control+k')
-    await page.keyboard.press('o')
+    await command(page, 'o')
     await page.waitForTimeout(500)
     await page.keyboard.press('Control+Shift+f')
     await times()
@@ -135,8 +135,17 @@ try {
     }
     say(`A letter of a search in ${NOTES} notes, ${name}`, p95(await times()), 'ms', 150 * slack)
     await page.keyboard.press('Escape')
-    await page.keyboard.press('Control+k')
-    await page.keyboard.press('o')
+    await command(page, 'o')
+
+    // An absent word makes the first search read every checklist.
+    await command(page, 'x')
+    const tasks = page.getByRole('dialog')
+    await tasks.getByRole('checkbox').first().waitFor()
+    const start = performance.now()
+    await tasks.getByRole('searchbox').fill('zanzibar')
+    await page.waitForFunction(() => document.querySelector('#task-list [role=status]')?.textContent?.trim() === 'No matching tasks.')
+    say(`Search all tasks in ${NOTES} notes, ${name}`, performance.now() - start, 'ms', 150 * slack)
+    await tasks.getByRole('button', { name: 'Close', exact: true }).click()
   }
 } finally {
   await harbor.stop()

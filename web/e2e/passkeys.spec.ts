@@ -69,7 +69,7 @@ test('a passkey is added, signs in, and is removed', async ({ harbor }) => {
   await withPasskey(page).click()
   await expect(page.locator('.sync')).toHaveText('Synced')
 
-  const old = await (await laptop.context.newPage()).goto(named(harbor) + '/api/session/passkey').then(answer => answer!.json())
+  const old = await laptop.context.request.get(named(harbor) + '/api/session/passkey').then(answer => answer.json())
   expect(old.challenge).not.toBe('')
   await open(page)
   await expect(panel(page).getByRole('listitem')).toContainText('Last used')

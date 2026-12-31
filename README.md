@@ -698,13 +698,28 @@ The notebook’s browser app lives in `web/`. The [public website](website/READM
 builds separately in `website/` and stays out of the Logbook binary.
 
 ```sh
-./check.sh                    # build, types, tests, then a real browser
+./check.sh                    # build, then run all checks together
 ./check.sh -g "two devices"   # all of it, but only the browser tests with these words
 (cd web && mise exec -- pnpm speed)   # measure with 5,000 made-up notes
 ```
 
-The browser tests need Google Chrome. They start real servers on made-up notes
-and cut the connection, kill the browser and fill the storage. GitHub runs
+`./check.sh` first checks that the website’s copy of the editor files is current.
+After changing a shared file, run `(cd website && mise exec -- pnpm run sync)`.
+
+Aim to keep a full local run under a minute with the build cache warm.
+`./check.sh` prints the elapsed time. It chooses the number of browser workers
+from the available CPUs and memory. Use `./check.sh --workers=4` to set it yourself.
+
+On a machine with fewer CPUs, `BROWSER=chromium ./check.sh` can finish sooner.
+Install Playwright’s headless shell once with
+`(cd web && mise exec -- pnpm exec playwright install --only-shell chromium)`.
+This runs the same tests and still uses Google Chrome for the PDF viewer and
+tests with a profile on disk.
+
+The browser tests need Google Chrome. Each test starts a real server with
+made-up notes and fresh browser storage. Tests that kill the browser or reopen
+a device use the `persistent` fixture for a profile on disk. When testing a
+delay, advance the browser clock where possible. GitHub runs
 `./check.sh` on pull requests and pushes to `main`, and the browser tests once
 more in Safari's engine, with `BROWSER=webkit`. Run `pnpm speed` separately
 on Linux. It reads the memory of the server from `/proc`.

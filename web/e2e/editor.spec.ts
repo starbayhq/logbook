@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test, wake } from './harbor.ts'
+import { AUTOSAVE, command, expect, field, hold, holdFile, holdNotes, newNote, phone, readAll, safari, status, test, wake } from './harbor.ts'
 import { SAMPLE, writeSample } from './sample.ts'
 
 test('the calculator beside the text', async ({ harbor }) => {
@@ -853,6 +853,7 @@ test('a phone: list, page and Back', async ({ harbor }) => {
   const search = page.getByPlaceholder('Search all notes')
   await search.tap()
   await page.setViewportSize({ width: 393, height: 760 })
+  await expect(page.locator('.app')).toHaveAttribute('data-show', 'list')
   await expect(search).toBeVisible()
   await expect(search).toBeFocused()
 })
@@ -1568,7 +1569,9 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   await small.keyboard.press('Control+a')
   await small.keyboard.type('buy milk')
   await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape').catch(() => {})]) // it may be gone before the key is
-  expect(harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
+  // Esc sends before closing. A slow disk can finish the write afterwards.
+  expect(harbor.saves.at(-1)?.text).toBe('buy milk\n')
+  await expect.poll(() => harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
   await expect(page.locator('.row')).toContainText('buy milk')
 })
 
@@ -1616,11 +1619,16 @@ test('from Quick Log to a full window with the same log, also if another window 
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const page = await laptop.signIn()
+  // Clicking a log that was already selected would leave the other window's choice as the last one.
+  await page.locator('.row', { hasText: 'the harbor' }).click()
   const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
   await small.locator('.row', { hasText: 'the harbor' }).click()
   await expect(field(small)).toHaveValue('the harbor')
+  await page.bringToFront()
   await page.locator('.row', { hasText: 'something else' }).click()
-  await page.waitForTimeout(300) // it is written down that this one was open last
+  await expect(field(page)).toHaveValue('something else')
+  expect(await page.evaluate(() => localStorage.getItem('logbook.open') === history.state?.id)).toBe(true)
+  await small.bringToFront()
   const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.keyboard.down('Control').then(() => small.keyboard.down('o')).catch(() => {})]) // it may be gone before the key is
   await expect(field(full)).toHaveValue('the harbor')
   await expect(field(full)).toBeFocused()
@@ -1938,7 +1946,9 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
 
   // A new one is a log, also after a look at a folder.
   await page.keyboard.press('Control+n')
+  await page.clock.install()
   await page.keyboard.type('from a note')
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(logs).toEqual(['an entry\n', 'from a note\n'])
   await page.keyboard.press('Control+n')
   await page.getByRole('button', { name: /^Notes/ }).click()
@@ -1946,6 +1956,7 @@ test('Quick Log writes only logs, and the notes can be read in it', async ({ har
   await row('Projects').click()
   await expect(page.locator('.path')).toHaveText('New entry')
   await field(page).fill('from a folder')
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(logs).toEqual(['an entry\n', 'from a folder\n', 'from a note\n'])
   // So is a file that is added while a note is open. A reload changes nothing.
   await row('Harbor').click()
@@ -2118,6 +2129,7 @@ test('notes open to be read, and logs to be written', async ({ harbor }) => {
   await expect(search).toHaveValue('coats')
   await expect(field(page)).toHaveValue('an entry? Do we all need coats?') // the browser alone would take them out
   await page.setViewportSize({ width: 560, height: 800 })
+  await expect(page.locator('.app')).toHaveAttribute('data-show', 'list')
   await expect(search).toBeFocused() // the next letter still belongs in the search
   await page.keyboard.press('Control+\\')
   await expect(field(page)).toBeFocused()
@@ -2136,7 +2148,9 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   const list = page.getByRole('dialog'), find = list.getByRole('searchbox')
   const refresh = list.getByRole('button', { name: /Refresh/ })
   const sam = list.getByRole('checkbox', { name: 'Call Sam' })
+  await page.clock.install()
   await sam.check()
+  await page.clock.fastForward(AUTOSAVE)
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(refresh).toHaveCount(0)
   const proof = list.getByRole('checkbox', { name: 'Check the proof' }), before = await proof.boundingBox()
@@ -2152,6 +2166,7 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await expect(sam).toBeChecked()
   await page.keyboard.press('Control+z')
   await expect(sam).not.toBeChecked()
+  await page.clock.fastForward(AUTOSAVE)
   await expect(page.locator('.sync')).toHaveText('Synced')
   const empty = list.locator('#task-list').getByRole('status')
   await expect(empty).toBeEmpty()
@@ -2171,6 +2186,7 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   // A new note with the same words may only look like a move. Neither a tick nor Undo belongs there.
   await paper.check()
   const bought = '- [x] Buy paper\n'
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Orders.md')).toBe(bought)
   await expect(page.locator('.sync')).toHaveText('Synced')
   renameSync(join(harbor.notes, 'Orders.md'), join(harbor.notes, 'Supplies.md'))
@@ -2199,13 +2215,16 @@ test('open tasks keep the last box under a finger when Undo appears', async ({ h
   await last.scrollIntoViewIfNeeded()
   const { x, y, width, height } = (await last.boundingBox())!
   const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2)
+  await page.clock.install()
   await tap()
   await expect(last).toBeChecked()
   await expect(dialog.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Trip.md')).toContain('[x] Lock the door')
   await tap()
   await expect(last).toBeInViewport()
   await expect(last).not.toBeChecked()
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Trip.md')).toBe(tasks)
 
   await find.tap()
@@ -2249,10 +2268,13 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   await open()
   await page.keyboard.press('Tab')
   await expect(task).toBeFocused()
+  await page.clock.install()
   await page.keyboard.press('Space')
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read(path)).toBe(text.replace('[ ]', '[x]'))
   await expect(task).toBeChecked()
   await page.keyboard.press('Control+z')
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read(path)).toBe(text)
   await expect(task).not.toBeChecked()
   for (const [tabs, name] of [[3, 'Order the lamps'], [2, 'Call Sam']] as const) { // far down, and up to the first line again
@@ -2282,6 +2304,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   await expect(dialog.getByRole('button', { name: 'Confirm deposit Island' })).toBeVisible()
   await page.keyboard.type(' island')
   await all.check()
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Boxes.md')).toBe(boxes.replace('Island\n- [ ]', 'Island\n- [x]'))
   await page.keyboard.press('Escape')
   await expect(find).toHaveValue('')

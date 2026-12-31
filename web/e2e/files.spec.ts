@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, field, holdFile, newNote, NO_ROUTE, phone, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, field, holdFile, newNote, phone, reloadForFiles, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const bytes = (harbor: Harbor, path: string) => readFileSync(join(harbor.notes, path))
 const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith('assets/'))
@@ -265,7 +265,7 @@ test('a PDF is dropped, and then several files', async ({ harbor }) => {
   expect(assets(harbor)).toHaveLength(3)
 })
 
-test('a picture is added without a connection, and the app is closed', async ({ harbor }) => {
+test('a picture is added without a connection, and the app is closed', async ({ persistent: harbor }) => {
   const picture = randomBytes(300_000)
   const before = await harbor.device('phone')
   await before.signIn()
@@ -317,7 +317,8 @@ test('keeping pictures offline checks an upload once and gets a replacement', as
   harbor.write(assets(harbor).find(path => path.includes('boat-'))!, 'another boat')
   let pier = 0
   harbor.before = path => { if (path.includes('name=pier-')) pier++ }
-  await page.reload()
+  await page.clock.install()
+  await reloadForFiles(page)
   await expect.poll(() => kept(page)).toBe(3) // the new boat, after checking the pier
   expect(pier).toBe(1)
 })
@@ -336,18 +337,20 @@ test('keeping files offline skips a file that grew after the size check', async 
     if (path.includes('name=map.pdf')) map++
     if (path.includes('name=missing.pdf')) missing++
   }
-  await page.reload()
+  await page.clock.install()
+  await reloadForFiles(page)
   await expect.poll(() => missing).toBe(1)
   expect(await kept(page)).toBe(2) // the map and ticket
   expect(plan).toBe(2)
-  await page.reload()
+  await reloadForFiles(page)
   await expect.poll(() => missing).toBe(2)
   expect(await kept(page)).toBe(3) // now the larger plan fits
   expect(map).toBe(2) // one HEAD and one GET for both notes and visits
 })
 
 test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
-  harbor.write('Trip.md', '[[ticket.pdf]]\n')
+  // A PDF alone on its line would make a separate request for a preview.
+  harbor.write('Trip.md', 'Ticket [[ticket.pdf]]\n')
   harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
@@ -360,12 +363,15 @@ test('another window can keep files offline when the first one freezes', async (
       return slow.promise
     }
   }
-  await page.reload()
+  await page.clock.install()
+  await reloadForFiles(page)
   await expect.poll(() => asked).toBe(1)
   await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
   await expect.poll(() => closed).toBe(1)
   const other = await laptop.window('/note/Trip.md')
   try {
+    await expect(waiting(other)).toHaveText('Synced')
+    await other.clock.fastForward(3000)
     await expect.poll(() => asked).toBe(2) // the other window can start before the first has an answer
   } finally { slow.resolve() }
   await expect.poll(() => kept(other)).toBe(1)
@@ -384,6 +390,7 @@ test('another window can keep files offline when the first one freezes', async (
 
 test('a picture is shown before it is sent', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
   harbor.wire = 'cut'
   await paste(page, ['picture'])
   await expect(field(page)).toHaveValue(/png/)
@@ -414,7 +421,14 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(8)
   await expect.poll(() => loads(page, blob!)).toBe(false) // the memory is free again
   // The picture and the drawing stay on this device, as the server would send them.
-  await expect.poll(() => kept(page)).toBeGreaterThan(1)
+  // The same picture can be saved twice, by name and by the address that asked for it.
+  await expect.poll(() => page.evaluate(async () => {
+    const keys = await (await caches.open('logbook-files')).keys()
+    return keys.map(key => {
+      const query = new URL(key.url).searchParams
+      return query.get('added') ?? query.get('name')
+    })
+  })).toEqual(expect.arrayContaining([expect.stringMatching(/\.png$/), expect.stringMatching(/\.svg$/)]))
   harbor.cut()
   await page.reload()
   await expect(field(page)).toHaveValue(/png/)
@@ -430,6 +444,7 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   await alone.reload()
   await expect(alone.locator('svg')).toHaveAttribute('width', '18')
   harbor.cut()
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
@@ -438,17 +453,17 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
 })
 
 test('a file arrives, but the answer gets lost', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   const { page } = await harbor.signedIn()
+  await page.clock.install()
   let tries = 0
-  await page.route(/api\/file/, async route => {
-    if (tries++) return route.continue()
-    await route.fetch()
-    await route.abort()
-  })
+  harbor.after = (path, reply) => {
+    // A proxy loses the answer. Chrome may silently retry a closed connection.
+    if (path.startsWith('/api/file?') && ++tries === 1) reply.writeHead(502).end()
+  }
   await drop(page, { name: 'a.zip', type: '', text: 'once' })
   await expect.poll(() => assets(harbor).length).toBe(1)
   await expect(waiting(page)).toHaveText('1 waiting to sync')
+  await page.clock.fastForward(5000)
   await expect(waiting(page)).toHaveText('Synced', { timeout: 10_000 }) // after a while, by itself
   expect(tries).toBe(2)
   expect(assets(harbor)).toHaveLength(1)
@@ -456,11 +471,13 @@ test('a file arrives, but the answer gets lost', async ({ harbor }) => {
 })
 
 test('a slow or refused file holds nothing up', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   const { page } = await harbor.signedIn()
   const { promise: held, resolve: release } = Promise.withResolvers<void>()
-  await page.route(/api\/file.*slow/, async route => { await held; await route.continue() })
-  await page.route(/api\/file.*refused/, route => route.fulfill({ status: 413, body: 'a proxy says no' }))
+  harbor.before = (path, _, reply) => {
+    if (!path.startsWith('/api/file?')) return
+    if (path.includes('slow')) return held
+    if (path.includes('refused')) reply.writeHead(413).end('a proxy says no')
+  }
   await drop(page, { name: 'slow.zip', type: '', text: 'slow' })
   await expect(field(page)).toHaveValue(/slow/)
   await page.keyboard.type('and on')
@@ -488,7 +505,7 @@ test('a slow or refused file holds nothing up', async ({ harbor }) => {
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Close' }).click()
 
-  await page.unroute(/api\/file.*refused/)
+  harbor.before = undefined
   await notice.getByRole('button', { name: 'Try again' }).click()
   await expect(waiting(page)).toHaveText('Synced')
   expect(assets(harbor)).toHaveLength(3)
@@ -652,16 +669,19 @@ const SHOTS = process.env.SHOTS
 test('how it looks', async ({ harbor }) => {
   test.skip(!SHOTS, 'only on request')
   mkdirSync(SHOTS!, { recursive: true })
+  harbor.before = (path, _, reply) => {
+    if (path.startsWith('/api/file?')) reply.writeHead(413).end()
+  }
   for (const [name, options] of [['desktop', {}], ['phone', phone]] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const device = await harbor.device(name + colorScheme, { ...options, colorScheme })
     const page = await device.signIn()
     const shot = (what: string) => page.screenshot({ path: join(SHOTS!, `${name}-${colorScheme}-${what}.png`) })
-    await page.route(/api\/file/, route => route.fulfill({ status: 413, body: '' }))
     await newNote(page)
     await field(page).focus()
     await page.keyboard.type('# Harbor walk\n\nThe new crane is up.\n\n')
     await drop(page, { name: 'Crane at dusk.png', type: 'image/png', text: 'x' }, { name: 'Timetable.pdf', type: 'application/pdf', text: 'x' }, { name: 'Tide tables.zip', type: '', text: 'x' })
     await expect(page.getByText('The server refused 3 files')).toBeVisible()
+    expect(assets(harbor)).toEqual([])
     await shot('refused')
     await page.getByRole('button', { name: 'Commands' }).click()
     await shot('menu')

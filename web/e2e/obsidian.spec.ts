@@ -3,19 +3,10 @@ import type { Page } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, safari, field, status, test, type Harbor } from './harbor.ts'
+import { PDF } from './sample.ts'
 
 /** A black picture, 640 by 240. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAoAAAADwAQAAAAC4C+hmAAAAKklEQVR42u3BMQEAAADCoPVPbQo/oAAAAAAAAAAAAAAAAAAAAAAAAICXAUvwAAEsTjcvAAAAAElFTkSuQmCC', 'base64')
-
-const PDF = `%PDF-1.4
-1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
-2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
-4 0 obj<</Length 44>>stream
-BT /F 24 Tf 40 100 Td (Pier plan) Tj ET     
-endstream endobj
-trailer<</Root 1 0 R>>
-`
 
 const HARBOR = `---
 tags: [harbor]
@@ -81,7 +72,8 @@ async function readHarbor(page: Page) {
   return page.locator('article')
 }
 
-test('an Obsidian vault reads as expected, and stays as it is', async ({ harbor }) => {
+// Use full Chrome for the built-in PDF viewer, even when other tests use the headless shell.
+test('an Obsidian vault reads as expected, and stays as it is', async ({ persistent: harbor }) => {
   const files = vault(harbor)
   const { laptop, page } = await harbor.signedIn('/')
   const read = await readHarbor(page)

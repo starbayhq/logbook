@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, hold, holdFile, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { AUTOSAVE, command, ENTRY, expect, field, finishAutosave, hold, holdFile, holdNotes, kept, newNote, readAll, safari, saveOffline, status, test, wake, type Harbor } from './harbor.ts'
 
 /** How many notes there are in each list that the server sends to this page. The last one can come while the page closes. */
 function listed(page: Page): number[] {
@@ -45,7 +45,7 @@ test('visiting makes no files', async ({ harbor }) => {
   await expect(page.locator('.row')).toHaveCount(0)
 })
 
-test('writing without a connection, and the app is killed', async ({ harbor }) => {
+test('writing without a connection, and the app is killed', async ({ persistent: harbor }) => {
   // Signed in some time ago. Chrome takes half a minute to write a new cookie down.
   const before = await harbor.device('phone')
   await before.signIn()
@@ -261,12 +261,107 @@ test('what a window left and nobody can read does not keep Logbook from starting
   await expect(status(page)).toHaveText('Synced')
 })
 
+test('a file that another program changes shows up by itself', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const { page } = await harbor.signedIn()
+  await expect.poll(() => harbor.waits).toBe(1)
+  harbor.write(ENTRY, 'from an editor\n')
+  await expect(field(page)).toHaveValue('from an editor')
+  // What is being typed stays, whatever comes in.
+  await field(page).press('Control+End')
+  harbor.write(ENTRY, 'theirs\n')
+  for (let i = 0; i < 40; i++) { await page.keyboard.type('x'); await page.waitForTimeout(50) }
+  await expect(status(page)).toHaveText('Needs review')
+  await expect(field(page)).toHaveValue('from an editor' + 'x'.repeat(40))
+  expect(harbor.read(ENTRY)).toBe('theirs\n')
+})
+
+const turn = (page: Page, state: string) => page.evaluate(state => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+}, state)
+
+test('one window waits for all, and none that is hidden', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const { laptop, page: a } = await harbor.signedIn()
+  const b = await laptop.window('/log')
+  await expect.poll(() => harbor.waits).toBe(1)
+  await a.waitForTimeout(1000)
+  expect(harbor.waits).toBe(1)
+  await turn(a, 'hidden')
+  await expect.poll(() => harbor.waits).toBe(1) // the other one took over
+  // A frozen window still hears of a change. Reading it before it wakes would block the next write.
+  await a.evaluate(() => document.dispatchEvent(new Event('freeze')))
+  await field(b).fill('next')
+  await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
+  expect(await field(a).inputValue()).toBe('start')
+  let checked = false
+  a.on('request', request => { if (request.url().endsWith('/api/notes')) checked = true })
+  await a.evaluate(() => document.dispatchEvent(new Event('resume')))
+  await expect(field(a)).toHaveValue('next')
+  await turn(b, 'hidden')
+  await expect.poll(() => harbor.waits).toBe(0)
+  await a.waitForTimeout(1000)
+  expect(harbor.waits).toBe(0)
+  expect(checked).toBe(false) // still hidden, it only needed what the other window wrote here
+  await turn(b, 'visible')
+  await expect.poll(() => harbor.waits).toBe(1)
+})
+
+test('waiting starts again after a cut and after a restart', async ({ harbor }) => {
+  harbor.write(ENTRY, 'start\n')
+  const laptop = await harbor.device()
+  await laptop.page.clock.install()
+  const page = await laptop.signIn()
+  await expect.poll(() => harbor.waits).toBe(1)
+  let asked = 0
+  page.on('request', () => { asked++ })
+  harbor.cut()
+  await expect(page.locator('.sync')).toHaveText('No connection')
+  await page.clock.runFor(4000)
+  expect(asked).toBeLessThan(6)
+  harbor.wire = 'fine'
+  await page.clock.fastForward(8000)
+  await expect(page.locator('.sync')).toHaveText('Synced', { timeout: 10_000 })
+  await expect.poll(() => harbor.waits).toBe(1)
+
+  const from = performance.now()
+  await harbor.restart()
+  expect(performance.now() - from).toBeLessThan(2000)
+  await expect.poll(() => harbor.waits, { timeout: 10_000 }).toBe(1)
+  harbor.write(ENTRY, 'after it\n')
+  await expect(field(page)).toHaveValue('after it')
+  await expect(page.locator('.sync')).toHaveText('Synced')
+})
+
+test('after a quiet spell two edits arrive together, then the listener rests', async ({ harbor }) => {
+  const key = harbor.agent('pilot')
+  const laptop = await harbor.device()
+  await laptop.page.clock.install()
+  const page = await laptop.signIn('/')
+  await expect.poll(() => harbor.waits).toBe(1)
+  await page.clock.pauseAt(new Date(Date.now() + 2000))
+  let waits = 0
+  harbor.before = path => { if (path === '/api/wait') waits++ }
+  for (const name of ['Pier', 'Crew']) {
+    await harbor.use(key, 'write', { path: name + '.md', text: 'x' })
+    await expect.poll(async () => {
+      await page.clock.runFor(1) // let a scheduled sync start, without passing the half-second pause
+      return page.locator('.row .name').allTextContents()
+    }, { intervals: [20, 50, 100] }).toContain(name)
+  }
+  expect(waits).toBe(1)
+  await page.clock.fastForward(500)
+  await expect.poll(() => harbor.waits).toBe(1)
+})
+
 test('a proxy that changes every tag does not keep a device asking', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   const laptop = await harbor.device()
   await laptop.page.clock.install()
   let asked = 0
-  await laptop.page.route('**/api/wait', route => route.fulfill({ status: 204, headers: { etag: `"${asked++}"` } }))
+  harbor.before = (path, _, reply) => {
+    if (path === '/api/wait') reply.writeHead(204, { etag: `"${asked++}"` }).end()
+  }
   const checked = laptop.page.waitForResponse(r => asked === 2 && r.url().endsWith('/api/notes'), { timeout: 10_000 })
   const page = await laptop.signIn()
   await checked // the first change might have been undone
@@ -448,14 +543,16 @@ test('a note is removed somewhere else while it is written, and the next words d
   const { page } = await harbor.signedIn()
   await expect(field(page)).toHaveValue('one\ntwo')
   await field(page).press('Control+End')
+  await page.clock.install()
   await page.keyboard.type(' and after')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   expect(harbor.read(entry)).toBe('\uFEFFone\r\ntwo and after\r\n')
   rmSync(join(harbor.notes, entry))
+  await wake(page)
   await expect(page.locator('.row')).toHaveCount(1)
-  await page.waitForTimeout(500)
+  await page.clock.fastForward(500)
   await page.keyboard.type('my next words')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   expect(harbor.files().map(file => harbor.read(file)).sort()).toEqual(['my next words\n', 'other\n'])
   // Somebody who reads gets another note, but the commands that were there already do not mean that one.
   for (const key of ['d', 'u']) {
@@ -563,6 +660,7 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
   harbor.write('Shut/Plan.md', 'one\n')
   harbor.write('Shut/Old.md', 'old\n')
   const { page } = await harbor.signedIn('/note/Shut/Plan.md')
+  await page.clock.install()
   await page.keyboard.press('Control+e')
   const shut = join(harbor.notes, 'Shut')
   chmodSync(shut, 0o555) // somebody made it with sudo
@@ -571,12 +669,15 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
   try {
     await field(page).fill('one two')
     await expect(page.getByText('The server did not take Shut/Plan.md. This device still has it')).toBeVisible()
+    // Let the first retry fail while the folder is still read-only.
+    await Promise.all([page.waitForResponse('**/api/save'), page.clock.fastForward(5000)])
     await page.locator('.scopes').getByRole('button', { name: /^Logs/ }).click()
     await newNote(page)
     await page.keyboard.type('a new one')
     await expect(status(page)).toHaveText('Synced')
     await page.locator('.scopes').getByRole('button', { name: /^Notes/ }).click()
     harbor.write('From elsewhere.md', 'x\n')
+    await wake(page)
     await expect(page.locator('.row', { hasText: 'From elsewhere' })).toBeVisible()
     await expect(page.locator('.sync')).toHaveText('1 waiting to sync')
     // The trash must not get the text from before.
@@ -585,7 +686,7 @@ test('a note that the server cannot write holds up no other', async ({ harbor })
     await page.getByRole('button', { name: 'Move to trash' }).click()
     await expect(page.getByText('The server has a problem. Try again later.')).toBeVisible()
     expect(harbor.read('Shut/Plan.md')).toBe('one\n')
-    await page.waitForTimeout(3000) // or the second try comes just before the click
+    await page.clock.runFor(3000)
     if (!safari) expect(tries).toBeLessThan(4) // the waits grow
   } finally { chmodSync(shut, 0o755) }
   await page.getByRole('button', { name: 'Try now' }).click()
@@ -625,6 +726,7 @@ test('a new list that was taken over only in part is asked for again, also if th
   harbor.before = path => { if (path === '/api/read') harbor.cut() }
   for (const name of ['One.md', 'Two.md']) renameSync(join(harbor.notes, name), join(aside, name))
   harbor.write('Three.md', 'three\n')
+  await wake(page)
   await expect(page.locator('.sync')).toHaveText('No connection, some notes are missing')
   await expect(page.locator('.row .name')).toHaveText(['Three']) // both went, and only the name of the third arrived
   expect(await kept(page)).toEqual([])
@@ -645,6 +747,7 @@ test('a folder that the server cannot read holds up nothing, and its notes stay 
   chmodSync(dark, 0)
   try {
     harbor.write('Late.md', 'late\n')
+    await wake(page)
     await expect(page.locator('.row', { hasText: 'Late' })).toBeVisible()
     await expect(page.getByText('The server may not open the file of this note now, so Logbook cannot read it. This is the text it had before.')).toBeVisible()
     await expect(page.locator('article')).toHaveText('the plan')
@@ -655,6 +758,7 @@ test('a folder that the server cannot read holds up nothing, and its notes stay 
     await expect(page.getByText('Logbook leaves out Dark/ (cannot be opened).')).toBeVisible()
     await page.keyboard.press('Escape')
   } finally { chmodSync(dark, 0o755) }
+  await wake(page)
   await expect(page.getByText('The server may not open')).toBeHidden({ timeout: 25_000 })
   expect(harbor.read('Dark/Deep/Plan.md')).toBe('the plan\n')
 })
@@ -816,30 +920,25 @@ test('more is written while the last words are saved for the trash', async ({ ha
 })
 
 test('a text that is too large is made short while the server looks at it', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'before\n')
   const { page } = await harbor.signedIn()
   const { promise: held, resolve: go } = Promise.withResolvers<void>()
-  let asked = false
-  await page.route('**/api/save', async route => {
-    asked = true
+  const asked = Promise.withResolvers<void>()
+  harbor.before = async (path, _, reply) => {
+    if (path !== '/api/save') return
+    harbor.before = undefined
+    asked.resolve()
     await held
-    await route.fulfill({ status: 422, json: { error: 'text' } }) // a text of 2 MB takes a test too long
-  }, { times: 1 })
+    reply.writeHead(422, { 'Content-Type': 'application/json' }).end('{"error":"text"}') // a text of 2 MB takes a test too long
+  }
   await field(page).fill('too many words')
-  await expect.poll(() => asked).toBe(true)
+  await asked.promise
   await field(page).fill('few words')
   await expect(status(page)).toHaveText('Saved on device')
   go()
   await expect.poll(() => harbor.read(ENTRY)).toBe('few words\n')
   await expect(status(page)).toHaveText('Synced')
 })
-
-async function saveOffline(harbor: Harbor, page: Page, text: string) {
-  harbor.cut()
-  await field(page).fill(text)
-  await expect(status(page)).toHaveText('Saved on device')
-}
 
 async function checkSignOutDownload(page: Page, text: string) {
   await page.keyboard.press('Control+,')
@@ -919,7 +1018,7 @@ for (const moved of [false, true]) test(moved ? 'Quick Log does not write to a n
   expect(harbor.files()).toEqual(['Projects/One.md'])
 })
 
-for (const restart of [false, true]) test(`Undo cannot take back the same tick made on another device${restart ? ' across a restart' : ''}`, async ({ harbor }) => {
+for (const restart of [false, true]) test(`Undo cannot take back the same tick made on another device${restart ? ' across a restart' : ''}`, async ({ persistent: harbor }) => {
   const task = '- [ ] Buy tickets', done = '- [x] Buy tickets'
   harbor.write(ENTRY, task + '\n')
   const { laptop, page } = await harbor.signedIn()
@@ -978,6 +1077,7 @@ for (const how of ['the answer arrives late', 'the browser sends it twice', 'the
     }
   }, older)
   const { asked, go } = hold(harbor, '/api/save')
+  await page.clock.install()
   await field(page).fill('intermediate')
   await page.keyboard.press('Control+s')
   await asked
@@ -995,6 +1095,7 @@ for (const how of ['the answer arrives late', 'the browser sends it twice', 'the
     await page.getByRole('button', { name: 'Undo' }).last().click()
     await expect(field(page)).toHaveValue('original')
   }
+  await page.clock.fastForward(500)
   await expect(status(page)).toHaveText('Saved on device')
   if (how.includes('lost')) harbor.wire = 'lose answers'
   go()
@@ -1141,6 +1242,16 @@ async function conflict(harbor: Harbor, page: Page, mine: string, theirs: string
   await expect(status(page)).toHaveText('Needs review')
 }
 
+/** During review the status stays the same. Wait for the device to announce the edit. */
+async function writeDraft(page: Page, text: string) {
+  const written = page.evaluate(() => new Promise<void>(resolve => {
+    const channel = new BroadcastChannel('logbook')
+    channel.onmessage = ({ data }) => { if (data.ids?.length) { channel.close(); resolve() } }
+  }))
+  await field(page).fill(text)
+  await written
+}
+
 test('a window that did not hear of a choice does not settle the next one', async ({ harbor }) => {
   harbor.write(ENTRY, 'first\n')
   const { laptop, page: a } = await harbor.signedIn()
@@ -1153,11 +1264,13 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await review(a).getByRole('button', { name: 'Keep only the other' }).click()
   await expect(status(a)).toHaveText('Synced')
   await conflict(harbor, a, 'mine again', 'first') // which is what the other window started from
-  await field(a).fill('second')
+  await writeDraft(a, 'second')
+  await expect(a.locator('.row')).toContainText('second')
   await expect(a.locator('.sync')).toHaveText('1 waiting to sync')
   // The other window takes over the list, and only then hears of all that.
-  await b.evaluate(() => (globalThis as unknown as { online: () => void }).online())
   const list = b.waitForResponse(one => one.url().endsWith('/api/notes'))
+  await b.bringToFront()
+  await b.evaluate(() => (globalThis as unknown as { online: () => void }).online())
   await wake(b)
   await list // the list may already be on this device
   await expect(field(b)).toHaveValue('second')
@@ -1165,6 +1278,7 @@ test('a window that did not hear of a choice does not settle the next one', asyn
   await expect(status(b)).toHaveText('Needs review')
   await expect(field(b)).toHaveValue('second')
   harbor.write('Logs/other.md', 'other\n')
+  await a.bringToFront()
   await wake(a)
   await expect(a.locator('.row')).toHaveCount(2)
   await expect(field(a)).toHaveValue('second')
@@ -1224,15 +1338,12 @@ test('Keep both leaves the next words where they were written', async ({ harbor 
 })
 
 test('another program takes a note out of the trash before this device looks', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   harbor.write('Logs/2026-12-02-080000.md', 'two\n')
   const { page } = await harbor.signedIn()
-  await page.route('**/api/trash', async route => {
-    const answer = await route.fetch()
-    renameSync(join(harbor.notes, 'trash', ENTRY), join(harbor.notes, ENTRY)) // so the list is the one from before
-    await route.fulfill({ response: answer })
-  })
+  harbor.after = path => {
+    if (path === '/api/trash') renameSync(join(harbor.notes, 'trash', ENTRY), join(harbor.notes, ENTRY)) // so the list is the one from before
+  }
   await page.locator('.row', { hasText: 'one' }).click()
   const trashed = page.waitForResponse('**/api/trash')
   await command(page, 'd')
@@ -1343,7 +1454,7 @@ test('the app starts when the browser cannot read its own copy of it', async ({ 
   await expect(field(page)).toHaveValue('It started')
 })
 
-test('an update that gets the page of a different build leaves the app ready offline', async ({ harbor }) => {
+test('an update that gets the page of a different build leaves the app ready offline', async ({ persistent: harbor }) => {
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
   const other = await laptop.window()
@@ -1388,6 +1499,7 @@ test('coming back online after an hour finds an update, and a picture arrives be
   await expect(status(page)).toHaveText('Synced')
   const update = page.getByRole('button', { name: 'Update' })
   await expect(update).toBeVisible()
+  await expect.poll(() => harbor.waits).toBe(1)
   const read = await holdFile(page)
   await update.evaluate((button: HTMLElement) => new Promise<void>(resolve => {
     navigator.serviceWorker.addEventListener('controllerchange', () => resolve())
@@ -1397,6 +1509,7 @@ test('coming back online after an hour finds an update, and a picture arrives be
     document.querySelector('main')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }))
   }))
   await expect(status(page)).toHaveText('Saving')
+  await expect.poll(() => harbor.waits).toBe(0) // the update stopped the listener, even with a picture still saving
   await read()
   await expect(field(page)).toHaveValue(/^a night in port\n\[\[pier-\w{4}\.png\]\]\n$/)
   const text = await field(page).inputValue()
@@ -1473,25 +1586,32 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
   const [a, b] = await Promise.all([laptop.signIn(), phone.signIn()])
   await expect.poll(() => harbor.waits).toBe(2)
   const mine = listed(a), theirs = listed(b)
+  await a.clock.install()
   const took: number[] = []
   for (const words of [' one', ' two', ' three']) {
     await field(a).press('Control+End')
     const saved = a.waitForResponse(answer => answer.url().endsWith('/api/save')).then(() => performance.now())
     const shown = b.waitForFunction(words => document.querySelector('textarea')!.value.endsWith(words), words).then(() => performance.now())
     await a.keyboard.type(words)
+    await a.clock.fastForward(AUTOSAVE)
     took.push(await shown - await saved)
     await expect(status(a)).toHaveText('Synced')
   }
   expect(took.sort((a, b) => a - b)[1], took.join()).toBeLessThan(1000) // a busy machine can be late once
   expect(mine).toEqual([]) // its own notes are no news to it
   expect([...new Set(theirs)]).toEqual([1]) // and the other one hears of nothing else
+  // From here on we care where the caret lands, so save each edit right away.
+  async function send(page: Page, text: string) {
+    await page.keyboard.type(text)
+    await page.keyboard.press('Control+s')
+  }
   // Back again, and the caret of the laptop stays where it is.
   await field(b).press('Control+End')
-  await b.keyboard.type(' and the phone')
+  await send(b, ' and the phone')
   await expect(field(a)).toHaveValue('start one two three and the phone')
   await a.keyboard.press('Control+z')
   await expect(a.locator('.toast')).toContainText('These lines have changed since, so Undo stops here.')
-  await a.keyboard.type(',')
+  await send(a, ',')
   await expect(field(a)).toHaveValue('start one two three, and the phone')
   // Words that were chosen stay so while their line is the same, also after another note.
   for (const [chosen, come] of [[' and the phone', 'four\n'], [' all', 'five ']]) {
@@ -1499,29 +1619,32 @@ test('what one device writes is on the other at once', async ({ harbor }) => {
     await field(a).evaluate((node: HTMLTextAreaElement, chosen) => node.setSelectionRange(node.value.length - chosen.length + 1, node.value.length, 'backward'), chosen)
     if (come === 'five ') await a.keyboard.press('Alt+ArrowDown')
     await field(b).press('Control+Home')
-    await b.keyboard.type(come)
+    await send(b, come)
     await expect(a.locator('.row', { hasText: come.trim() })).toBeVisible()
     if (come === 'five ') await a.keyboard.press('Alt+ArrowUp')
     await expect(field(a)).toHaveValue(new RegExp('^' + come))
     await a.keyboard.press('Shift+ArrowLeft') // which goes on where the choosing ended
-    await a.keyboard.type(' all')
+    await send(a, ' all')
   }
   await expect(field(b)).toHaveValue('five four\nstart one two three, all')
   // In a line that changed, the same word may not be the one that was chosen.
   await field(b).fill('red and red apples')
+  await b.keyboard.press('Control+s')
   await expect(field(a)).toHaveValue('red and red apples')
   await field(a).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(8, 11))
   await field(b).fill('red, and red apples!')
+  await b.keyboard.press('Control+s')
   await expect(field(a)).toHaveValue('red, and red apples!')
-  await a.keyboard.type('!')
+  await send(a, '!')
   for (const page of [a, b]) await expect(field(page)).toHaveValue('red!, and red apples!')
   // Another log with the same words is another log, and nothing is chosen there.
   harbor.write('Logs/2026-11-01-080000.md', harbor.read('Logs/2026-12-01-080000.md')!)
+  await wake(a)
   const other = a.locator('.row:not([aria-current])')
   await expect(other).toContainText('red!')
   await field(a).press('Control+a')
   await other.click()
-  await a.keyboard.type('?')
+  await send(a, '?')
   await expect.poll(() => harbor.read('Logs/2026-11-01-080000.md')).toBe('red!, and red apples!?\n')
 })
 
@@ -1552,54 +1675,6 @@ test('a device that was closed only hears what changed since', async ({ harbor }
   await expect(field(page)).toHaveValue('changed again')
   await expect.poll(() => heard).toEqual([1, 1, 100])
   expect(await kept(page)).toHaveLength(100)
-})
-
-test('a file that another program changes shows up by itself', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const { page } = await harbor.signedIn()
-  await expect.poll(() => harbor.waits).toBe(1)
-  harbor.write('Logs/2026-12-01-080000.md', 'from an editor\n')
-  await expect(field(page)).toHaveValue('from an editor')
-  // What is being typed stays, whatever comes in.
-  await field(page).press('Control+End')
-  harbor.write('Logs/2026-12-01-080000.md', 'theirs\n')
-  for (let i = 0; i < 40; i++) { await page.keyboard.type('x'); await page.waitForTimeout(50) }
-  await expect(status(page)).toHaveText('Needs review')
-  await expect(field(page)).toHaveValue('from an editor' + 'x'.repeat(40))
-  expect(harbor.read('Logs/2026-12-01-080000.md')).toBe('theirs\n')
-})
-
-const turn = (page: Page, state: string) => page.evaluate(state => {
-  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
-  document.dispatchEvent(new Event('visibilitychange'))
-}, state)
-
-test('one window waits for all, and none that is hidden', async ({ harbor }) => {
-  const path = 'Logs/2026-12-01-080000.md'
-  harbor.write(path, 'start\n')
-  const { laptop, page: a } = await harbor.signedIn()
-  const b = await laptop.window('/log')
-  await expect.poll(() => harbor.waits).toBe(1)
-  await a.waitForTimeout(1000)
-  expect(harbor.waits).toBe(1)
-  await turn(a, 'hidden')
-  await expect.poll(() => harbor.waits).toBe(1) // the other one took over
-  // A frozen window still hears of a change. Reading it before it wakes would block the next write.
-  await a.evaluate(() => document.dispatchEvent(new Event('freeze')))
-  await field(b).fill('next')
-  await expect.poll(() => harbor.read(path)).toBe('next\n')
-  expect(await field(a).inputValue()).toBe('start')
-  let checked = false
-  a.on('request', request => { if (request.url().endsWith('/api/notes')) checked = true })
-  await a.evaluate(() => document.dispatchEvent(new Event('resume')))
-  await expect(field(a)).toHaveValue('next')
-  await turn(b, 'hidden')
-  await expect.poll(() => harbor.waits).toBe(0)
-  await a.waitForTimeout(1000)
-  expect(harbor.waits).toBe(0)
-  expect(checked).toBe(false) // still hidden, it only needed what the other window wrote here
-  await turn(b, 'visible')
-  await expect.poll(() => harbor.waits).toBe(1)
 })
 
 test('a hidden window defers checks after a cut and still retries saves', async ({ harbor }) => {
@@ -1802,12 +1877,7 @@ test('the reply to Keep both comes after another edit was saved on this device',
   await review(page).getByRole('button', { name: 'Keep both' }).click()
   await page.waitForFunction(() => 'frozen' in window)
   try {
-    const written = page.evaluate(() => new Promise<void>(resolve => {
-      const channel = new BroadcastChannel('logbook')
-      channel.onmessage = ({ data }) => { if (data.ids?.length) { channel.close(); resolve() } }
-    }))
-    await field(page).fill('mine again')
-    await written
+    await writeDraft(page, 'mine again')
   } finally { await page.evaluate(() => document.dispatchEvent(new Event('resume'))) }
   const copy = ENTRY.replace('.md', '-2.md')
   await expect.poll(() => harbor.files()).toContain(copy)
@@ -1898,8 +1968,11 @@ for (const [path, panel] of [
     const other = await laptop.window('/log')
     await expect(field(other)).toHaveValue('start')
     await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
+    await other.clock.install()
     await field(other).fill('next')
+    await other.keyboard.press('Control+s')
     await expect.poll(() => harbor.read(ENTRY)).toBe('next\n')
+    await other.clock.fastForward(500) // the status waits for a pause in typing
     await expect(footer(other)).toHaveText('Synced')
   } finally {
     go()
@@ -1910,29 +1983,6 @@ for (const [path, panel] of [
   if (panel === 'History') await expect(page.getByRole('dialog', { name: 'History of Map' })).toContainText('There are no earlier versions yet.')
   else if (panel) await expect(page.getByRole('tabpanel', { name: panel })).toContainText(panel === 'Files' ? 'There are no files yet.' : 'The trash is empty.')
   expect(await kept(page)).toEqual(harbor.files())
-})
-
-test('waiting starts again after a cut and after a restart', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'start\n')
-  const { page } = await harbor.signedIn()
-  await expect.poll(() => harbor.waits).toBe(1)
-  let asked = 0
-  page.on('request', () => { asked++ })
-  harbor.cut()
-  await expect(page.locator('.sync')).toHaveText('No connection')
-  await page.waitForTimeout(4000)
-  expect(asked).toBeLessThan(6)
-  harbor.wire = 'fine'
-  await expect(page.locator('.sync')).toHaveText('Synced', { timeout: 10_000 })
-  await expect.poll(() => harbor.waits).toBe(1)
-
-  const from = performance.now()
-  await harbor.restart()
-  expect(performance.now() - from).toBeLessThan(2000)
-  await expect.poll(() => harbor.waits, { timeout: 10_000 }).toBe(1)
-  harbor.write('Logs/2026-12-01-080000.md', 'after it\n')
-  await expect(field(page)).toHaveValue('after it')
-  await expect(page.locator('.sync')).toHaveText('Synced')
 })
 
 /** A server that gives out notes only as fast as the test says. */
@@ -1970,6 +2020,29 @@ async function startSync(harbor: Harbor, path: string) {
 }
 
 const footer = (page: Page) => page.locator('.sync')
+
+test('a duplicate ID rolls back the batch and keeps a draft written in another window', async ({ harbor }) => {
+  const paths = ['A.md', 'B.md', 'C.md']
+  for (const path of paths) harbor.write(path, path + '\n')
+  const laptop = await harbor.device()
+  await laptop.page.addInitScript(() => {
+    const { add } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name === 'notes') {
+        IDBObjectStore.prototype.add = add
+        add.apply(this, args) // the next add of this ID will fail
+        // This transaction runs after the abort, ahead of the retry. The other
+        // window closed before it could tell this one about the draft.
+        const other = this.transaction.db.transaction('notes', 'readwrite')
+        other.objectStore('notes').put({ ...args[0], draft: 'from another window', rev: 1 })
+      }
+      return add.apply(this, args)
+    }
+  })
+  const page = await laptop.signIn()
+  expect(await kept(page)).toEqual(paths)
+  expect(paths.map(path => harbor.read(path))).toContain('from another window\n')
+})
 
 test('on a new device, the note that is asked for comes first, then the newest', async ({ harbor }) => {
   const { asked, give } = await slowly(harbor)

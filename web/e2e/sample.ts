@@ -2,6 +2,16 @@
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+export const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
+4 0 obj<</Length 39>>stream
+BT /F 24 Tf 40 100 Td (Pier plan) Tj ET
+endstream endobj
+trailer<</Root 1 0 R>>
+`
+
 const HOUR = 3_600_000
 
 export const SAMPLE: [path: string, hoursAgo: number, text: string][] = [

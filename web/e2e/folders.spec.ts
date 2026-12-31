@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { command, expect, field, hold, kept as onDevice, newNote, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { AUTOSAVE, command, expect, field, hold, kept as onDevice, newNote, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const row = (page: Page, called: string) => page.locator('.row', { has: page.locator('.name', { hasText: new RegExp(`^${called}$`) }) })
 const rows = (page: Page) => page.locator('.row .name')
@@ -34,6 +34,7 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   const changes: string[] = []
   // Either window can save the rewritten links.
   harbor.before = path => { if (path === '/api/move' || path === '/api/save') changes.push(path) }
+  await page.bringToFront()
   await actions(page, 'Projects', 'Rename or move')
   await expect(name(page)).toHaveValue('Projects')
   await expect(name(page)).toBeFocused()
@@ -50,10 +51,12 @@ test('a folder gets another name, and Undo takes it back', async ({ harbor }) =>
   expect(changes).toEqual(['/api/move', '/api/save'])
 
   // The other window opened the menu before the move.
+  await other.bringToFront()
   await expect(row(other, 'Work')).toBeVisible()
   await other.getByRole('button', { name: 'History' }).click()
   await expect(toast(other)).toContainText('removed or renamed')
   await more(other, 'Work').click()
+  await page.bringToFront()
   await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toContainText('Renamed to Projects.')
   await expect(row(other, 'Projects')).toBeVisible()
@@ -193,7 +196,8 @@ test('a pin to a heading goes to the first place named for that note', async ({ 
 })
 
 test('pinned notes are at the top of the list, and in their place too', async ({ harbor }) => {
-  write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', 'Logs/2026-12-01-080000.md': 'Fog until ten\n' })
+  const log = 'Logs/2026-12-01-080000.md'
+  write(harbor, { ...NOTES, 'Garden/Plan.md': 'beds\n', [log]: 'Fog until ten\n' })
   const { page } = await harbor.signedIn('/note/People/Crew.md')
   await row(page, 'Garden').click()
   await actions(page, 'Plan', 'Pin to the top')
@@ -239,8 +243,10 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await row(page, 'Crew').last().dragTo(pin.first()) // a pin is no place in a folder
   expect(harbor.files()).toContain('People/Crew.md')
 
-  // Among the logs there are only logs.
-  await page.clock.install()
+  // Start at noon on the day of the log. An overnight clock change can make a day 23 or 25 hours.
+  const written = statSync(join(harbor.notes, log)).mtimeMs
+  const noon = await page.evaluate(at => new Date(at).setHours(12, 0, 0, 0), written)
+  await page.clock.install({ time: noon })
   await page.reload()
   await page.getByRole('button', { name: /^Logs \d/ }).click()
   await expect(page.locator('nav h2')).toHaveText(['Today'])
@@ -249,6 +255,7 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await page.locator('.row').click({ button: 'right' })
   await page.keyboard.press('u')
   await expect(page.locator('nav h2')).toHaveText(['Pinned', 'Yesterday'])
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Pinned.md')).toMatch(/\n- \[\[Garden\/Beds\]\]\n- \[\[People\/Crew\]\]\n- \[\[Logs\/2026-12-01-080000\|Fog until ten\]\]\n$/)
 
   const unpinBeds = async () => {
@@ -283,6 +290,7 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await wake(page)
   await expect(row(page, 'Beds')).toHaveCount(2)
   await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Pinned.md')).toContain('- [[Garden/Beds]]\n')
   expect(harbor.read('Pinned.md')).not.toContain('- [[Beds]]')
   await unpinBeds()

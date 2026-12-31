@@ -1,16 +1,37 @@
 import { rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, ENTRY, expect, field, type Harbor, hold, kept, newNote, NO_ROUTE, safari, status, test, wake } from './harbor.ts'
+import { command, ENTRY, expect, field, type Harbor, hold, kept, newNote, safari, status, test, wake } from './harbor.ts'
 
 const path = (page: Page) => page.locator('main > header .path')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Rename or move' })
 const name = (page: Page) => page.getByRole('textbox', { name: 'Folder and name' })
-const unchanged = (page: Page) => page.waitForResponse(answer => answer.url().endsWith('/api/notes') && answer.status() === 304)
+
+// WebKit can report a cached 200 for a 304. Check the answer on the wire.
+async function checkUnchanged(harbor: Harbor, page: Page) {
+  // A wake during the previous sync can be folded into a request already answered.
+  await page.evaluate(() => navigator.locks.request('logbook.sync', () => {}))
+  const checked = Promise.withResolvers<void>()
+  harbor.after = (path, _, status) => {
+    if (path === '/api/notes' && status === 304) checked.resolve()
+  }
+  await wake(page)
+  await checked.promise
+  harbor.after = undefined
+}
+
 async function rename(page: Page, to: string) {
   await page.keyboard.press('F2')
   await name(page).fill(to)
   await page.keyboard.press('Enter')
+}
+
+function cutAfterMove(harbor: Harbor) {
+  harbor.after = path => {
+    if (path !== '/api/move') return
+    harbor.after = undefined
+    harbor.cut()
+  }
 }
 
 test('a note gets a name and a folder, and stays the same note', async ({ harbor }) => {
@@ -177,11 +198,10 @@ test('the app is closed before it hears that a move worked, and there are unsent
 })
 
 test('the app is closed before it hears that a move worked, and links lead to the note', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   harbor.write('Projects/Plan.md', 'See [[2026-12-01-080000]]\n')
   const { laptop, page } = await harbor.signedIn()
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  cutAfterMove(harbor)
   await rename(page, 'Projects/One')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
   await page.close()
@@ -192,9 +212,12 @@ test('the app is closed before it hears that a move worked, and links lead to th
   // That is done now. The same names later are another matter.
   await next.close()
   harbor.write('Projects/Plan.md', 'It was called [[2026-12-01-080000]]\n')
+  // Wait for the new window to finish its first sync. Until then it can fold the wake into that same request.
+  const waiting = laptop.context.waitForEvent('request', request => request.url().endsWith('/api/wait'))
   next = await laptop.window()
+  await waiting
   await expect(next.locator('.sync')).toHaveText('Synced')
-  await Promise.all([unchanged(next), wake(next)])
+  await checkUnchanged(harbor, next)
   expect(harbor.read('Projects/Plan.md')).toBe('It was called [[2026-12-01-080000]]\n')
 })
 
@@ -217,13 +240,12 @@ test('the app is closed right after it wrote the new links, and they stay as the
   await page.close()
   const next = await laptop.window('/note/A/Home.md')
   await expect(next.locator('.sync')).toHaveText('Synced')
-  await Promise.all([unchanged(next), wake(next)])
+  await checkUnchanged(harbor, next)
   expect(harbor.read('A/Home.md')).toBe('[[Harbor]]\n')
 })
 
 for (const closed of [true, false]) {
   test(`notes change elsewhere before ${closed ? 'the next start' : 'the open app'} hears that a move worked`, async ({ harbor }) => {
-    test.skip(safari, NO_ROUTE)
     harbor.write('A/Crew.md', 'Sam\n')
     harbor.write('B/Harbor.md', 'the pier\n')
     harbor.write('A/Home.md', '[[Crew]]\n')
@@ -231,7 +253,7 @@ for (const closed of [true, false]) {
     harbor.write('A/Same.md', '[[Crew]] [[Harbor]]\n')
     const laptop = await harbor.device()
     let page = await laptop.signIn('/note/A/Crew.md')
-    await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+    cutAfterMove(harbor)
     await rename(page, 'A/Harbor')
     await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
     if (closed) await page.close()
@@ -249,7 +271,6 @@ for (const closed of [true, false]) {
 }
 
 for (const what of ['note', 'folder']) test(`links to another note stay with it when the answer to the move of a ${what} gets lost`, async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write('A/Crew.md', 'Sam\n')
   harbor.write('B/Blue Harbor.md', 'the pier\n')
   harbor.write('A/Home.md', '[dock](Blue%20Harbor.md)\n')
@@ -260,7 +281,7 @@ for (const what of ['note', 'folder']) test(`links to another note stay with it 
   harbor.write('Home.md', '[[Plan]] and [[Old/Deep/In/Plan]]\n')
   const laptop = await harbor.device()
   let page = await laptop.signIn('/note/A/Crew.md')
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  cutAfterMove(harbor)
   if (what === 'note') {
     await rename(page, 'A/Blue Harbor')
     await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -290,12 +311,11 @@ for (const what of ['note', 'folder']) test(`links to another note stay with it 
 })
 
 test('a move without an answer is settled before the next one', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Plan.md', 'See [[Crew]]\n')
   harbor.write('Home.md', '[[Crew]] and [[Plan]]\n')
   const { page } = await harbor.signedIn('/note/Crew.md')
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  cutAfterMove(harbor)
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
   await page.keyboard.press('Escape')
@@ -314,7 +334,6 @@ test('a move without an answer is settled before the next one', async ({ harbor 
 })
 
 for (const waiting of [false, true]) test(`what others wrote before the answer came has links of its own${waiting ? ', also during a download' : ''}`, async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Other/Crew.md', 'Drew\n')
   harbor.write('Home.md', 'Sam: [[Crew]]\n')
@@ -327,7 +346,7 @@ for (const waiting of [false, true]) test(`what others wrote before the answer c
     await wake(page)
     await read.asked
   }
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  cutAfterMove(harbor)
   await rename(page, 'Harbor')
   if (waiting) await page.waitForFunction(async () => (await navigator.locks.query()).pending?.some(lock => lock.name === 'logbook.sync'))
   read.go()
@@ -351,11 +370,7 @@ async function missedMove(harbor: Harbor) {
   harbor.write('A/Folder/Home.md', '[Sam](../Crew.md)\n')
   const { laptop, page } = await harbor.signedIn('/note/A/Crew.md')
   await laptop.readyOffline()
-  harbor.before = path => {
-    if (path !== '/api/move') return
-    harbor.wire = 'lose answers'
-    setImmediate(() => { harbor.wire = 'cut' })
-  }
+  cutAfterMove(harbor)
   await page.locator('.row[title="A/Folder"]').focus()
   await rename(page, 'B/Folder')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -432,16 +447,13 @@ test('links follow a folder and its drafts after a lost reply, even when a name 
 })
 
 for (const after of ['a start', 'nothing, as another window is open']) test(`another window during a move whose answer gets lost, and then ${after}`, async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Home.md', '[[Crew]]\n')
   const { laptop, page } = await harbor.signedIn('/note/Crew.md')
-  let go = () => {}, asked = () => {}
-  const held = new Promise<void>(resolve => { go = resolve }), begun = new Promise<void>(resolve => { asked = resolve })
-  await page.route('**/api/notes', async route => { asked(); await held; await route.continue() })
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() })
+  const { asked, go } = hold(harbor, '/api/notes')
+  cutAfterMove(harbor)
   await rename(page, 'Harbor')
-  await begun
+  await asked
   let other = await laptop.window('/note/Home.md')
   await expect(other.locator('article')).toHaveText('Crew')
   if (after === 'a start') await other.close()
@@ -456,12 +468,11 @@ for (const after of ['a start', 'nothing, as another window is open']) test(`ano
 })
 
 test('another name for a note or a folder that has moved after all', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write('Crew.md', 'Sam\n')
   harbor.write('Old/Plan.md', 'x\n')
   harbor.write('Home.md', '[[Crew]] and [[Old/Plan]]\n')
   const { page } = await harbor.signedIn('/note/Crew.md')
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  cutAfterMove(harbor)
   await rename(page, 'Harbor')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
   await name(page).fill('Route')
@@ -471,7 +482,7 @@ test('another name for a note or a folder that has moved after all', async ({ ha
   await expect.poll(() => harbor.read('Home.md')).toBe('[[Route]] and [[Old/Plan]]\n')
   await expect(page.locator('.sync')).toHaveText('Synced')
 
-  await page.route('**/api/move', async route => { await route.fetch(); harbor.cut(); await route.abort() }, { times: 1 })
+  cutAfterMove(harbor)
   await page.locator('.row[title="Old"]').focus()
   await rename(page, 'New')
   await expect(dialog(page).getByRole('alert')).toContainText('needs a connection')
@@ -535,14 +546,16 @@ test('two moves right after each other, and both have their links', async ({ har
 })
 
 test('a move that never reached the server is forgotten', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   const { page } = await harbor.signedIn()
-  await page.route('**/api/move', route => route.abort(), { times: 1 })
+  harbor.before = (path, _, reply) => {
+    if (path === '/api/move') reply.writeHead(502).end()
+  }
   await rename(page, 'Projects/One')
   await expect(dialog(page).getByRole('alert')).toBeVisible()
+  harbor.before = undefined
   await page.keyboard.press('Escape')
-  await Promise.all([unchanged(page), wake(page)])
+  await checkUnchanged(harbor, page)
   await expect(page.locator('.sync')).toHaveText('Synced')
   harbor.cut()
   await field(page).fill('one two')
@@ -557,15 +570,17 @@ test('a move that never reached the server is forgotten', async ({ harbor }) => 
 })
 
 test('trying again after a lost answer', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'one\n')
   const { page } = await harbor.signedIn()
   // Nothing else gets to look at the list in between.
-  await page.route('**/api/move', async route => { await route.fetch(); await route.abort() }, { times: 1 })
+  harbor.after = (path, reply) => {
+    if (path === '/api/move') reply.writeHead(502).end()
+  }
   await page.keyboard.press('F2')
   await name(page).fill('Projects/One')
   await page.keyboard.press('Enter')
   await expect(dialog(page).getByRole('alert')).toBeVisible()
+  harbor.after = undefined
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeHidden()
   await expect(path(page)).toHaveText('Projects/One.md')

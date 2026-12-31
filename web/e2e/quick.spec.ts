@@ -73,13 +73,23 @@ test('the hint is there for somebody who has used Logbook for long, and in one w
   await expect(hint(page)).toBeVisible()
 })
 
-test('windows that are open together have one hint, and one answer', async ({ harbor }) => {
+for (const delayed of [false, true]) test('windows that are open together have one hint, and one answer' + (delayed ? ' before storage catches up' : ''), async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn('/') // the notes, where it does not show
   const other = await laptop.window('/')
   const logs = (page: Page) => page.getByRole('group', { name: 'Which notes' }).getByRole('button', { name: /^Logs/ }).click()
+  // WebKit may still report the old value in the second window after both clicks.
+  if (delayed) await other.evaluate(() => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      return this === localStorage && key === 'logbook.hint' ? null : read.call(this, key)
+    }
+  })
+  await page.bringToFront()
   await logs(page)
   await expect(hint(page)).toBeVisible()
+  await other.bringToFront()
   await logs(other)
+  await expect(other).toHaveURL(/\/log/)
   await expect(hint(other)).toHaveCount(0)
   await expect(hint(page)).toBeVisible()
   // Set up in the other one, so this one need not tell any more. Nor after a reload.
@@ -105,7 +115,7 @@ test('a hint that nobody could see still comes', async ({ harbor }) => {
   await expect(hint(page)).toBeVisible()
   expect(await seen()).toBe(null)
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false }); document.dispatchEvent(new Event('visibilitychange')) })
-  expect(await seen()).toBe('seen')
+  await expect.poll(seen).toBe('seen')
   await expect(hint(page)).toBeVisible()
 })
 

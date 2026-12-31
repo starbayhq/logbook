@@ -3,13 +3,14 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, NO_ROUTE, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
 const names = (page: Page) => page.locator('.row .name')
 /** Up to the question before signing out. */
 async function toSignOut(page: Page) {
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).click()
 }
@@ -135,15 +136,19 @@ test('a ZIP waits for confirmation and a lost reply cannot import it twice', asy
   await expect(folder).toHaveAccessibleDescription(await problem.innerText())
   await folder.fill('Charts')
   let after: ReturnType<typeof hold>
-  harbor.before = url => { if (url === '/api/import') after = hold(harbor, '/api/notes') }
-  harbor.wire = 'lose answers'
+  harbor.before = url => {
+    if (url !== '/api/import') return
+    // The phone may still be reading Trip/Map.md. Only lose the confirmation.
+    harbor.wire = 'lose answers'
+    after = hold(harbor, '/api/notes')
+  }
   await button('Import').tap()
   await expect(button('Check import')).toBeVisible()
   await expect(page.locator('.sync')).toHaveText('Getting notes') // the folder can already be on the server
+  harbor.wire = 'fine'
   after!.go()
   await expect(problem).toBeFocused()
   await expect(folder).not.toHaveAttribute('aria-invalid', 'true')
-  harbor.wire = 'fine'
   await button('Check import').tap()
   await expect(page.getByText('Imported into Charts.')).toBeFocused()
   expect(harbor.read('Trip/Map.md')).toBe('Already here')
@@ -406,9 +411,17 @@ test('signing out always tells what would be lost', async ({ harbor }) => {
   await other.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
   await field(other).fill('Also only here')
   await expect(status(other)).toHaveText('Saved on device')
-  await sure.click()
+  await expect.poll(() => kept(other)).toHaveLength(2)
+  await page.bringToFront()
+  await page.clock.install()
+  await signOutAndWait(page, other)
+  await page.clock.fastForward(3000)
   await expect(page.getByRole('dialog')).toContainText('2 notes are not on the server yet and would be lost.')
-  await sure.click()
+  await expect(page.getByRole('dialog')).toContainText('could not read everything')
+  await page.clock.fastForward(1000)
+  await expect(sure).toBeEnabled()
+  await signOutAndWait(page, other)
+  await page.clock.fastForward(3000)
   for (const one of [page, other]) await expect(one.getByLabel('Access key')).toBeVisible()
 })
 
@@ -442,23 +455,42 @@ for (const closed of [true, false]) test(`signing out tells of words that ${clos
   await page.keyboard.press('Escape')
   await expect(field(page)).toHaveValue(words)
   harbor.wire = 'fine'
+  await wake(page)
   await expect.poll(() => harbor.read(ENTRY), { timeout: 20_000 }).toBe(words + '\n')
   expect(harbor.files()).toHaveLength(1)
 })
 
+/** Keep the other window's reply in transit until the test delivers it. */
+async function signOutAndWait(page: Page, other: Page) {
+  const reply = await other.evaluateHandle(() => {
+    const { postMessage } = BroadcastChannel.prototype
+    const reply = Promise.withResolvers<() => void>()
+    BroadcastChannel.prototype.postMessage = function (data) {
+      if (!data.typed) return postMessage.call(this, data)
+      BroadcastChannel.prototype.postMessage = postMessage
+      reply.resolve(() => postMessage.call(this, data))
+    }
+    return reply
+  })
+  await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
+  await reply.evaluate(async reply => { await reply.promise })
+  return () => reply.evaluate(async reply => (await reply.promise)())
+}
+
 for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells of a window that does not answer', 6000]] as const) test('signing out ' + what, async ({ harbor }) => {
   const { page, other } = await apart(harbor)
   await toSignOut(page)
-  // It has words that it did not write yet, and hears of nothing.
-  const over = field(other).evaluate((field: HTMLTextAreaElement, busy) => {
+  // The other window has words that it did not write yet.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await field(other).evaluate((field: HTMLTextAreaElement) => {
     field.value = 'last words'
     field.dispatchEvent(new Event('input', { bubbles: true }))
-    for (const end = Date.now() + busy; Date.now() < end;) { /* on */ }
-  }, busy)
-  await page.waitForTimeout(200)
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  })
+  const answer = await signOutAndWait(page, other)
+  await page.clock.fastForward(busy)
+  if (busy < 3000) await answer()
   await expect(page.getByRole('dialog')).toContainText(busy > 3000 ? 'could not read everything on this device or in its other windows' : '1 note is not on the server yet and would be lost.')
-  await over
 })
 
 test('signing out works when this device has no room to write that down, also without a connection', async ({ harbor }) => {
@@ -513,9 +545,15 @@ async function twice(button: Locator, position?: { x: number; y: number }) {
 
 test('a double click or Enter twice does not say yes to what nobody has read yet', async ({ harbor }) => {
   const { page, other } = await apart(harbor)
-  const write = async (text: string) => { await field(other).fill(text); await expect(status(other)).toHaveText('Saved on device') }
+  await other.clock.install()
+  const write = async (text: string) => {
+    await field(other).fill(text)
+    await other.clock.fastForward(500)
+    await expect(status(other)).toHaveText('Saved on device')
+  }
   await write('a draft')
   const dialog = page.getByRole('dialog'), out = page.getByRole('button', { name: 'Sign out', exact: true })
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out…' }).dblclick()
   await expect(dialog).toContainText('1 note is not on the server yet and would be lost.')
@@ -558,18 +596,14 @@ test('Cancel and Escape still stop signing out while it waits for another window
   await expect(field(other)).toHaveValue('before')
   for (const how of ['Cancel', 'Escape']) {
     await toSignOut(page)
-    const over = other.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end;) { /* on */ } })
-    await page.waitForTimeout(200)
-    // With the keys, as a click of the test can take two seconds while the other window does nothing.
-    await page.getByRole('button', { name: 'Sign out', exact: true }).press('Enter')
+    const answer = await signOutAndWait(page, other)
     if (how === 'Cancel') await page.getByRole('button', { name: 'Cancel' }).press('Enter')
     else await page.keyboard.press('Escape')
     await page.keyboard.press('Escape') // and out of the settings
-    await over
+    await answer()
     await field(page).fill('on after ' + how)
-    await page.waitForTimeout(500)
-    await expect(field(page)).toHaveValue('on after ' + how)
     await expect.poll(() => harbor.read(ENTRY)).toBe(`on after ${how}\n`)
+    await expect(field(page)).toHaveValue('on after ' + how)
   }
 })
 
@@ -590,7 +624,7 @@ test('signing out in one window empties the other, also if the server does not a
   const { laptop, page } = await harbor.signedIn()
   const other = await laptop.window()
   await expect(field(other)).toHaveValue('private')
-  await laptop.context.route(/api\/session/, () => {}) // nothing ever comes back
+  const { asked } = hold(harbor, '/api/session') // nothing ever comes back
   // The other window still tells of a change while this one erases everything.
   await page.evaluate(() => {
     const { deleteDatabase } = IDBFactory.prototype
@@ -601,7 +635,7 @@ test('signing out in one window empties the other, also if the server does not a
   })
   await toSignOut(page)
   // From here on, everything is erased. What was typed before that would be asked about.
-  await Promise.all([page.waitForRequest(/api\/session/), page.getByRole('button', { name: 'Sign out', exact: true }).click()])
+  await Promise.all([asked, page.getByRole('button', { name: 'Sign out', exact: true }).click()])
   await other.keyboard.type(' and more')
   for (const one of [page, other]) {
     await expect(one.getByLabel('Access key')).toBeVisible()
@@ -613,58 +647,46 @@ test('signing out in one window empties the other, also if the server does not a
 })
 
 test('signing in again before the server has ended the last session', async ({ harbor }) => {
-  test.skip(safari, NO_ROUTE)
   harbor.write(ENTRY, 'private')
-  const { laptop, page } = await harbor.signedIn()
-  let ends = 0
-  let late = () => {}
-  await laptop.context.route(/api\/session/, async route => {
-    if (route.request().method() === 'DELETE') ends++
-    else return route.continue()
-    if (ends === 1) return // never answered, so the sign-in page asks again
-    if (ends === 2) await new Promise<void>(resolve => { late = resolve })
-    await route.continue().catch(() => {})
-  })
+  const { page } = await harbor.signedIn()
+  const late = hold(harbor, '/api/session')
   await toSignOut(page)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect.poll(() => ends).toBe(2)
+  // The sign-in page asks again. WebKit can also repeat the request while navigating.
   await page.getByLabel('Access key').fill(harbor.key)
+  await page.waitForFunction(async () => (await navigator.locks.query()).held?.some(lock => lock.name === 'logbook.sync'))
+  await expect.poll(late.count).toBeGreaterThanOrEqual(2)
+  harbor.before = undefined
   await page.keyboard.press('Enter')
   await expect.poll(() => page.evaluate(() => localStorage.getItem('logbook.leaving'))).toBe(null)
-  late()
+  late.go()
   await expect(field(page)).toHaveValue('private')
   await expect(page.locator('.sync')).toHaveText('Synced')
 })
 
-test('a sign-out leaves nothing, also if the browser is closed in the middle of it', async ({ harbor }) => {
+test('a sign-out leaves nothing, also if the browser is closed in the middle of it', async ({ persistent: harbor }) => {
   harbor.write(ENTRY, 'private words\n')
   let laptop = await harbor.device()
   const page = await laptop.signIn()
   await expect(field(page)).toHaveValue('private words')
+  // The other window answers the draft check but never closes its database.
+  await laptop.context.addInitScript(() => {
+    Object.defineProperty(IDBDatabase.prototype, 'onversionchange', { set() {} })
+  })
   const other = await laptop.window()
   await expect(other.locator('.sync')).toHaveText('Synced')
-  // It gives what it has, and then it hangs, so the browser cannot erase anything. If it did that while it uses the database, nobody else could use it.
-  await other.evaluate(() => {
-    const { transaction } = IDBDatabase.prototype
-    let used = 0
-    IDBDatabase.prototype.transaction = function (...args) {
-      const one = transaction.apply(this, args)
-      used++
-      for (const end of ['complete', 'abort']) one.addEventListener(end, () => { used-- })
-      return one
-    }
-    const hang = () => { if (used) setTimeout(hang); else for (;;); }
-    new BroadcastChannel('logbook').onmessage = ({ data }) => { if (data.typed) setTimeout(hang) }
-  })
   await toSignOut(page)
   const secret = await page.evaluate(() => {
     const erase = IDBFactory.prototype.deleteDatabase
-    IDBFactory.prototype.deleteDatabase = function (name) { Object.assign(window, { erasing: true }); return erase.call(this, name) }
+    IDBFactory.prototype.deleteDatabase = function (name) {
+      const request = erase.call(this, name)
+      request.onblocked = () => Object.assign(window, { blocked: true })
+      return request
+    }
     return JSON.parse(localStorage.getItem('logbook.session')!).secret as string
   })
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  // Now the browser waits for the other window. In Safari's engine the answer of the server does too, so only the server can tell.
-  await expect.poll(() => page.evaluate(() => 'erasing' in window)).toBe(true)
+  await page.waitForFunction(() => 'blocked' in window)
   await expect.poll(async () => (await fetch(harbor.url + '/api/notes', { headers: { Authorization: 'Bearer ' + secret } })).status).toBe(401)
   await laptop.killed()
 
@@ -806,19 +828,24 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   const laptop = await harbor.device('laptop', { serviceWorkers: 'block' })
   const page = await laptop.signIn()
   const { promise: held, resolve: go } = Promise.withResolvers<void>()
-  await page.route(/assets\/(preview|Tasks)-.*\.js/, async route => { await held; await route.continue() })
+  await page.route(/assets\/(preview|Tasks)-.*\.(?:js|css)/, async route => { await held; await route.continue() })
   const asked = page.waitForRequest(/assets\/preview-.*\.js/)
   await page.goto('/note/Projects/Crew.md')
   await asked
   await page.keyboard.press('Control+Shift+o')
   await expect(field(page)).toBeFocused()
   // Escape also leaves a dialog that is still on its way. The next command belongs to Search.
-  const tasks = page.waitForRequest(/assets\/Tasks-.*\.js/)
+  const tasks = page.waitForRequest(/assets\/Tasks-.*\.(?:js|css)/)
   await command(page, 'x')
   await tasks
   await page.keyboard.press('Escape')
   await command(page, 'f')
-  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
+  await page.keyboard.type('c') // with the stylesheet still on its way, WebKit once wrote this into the note
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('c')
+  await expect(field(page)).toHaveValue('')
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   const came = page.waitForResponse(/assets\/preview-.*\.js/)
   go()
@@ -831,10 +858,15 @@ test('a note can be left before its preview is there', async ({ harbor }) => {
   // While History loads, a sync opens a different note.
   const past = Promise.withResolvers<void>()
   await page.route(/assets\/History-.*\.js/, async route => { await past.promise; await route.continue() })
+  const history = page.waitForRequest(/assets\/History-.*\.js/)
   await command(page, 'y')
+  await history
   rmSync(join(harbor.notes, 'Projects/Crew.md'))
   await wake(page)
   await expect(row(page, 'Crew')).toHaveCount(0)
+  await expect(page.locator('.sync')).toHaveText('Synced')
+  // The list can be up to date before the next note opens.
+  await expect(page.getByRole('article')).toHaveText('New')
   past.resolve()
   await expect(page.locator('.toast')).toHaveText('The note you chose is no longer open.')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -848,8 +880,9 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   const { laptop, page: a } = await harbor.signedIn('/note/Home.md')
   const b = await laptop.window('/note/Gate.md')
   const read = a.locator('article')
-  for (const page of [a, b]) if (await field(page).isVisible() === (page === a)) await page.keyboard.press('Control+e')
+  await b.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(read.locator('.embed')).toContainText('Open at dawn')
+  await a.bringToFront()
   await read.locator('summary').click()
 
   // An edit elsewhere leaves the callout open and the links untouched.
@@ -864,6 +897,7 @@ test('a note that is shown in another one changes there too', async ({ harbor })
   expect(await touched.evaluate(check => check())).toBe(false)
   await expect(read.getByText('inside')).toBeVisible()
 
+  await b.bringToFront()
   await field(b).fill('Closed until noon')
   await expect(read.locator('.embed')).toContainText('Closed until noon')
   await expect(read.locator('.embed')).not.toContainText('Open at dawn')

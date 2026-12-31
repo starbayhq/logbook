@@ -3,7 +3,7 @@
 command -v flock >/dev/null || exit 0 # not Linux
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-ln -s "$(command -v flock)" "$(command -v sleep)" "$(command -v cat)" "$dir"
+ln -s "$(command -v flock)" "$(command -v sleep)" "$(command -v cat)" "$(command -v mv)" "$dir"
 entry='Window abc1 -> Buy milk: class: no:
 	class: brave-notes.example.com__log-Default'
 cat >"$dir/hyprctl" <<'EOS'
@@ -15,7 +15,13 @@ case $1 in
   *) echo "$1 $2" >>"$dir/calls" ;;
 esac
 EOS
-printf '#!/bin/sh\necho "browser $*" >>"$dir/calls"; echo "$entry" >"$dir/window"\n' >"$dir/google-chrome-stable"
+# The launcher can ask for the window while the fake browser is opening it.
+cat >"$dir/google-chrome-stable" <<'EOS'
+#!/bin/sh
+echo "browser $*" >>"$dir/calls"
+echo "$entry" >"$dir/next"
+mv "$dir/next" "$dir/window"
+EOS
 chmod +x "$dir/hyprctl" "$dir/google-chrome-stable"
 export dir entry
 

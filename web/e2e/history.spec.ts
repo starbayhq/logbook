@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { command, expect, field, hold, phone, status, test } from './harbor.ts'
+import { command, expect, field, finishAutosave, hold, phone, status, test } from './harbor.ts'
 
 const FILE = 'Projects/Harbor.md', FIRST = '# Harbor\n\nThe ferry leaves at dusk.\n', LOG = 'Logs/2026-12-26-101530.md'
 const history = (page: Page) => page.getByRole('dialog', { name: 'History of Harbor' })
@@ -128,10 +128,11 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   const log = page.getByRole('dialog', { name: 'History of A thought' })
   await expect(status(page)).toHaveText('Synced')
   await page.keyboard.press('Control+e')
+  await page.clock.install()
   for (const word of [' more', ' most']) {
     await page.keyboard.press('Control+End')
     await page.keyboard.type(word)
-    await expect(status(page)).toHaveText('Synced')
+    await finishAutosave(page)
     if (word === ' more') {
       await command(page, 'y')
       await expect(log).toContainText('A log has no history.')
@@ -142,7 +143,7 @@ test('what a note said before comes back, or is deleted', async ({ harbor }) => 
   }
   await page.keyboard.press('Control+End')
   await page.keyboard.type(', and mine')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   await page.keyboard.press('Control+,')
   await page.getByRole('tab', { name: 'Agents' }).click()
   const changes = page.getByRole('tabpanel', { name: 'Agents' }).locator('.row')

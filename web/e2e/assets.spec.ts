@@ -1,7 +1,8 @@
 import { renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, field, hold, phone, status, test, wake } from './harbor.ts'
+import { command, expect, field, hold, phone, reloadForFiles, status, test, wake } from './harbor.ts'
+import { PDF } from './sample.ts'
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const WIDER = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQAAAADcWUInAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==', 'base64') // two pixels
@@ -10,6 +11,7 @@ const rows = (page: Page) => files(page).locator('.row .title')
 const sum = (page: Page) => files(page).getByRole('status')
 
 async function open(page: Page) {
+  await page.bringToFront()
   await page.getByRole('button', { name: 'Settings' }).first().click()
   await page.getByRole('tab', { name: 'Files' }).click()
 }
@@ -163,7 +165,8 @@ test('a picture that did not come is there once the connection is back', async (
   writeFileSync(join(harbor.notes, 'assets/pier.png'), PIXEL)
   utimesSync(join(harbor.notes, 'Harbor.md'), 1, 1) // or its picture would come along at once
   harbor.write('Logs/2026-12-01-080000.md', 'one\n')
-  const { page } = await harbor.signedIn()
+  const { laptop, page } = await harbor.signedIn()
+  await laptop.readyOffline()
   harbor.wire = 'cut'
   await wake(page)
   await expect(page.locator('.sync')).toContainText('No connection')
@@ -221,7 +224,8 @@ test('a picture that did not come is there once the connection is back', async (
   harbor.write('assets/bo.png', PIXEL)
   harbor.write('Crew.md', '![[bo.png]]\n')
   harbor.write('Boat.md', '![[bo.png]]\n')
-  await page.reload()
+  await page.clock.install()
+  await reloadForFiles(page)
   await expect.poll(kept).toEqual([PIXEL.length])
   harbor.cut()
   await page.locator('.row', { hasText: 'Crew' }).click()
@@ -354,7 +358,8 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   expect(never).toBe(1)
   late = 0
   harbor.write('assets/late.png', PIXEL)
-  harbor.write('assets/plan.pdf', '%PDF-1.4')
+  // A broken PDF makes Chrome focus the error in the frame and scroll to it.
+  harbor.write('assets/plan.pdf', PDF)
   await turn('visible')
   await expect(read.getByAltText('late.png')).toHaveJSProperty('naturalWidth', 1)
   await expect(read.locator('a[data-note="Bay.md"] img[alt="Map"]')).toHaveJSProperty('naturalWidth', 1)

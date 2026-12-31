@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { command, expect, field, hold, status, test } from './harbor.ts'
+import { command, expect, field, hold, status, test, wake } from './harbor.ts'
 
 const gap = 'The next day.\n\n'.repeat(35)
 const entry = 'Logs/2026-12-12-072300.md'
@@ -145,6 +145,7 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   await page.keyboard.press('F3')
   await nearTop(page, 'launch')
   harbor.write('Launch.md', 'High tide.\n')
+  await wake(page)
   await expect(page.locator('.embed')).toContainText('High tide.')
   await expect(count(page)).toHaveText('2 of 2')
   await nearTop(page, 'launch')
@@ -168,6 +169,7 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   save.go() // saving the same words neither ends the search nor goes back to the first match
   await expect(status(page)).toHaveText('Synced')
   harbor.write('Launch.md', 'Low tide.\n')
+  await wake(page)
   await expect(page.locator('.embed')).toContainText('Low tide.')
   await expect(count(page)).toHaveText('1 of 2')
   await expect(page.locator('article strong')).toBeInViewport()
@@ -261,6 +263,7 @@ test('the log has its marks behind the field and its caret at the word until the
   await search.press('Enter')
   await expect(count(page)).toHaveText('1 of 2')
   harbor.write(entry, 'Other words.\n')
+  await wake(page)
   await expect(field(page)).toHaveValue('Other words.')
   expect(await marks(page)).toEqual([])
   await expect(count(page)).toBeEmpty()

@@ -1,6 +1,6 @@
 // The place the tests run in: a real server with its own notes, a wire in
 // front of it that can be cut, and as many devices as a test needs.
-import { test as base, chromium, expect, webkit, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+import { test as base, chromium, expect, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -10,7 +10,6 @@ import { basename, dirname, join } from 'node:path'
 
 /** BROWSER=webkit runs the tests in the engine of Safari. */
 export const safari = process.env.BROWSER === 'webkit'
-export const NO_ROUTE = 'WebKit does not show the tests what a service worker asks for'
 const [browser, channel] = safari ? [webkit, undefined] : [chromium, 'chrome']
 const BIN = join(import.meta.dirname, '../../bin/logbook')
 
@@ -27,15 +26,20 @@ export class Harbor {
   /** Windows that wait for a change now. */
   waits = 0
   /** Changes what the server sends for a file. */
-  rewrite: (path: string, body: string) => string = (_, body) => body
-  /** Hears of every request, and can hold it up. */
-  before: (path: string, body: string, reply: ServerResponse) => unknown = () => {}
+  rewrite?: (path: string, body: string) => string
+  /** The wire also sees requests from service workers, which a browser route can miss.
+   *  A test can hold a request or answer it here. */
+  before?: (path: string, body: string, reply: ServerResponse) => unknown
+  /** After the server has finished the work, before the browser hears of it. */
+  after?: (path: string, reply: ServerResponse, status: number) => void
   #server: ChildProcess | undefined
   #port = 0
   #wire: Server | undefined
+  #shared?: Browser
   readonly devices: Device[] = []
 
-  async start() {
+  async start(shared?: Browser) {
+    this.#shared = shared
     mkdirSync(this.notes, { recursive: true })
     this.newKey()
     await this.#serve()
@@ -45,20 +49,23 @@ export class Harbor {
       ask.on('data', chunk => chunks.push(chunk))
       ask.on('end', async () => {
         const body = Buffer.concat(chunks)
-        await this.before(ask.url!, body.toString(), answer)
-        if (ask.socket.destroyed) return
+        await this.before?.(ask.url!, body.toString(), answer)
+        if (ask.socket.destroyed || answer.writableEnded) return
         if (ask.url === '/api/save') this.saves.push(JSON.parse(body.toString()))
         const lose = this.wire === 'lose answers' && ask.method === 'POST'
-        const plain = !ask.url!.startsWith('/api/')
-        const pass = request({ port: this.#port, method: ask.method, path: ask.url, headers: plain ? { ...ask.headers, 'accept-encoding': '' } : ask.headers }, (back: IncomingMessage) => {
+        const rewrite = !ask.url!.startsWith('/api/') && this.rewrite
+        const headers = rewrite ? { ...ask.headers, 'accept-encoding': '' } : ask.headers
+        const pass = request({ host: '127.0.0.1', port: this.#port, method: ask.method, path: ask.url, headers }, (back: IncomingMessage) => {
           const parts: Buffer[] = []
           back.on('data', part => parts.push(part))
           back.on('end', () => {
             if (lose) return void ask.socket.destroy()
+            this.after?.(ask.url!, answer, back.statusCode!)
+            if (ask.socket.destroyed || answer.writableEnded) return
             let data = Buffer.concat(parts)
             const { 'transfer-encoding': _encoding, ...headers } = back.headers
-            if (/javascript|html/.test(headers['content-type'] ?? '')) {
-              data = Buffer.from(this.rewrite(ask.url!, data.toString()))
+            if (rewrite && /javascript|html/.test(headers['content-type'] ?? '')) {
+              data = Buffer.from(rewrite(ask.url!, data.toString()))
               delete headers['content-length']
             }
             // With this, WebKit sometimes never opens a page: https://bugs.webkit.org/show_bug.cgi?id=327297
@@ -135,10 +142,12 @@ export class Harbor {
       .map(entry => join(entry.parentPath, entry.name).slice(this.notes.length + 1)).sort()
   }
 
-  /** A browser with its own storage. The same name is the same device. */
+  /** Each device has its own storage. With the persistent fixture, its name reopens it after a restart. */
   async device(name = 'laptop', options: BrowserContextOptions = {}): Promise<Device> {
     const profile = join(this.dir, 'device-' + name)
-    const context = await browser.launchPersistentContext(profile, { channel, baseURL: this.url, viewport: { width: 1000, height: 700 }, timezoneId: 'America/St_Johns', ...options })
+    const settings = { baseURL: this.url, viewport: { width: 1000, height: 700 }, timezoneId: 'America/St_Johns', ...options }
+    const context = this.#shared ? await this.#shared.newContext(settings) : await browser.launchPersistentContext(profile, { channel, ...settings })
+    if (!context.pages().length) await context.newPage()
     const device = new Device(this, context, profile)
     this.devices.push(device)
     return device
@@ -178,9 +187,10 @@ export class Device {
     this.profile = profile
     this.page = context.pages()[0]
     context.on('weberror', error => {
-      const message = error.error().message
+      const { message, stack } = error.error()
       // Safari's engine calls it an error when a page is left while it loads a part of the app.
-      if (!message.endsWith('Importing a module script failed.')) this.problems.push(message)
+      if (message.endsWith('Importing a module script failed.')) return
+      this.problems.push(stack?.includes(message) ? stack : [message, stack].filter(Boolean).join('\n'))
     })
   }
 
@@ -215,7 +225,7 @@ export class Device {
   async readyOffline() {
     await this.page.evaluate(async () => {
       await navigator.serviceWorker.ready
-      while (!navigator.serviceWorker.controller) await new Promise(resolve => setTimeout(resolve, 20))
+      if (!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }))
     })
   }
 
@@ -230,6 +240,22 @@ export class Device {
 /** The editor. It has the text of the note also while the preview is there. */
 export const field = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true, includeHidden: true })
 export const status = (page: Page) => page.locator('main > header .status')
+/** Advance through the pause after an edit. The tests still wait for the server to save it. */
+export const AUTOSAVE = 1000
+
+export async function finishAutosave(page: Page) {
+  await page.clock.fastForward(AUTOSAVE)
+  await expect(status(page)).toHaveText('Synced')
+}
+
+export async function saveOffline(harbor: Harbor, page: Page, text: string) {
+  await page.clock.install()
+  harbor.cut()
+  await field(page).fill(text)
+  await page.clock.fastForward(500) // the status waits for a pause in typing
+  await expect(status(page)).toHaveText('Saved on device')
+}
+
 export const newNote = async (page: Page) => {
   await expect(page.getByRole('dialog')).toHaveCount(0) // a note has its new name a moment before the dialog goes, and that takes the keys
   await page.keyboard.press(await page.evaluate(() => matchMedia('(display-mode: browser)').matches) ? 'Control+Shift+o' : 'Control+n')
@@ -243,6 +269,12 @@ export const phone = { viewport: { width: 393, height: 760 }, hasTouch: true, is
 export const command = async (page: Page, key: string) => { await page.keyboard.press('Control+k'); await page.keyboard.press(key) }
 /** Makes a window ask the server at once. */
 export const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event('online')))
+
+/** With the clock installed, pass the pause before fetching files for offline use. */
+export async function reloadForFiles(page: Page) {
+  await Promise.all([page.waitForRequest('**/api/wait'), page.reload()])
+  await page.clock.fastForward(3000)
+}
 
 /** Holds one kind of request until it is let go. */
 export function hold(harbor: Harbor, path: string) {
@@ -299,13 +331,21 @@ export const holdNotes = (page: Page) => page.addInitScript(() => {
 })
 export const readAll = (page: Page, go = 'notes files') => page.evaluate(go => { Object.assign(window, { go }) }, go)
 
-export const test = base.extend<{ harbor: Harbor }>({
-  harbor: async ({}, use) => {
-    const harbor = new Harbor()
-    await harbor.start()
+async function run(use: (harbor: Harbor) => Promise<void>, shared?: Browser) {
+  const harbor = new Harbor()
+  try {
+    await harbor.start(shared)
     await use(harbor)
+  } finally {
     await harbor.stop()
-    for (const device of harbor.devices) expect(device.problems, basename(device.profile)).toEqual([])
-  },
+  }
+  for (const device of harbor.devices) expect(device.problems, basename(device.profile)).toEqual([])
+}
+
+export const test = base.extend<{ harbor: Harbor; persistent: Harbor }>({
+  // WebKit needs a disk profile to keep uploaded files in IndexedDB.
+  harbor: safari ? async ({ persistent }, use) => use(persistent) : async ({ browser }, use) => run(use, browser),
+  persistent: async ({}, use) => run(use),
 })
+
 export { expect }

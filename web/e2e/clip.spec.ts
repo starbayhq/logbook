@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { command, expect, field, holdNotes, newNote, safari, status, test, wake, type Device } from './harbor.ts'
+import { AUTOSAVE, command, expect, field, finishAutosave, holdNotes, newNote, safari, status, test, wake, type Device } from './harbor.ts'
 
 let site: Server
 let address = ''
@@ -38,8 +38,18 @@ const link = (path: string) => `[Whales \\[1\\] & "ships" $&](${address}${path})
 const entry = (path = '/page') => link(path) + '\n\n> Blue whales € 楜\n>\n> <b>" $\' &amp;'
 const notice = (page: Page) => page.getByText('This is not saved yet')
 const button = (page: Page) => page.getByRole('button', { name: 'Save', exact: true })
-/** Save does nothing in the first second. */
-const save = async (page: Page) => { await notice(page).waitFor(); await page.waitForTimeout(1050); await button(page).click() }
+/** The first second belongs to the site that opened Logbook. Give the new windows a clock
+ *  so the tests can advance past it, or send more clicks while it lasts. */
+async function ready(device: Device) {
+  await device.readyOffline()
+  await device.context.clock.install()
+}
+
+async function save(page: Page) {
+  await notice(page).waitFor()
+  await page.clock.fastForward(1050)
+  await button(page).click()
+}
 
 async function openBookmark(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -71,9 +81,9 @@ async function clip(device: Device, code: string, path = '/page', from = path ==
 
 test('a page is saved only when the owner says so', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
-  await laptop.readyOffline()
+  await ready(laptop)
   await first.keyboard.type('Still writing')
-  await expect(status(first)).toHaveText('Synced')
+  await finishAutosave(first)
   const code = await bookmark(first)
 
   const page = await clip(laptop, code)
@@ -85,7 +95,7 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await expect(field(page)).toHaveValue(entry())
   await expect(notice(page)).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/log')
-  await page.waitForTimeout(1500)
+  await page.clock.fastForward(1500)
   expect(harbor.files()).toHaveLength(1)
   await expect(page.locator('.row')).toHaveCount(1)
   await page.setViewportSize({ width: 500, height: 200 })
@@ -103,7 +113,7 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await sheet.evaluate(node => { node.scrollTop = 20 })
   await save(again)
   await expect(notice(again)).toHaveCount(0)
-  await expect(status(again)).toHaveText('Synced')
+  await finishAutosave(again)
   await expect(sheet).toHaveJSProperty('scrollTop', 20)
   expect(harbor.files()).toHaveLength(2)
   expect(harbor.files().map(file => harbor.read(file)).sort()).toEqual(['Still writing\n', entry() + '\n'].sort())
@@ -123,9 +133,9 @@ test('a Hatchway draft waits for review and saves as a new log with the original
   const laptop = await harbor.device()
   await laptop.smallWindows()
   const quick = await laptop.signIn('/log?small')
-  await laptop.readyOffline()
+  await ready(laptop)
   await quick.keyboard.type('Still writing')
-  await expect(status(quick)).toHaveText('Synced')
+  await finishAutosave(quick)
 
   const text = '  - [ ] Café ⛵ & "tea"\nRead https://example.com/a?b=1&c=2'
   const page = await laptop.context.newPage()
@@ -139,7 +149,7 @@ test('a Hatchway draft waits for review and saves as a new log with the original
   expect(harbor.files()).toHaveLength(1)
   await save(page)
   await expect(notice(page)).toHaveCount(0)
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   await expect(field(quick)).toHaveValue('Still writing')
   const logs = harbor.files().filter(file => file.startsWith('Logs/'))
   expect(logs.map(file => harbor.read(file)).sort()).toEqual([text + '\n', 'Still writing\n'])
@@ -147,12 +157,12 @@ test('a Hatchway draft waits for review and saves as a new log with the original
 
 test('with nothing selected, the article becomes a note, or only a link to it an entry', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
-  await laptop.readyOffline()
+  await ready(laptop)
+  await first.clock.setFixedTime(new Date('2026-12-02T03:29:00Z')) // the previous day in St. John's
   const code = await bookmark(first), page = await clip(laptop, code, '/whales,_a_guide')
-  const day = await page.evaluate(() => new Date().toLocaleDateString('sv'))
   const text = `---
 source: ${address}/whales,_a_guide
-created: ${day}
+created: 2026-12-01
 ---
 
 # Whales: a guide
@@ -181,17 +191,17 @@ From a part of its own
 ![A whale](${address}/whale.svg)`
   await expect(field(page)).toHaveValue(text)
   await expect(page.locator('.path')).toHaveText('New note in Clippings')
-  await page.waitForTimeout(1050)
+  await page.clock.fastForward(1050)
   await page.getByRole('button', { name: 'Save only the link' }).click()
   await expect(notice(page)).toHaveCount(0)
   await expect(field(page)).toHaveValue(`[Whales: a guide](${address}/whales,_a_guide)`)
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
 
   const whole = await clip(laptop, code, '/whales,_a_guide')
   await save(whole)
   await expect(whole.getByRole('heading', { name: 'Whales: a guide' })).toBeVisible() // to read
   await expect(whole.getByRole('link', { name: address + '/whales,_a_guide' })).toHaveAttribute('href', address + '/whales,_a_guide')
-  await expect(status(whole)).toHaveText('Synced')
+  await finishAutosave(whole)
   expect(new URL(whole.url()).pathname).toBe('/note/Clippings/Whales%20a%20guide.md')
   expect(harbor.read('Clippings/Whales a guide.md')).toBe(text + '\n')
   expect(harbor.files().filter(file => file.startsWith('Logs/')).map(file => harbor.read(file))).toEqual([`[Whales: a guide](${address}/whales,_a_guide)\n`])
@@ -206,7 +216,7 @@ From a part of its own
 
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
-  await laptop.readyOffline()
+  await ready(laptop)
   const page = await clip(laptop, (await bookmark(first)).replace('/share', '/share?search')) // a site can add what gives the keys to the search
   await notice(page).waitFor()
   const box = (await field(page).boundingBox())!
@@ -219,17 +229,17 @@ test('keys and clicks that go on from another site do not save a shared page', a
   await page.mouse.click(box.x + 300, box.y + 200) // the second half of a double click
   await page.keyboard.type('oh')
   await page.keyboard.down('Control')
-  for (let i = 0; i < 26; i++) { await page.keyboard.down('s'); await page.waitForTimeout(50) }
+  for (let i = 0; i < 26; i++) { await page.keyboard.down('s'); await page.clock.fastForward(50) }
   await page.keyboard.up('s')
   await page.keyboard.up('Control')
-  for (let i = 0; i < 8; i++) { await button(page).click(); await page.waitForTimeout(150) }
+  for (let i = 0; i < 8; i++) { await button(page).click(); await page.clock.fastForward(150) }
   await page.mouse.down() // too early as well, however long it is held
-  await page.waitForTimeout(1050)
+  await page.clock.fastForward(1050)
   await page.mouse.up()
   await expect(field(page)).toHaveValue(entry())
   await expect(notice(page)).toBeVisible()
   // Nor does a click that was on its way when the window in front of it closed. The tests have all windows in front.
-  await page.waitForTimeout(1050)
+  await page.clock.fastForward(1050)
   await page.keyboard.type('h') // nor a letter, before somebody clicks into it
   await page.evaluate(() => dispatchEvent(new Event('focus')))
   await button(page).click()
@@ -240,24 +250,25 @@ test('keys and clicks that go on from another site do not save a shared page', a
 
 test('typing saves a shared page, and leaving it offers it once more', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
-  await laptop.readyOffline()
+  await ready(laptop)
   const code = await bookmark(first)
   const page = await clip(laptop, code)
   await field(page).press('ControlOrMeta+End')
   await page.keyboard.type('!')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   await expect(notice(page)).toHaveCount(0)
   expect(harbor.read(harbor.files()[0])).toBe(entry() + '!\n')
   await page.close()
 
   const other = await clip(laptop, code)
   await notice(other).waitFor()
-  await other.waitForTimeout(1050)
+  await other.clock.fastForward(1050)
   await newNote(other)
   await expect(notice(other)).toHaveCount(0)
   await other.keyboard.type('Something else')
   await other.getByRole('button', { name: 'Save it' }).click()
   await expect(field(other)).toHaveValue(entry())
+  await other.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.files().map(file => harbor.read(file)).sort()).toEqual([entry() + '!\n', entry() + '\n', 'Something else\n'].sort())
   await other.close()
 
@@ -270,7 +281,7 @@ test('typing saves a shared page, and leaving it offers it once more', async ({ 
 
   const moved = await clip(laptop, code)
   await notice(moved).waitFor()
-  await moved.waitForTimeout(1050)
+  await moved.clock.fastForward(1050)
   await field(moved).press('ControlOrMeta+a')
   await command(moved, 'v')
   await expect(notice(moved)).toHaveCount(0)
@@ -295,7 +306,7 @@ async function fromPhone(page: Page, url: string, title: string, text: string, f
 
 test('long file names leave room to read and save a share with large text', async ({ harbor }) => {
   const { device, page } = await harbor.onPhone()
-  await device.readyOffline()
+  await ready(device)
   const files = [1, 2, 3].map(i => [`Screenshot_20261229-10351${i}_Harbor-summer-trip-day-4-final.jpg`, 'image/jpeg', 'photo'])
   await fromPhone(page, harbor.url, '', 'At the pier', files)
   await notice(page).waitFor()
@@ -308,7 +319,7 @@ test('long file names leave room to read and save a share with large text', asyn
   await page.locator('.notice').evaluate(node => { node.scrollTop = node.scrollHeight })
   await expect(button(page)).toBeInViewport({ ratio: 1 })
   expect(await button(page).boundingBox()).toEqual(before)
-  await page.waitForTimeout(1050) // the first second belongs to the app that shared the files
+  await page.clock.fastForward(1050)
   await button(page).tap()
   await expect(notice(page)).toHaveCount(0)
   await expect.poll(() => harbor.files().filter(name => name.endsWith('.jpg'))).toHaveLength(3)
@@ -332,10 +343,10 @@ async function holdSecondFile(page: Page, until: string) {
 test('sharing into the window of an entry that is being written', async ({ harbor }) => {
   const phone = await harbor.device('phone', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
   const page = await phone.signIn()
-  await phone.readyOffline()
+  await ready(phone)
   await field(page).focus()
   await page.keyboard.type('Half a tho')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   await page.addInitScript(() => { // the phone is slow
     const { postMessage } = ServiceWorker.prototype
     ServiceWorker.prototype.postMessage = function (what: unknown) {
@@ -371,15 +382,15 @@ test('sharing into the window of an entry that is being written', async ({ harbo
   await expect(field(page)).toHaveValue(/^\[\[one-\w{4}\.png\]\]\n\[\[two-\w{4}\.png\]\]\n$/)
   await field(page).focus()
   await page.keyboard.type('At the pier')
-  await expect(status(page)).toHaveText('Synced')
+  await finishAutosave(page)
   await page.reload()
   await expect(field(page)).toHaveValue(/\[\[two-\w{4}\.png\]\]\nAt the pier$/)
 })
 
-test('shared photos reach the note even if the phone switches apps while opening the notebook', async ({ harbor }) => {
+test('shared photos reach the note even if the phone switches apps while opening the notebook', async ({ persistent: harbor }) => {
   test.skip(safari, 'Only Chrome can discard the page here.')
   const { device, page } = await harbor.onPhone()
-  await device.readyOffline()
+  await ready(device)
   await holdNotes(page) // the photos can be written before the note
   harbor.cut()
   await fromPhone(page, harbor.url, '', 'At the pier', [['pier.png', 'image/png', 'pier'], ['whale.png', 'image/png', 'whale']])
@@ -402,10 +413,11 @@ test('shared photos reach the note even if the phone switches apps while opening
   const gone = page.waitForEvent('crash')
   void chrome.send('Page.crash').catch(() => {})
   await gone
+  await page.close() // the clock visits every tab, even one that crashed
 
   await expect(field(again)).toHaveValue('> Out at sea')
   await expect(notice(again)).toBeVisible()
-  await again.waitForTimeout(1050)
+  await again.clock.fastForward(1050)
   await again.getByRole('button', { name: 'Hide or show the list' }).tap()
   await again.locator('.row').tap()
   await expect(field(again)).toHaveValue(text)
@@ -418,7 +430,7 @@ test('shared photos reach the note even if the phone switches apps while opening
 
 test('without a connection, and a form with a file or too much text', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
-  await laptop.readyOffline()
+  await ready(laptop)
   const code = await bookmark(first)
   harbor.cut()
   const page = await clip(laptop, code)
@@ -453,7 +465,7 @@ test('without a connection, and a form with a file or too much text', async ({ h
   const whale = await send('')
   await expect(whale.getByText('This is not saved yet: whale.txt.')).toBeVisible()
   await expect(field(whale)).toHaveValue('> Hump')
-  await whale.waitForTimeout(1050) // see save
+  await whale.clock.fastForward(1050) // see save
   await whale.locator('.row', { hasText: 'Whales' }).click()
   await expect(field(whale)).toHaveValue(entry())
   await whale.getByRole('button', { name: 'Save it' }).click()

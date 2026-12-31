@@ -123,15 +123,25 @@ export class Sync {
     else void this.leave() // what was typed is sent, also if the owner has gone on already
   }
 
-  /** The window may be closed at any moment now. */
-  async leave() {
+  /** Cancel the long poll and any retry until the next sync. */
+  stopWaiting() {
     this.#waiting?.abort()
-    await this.#store.leave()
-    if (this.due().length) this.soon(0)
+    this.#waiting = undefined
   }
 
-  /** What to send now. */
-  due() { return this.#store.due(Date.now()).filter(note => !this.#waits(note)) }
+  /** The window may be closed at any moment now. */
+  async leave() {
+    this.stopWaiting()
+    await this.#store.leave()
+    if (this.hasDue()) this.soon(0)
+  }
+
+  /** Checking whether a save is due need not sort every draft in the notebook. */
+  hasDue() {
+    const now = Date.now()
+    for (const note of this.#store.notes.values()) if (isDue(note, now) && !this.#waits(note)) return true
+    return false
+  }
 
   #waits({ id, rev }: Note): boolean {
     const stuck = this.#stuck.get(id)
@@ -246,7 +256,11 @@ export class Sync {
       await navigator.locks.request('logbook.wait', { signal }, async () => {
         const asked = store.server.etag
         if (!asked) return
+        // A long wait already spaced these requests apart. After a quiet
+        // spell, a second edit can follow the first without another pause.
+        const start = clock()
         const tag = await changed(asked, signal)
+        rest -= clock() - start
         if (tag !== asked) {
           if (this.#told === asked) this.#old = asked
           this.#told = asked
@@ -261,9 +275,10 @@ export class Sync {
         this.soon(0, true) // finds out what is wrong
       }
     }
-    await new Promise(resolve => setTimeout(resolve, rest))
+    if (rest > 0) await new Promise(resolve => setTimeout(resolve, rest))
+    if (signal.aborted) return // a later sync can already have its own listener
     this.#waiting = undefined
-    void this.#listen()
+    if (!this.#pull) void this.#listen() // a pending sync will listen with the new tag
   }
 
   #fail(error: unknown) {
@@ -279,7 +294,7 @@ export class Sync {
   #wait(): number | null {
     if (this.state === 'signed-out' || this.state === 'other-vault') return null
     if (this.state === 'offline' || this.state === 'trouble') return WAITS[Math.min(this.#failures, WAITS.length) - 1] ?? WAITS[0]
-    if (this.due().length) return AFTER_TYPING
+    if (this.hasDue()) return AFTER_TYPING
     let next = this.#filesDue() ? this.#filesAt - clock() : Infinity
     for (const { id } of this.stuck()) next = Math.min(next, this.#stuck.get(id)!.at - clock())
     for (const note of this.#store.notes.values()) {
@@ -493,7 +508,7 @@ export class Sync {
   /** Sends the notes, one after the other. A no to one is no reason to keep back the others, unless
    *  the disk there is full. Then it gives that back. */
   async #send(stop?: AbortSignal): Promise<Refused | undefined> {
-    for (const { id, rev } of this.due()) {
+    for (const { id, rev } of this.#store.due(Date.now()).filter(note => !this.#waits(note))) {
       try {
         await this.#sendOne(id, stop)
       } catch (error) {
@@ -519,7 +534,7 @@ export class Sync {
       await navigator.locks.request('logbook.files', { signal }, async () => {
         // Read once when it is our turn. Files added meanwhile get the next turn.
         const waiting = (await store.loadFiles(signal)).filter(file => !file.refused).sort((a, b) => b.data.size - a.data.size)
-        while (waiting.length && !this.due().length) { // notes go before files
+        while (waiting.length && !this.hasDue()) { // notes go before files
           const file = waiting.pop()!
           try {
             await sendFile(store.server.vault!, file.name, file.data, signal)
@@ -728,19 +743,20 @@ export class Sync {
     this.partly = true
 
     for (const id of doubles(store.notes.values())) await this.#one(id, now => now.draft === null ? null : { ...asNew(now), path: freeName(now.path, store.paths()) }, stop)
-    const had = new Map(store.notes) // news from another window can come in before the plan is carried out
-    const plan = compare(listed.notes, listed.skipped.map(one => one.path), had.values(), server.moving)
-    const byPath = new Map(listed.notes.map(one => [one.path, one]))
-    const left = new Set(plan.fetch.sort((a, b) => byPath.get(b)!.modified - byPath.get(a)!.modified))
-    for (const id of plan.clash) await this.#rename(id, [], stop)
+    const plan = compare(listed.notes, listed.skipped.map(one => one.path), store.notes.values(), server.moving)
+    const left = new Map<string, Listed>()
+    for (const one of plan.fetch.sort((a, b) => b.modified - a.modified)) left.set(one.path, one)
     const moves = new Map(plan.moved.map(one => [one.id, one]))
     const gone = new Set(plan.gone)
     const ids = [...moves.keys(), ...plan.over, ...gone]
+    // Another window can write while names are settled. Remember only the notes this plan will change.
+    const had = ids.map(id => store.notes.get(id))
+    for (const id of plan.clash) await this.#rename(id, [], stop)
     if (ids.length) {
       let late = false
-      await store.change(ids, notes => notes.map(note => {
+      await store.change(ids, notes => notes.map((note, i) => {
         if (!note) return note
-        const here = had.get(note.id)
+        const here = had[i]
         if (note.base !== here?.base || note.path !== here.path) {
           late = true
           return note
@@ -755,37 +771,41 @@ export class Sync {
       }
     }
     // What was not followed is a note of its own.
-    for (const { id, path } of plan.moved) if (store.notes.get(id)?.path !== path) left.add(path)
+    for (const one of plan.moved) if (store.notes.get(one.id)?.path !== one.path) left.set(one.path, one)
 
     // A later sync can bring in a whole notebook too. Show the names now
     // and remember across a reload that some of the texts are still missing.
     if (left.size || store.missing.size) {
-      const here = this.#here(), before = new Map(store.missing)
+      const here = this.#here(left), before = new Map(store.missing)
       store.missing.clear()
-      for (const path of left) {
+      for (const [path, { hash, modified }] of left) {
         if (here.has(path)) continue
-        const { hash, modified } = byPath.get(path)!
         store.missing.set(path, { id: before.get(path)?.id ?? crypto.randomUUID(), path, base: hash, raw: '', draft: null, rev: 0, modified })
       }
       if (store.missing.size && store.complete) await this.#past({ incomplete: true }, stop)
       else if (store.missing.size || before.size) store.onchange([])
     }
     // On reconnect, the run itself may have consumed a save timer before getting the first list.
-    if (batch === NEWEST && !server.etag && !server.moving && left.size && this.#at === Infinity && this.due().length && !leaving()) return true
+    if (batch === NEWEST && !server.etag && !server.moving && left.size && this.#at === Infinity && this.hasDue() && !leaving()) return true
     const shown = left.size > 20 || store.missing.size > 0
     const all = listed.notes.length
     let different = false
     let size = batch ?? NEWEST
     while (left.size) {
       const wanted = this.wanted()
-      const paths = wanted !== undefined && left.has(wanted) ? [wanted] : [...left].slice(0, size)
+      const paths: string[] = []
+      if (wanted !== undefined && left.has(wanted)) paths.push(wanted)
+      else for (const path of left.keys()) {
+        paths.push(path)
+        if (paths.length === size) break
+      }
       if (paths.length > 1) size = BATCH
       const answer = read(listed.vault, paths, stop)
       if (shown) { this.progress = { done: all - left.size, all }; this.onchange() } // while the server is at it
       const { notes, done } = await answer
       // One may be away or have other words just for this read. If it comes back as it was,
       // the list has the same tag again, but this device does not have what it says.
-      different ||= notes.length !== done || notes.some(note => note.hash !== byPath.get(note.path)?.hash)
+      different ||= notes.length !== done || notes.some(note => note.hash !== left.get(note.path)?.hash)
       await this.#keep(notes, stop)
       for (const path of paths.slice(0, Math.max(1, done))) {
         left.delete(path)
@@ -796,7 +816,7 @@ export class Sync {
         this.#typing = 0
         this.#at = Infinity
         await whileAwake(() => store.flush(), stop)
-        if (this.due().length) return true
+        if (this.hasDue()) return true
       }
     }
 
@@ -829,27 +849,33 @@ export class Sync {
     else this.#odd = 0
   }
 
-  /** The notes here that the server may know, by path. */
-  #here(): Map<string, string> {
+  /** Only index the paths being fetched. A sync often changes just one note. */
+  #here(wanted: { has(path: string): boolean }): Map<string, string> {
     const here = new Map<string, string>()
     for (const note of this.#store.notes.values()) {
-      if (note.base !== null || note.sent) here.set(note.path, note.id)
+      if (wanted.has(note.path) && (note.base !== null || note.sent)) here.set(note.path, note.id)
     }
     return here
   }
 
   /** Takes over the text of some notes, and says which they are here. */
   async #keep(versions: (Version & { path: string })[], stop?: AbortSignal): Promise<string[]> {
+    if (!versions.length) return []
     // The new notes already have IDs. If one arrived in the meantime, even
     // from another window, the store took it out of missing.
     let here: Map<string, string> | undefined
-    const ids = versions.map(({ path }) =>
-      this.#store.missing.get(path)?.id ?? (here ??= this.#here()).get(path) ?? crypto.randomUUID())
+    const ids = versions.map(({ path }) => {
+      const missing = this.#store.missing.get(path)
+      if (missing) return missing.id
+      here ??= this.#here(new Set(versions.map(one => one.path)))
+      return here.get(path) ?? crypto.randomUUID()
+    })
+    const fresh = !here && ids.length > 1
     await this.#store.change(ids, notes => notes.map((note, i) => {
       const { path, hash, text, modified, agent } = versions[i]
       return note ? received(note, { hash, text, modified, agent })
         : { id: ids[i], path, base: hash, raw: text, agent, draft: null, rev: 0, modified }
-    }), stop)
+    }), stop, fresh)
     return ids
   }
 }

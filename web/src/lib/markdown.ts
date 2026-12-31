@@ -30,6 +30,8 @@ const INLINE = new RegExp(/(`[^`\n]+`)|(\*\*[^*\s](?:[^*\n]*[^*\s])?\*\*|__[^_\s
 const WORD = /[A-Za-z0-9]/
 
 function inline(text: string): string {
+  // Ordinary prose needs only escaping. A bare address has a colon.
+  if (!/[`*_~[#:]/.test(text)) return esc(text)
   let out = ''
   let last = 0
   for (const m of text.matchAll(INLINE)) {
@@ -90,7 +92,7 @@ function paintLine(line: string, inside: Inside, next: Inside): string {
   if (m) return `${esc(m[1])}${span('bullet', m[2])}${inline(m[3])}`
 
   const at = resultAt(line)
-  const answer = at < 0 ? lineAnswer(line)?.answer : undefined
+  const answer = at < 0 && /\d/.test(line) ? lineAnswer(line)?.answer : undefined
   const end = at < 0 ? '' : span('answer', line.slice(at))
   if (at >= 0) line = line.slice(0, at)
   // A result that is not in the text yet floats beside the line.
@@ -223,6 +225,7 @@ export function toggleTask(value: string, caret: number): Change {
 
 /** Where each line with a task starts. */
 export function tasks(value: string): number[] {
+  if (!/\[[ xX]\]/.test(value)) return []
   const found: number[] = []
   let inside: Inside = frontMatter(value) ? 'top' : null
   let at = 0

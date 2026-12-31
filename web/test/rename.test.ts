@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { newNote, sending } from '../src/lib/model.ts'
-import { carry, changeLinks, folders, keepLinks, leadsTo, linkChanges, linkLines, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
-import { linked } from '../src/lib/text.ts'
+import { carry, changeLinks, folders, keepLinks, leadsTo, limited, linkChanges, linkLines, meant, moved, pathFor, pathProblem, relinker, spelled, suggested } from '../src/lib/rename.ts'
 
 test('only unsent drafts with room at the destination follow a folder after a lost reply', () => {
   const draft = newNote('1', 'Old/a.md', 'mine', 1)
@@ -34,6 +33,21 @@ test('Undo can bring back another note with the name a link would use', () => {
   const drafts = new Map([[plan.id, 'Old/Plan.md']])
   const [change] = linkChanges(move, [plan, root, links], drafts)
   assert.equal(change.after, '[[New/Plan]] and [[Plan]]')
+})
+
+test('Undo restores each note’s own spelling and keeps edits made since the move', () => {
+  const move = { key: 'm', from: 'Old', to: 'New', links: true, files: [], changed: [] }
+  const plan = newNote('1', 'New/Plan.md', 'notes', 1)
+  const first = newNote('2', 'A.md', '[[Old/Plan]]', 1)
+  const second = newNote('3', 'B.md', '[[Old/Plan.md]]', 1)
+  const edited = newNote('4', 'C.md', '[[Old/Plan]]', 1)
+  const changed = linkChanges(move, [plan, first, second, edited])
+  const undo = { ...move, from: 'New', to: 'Old', undone: { ...move, changed } }
+  const back = linkChanges(undo, [
+    { ...plan, path: 'Old/Plan.md' }, { ...edited, draft: 'See [[New/Plan]] again' },
+    { ...second, draft: '[[Plan]]' }, { ...first, draft: '[[Plan]]' },
+  ])
+  assert.deepEqual(back.map(one => one.after), ['See [[Plan]] again', '[[Old/Plan.md]]', '[[Old/Plan]]'])
 })
 
 test('a period beside a link leaves it pointing at the same plan', () => {
@@ -124,13 +138,41 @@ test('a link that still leads there stays as it is', () => {
   assert.equal(relinker(notes, 'Projects/Harbor.md', 'Garden/Pier.md')('[[Harbor]]', 'For my agents.md'), '[[Pier]]')
 })
 
+test('what a link means', () => {
+  const notes = ['Crew.md', 'Projects/Crew.md', 'Projects/Harbor.md', 'Logs/a.md', 'Letters/New crew.md'].map(path => ({ path }))
+  const find = limited()
+  const to = (target: string, from = 'Logs/a.md') => find(meant(target, false), from, notes)?.path
+  assert.equal(to('Crew'), 'Crew.md')
+  assert.equal(to('crew#Names'), 'Crew.md')
+  assert.equal(to('Projects/Crew'), 'Projects/Crew.md')
+  assert.equal(to('../Projects/Harbor.md'), 'Projects/Harbor.md')
+  assert.equal(to('Harbor'), 'Projects/Harbor.md')
+  assert.equal(to('Nobody'), undefined)
+  assert.equal(to('rew'), undefined)
+})
+
+test('a .markdown file is a note like any other', () => {
+  const notes = ['Harbor.markdown', 'Plans/Crew.markdown', 'Crew.md', 'Pier.markdown', 'Pier.md', 'Logs/a.md'].map(path => ({ path }))
+  const find = limited()
+  const to = (target: string, from = 'Logs/a.md') => find(meant(target, false), from, notes)?.path
+  for (const target of ['Harbor', 'harbor#Lights', 'Harbor.markdown', '../Harbor.markdown', '../Harbor']) assert.equal(to(target), 'Harbor.markdown', target)
+  assert.equal(to('Plans/Crew'), 'Plans/Crew.markdown')
+  // A link that says how the name ends means that file, and without an end .md comes first.
+  assert.equal(to('Pier'), 'Pier.md')
+  assert.equal(to('Pier.md'), 'Pier.md')
+  assert.equal(to('Pier.markdown'), 'Pier.markdown')
+  assert.equal(to('Crew', 'Plans/x.md'), 'Crew.md')
+  assert.equal(to('Harbor.md'), undefined)
+})
+
 test('a link that other apps can follow stays one', () => {
   const away = relinker(notes, 'Projects/Harbor.md', 'Garden/Beds/Harbor.md')
   assert.equal(away('[a](Crew.md) [b](../Letters/Ines.md#Top) [c](./Harbor.md)', 'Projects/Harbor.md'), '[a](../../Projects/Crew.md) [b](../../Letters/Ines.md#Top) [c](./Harbor.md)')
   assert.equal(away('[a](Harbor.md)', 'Projects/Crew.md'), '[a](../Garden/Beds/Harbor.md)')
   // In every app, Crew.md is the one in the same folder, and not the one at the top.
-  assert.equal(linked('Crew.md', 'Letters/Ines.md', notes)?.path, 'Letters/Crew.md')
-  assert.equal(linked('../Crew.md', 'Letters/Ines.md', notes)?.path, 'Crew.md')
+  const find = limited()
+  assert.equal(find('Crew.md', 'Letters/Ines.md', notes)?.path, 'Letters/Crew.md')
+  assert.equal(find('../Crew.md', 'Letters/Ines.md', notes)?.path, 'Crew.md')
   // Thousands of links with a long way would take all the memory, and no note can have that much.
   const deep = 'd/'.repeat(1000)
   assert.ok(relinker(['Crew.md', 'Home.md'].map(name => ({ path: deep + name })), deep + 'Home.md', 'Home.md')('[x](Crew.md)'.repeat(20_000), deep + 'Home.md').length < 3 << 20)
@@ -303,6 +345,8 @@ test('a link never says a folder that it cannot, and an embed stays one', () => 
 })
 
 test('the lines a device keeps tell links from code as the whole note does', () => {
+  assert.equal(linkLines('- [ ] Pack\n\n- [x] Ask [[Sam'), undefined)
+  assert.equal(linkLines('[crew]: Map.md'), '[crew]: Map.md')
   const text = 'one\n\n```\n[[Plan]]\nx\n```\ntwo\n[[Old/Crew]] `a\nb`'
   const crew = newNote('1', 'New/Crew.md', 'mine', 1), other = newNote('2', 'Old/Crew.md', 'theirs', 1)
   const follows: string[] = []

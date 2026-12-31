@@ -53,10 +53,15 @@ export function carry(notes: Note[], { from, to }: Move, { logs, empty = [], ski
   }) ? waiting : []
 }
 
+// Skip plain text, checkboxes and unfinished links before building a path index.
+const inlineLink = (text: string) => text.includes('](') || text.includes('[[') && text.includes(']]')
+const mayLink = (text: string) => inlineLink(text) || text.includes(']:')
+
 /** Which links need to be updated after this move. Drafts are the notes
  *  written locally during the move, with the paths the owner saw. */
 export function linkChanges({ id, from, to, links, files, undone, old, was }: Moving, notes: Note[], drafts?: Map<string, string>, sources?: Map<string, References>) {
   const changed: Moving['changed'] = []
+  const restore = undone && new Map(undone.changed.map(one => [one.id, one]))
   // Until the answer was missed, others went on. What came since is not what the links were about, not even at the
   // old path. And in a note that somebody else changed since, there can be new links.
   const known = old ? was : undefined
@@ -70,18 +75,20 @@ export function linkChanges({ id, from, to, links, files, undone, old, was }: Mo
     if (known && !then && !drafts?.has(note.id)) return []
     return { note, path, before: then && then.base !== note.base && same?.rev !== note.rev ? then.text ?? '' : undefined }
   })
-  const relink = relinker(all, from, to, files, visible)
+  let relink: ReturnType<typeof relinker>
   for (const { note, path, before } of all) {
     if (!links && note.id !== id) continue
+    const undo = restore?.get(note.id)
+    if (!undo && !mayLink(note.draft ?? note.raw)) continue
     const text = textOf(note)
-    const undo = undone?.changed.find(one => one.id === note.id && one.after === text)
     const follows = sources && ((goal: string, index: number) => {
       const refs = sources.get(goal)
       if (!refs) return
       const entry = refs[note.id] ??= { rev: note.rev, at: [], base: note.base ?? undefined }
       entry.at.push(index)
     })
-    const after = undo ? undo.before : relink(text, path, before, { follows })
+    const after = undo?.after === text ? undo.before
+      : (relink ??= relinker(all, from, to, files, visible))(text, path, before, { follows })
     if (after !== text) changed.push({ id: note.id, before: text, after })
   }
   return changed
@@ -145,7 +152,8 @@ export function pathFor(written: string, old: string): string {
   return name.slice(0, name.length - (twice ? 0 : noteEnd(name).length)).replace(/^\/+/, '').split('/').map(part => part.trim()).join('/') + end
 }
 
-const size = (text: string) => new TextEncoder().encode(text).length
+const utf8 = new TextEncoder()
+const size = (text: string) => /[^\x00-\x7F]/.test(text) ? utf8.encode(text).length : text.length
 
 /** Why a note or a folder cannot have this path, in words. Null: it can. Every is
  *  all folders, and old is '' for a new one. The server has the same rules in vault.go. */
@@ -189,7 +197,7 @@ const STARTS = /^\s*(?:([-*+]|\d{1,9}[.)])(\s+\S|\s*$)|(\[\^[^\]\s]+\]:)|\[(?:\\
 
 /** The text with every link to a note or a file changed. Code stays as it is. */
 export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string, skipSite?: (target: string) => void): string {
-  if (!/\[\[|\][(:]/.test(text)) return text
+  if (!mayLink(text)) return text
   let now = ''
   const lead = (all: string, url: string) => {
     const angle = url.startsWith('<')
@@ -209,7 +217,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
   }
   // Code in backticks can go on in the next line, so a paragraph is looked at as a whole.
   const inline = (text: string) => {
-    if (!/\[\[|\]\(/.test(text)) return text
+    if (!inlineLink(text)) return text
     let brackets = 0, end = -1
     return text.replace(LINK, (all, _code, wiki?: string, rest?: string, url?: string, at = 0) => {
       const closes = all[0] === ']' && brackets > 0
@@ -289,7 +297,8 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
 }
 
 /** What the device keeps of a note while a move has no answer: the links, and what can make them code. */
-export const linkLines = (text: string) => text.match(/^(?:[^\S\n]*|(?:---|\.\.\.).*|.*(?:\[\[|\][(:]|`|~~~).*)$/gm)?.join('\n')
+export const linkLines = (text: string) => mayLink(text)
+  ? text.match(/^(?:[^\S\n]*|(?:---|\.\.\.).*|.*(?:\[\[|\][(:]|`|~~~).*)$/gm)?.join('\n') : undefined
 
 /** What a link says about the note, and about the place in it. */
 function cut(target: string): [name: string, part: string] {
@@ -318,8 +327,9 @@ export function lastOf(note: Named): string {
 /** Notes by the end of their path, for each number of parts that a link says. */
 const endings = new WeakMap<Named[], Map<string, any[]>[]>()
 
-/** Like linked, but # is in the name. Rank the original paths in one pass. */
+/** Rank the paths matching a note name in one pass. A decoded # is part of the name. */
 function resolve<N extends Named>(name: string, from: string, notes: N[]): N | undefined {
+  if (!notes.length) return
   name = name.trim()
   if (PICTURE.test(name) || PDF.test(name)) return
   const end = noteEnd(name).toLowerCase(), here = folder(from)
@@ -361,13 +371,14 @@ export function limited(): typeof resolve {
 
 /** Tells whether a link in a text leads to the note at path. Notes are all of them. */
 export function leadsTo(path: string, notes: Named[]): (text: string, from: string) => boolean {
-  const called = notes.filter(note => last(note.path) === last(path)) // a link can mean only these
+  const wanted = last(path)
+  const called = notes.filter(note => last(note.path) === wanted) // a link can mean only these
   const lead = limited()
   return (text, from) => {
     let found = false
     changeLinks(text, (target, plain) => {
       const name = meant(target, plain)
-      found ||= last(name) === last(path) && lead(name, from, called)?.path === path
+      found ||= last(name) === wanted && lead(name, from, called)?.path === path
       return target
     })
     return found
@@ -426,10 +437,12 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
   // Only a note that is called the same can be what a link means, or be in its way.
   const then = Map.groupBy(notes, note => last(note.path))
   const after = Map.groupBy(here ?? notes.map(({ path }) => ({ path: now(path) })), note => last(note.path))
-  const names = new Set(notes.flatMap(({ path }) => within(path, from) ? [last(path), last(now(path))] : []))
+  const names = new Set<string>()
+  for (const { path } of notes) if (within(path, from)) names.add(last(path)).add(last(now(path)))
   const find = finder(files)
   const findNow = files.some(file => within(file.path, from)) ? finder(files.map(file => ({ ...file, path: now(file.path) })), true) : find
   return (text, path, before, { follows, keep } = {}) => {
+    const here = now(path), moving = within(path, from)
     const old = before === undefined ? null : new Set(before.split('\n'))
     const prior = follows && before ? targetsOf(before) : undefined
     const lead = limited()
@@ -443,32 +456,33 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
         const next = (plain ? to.replace(/[%#:?|<>\\]/g, encodeURIComponent) : to) + part
         return (room -= size(next) - size(target)) < 0 ? target : next
       }
-      const name = named(said, plain)
-      const note = within(path, from) || names.has(last(name)) ? lead(name, path, then.get(last(name)) ?? [])?.path : undefined
+      const name = named(said, plain), end = last(name)
+      const note = moving || names.has(end) ? lead(name, path, then.get(end) ?? [])?.path : undefined
       const goal = note ?? find(name, path)?.path
       if (!goal) return target
+      const there = now(goal)
       // An agent can have named a folder on the way, and here that would be the owner's word. So a name alone stays one.
       if (path === FOR_AGENTS && bare(name) !== bare(goal)) {
-        const next = last(goal) === last(now(goal)) ? undefined : shortest(now(goal), '', after.get(last(now(goal))) ?? [], plain)
+        const next = last(goal) === last(there) ? undefined : shortest(there, '', after.get(last(there)) ?? [], plain)
         return next && !next.includes('/') ? write(next) : target
       }
-      const called = after.get(last(name)) ?? []
+      const called = after.get(end) ?? []
       if (old && !old.has(line)) {
         const original = within(goal, from) && prior?.[index] === target
-        if (!original && (resolve(name, now(path), called) ?? findNow(name, now(path)))) return target
+        if (!original && (resolve(name, here, called) ?? findNow(name, here))) return target
       }
       if (note) follows?.(note, index)
       // A link that every app can follow stays one.
-      if (plain && beside(path, name) === goal) return beside(now(path), name) === now(goal) ? target : write(between(now(path), now(goal)))
-      const longer = goal !== now(goal) && whole(now(path))
-      if (!longer && (note ? resolve(name, now(path), called) : findNow(name, now(path)))?.path === now(goal)) return target
+      if (plain && beside(path, name) === goal) return beside(here, name) === there ? target : write(between(here, there))
+      const longer = goal !== there && whole(here)
+      if (!longer && (note ? resolve(name, here, called) : findNow(name, here))?.path === there) return target
       if (!note) {
-        const whole = now(goal), way = between(now(path), whole)
+        const way = between(here, there)
         // In Trip#2/map.png the # would begin a heading.
-        const next = plain ? way : [whole, whole.replace(/^.*[#|[\]][^/]*\//, ''), way].find(one => !/[#|[\]]/.test(one) && findNow(one, now(path))?.path === whole)
+        const next = plain ? way : [there, there.replace(/^.*[#|[\]][^/]*\//, ''), way].find(one => !/[#|[\]]/.test(one) && findNow(one, here)?.path === there)
         return next ? write(next) : target
       }
-      const short = shortest(now(goal), now(path), after.get(last(now(goal))) ?? [], plain)
+      const short = shortest(there, here, after.get(last(there)) ?? [], plain)
       return short ? write(short) : target
     }, () => { index++ })
   }

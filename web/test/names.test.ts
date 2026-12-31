@@ -87,6 +87,9 @@ test('files come after the notes, and first after ![[', () => {
   assert.deepEqual(some('pier', false, 'Projects/Harbor.md'), ['pier.png', 'assets/pier.png']) // the one beside the note is the short one
   assert.deepEqual(some('assets/'), ['pier.png', 'Harbor plan.pdf'])
   assert.deepEqual(names(notes, 'pier', 'a.md', 'Logs', files).map(({ title, more }) => [title, more]), [['pier.png', 'Projects'], ['pier.png', 'assets']])
+  const paths = [...Array.from({ length: ROWS }, (_, i) => `pier#${i}.png`), 'frontpier.png', 'old pier.png', 'pier.png']
+  const many = new Files(paths.map((path, i) => ({ path, modified: 100 - i, size: 1 })))
+  assert.deepEqual(names([], 'pier', 'a.md', '', many).map(one => one.link), ['pier.png', 'old pier.png', 'frontpier.png'])
 })
 
 test('the headings of a note come after its name and a #', () => {
@@ -104,6 +107,9 @@ test('where a name is being typed', () => {
   const typed = (text: string) => typedName(text, text.length)
   assert.equal(typed('see [['), '')
   assert.equal(typed('`a` and ![[Old har'), 'Old har')
+  assert.equal(typed('See `a`\nAsk [[Har'), 'Har')
+  assert.equal(typed('~~~\n[[Har'), null)
+  assert.equal(typed('See \\[[Har'), null)
   assert.equal(typed('- one\n\n    [[Har#Old p'), 'Har#Old p')
   for (const text of ['', '[', '[[Har]]', '[[Har|', '[[Har\n', '`[[Har', '``[[Har', '``a` [[Har', '```\n[[Har', '\n    [[Har']) {
     assert.equal(typed(text), null, text)

@@ -34,13 +34,13 @@
   let today = $state(midnight()) // the window can stay open for days, and on a journey
   $effect(() => { const timer = setInterval(() => { today = midnight() }, 60_000); return () => clearInterval(timer) })
 
-  function line(note: Note, pin: boolean, pins: Note[], now: Date) {
+  function line(note: Note, pin: boolean, now: Date) {
     const { group, mark } = pin ? { group: 'Pinned', mark: shortDate(note.modified, now) } : when(note.modified, now, searching)
     const { title, preview: intro } = name(note)
     const raw = terms ? bytesOf(note) : '', room = few ? 60 : 0 // letters, in three lines
     const found = raw && (snippet(raw, inRow, title, room) || snippet(raw, terms, title, room))
     const preview = pin ? '' : app.store.missing.has(note.path) ? 'Not here yet' : found || intro
-    const beside = near(note, pin && app.scope === 'all' ? pins : undefined)
+    const beside = near(note, pin && app.scope === 'all' ? app.pinsByName : undefined)
     const place = app.scope === 'log' || pin ? '' : searching ? placeOf(note) : folder(note.path) // the search looks at names of files too
     const status = note.conflict ? 'Needs review' : isWaiting(note) ? 'Not synced yet' : ''
     // A button must still have a name when the browser skips drawing its contents off screen.
@@ -65,7 +65,7 @@
       const pin = i < pins.length
       let one = !pin && cache.get(note)
       if (!one) {
-        one = line(note, pin, pins, now)
+        one = line(note, pin, now)
         if (!pin) cache.set(note, one)
       }
       const heading = close.length && !i ? 'Close matches' : !searching && one.group !== last ? one.group : ''

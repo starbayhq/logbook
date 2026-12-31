@@ -25,6 +25,8 @@ snake_case_name and __bold__ हिन्दी **हिन्दी**
 2 + 12 * 3 =`
 
 test('the painted copy has the same characters', () => {
+  assert.equal(paint('Sam & Lee <now>'), 'Sam &amp; Lee &lt;now&gt;')
+  assert.match(paint('See HTTPS://example.com'), /class="md-url"/)
   assert.equal(bare(paint(SAMPLE, 'top')), SAMPLE)
   const html = paint(SAMPLE, 'top')
   assert.match(html, /<button[^>]*class="hint">107\.83 km<\/button>/)
@@ -176,6 +178,17 @@ test('adding letters ranks matches anew and keeps ties in list order', () => {
   assert.deepEqual(search(notes, 'ha'), [old, other, recent])
   const added = newNote('4', 'Harbor.md', 'x', 4)
   assert.deepEqual(search([added, ...notes], 'harbor'), [added, recent, old])
+})
+
+test('a longer word can match only the body, and close matches still see the whole list', () => {
+  const map = newNote('1', 'Maps.md', 'A maple tree', 1)
+  const coast = newNote('2', 'Coast.md', 'Salt water', 2)
+  const notes = [map, coast]
+  assert.deepEqual(search(notes, 'map'), [map])
+  assert.deepEqual(search(notes, 'maple'), [map])
+  assert.deepEqual(search(notes, 'maple coast'), [])
+  assert.deepEqual(closest(notes, 'maple coast'), [coast, map])
+  assert.deepEqual(search(notes, 'coast'), [coast])
 })
 
 test('close matches favor more words, then more in the name, then list order', () => {

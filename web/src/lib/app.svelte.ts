@@ -15,7 +15,7 @@ import { tried } from './quick.ts'
 import { closest, search, tags } from './search.ts'
 import { Store, type Moving, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
-import { above, rowId, rows, type NameOrder, type Row } from './tree.ts'
+import { above, rowId, rows, shownAs, type NameOrder, type Row } from './tree.ts'
 import { amount, assetName, beside, decoded, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
@@ -133,6 +133,9 @@ export class App {
   rows = $state.raw<Row[] | null>(null)
   /** The notes that the owner has put at the top of the list. They also stay in their place. */
   pinned = $state.raw<Note[]>([])
+  /** Those that the list shows now. */
+  pins = $derived(!isBlank(this.query) ? [] : this.scope === 'all' ? this.pinned : this.pinned.filter(note => this.#inScope(note)))
+  pinsByName = $derived(Map.groupBy(this.pinned, shownAs))
   #sections = new Map<string, string>()
   /** The open note was opened at the top, and not in its place. */
   #atPin = $state(false)
@@ -366,9 +369,6 @@ export class App {
     } catch { /* not a link of ours */ }
   }
 
-  /** Those that the list shows now. */
-  get pins(): Note[] { return isBlank(this.query) ? this.pinned.filter(note => this.#inScope(note)) : [] }
-
   #inScope(note: Note): boolean {
     return this.scope === 'all' || folder(note.path) === this.store.server.logs
   }
@@ -427,7 +427,9 @@ export class App {
   /** The notes that are not in the trash, also those that are not here yet. Only what
    *  needs no text can be asked of all of them. */
   #all(notes = this.store.all()): Note[] {
-    return notes.filter(note => note.trashed === undefined).concat([...this.store.missing.values()])
+    const all = notes.filter(note => note.trashed === undefined)
+    for (const note of this.store.missing.values()) all.push(note)
+    return all
   }
 
   #notes = $state.raw<Record<Scope, Note[]>>({ log: [], all: [] })
@@ -602,16 +604,22 @@ export class App {
   }
 
   /** The latest note. The one with the pins changes with every pin, and says nothing new. */
-  #first(): Note | undefined {
-    const all = this.#all().filter(note => this.#inScope(note)).sort((a, b) => b.modified - a.modified)
-    return all.find(note => !hasPins(note)) ?? all[0]
+  #first(all = this.#all().filter(note => this.#inScope(note))): Note | undefined {
+    let first: Note | undefined, latest: Note | undefined
+    for (const note of all) {
+      if (!latest || note.modified > latest.modified) latest = note
+      if ((!first || note.modified > first.modified) && !hasPins(note)) first = note
+    }
+    return first ?? latest
   }
 
   /** Shows the note in the address, or the latest one, unless it is still to come. */
   #showFirst() {
     const asked = this.#linked, all = this.#all().filter(note => this.#inScope(note)), there = asked && all.find(note => note.path === asked)
-    const called = asked && !there ? all.filter(note => same(fileName(note.path)) === same(fileName(asked))) : []
-    const moved = [called.filter(note => note.path.endsWith('/' + asked)), called].find(some => some.length === 1)?.[0], first = there || moved || this.#first()
+    const name = asked && !there ? same(fileName(asked)) : undefined
+    const called = name === undefined ? [] : all.filter(note => same(fileName(note.path)) === name)
+    const moved = [called.filter(note => note.path.endsWith('/' + asked)), called].find(some => some.length === 1)?.[0]
+    const first = there || moved || this.#first(all)
     if (first && this.store.missing.has(first.path)) return
     this.#linked = undefined
     if (asked && !there) {
@@ -1693,6 +1701,12 @@ export class App {
     else this.say(text, 'Reload', this.reload)
   }
 
+  // Chrome can leave an update waiting if a long poll starts just as the new worker takes over.
+  applyUpdate(worker: ServiceWorker) {
+    this.#sync.stopWaiting()
+    worker.postMessage('use-now')
+  }
+
   reload = async () => {
     // A file can arrive while the new version takes over or the note is being saved.
     if (await this.store.flush() && !this.shared && !this.picking && !this.keeping) location.reload()
@@ -1719,7 +1733,7 @@ export class App {
   async leave(): Promise<boolean> {
     if (!await this.store.flush()) return false
     this.#sync.soon()
-    for (let tries = 0; tries < 50 && this.sync !== 'offline' && this.#sync.due().length; tries++) {
+    for (let tries = 0; tries < 50 && this.sync !== 'offline' && this.#sync.hasDue(); tries++) {
       await new Promise(resolve => setTimeout(resolve, 20))
     }
     return true
@@ -1834,7 +1848,7 @@ export async function serviceWorker(app: App) {
   const offer = () => {
     const { waiting } = installed, { controller } = navigator.serviceWorker
     // On the first visit, Safari can say for a moment that one version is both.
-    if (waiting && controller && waiting !== controller) app.update = () => { asked = true; waiting.postMessage('use-now') }
+    if (waiting && controller && waiting !== controller) app.update = () => { asked = true; app.applyUpdate(waiting) }
   }
   offer()
   installed.addEventListener('updatefound', () => installed.installing?.addEventListener('statechange', offer))

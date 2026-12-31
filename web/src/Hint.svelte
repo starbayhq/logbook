@@ -3,8 +3,23 @@
   import type { App } from './lib/app.svelte.ts'
 
   let { app, onsetup }: { app: App; onsetup: () => void } = $props()
-  const seen = () => { if (!document.hidden) app.hinted('seen') }
-  $effect(seen)
+  // Two windows can read “unseen” before either gets the other's storage event.
+  // Keep one owner until the hint leaves the screen.
+  let release: (() => void) | undefined
+  function seen() {
+    if (document.hidden || release) return
+    const closed = new Promise<void>(done => { release = done })
+    void navigator.locks.request('logbook.hint', { ifAvailable: true }, lock => {
+      if (!release) return
+      if (!lock) { app.hint = false; return }
+      app.hinted('seen')
+      return closed
+    })
+  }
+  $effect(() => {
+    seen()
+    return () => { release?.(); release = undefined }
+  })
 </script>
 
 <svelte:document onvisibilitychange={seen} />

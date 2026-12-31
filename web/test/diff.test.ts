@@ -46,6 +46,8 @@ test('lines that only one version has', () => {
   assert.deepEqual(said('one\ntwo', 'three\nfour'), ['-one', '-two', '+three', '+four'])
   assert.deepEqual(said('', 'a'), ['-', '+a'])
   assert.deepEqual(said('a\na', 'a'), [' a', '-a']) // a line that is there twice
+  assert.deepEqual(said('a', 'x\na\ny\na\nz'), ['+x', ' a', '+y', '+a', '+z'])
+  assert.deepEqual(said('a\nb', 'x\na\nb\na\ny'), ['+x', ' a', ' b', '+a', '+y'])
   assert.deepEqual(said('a\nb', 'b\na'), ['-a', ' b', '+a']) // another order
   assert.deepEqual(said('\n\na', 'a\n\n'), ['-', '-', ' a', '+', '+']) // words stay rather than two empty lines
 })

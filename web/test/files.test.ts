@@ -37,6 +37,20 @@ test('a repeated slash before .. still goes up one folder', () => {
   assert.equal(find('/../π.png', here)?.path, 'π.png')
 })
 
+test('links to the same file name can share the work of looking up a folder', () => {
+  let reads = 0
+  const files = Array.from({ length: 200 }, (_, i) => {
+    const path = `Archive/Trip ${i}/Charts/map.png`
+    return { ...asset(path), get path() { reads++; return path } }
+  })
+  const find = finder(files)
+  reads = 0
+  for (const [i, file] of files.entries()) assert.equal(find(`trip ${i}/charts/MAP.png`, here), file)
+  assert.equal(find('Missing/Charts/map.png', here), undefined)
+  assert.ok(reads < files.length * 10, 'each link scanned the whole archive')
+  assert.equal(find('Charts/map.png', 'Archive/Trip 41/Notes.md'), files[41])
+})
+
 test('every file that the preview shows is found', () => {
   for (const text of [
     '![[a.png]]', '[[a.png]]', 'see [[ img/a b.png |a pier]] and [[b.pdf#page=3]]', '![[a.png|300]]', '| x |\n| - |\n| ![[a.png\\|300]] |',

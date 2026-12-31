@@ -25,6 +25,15 @@ test('typing, saving and typing more', () => {
   assert.equal(note.draft, null)
 })
 
+test('undo keeps the original bytes with mixed line endings', () => {
+  const note = synced('Log.md', '\uFEFFone\r\ntwo\nthree\r')
+  const change = (from: Note, text: string) => edited(from, { from, text, at: 2 }, id, none)[0]
+  const more = change(note, 'one\nTWO\nthree')
+  assert.equal(bytesOf(more), '\uFEFFone\r\nTWO\r\nthree\r')
+  assert.equal(change(more, textOf(note)).draft, null)
+  assert.equal(change(synced('Old.md', 'one\rtwo'), 'one\rtwo').draft, null)
+})
+
 test('only links changed until the owner writes, in either order', () => {
   const note = synced('Plan.md', '[[Crew]]\n')
   const change = (from: Note, text: string, at: number, links?: boolean) => edited(from, { from, text, at, links }, id, none)[0]
@@ -311,7 +320,7 @@ test('the clock was ahead when a note went to the trash', () => {
 test('nobody knows what is in a folder that the server cannot read', () => {
   const [inside, beside, moved] = [synced('Dark/Deep/a.md', 'a'), synced('Darker.md', 'b'), synced('Dark/c.md', 'c')]
   const plan = compare([{ path: 'New.md', hash: '#c', modified: 1 }], ['Dark/'], [inside, beside, moved])
-  assert.deepEqual([plan.gone, plan.moved, plan.fetch], [[beside.id], [], ['New.md']])
+  assert.deepEqual([plan.gone, plan.moved, plan.fetch], [[beside.id], [], [{ path: 'New.md', hash: '#c', modified: 1 }]])
 })
 
 test('taken back while nobody knows whether the server has it in the trash', () => {
@@ -400,9 +409,9 @@ test('comparing with the list', () => {
     { path: 'clash.md', hash: '#other', modified: 1 }, { path: 'own.md', hash: '#own', modified: 1 },
   ]
   const plan = compare(listed, ['hidden.md'], [same, older, gone, moved, hidden, clash, own])
-  assert.deepEqual(plan.fetch.sort(), ['clash.md', 'new.md', 'older.md', 'own.md'])
+  assert.deepEqual(plan.fetch, [listed[1], listed[3], listed[4], listed[5]])
   assert.deepEqual(plan.gone, [gone.id])
-  assert.deepEqual(plan.moved, [{ id: moved.id, path: 'to.md', sure: false }])
+  assert.deepEqual(plan.moved, [{ id: moved.id, ...listed[2], sure: false }])
   assert.deepEqual(plan.clash, [clash.id])
   assert.deepEqual(plan.over, [])
 })
@@ -422,6 +431,15 @@ test('a folder that was moved elsewhere, with notes that have the same text', ()
   assert.deepEqual(plan.moved.map(one => one.path), ['New/b/index.md', 'New/a/index.md', 'New/x.md', 'New/y.md', 'New/z.md'])
   const two = compare(listed.slice(2, 4), [], [synced('Old/q.md', 'same', { draft: 'mine' })])
   assert.deepEqual([two.moved.length, two.gone.length], [0, 1]) // it could be either
+})
+
+test('each copy can move only once, and equal endings stay ambiguous', () => {
+  const listed = ['New/North/Map.md', 'New/South/Map.md', 'New/Log.md'].map(path => ({ path, hash: '#', modified: 1 }))
+  const notes = ['Old/Map.md', 'Old/North/Map.md', 'Other/Map.md', 'Old/Log.md', 'Last/Log.md'].map(path => synced(path, ''))
+  const { gone, moved, fetch } = compare(listed, [], notes)
+  assert.deepEqual(gone, [notes[0].id, notes[4].id])
+  assert.deepEqual(moved, listed.map((one, i) => ({ ...one, id: notes[i + 1].id, sure: false })))
+  assert.deepEqual(fetch, [])
 })
 
 test('a window that did not hear that a note may have moved', () => {
@@ -471,7 +489,7 @@ test('words in a note only go to another place if this device moved it there', (
   const all = ['New/a.md', 'New/b/a.md', 'c.md'].map(path => ({ path, hash: '#a', modified: 1 }))
   const notes = ['Old/b/a.md', 'Old/a.md'].map(path => synced(path, 'a', { draft: path }))
   assert.deepEqual(compare(all, [], notes, { from: 'Old', to: 'New' }).moved,
-    [{ id: notes[0].id, path: 'New/b/a.md', sure: true }, { id: notes[1].id, path: 'New/a.md', sure: true }])
+    [{ id: notes[0].id, ...all[1], sure: true }, { id: notes[1].id, ...all[0], sure: true }])
 })
 
 test('two windows can have the same revision of a removed note with different words', () => {

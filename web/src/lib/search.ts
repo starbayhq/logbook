@@ -11,17 +11,21 @@ export const flat = (text: string) => text.replace(/[\u00C0-\u024F\u1E00-\u1EFF]
 /** What typed words are looked for in. Some texts have an accent as a letter of its own. */
 export const low = (text: string) => flat(text).toLowerCase().replace(/[\u0300-\u036F]/g, '')
 
-const folded = new WeakMap<Note, { title: string; name: string; text: string }>()
+type Folded = { note: Note; title: string; name: string; text?: string }
+const folded = new WeakMap<Note, Folded>()
 
 function fold(note: Note) {
   let one = folded.get(note)
   if (!one) {
     const title = low(titleOf(note))
-    one = { title, name: `${title}\n${low(note.path)}`, text: low(bytesOf(note)) }
+    one = { note, title, name: `${title}\n${low(note.path)}`, text: undefined }
     folded.set(note, one)
   }
   return one
 }
+
+/** A name match comes first, so only fold the body when the name misses a word. */
+const body = (one: Folded) => one.text ??= low(bytesOf(one.note))
 
 /** Where a # begins no tag: in code, and in a link. */
 const APART = /^[ \t>]*(`{3,}|~{3,})[^]*?(?:\n[ \t>]*\1|(?![^]))|`[^`\n]+`|\[\[[^[\]\n]*\]\]/gm
@@ -75,7 +79,7 @@ export function tags(notes: Note[], query: string): { tag: string; count: number
 
 // A refresh replaces the list. Until then, adding letters or words can only
 // narrow the matches. Keep them in the original order as their ranks can change.
-const previous = new WeakMap<Note[], { words: string[]; matches: Note[] }>()
+const previous = new WeakMap<Note[], { original: Folded[]; words: string[]; matches: Folded[] }>()
 
 /** The notes with every word in them, in the order they came, but the ones that are called just
  *  that first, then those with the words in their title, in their folder, and in a row. #sea also finds #sea/fish, and
@@ -92,20 +96,20 @@ export function search(notes: Note[], query: string): Note[] {
   if (!all.length) return notes // Tags alone keep the order of the list.
   const want = all.join(' '), typed = query.trim().toLowerCase()
   const found: Note[][] = [[], [], [], [], [], [], []]
-  const last = previous.get(notes), matches: Note[] = []
-  const candidates = last && last.words.every((word, i) => all[i]?.startsWith(word)) ? last.matches : notes
-  for (const note of candidates) {
-    const { title, name, text } = fold(note)
-    const within = (where: string) => all.every(word => where.includes(word))
+  const last = previous.get(notes), original = last?.original ?? notes.map(fold)
+  const candidates = last && last.words.every((word, i) => all[i]?.startsWith(word)) ? last.matches : original
+  const within = (where: string) => all.every(word => where.includes(word))
+  const matches: Folded[] = []
+  for (const one of candidates) {
+    const { note, title, name } = one
     if (within(name)) found[title === want ? titleOf(note).toLowerCase() === typed ? 0 : 1 : !within(title) ? 4 : title.startsWith(want) ? 2 : 3].push(note)
-    else if (text.includes(want)) found[5].push(note)
-    else if (all.length > 1 && all.every(word => text.includes(word) || name.includes(word))) found[6].push(note)
+    else if (body(one).includes(want)) found[5].push(note)
+    else if (all.length > 1 && all.every(word => body(one).includes(word) || name.includes(word))) found[6].push(note)
     else continue
-    matches.push(note)
+    matches.push(one)
   }
-  if (matches.length === notes.length) previous.delete(notes) // A full copy rules out nothing.
-  else previous.set(notes, { words: all, matches })
-  return found.flat()
+  previous.set(notes, { original, words: all, matches: matches.length === candidates.length ? candidates : matches })
+  return Array<Note>().concat(...found)
 }
 
 /** At most three notes with the most of the words, for when none has all of them. Those that are called like it come first. */
@@ -115,12 +119,12 @@ export function closest(notes: Note[], query: string): Note[] {
   // Group ties by how many words the name has. Only the first three in each can be shown.
   let most = Math.max(Math.min(2, all.length - 1), Math.ceil(all.length / 3)) // one word of many says nothing
   const close: Note[][] = []
-  for (const note of notes) {
-    const { name, text } = fold(note)
+  for (const one of previous.get(notes)?.original ?? notes.map(fold)) {
+    const { note, name } = one
     let has = 0, named = 0
     for (const { word } of all) {
       if (name.includes(word)) named++
-      else if (!text.includes(word)) continue
+      else if (!body(one).includes(word)) continue
       has++
     }
     if (has < most) continue

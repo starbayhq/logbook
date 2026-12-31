@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { when } from '../src/lib/dates.ts'
-import { amount, assetName, exportName, freePath, fromEditor, frontMatter, entryName, linked, summary, toEditor, shownAt, wordAt } from '../src/lib/text.ts'
+import { amount, assetName, exportName, freePath, fromEditor, frontMatter, entryName, summary, toEditor, shownAt, wordAt } from '../src/lib/text.ts'
 
 test('a file that was not edited keeps its bytes', () => {
   for (const raw of ['', '\n', 'a', 'a\n', 'a\n\n', '\uFEFFa\r\nb\r\n', 'a\rb', 'a\r\nb\nc\r\n', '\r\n\r\n', 'a\r', '\uFEFF']) {
@@ -66,6 +66,7 @@ test('names', () => {
   assert.equal(entryName(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02-030405.md')
   assert.equal(freePath('q/a.md', ['q/b.md']), 'q/a.md')
   assert.equal(freePath('q/a.md', ['q/A.md', 'q/a-2.md']), 'q/a-3.md')
+  assert.equal(freePath('q/a.markdown', ['q/A.markdown']), 'q/a-2.markdown')
   assert.equal(exportName('# What: "now"? / then\n', 'x.md'), 'What now then.md')
   assert.equal(exportName('# ...\n', 'q/a.md'), 'a.md')
 })
@@ -92,32 +93,6 @@ test('names of pictures and other files', () => {
   assert.ok(new TextEncoder().encode(name('港'.repeat(200) + '.pdf')).length <= 255)
 })
 
-test('what a link means', () => {
-  const notes = ['Crew.md', 'Projects/Crew.md', 'Projects/Harbor.md', 'Logs/a.md', 'Letters/New crew.md'].map(path => ({ path }))
-  const to = (target: string, from = 'Logs/a.md') => linked(target, from, notes)?.path
-  assert.equal(to('Crew'), 'Crew.md')
-  assert.equal(to('crew#Names'), 'Crew.md')
-  assert.equal(to('Projects/Crew'), 'Projects/Crew.md')
-  assert.equal(to('../Projects/Harbor.md'), 'Projects/Harbor.md')
-  assert.equal(to('Harbor'), 'Projects/Harbor.md')
-  assert.equal(to('Nobody'), undefined)
-  assert.equal(to('rew'), undefined)
-})
-
-test('a .markdown file is a note like any other', () => {
-  const notes = ['Harbor.markdown', 'Plans/Crew.markdown', 'Crew.md', 'Pier.markdown', 'Pier.md', 'Logs/a.md'].map(path => ({ path }))
-  const to = (target: string, from = 'Logs/a.md') => linked(target, from, notes)?.path
-  for (const target of ['Harbor', 'harbor#Lights', 'Harbor.markdown', '../Harbor.markdown', '../Harbor']) assert.equal(to(target), 'Harbor.markdown', target)
-  assert.equal(to('Plans/Crew'), 'Plans/Crew.markdown')
-  // A link that says how the name ends means that file, and without an end .md comes first.
-  assert.equal(to('Pier'), 'Pier.md')
-  assert.equal(to('Pier.md'), 'Pier.md')
-  assert.equal(to('Pier.markdown'), 'Pier.markdown')
-  assert.equal(to('Crew', 'Plans/x.md'), 'Crew.md')
-  assert.equal(to('Harbor.md'), undefined)
-  assert.equal(freePath('q/a.markdown', ['q/A.markdown']), 'q/a-2.markdown')
-})
-
 test('the place of a word in the preview', () => {
   const text = '# Pier\n\nThe [old pier](pier.md) by [[pier|the lamp]] %%pier%% and **pier 7**.\n'
   const at = (before: string, after: string) => { const i = shownAt(text, before, after); return text.slice(0, i) + '|' + text.slice(i, i + 5) }
@@ -130,12 +105,12 @@ test('the place of a word in the preview', () => {
 })
 
 test('a double click in a hostile note does not take minutes', () => {
-  const begun = performance.now()
+  const begun = process.cpuUsage()
   for (const part of ['a', '[', '[[a', '](', '](a', '%']) {
     const line = part.repeat(200_000)
     assert.equal(shownAt(line + '\n\nthe pier', line + '\nthe ', 'pier'), line.length + 6)
   }
-  assert.ok(performance.now() - begun < 5000)
+  assert.ok(process.cpuUsage(begun).user < 5_000_000)
 })
 
 test('how much is in a folder', () => {

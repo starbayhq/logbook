@@ -74,7 +74,9 @@ const inlineStart = (text: string) => {
   const at = text.slice(0, 300).search(/!?\[\[|==|\[\^|\^\[|\n/)
   return at < 0 && text.length > 300 ? text.slice(0, 290).lastIndexOf(' ') : at
 }
-const blockStart = (text: string) => {
+const blockStart: TokenizerExtension['start'] = function (text) {
+  // In a list item marked asks on every line, but only uses the answer for top-level paragraphs.
+  if (!this.lexer.state.top) return
   // A heading ends the paragraph too. A log can have thousands of them without a blank line.
   const found = /\n(?:[ \t]*\n| {0,3}(?:#{1,6}[ \t]|(!\[\[|\[\^[^\]\s]+\]:)))/.exec(text)
   return found?.[1] ? found.index : undefined
@@ -117,7 +119,9 @@ function marked(rows: Tokens.Generic[], id: string): Token | undefined {
 const extra = (name: string, level: 'block' | 'inline', look: RegExp, show: (found: string[]) => string): TokenizerAndRendererExtension => ({
   name, level,
   tokenizer(text) {
-    const found = look.exec(level === 'inline' ? text.slice(0, 5000) : text) // or a long line takes minutes
+    if (level === 'inline') text = text.slice(0, 5000) // or a long line takes minutes
+    if (look === WIKI && (text[1] !== '[' || !text.includes(']'))) return
+    const found = look.exec(text)
     return found ? { type: name, raw: found[0], found } : undefined
   },
   renderer: token => show(token.found),
@@ -195,6 +199,14 @@ function read(text: string, path: string, around: Around, number = 0, section = 
   const markdown: Marked = new Marked({
     gfm: true,
     breaks: true, // a new line in a note is a new line to its writer
+    hooks: /[^\s*]\*+[^\s*]/.test(text) ? {
+      // A run of stars after whitespace, or between punctuation and a word, can only open.
+      // When none can close, spare marked a search to the end from each one.
+      emStrongMask(text) {
+        if (!text.includes('*') || /[_~]/.test(text)) return text
+        return /[^\s\p{P}\p{S}]\*|[^\s*]\*+(?![*\p{L}\p{N}])/u.test(text) ? text : text.replaceAll('*', ' ')
+      },
+    } : undefined,
     tokenizer: {
       lheading() { return underlined ? false : undefined },
       list(text) {
@@ -379,21 +391,46 @@ export interface TaskGroup { note: Note; text: string; rows: { at: number; box: 
 /** The words on the page, without e.g. the address behind a link. */
 const wordsOf = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
 
+function taskRow(text: string, at: number, heading: string, label: string) {
+  const html = label.trim().slice(0, 2000) || 'Untitled task'
+  return { at, box: text.indexOf('[', at) + 1, html, heading, words: low(wordsOf(html)) }
+}
+
+/** Skip rendering a page for plain checklists. A bare www address makes a link.
+ *  If any line might need Markdown, the preview decides for the whole note. */
+function checklist(text: string): TaskGroup['rows'] | undefined {
+  if (text.length > 100_000 || /www\./i.test(text)) return
+  const rows: TaskGroup['rows'] = []
+  let heading = '', at = 0
+  for (const line of text.split('\n')) {
+    const match = /^(?:(#{1,6}) |[-*+] \[([ xX])\](?: |$))?([\p{L}\p{N}][\p{L}\p{N}\p{M} .,!?'’"()-]*)?$/u.exec(line)
+    if (!match) return
+    const [, level, box, words = ''] = match
+    if (level) heading = words.trimEnd().slice(0, 500)
+    if (box === ' ') rows.push(taskRow(text, at, heading, esc(words)))
+    at += line.length + 1
+  }
+  return rows
+}
+
 /** Only boxes the reader can tick, or could if the page did not end before them. An embedded note has its own place in the list.
  *  They come one note at a time, so even a large notebook opens at once. A note can take a
  *  while and have none of them, so it comes without rows then. */
-export function* openTasks(notes: Note[], pins: Note[]): Generator<TaskGroup> {
+export function* openTasks(notes: Note[], pins: Note[], seen?: ReadonlyMap<string, Pick<TaskGroup, 'note' | 'rows'>>): Generator<TaskGroup> {
   const around = { find: () => undefined, address: () => '', text: () => '', frames: false }
   const order = new Map(pins.map(({ id }, i) => [id, i]))
   notes = notes.filter(note => note.trashed === undefined && (note.draft ?? note.raw).includes('[ ]'))
   for (const note of notes.sort((a, b) => (order.get(a.id) ?? pins.length) - (order.get(b.id) ?? pins.length) || b.modified - a.modified)) {
-    const text = textOf(note), page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
+    // A refresh keeps the parsed rows of unchanged notes until the dialog closes.
+    const text = textOf(note), old = seen?.get(note.id)
+    const ready = old?.note === note ? old.rows : checklist(text)
+    if (ready) { yield { note, text, rows: ready }; continue }
+    const page = drawn(text, note.path, around).replace(/<pre><code[^]*?<\/pre>/g, '')
     const rows: TaskGroup['rows'] = []
     let heading = ''
     for (const [, name, at, words] of page.matchAll(/<h\d>(.*?)<\/h\d>|(?:<input type="checkbox" disabled aria-label="[^"]*">|\[ \]) \ufdd0(\d+)\ufdd1(.*?)(?=<(?:br|[ou]l|pre|blockquote|div|details|section|table|h\d|hr|\/p|\/li)\b|$)/gm)) {
       if (name !== undefined) { heading = wordsOf(name).slice(0, 500); continue }
-      const html = words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '').trim().slice(0, 2000) || 'Untitled task'
-      rows.push({ at: Number(at), box: text.indexOf('[', Number(at)) + 1, html, heading, words: low(wordsOf(html)) })
+      rows.push(taskRow(text, Number(at), heading, words.replace(/<(\/?)a\b[^>]*>/g, '<$1span>').replace(/<img [^>]*>/g, '')))
     }
     yield { note, text, rows }
   }

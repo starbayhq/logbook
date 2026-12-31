@@ -120,7 +120,9 @@ function clean(note: Note): Note {
  *  the server may have another: a save has no answer yet, or the owner has to choose. */
 function withDraft(note: Note, text: string): Note {
   const known = note.base !== null && !note.sent && !note.conflict
-  return known && fromEditor(note.raw, text) === note.raw ? { ...note, draft: null, links: undefined } : { ...note, draft: text }
+  // Compare the editor text directly. Only a literal carriage return needs the file's line endings.
+  const unchanged = known && (text.includes('\r') ? fromEditor(note.raw, text) === note.raw : text === toEditor(note.raw))
+  return unchanged ? { ...note, draft: null, links: undefined } : { ...note, draft: text }
 }
 
 /** The server has the version that this note started from, so there is nothing to choose any more. */
@@ -165,12 +167,12 @@ export function edited(stored: Note | undefined, edit: Edit, newId: () => string
   const same = stored.rev === from.rev && (stored.draft === null && from.draft === null ? stored.base === from.base : textOf(stored) === textOf(from))
   // The edit was made where the note was before, and this may be another one.
   if (!same && from.base !== null && from.path !== stored.path) return [stored, gone({ id: newId(), place: stored.path })]
-  // The server's new version came in while the owner was writing, or another window of this device wrote in it.
-  const now = textOf(stored)
+  // Only a concurrent edit needs the stored text for a merge.
+  const now = same ? text : textOf(stored)
   // A matching edit arrived while Undo was still on screen. A confirmed save
   // leaves the revision alone and takes the ordinary path through same.
   const matched = !stored.conflict && from.base !== null && stored.base !== null && from.base !== stored.base && from.draft === now
-  const both = same || now === text ? text : stored.trashed || stored.conflict ? null
+  const both = now === text ? text : stored.trashed || stored.conflict ? null
     : matched ? continued(toEditor(from.raw), text, toEditor(stored.raw)) : together(textOf(from), text, now)
   if (both !== null) {
     const { refused: _refused, ...rest } = stored
@@ -371,7 +373,10 @@ export interface Listed { path: string; hash: string; modified: number }
  *  keeps. Null: that is damaged, or the result does not add up to what the server has. */
 export function whole(older: Listed[] | string, notes: Listed[], gone: string[], sum: number): Listed[] | null {
   try {
-    const all = new Map((typeof older === 'string' ? JSON.parse(older) as Listed[] : older).map(one => [one.path, one]))
+    const prior = typeof older === 'string' ? JSON.parse(older) as Listed[] : older
+    if (!Array.isArray(prior)) return null
+    const all = new Map<string, Listed>()
+    for (const one of prior) all.set(one.path, one)
     for (const path of gone) all.delete(path)
     for (const one of notes) all.set(one.path, one)
     const now = [...all.values()]
@@ -381,24 +386,49 @@ export function whole(older: Listed[] | string, notes: Listed[], gone: string[],
 
 export interface Plan {
   /** Notes whose text has to be fetched. */
-  fetch: string[]
+  fetch: Listed[]
   /** Notes the server no longer has, by ID. */
   gone: string[]
   /** Notes that were moved by another device or program. */
-  moved: (Moved & { id: string })[]
+  moved: (Moved & Listed & { id: string })[]
   /** New notes here whose name was taken there, by ID. */
   clash: string[]
   /** Conflicts that are over, because the file was put back as it was, by ID. */
   over: string[]
 }
 
-/** The one of some paths with the most folders and the name in common, from the end. Undefined: it could be more than one. */
-function likest(paths: Listed[], path: string): Listed | undefined {
-  if (paths.length < 2) return paths[0]
-  const way = path.split('/').reverse()
-  const common = (one: Listed) => { const other = one.path.split('/').reverse(); const at = way.findIndex((part, i) => part !== other[i]); return at < 0 ? way.length : at }
-  const [first, second] = paths.map(one => ({ one, common: common(one) })).sort((a, b) => b.common - a.common)
-  return first.common > second.common ? first.one : undefined
+/** For Old/Day/Map.md, try Map.md, Day/Map.md and then the whole path. */
+function* endings(path: string) {
+  for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) yield path.slice(at + 1)
+  yield path
+}
+
+/** Only repeated text, e.g. a folder full of empty notes, needs a path index. */
+class Copies extends Map<string, Listed> {
+  #ends?: Map<string, Set<Listed>>
+
+  /** A single copy is enough. With several, a longer part of the old path can break a tie. */
+  likest(path: string): Listed | undefined {
+    if (this.size < 2) return this.values().next().value
+    if (!this.#ends) {
+      this.#ends = new Map()
+      for (const one of this.values()) for (const end of endings(one.path)) {
+        let some = this.#ends.get(end)
+        if (!some) this.#ends.set(end, some = new Set())
+        some.add(one)
+      }
+    }
+    for (const end of endings(path)) {
+      const some = this.#ends.get(end)
+      if (!some?.size) return
+      if (some.size === 1) return some.values().next().value
+    }
+  }
+
+  take(one: Listed) {
+    this.delete(one.path)
+    if (this.#ends) for (const end of endings(one.path)) this.#ends.get(end)!.delete(one)
+  }
 }
 
 /** Compares the server's list with the notes on this device. Skipped is what the server
@@ -409,34 +439,42 @@ export function compare(listed: Listed[], skipped: Iterable<string>, notes: Iter
   const known = new Map<string, Note>()
   const fresh = new Map<string, Note>()
   for (const note of notes) (note.base === null ? fresh : known).set(note.path, note)
-  const unknown = new Map<string, Listed[]>()
-  const there = new Set<string>(skipped)
-  const closed = [...there].filter(path => path.endsWith('/'))
+  const unknown = new Map<string, Listed | Copies>()
+  const unread = new Set(skipped)
+  const closed = [...unread].filter(path => path.endsWith('/'))
   for (const one of listed) {
-    there.add(one.path)
     const note = known.get(one.path)
     if (note) {
-      if (note.base !== one.hash) plan.fetch.push(one.path)
+      known.delete(one.path)
+      if (note.base !== one.hash) plan.fetch.push(one)
       else if (note.conflict) plan.over.push(note.id)
       continue
     }
     const mine = fresh.get(one.path)
     if (mine && !mine.sent?.includes(one.hash)) plan.clash.push(mine.id)
     const same = unknown.get(one.hash)
-    if (same) same.push(one)
-    else unknown.set(one.hash, [one])
+    if (!same) unknown.set(one.hash, one)
+    else if (same instanceof Copies) same.set(one.path, one)
+    else unknown.set(one.hash, new Copies([[same.path, same], [one.path, one]]))
   }
+  // Only the notes left in known have gone away. Each can claim at most one
+  // new path with the same text. Keep unclaimed copies in their original order.
   for (const note of known.values()) {
-    if (there.has(note.path) || closed.some(dir => note.path.startsWith(dir))) continue
-    const same = unknown.get(note.base!) ?? []
-    const asked = moving && within(note.path, moving.from) && same.find(one => one.path === moving.to + note.path.slice(moving.from.length))
-    const now = asked || likest(same, note.path)
+    if (unread.has(note.path) || closed.some(dir => note.path.startsWith(dir))) continue
+    const hash = note.base!, same = unknown.get(hash)
+    const asked = moving && within(note.path, moving.from) && moving.to + note.path.slice(moving.from.length)
+    const now = same instanceof Copies ? (asked && same.get(asked)) || same.likest(note.path) : same
+    const sure = !!asked && now?.path === asked
     // A note in the trash is only followed for the words in it that were never sent.
-    if (now && (asked || note.trashed === undefined || note.draft !== null) && !fresh.has(now.path)) {
-      plan.moved.push({ id: note.id, path: now.path, sure: Boolean(asked) })
-      same.splice(same.indexOf(now), 1)
+    if (now && (sure || note.trashed === undefined || note.draft !== null) && !fresh.has(now.path)) {
+      plan.moved.push({ ...now, id: note.id, sure })
+      if (same instanceof Copies) same.take(now)
+      else unknown.delete(hash)
     } else plan.gone.push(note.id)
   }
-  for (const same of unknown.values()) for (const one of same) plan.fetch.push(one.path)
+  for (const same of unknown.values()) {
+    if (same instanceof Copies) for (const one of same.values()) plan.fetch.push(one)
+    else plan.fetch.push(same)
+  }
   return plan
 }

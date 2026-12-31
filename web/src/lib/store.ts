@@ -315,7 +315,10 @@ export class Store {
 
   /** Paths that a new note cannot have. */
   paths(notes = this.all()): string[] {
-    return notes.map(note => note.path).concat([...this.missing.keys()], this.server.skipped.map(one => one.path))
+    const paths = notes.map(note => note.path)
+    for (const path of this.missing.keys()) paths.push(path)
+    for (const one of this.server.skipped) paths.push(one.path)
+    return paths
   }
 
   /** Shown: the note as it was on the screen, which can be older than the one here. */
@@ -354,10 +357,7 @@ export class Store {
       void this.#write()
       return
     }
-    this.#timer ??= setTimeout(() => {
-      this.#timer = undefined
-      void this.#write()
-    }, Math.max(0, this.#wrote + PAUSE - performance.now()))
+    this.#timer ??= setTimeout(() => void this.#write(), Math.max(0, this.#wrote + PAUSE - performance.now()))
   }
 
   /** Writes everything that is only in memory. False: the device refused. */
@@ -484,13 +484,18 @@ export class Store {
   }
 
   #write(): Promise<boolean> {
+    // A flush can beat the timer, especially when Quick Log closes.
+    clearTimeout(this.#timer)
+    this.#timer = undefined
     this.#writing ??= this.#writeNow().finally(() => {
       this.#writing = null
       this.#batch = undefined
       this.#wrote = performance.now()
       if (!this.#typed.size) { // or it would come back over what is newer
-        this.#backed = undefined
-        localStorage.removeItem(this.#left)
+        if (this.#backed) {
+          localStorage.removeItem(this.#left)
+          this.#backed = undefined
+        }
         this.#written()
       }
       if (this.#typed.size && !this.failed) this.#schedule()
@@ -522,7 +527,7 @@ export class Store {
       console.error('Logbook could not write to this device', error)
       this.failed = true
       clearTimeout(this.#timer)
-      this.#timer = setTimeout(() => { this.#timer = undefined; void this.#write() }, 5000)
+      this.#timer = setTimeout(() => void this.#write(), 5000)
       this.onchange(batch.map(([id]) => id))
       return false
     }
@@ -561,25 +566,37 @@ export class Store {
   /** Changes notes in one transaction. work gets the notes as they are stored,
    *  and gives back what they should be: null removes one, and a note that is
    *  not in the list is added. Only a sync that can start again from disk
-   *  may pass stop. The change may already have reached the device. */
+   *  may pass stop. The change may already have reached the device.
+   *  A batch of new notes can skip reading each ID. add never overwrites a
+   *  note. If one got here first, redo the transaction with the stored notes. */
   async change(
     ids: string[],
     work: (stored: (Note | undefined)[]) => (Note | null | undefined)[],
     stop?: AbortSignal,
+    fresh = false,
   ): Promise<(Note | null | undefined)[]> {
-    const { next, changed } = await this.#db.run('readwrite', async notes => {
-      const stored = await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
+    const commit = (adding: boolean) => this.#db.run('readwrite', async notes => {
+      const stored = adding ? Array<undefined>(ids.length).fill(undefined)
+        : await Promise.all(ids.map(id => ask<Note | undefined>(notes.get(id))))
       const next = work(stored)
       const changed = new Map<string, { note: Note | null; before?: Note }>()
       next.forEach((note, i) => {
-        if (note === stored[i] || note === undefined) return
-        if (note) notes.put(note)
-        else notes.delete(ids[i])
+        if (note === undefined) return
+        if (adding) {
+          if (!note) return
+          notes.add(note)
+        } else if (!note) notes.delete(ids[i])
+        else if (note !== stored[i]) notes.put(note)
+        else if (!fresh) return // On retry, even an unchanged draft may be new to this window.
         const id = note?.id ?? ids[i]
         changed.set(id, { note, before: this.notes.get(id) })
       })
       return { next, changed }
-    }, stop).catch(error => this.#interrupted(error, stop, { ids }))
+    }, stop)
+    const { next, changed } = await commit(fresh).catch(error => {
+      if (fresh && error?.name === 'ConstraintError') return commit(false)
+      throw error
+    }).catch(error => this.#interrupted(error, stop, { ids }))
     // A reply can arrive after we have already heard of another write to this note.
     // Keep what is on screen until the device tells us which one came last.
     const again: string[] = []
@@ -764,7 +781,9 @@ export class Store {
 
   /** What to send now, oldest first, so that the files keep that order too. Words that were taken out of a note go before it. */
   due(now: number): Note[] {
-    return [...this.notes.values()].filter(note => isDue(note, now)).sort((a, b) => Number(!a.source && !a.refs) - Number(!b.source && !b.refs) || a.modified - b.modified)
+    const due: Note[] = []
+    for (const note of this.notes.values()) if (isDue(note, now)) due.push(note)
+    return due.sort((a, b) => Number(!a.source && !a.refs) - Number(!b.source && !b.refs) || a.modified - b.modified)
   }
 
   async erase(): Promise<void> {

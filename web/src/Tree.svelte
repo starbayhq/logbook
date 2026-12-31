@@ -116,7 +116,7 @@
       {const { path, depth, note, pin, open, review, empty } = $derived(row), tabindex = $derived(i === stop ? 0 : -1)}
       <li data-row={key(row)} aria-level={depth + 1} style:--depth={Math.min(depth, 8)} data-at={start + i} draggable={mouse && !app.quick} class={{ into: !note && into === path, pin }}>
         {#if note}
-          {const beside = $derived(near(note, pin ? app.pins : undefined))}
+          {const beside = $derived(near(note, pin ? app.pinsByName : undefined))}
           <button {tabindex} value={note.id} id={rowId(note.id, pin)} class="row" title={path} aria-current={rowId(note.id, pin) === app.row ? 'true' : undefined} onclick={() => app.select(note.id, pin ? 'pin' : undefined)} onkeydown={keys}>
             {#if pin}<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" role="img" aria-label="Pinned"><path d="M4 1.5h4M4.5 1.5V5L3 7h6L7.5 5V1.5M6 7v4" /></svg>{/if}<span class="name">{shownAs(note)}</span>{#if beside}<span class="near">{beside}</span>{/if}
             {#if note.conflict}<span class="flag">Needs review</span>

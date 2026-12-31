@@ -22,18 +22,47 @@ function way(a: string[], b: string[], left: { pairs: number }): [Kind, string][
   while (end && isBlank(a[a.length - end])) end-- // what is new begins with words, and not with the blank line above them
   const old = a.slice(top, a.length - end), fresh = b.slice(top, b.length - end)
   const out = a.slice(0, top).map((text): [Kind, string] => [' ', text])
-  const wide = fresh.length + 1
-  const few = old.length * fresh.length <= left.pairs
-  if (few) left.pairs -= old.length * fresh.length
-  // How much of the rest is the same, from each place on.
-  const worth = old.map(text => isBlank(text) ? 1 : isListLine(text, 0) ? 98 : 99) // a name counts more than what is listed below it
-  const rest = new Uint32Array(few ? (old.length + 1) * wide : 0)
-  if (few) for (let i = old.length - 1; i >= 0; i--) for (let j = fresh.length - 1; j >= 0; j--) {
-    rest[i * wide + j] = old[i] === fresh[j] ? rest[(i + 1) * wide + j + 1] + worth[i] : Math.max(rest[(i + 1) * wide + j], rest[i * wide + j + 1])
+  const wide = fresh.length, pairs = old.length * wide
+  const few = pairs <= left.pairs
+  if (few) left.pairs -= pairs
+  // Only one row of scores is needed. Remember where adding wins over removing.
+  const add = new Uint8Array(few ? pairs : 0)
+  if (few && old.length === 1) {
+    const at = fresh.indexOf(old[0])
+    if (at > 0) add.fill(1, 0, at)
+  } else if (few && pairs && wide > 1) {
+    // Link each word or line to its previous occurrence. Start at the last match
+    // and skip rows without one. Limit the index to the shorter side.
+    const narrow = old.length < wide, last = new Map<string, number>()
+    if (narrow) for (const line of old) last.set(line, -1)
+    const prior = new Int32Array(wide)
+    for (let j = 0; j < wide; j++) {
+      const at = last.get(fresh[j])
+      if (narrow && at === undefined) continue
+      prior[j] = at ?? -1
+      last.set(fresh[j], j)
+    }
+    const score = new Uint32Array(wide + 1)
+    for (let i = old.length - 1; i >= 0; i--) {
+      const text = old[i]
+      let match = last.get(text)
+      if (match === undefined || match < 0) continue
+      const weight = isBlank(text) ? 1 : isListLine(text, 0) ? 98 : 99 // a name counts more than the list below it
+      let corner = score[match + 1]
+      for (let j = match; j >= 0; j--) {
+        const below = score[j]
+        if (j === match) { score[j] = corner + weight; match = prior[j] }
+        else if (score[j + 1] > below) {
+          score[j] = score[j + 1]
+          add[i * wide + j] = 1
+        }
+        corner = below
+      }
+    }
   }
-  for (let i = 0, j = 0; i < old.length || j < fresh.length;) {
+  for (let i = 0, j = 0; i < old.length || j < wide;) {
     if (few && i < old.length && old[i] === fresh[j]) { out.push([' ', old[i++]]); j++ }
-    else if (i < old.length && (!few || j === fresh.length || rest[(i + 1) * wide + j] >= rest[i * wide + j + 1])) out.push(['-', old[i++]])
+    else if (i < old.length && (!few || j === wide || !add[i * wide + j])) out.push(['-', old[i++]])
     else out.push(['+', fresh[j++]])
   }
   return out.concat(a.slice(a.length - end).map(text => [' ', text]))
@@ -180,7 +209,7 @@ interface Part {
   /** Those that came or went, each with what it is below. */ said: Set<string>
 }
 
-function changes(old: string[], next: string[]): Part[] {
+function changes(old: string[], next: string[]) {
   const all: Part[] = [], was: string[] = [], now = depths(next)
   let at = 0, to = 0, last: Kind = ' '
   for (const [kind, line, below] of ways(old, next, { pairs: MOST })) {
@@ -200,16 +229,23 @@ function changes(old: string[], next: string[]): Part[] {
     for (let i = one.from - 1; i >= (all[n - 1]?.to ?? 0) && same(i); i--) if (!isBlank(old[i])) one.low = i
     for (let i = one.to; i < (all[n + 1]?.from ?? old.length) && same(i); i++) if (!isBlank(old[i])) one.high = i + 1
   })
-  return all
+  return { parts: all, deep: now }
 }
 
-const unticked = (line: string) => line.replace(/\[[xX]\]/, '[ ]')
+const unticked = (line: string) => !line.includes('[') ? line : line.replace(/\[[xX]\]/, '[ ]')
 /** What tells a line from others. Of an item it is all that it says, ticked or not. Of the rest only the words, so ## Ada, **ada** and Ada: are the same. */
 const called = (line: string) => isListLine(unquoted(line), 0) ? unticked(line) : line.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)?.join(' ') ?? line
 /** Whether two names can be the same one, as Ada and 2. Ada (3 May). */
 const alike = (a: string, b: string) => ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `)
 /** Where each line is, ticked or not. -1: more than one says this. */
-const places = (lines: string[]) => { const all = new Map<string, number>(); for (const [i, name] of lines.map(unticked).entries()) all.set(name, all.has(name) ? -1 : i); return all }
+function places(lines: string[]) {
+  const all = new Map<string, number>()
+  for (let i = 0; i < lines.length; i++) {
+    const name = unticked(lines[i])
+    all.set(name, all.has(name) ? -1 : i)
+  }
+  return all
+}
 /** Whether a line with words is in both, ticked or not. */
 const share = (some: string[], others: string[]) => { const said = new Set(others.map(called)); return some.some(line => !isBlank(line) && said.has(called(line))) }
 
@@ -221,7 +257,7 @@ function depths(lines: string[]): number[] {
   return lines.map(line => {
     code = after(line, code)
     const bare = unquoted(line), heading = code ? null : /^ {0,3}(?:(#{1,6})\s|\*\*[^*]+\*\*:?\s*$)/.exec(line)
-    const own = heading ? heading[1]?.length ?? 7 : 8 + bare.replaceAll('\t', '    ').search(/\S|$/)
+    const own = heading ? heading[1]?.length ?? 7 : 8 + (bare.includes('\t') ? bare.replaceAll('\t', '    ') : bare).search(/\S|$/)
     if (code || heading || isBlank(bare)) item = 0
     else if (isListLine(bare, 0)) return (item = own) + 0.25
     else if (item) return Math.max(own, item + 0.5)
@@ -230,7 +266,7 @@ function depths(lines: string[]): number[] {
 }
 /** A text right below a list is often about something else than its last item. */
 const apart = (deep: number) => deep % 1 === 0.5 ? deep - 0.5 : deep
-const unquoted = (line: string) => line.replace(/^(?:[ \t]*>)+ ?/, '')
+const unquoted = (line: string) => !line.includes('>') ? line : line.replace(/^(?:[ \t]*>)+ ?/, '')
 /** The words, without numbers and marks. */
 const bare = (text: string) => text.toLowerCase().match(/\p{L}[\p{L}\p{M}]*/gu)?.join(' ')
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').length
@@ -349,7 +385,7 @@ export function merged(old: string, mine: string, theirs: string): string | null
   // A tick, and words that came or went, go along with their line, wherever the other side moved it.
   const differences = () => [one, two].map(side => changes(lines, side)), initial = differences()
   const known = places(lines), [here, there] = [one, two].map((side, n) => {
-    const all = places(side), rows = initial[n].flatMap(({ from, to, lines: come }) => Array.from({ length: Math.max(to - from, come.length) }, (_, i) => {
+    const all = places(side), rows = initial[n].parts.flatMap(({ from, to, lines: come }) => Array.from({ length: Math.max(to - from, come.length) }, (_, i) => {
       const was = unticked(from + i < to ? lines[from + i] : ''), is = unticked(come[i] ?? ''), stays = keeps(was, is)
       return { was, is, stays, sure: stays && come.length <= to - from }
     }))
@@ -380,7 +416,8 @@ export function merged(old: string, mine: string, theirs: string): string | null
     if (same(one)) return two.join('\n')
     if (same(two)) return one.join('\n')
   }
-  const [first, b] = (edits.length ? differences() : initial).map(parts => new Map(parts.map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
+  const sides = edits.length ? differences() : initial
+  const [first, b] = sides.map(({ parts }) => new Map(parts.map(one => [JSON.stringify([one.from, one.to, one.lines]), one])))
   // What both did counts once, and is in nobody's way. But a line that both took away can have come to another place.
   const a = new Map([...first].map(([key, one]) => [key, b.get(key) ?? one])), all: Part[] = []
   const [own, more] = [[a, b], [b, a]].map(([some, others]) => [...some].flatMap(([key, one]) => others.has(key) ? [] : [one]))
@@ -439,8 +476,8 @@ export function merged(old: string, mine: string, theirs: string): string | null
   }
   const names = lines.map(called)
   /** The text with these changes, what its lines are called, and where each one is: below which one, right after which one, and at which place. */
-  const write = (parts: Iterable<Part>) => {
-    const text: string[] = [], own: number[] = [], where = new Map<number, [head: number, last: number, place: number, old: number]>()
+  const write = (parts: Iterable<Part>, depth?: number[]) => {
+    const text: string[] = [], own: number[] = [], where: [head: number, last: number, place: number, old: number][] = []
     let at = 0, last = -1
     const same = (to: number) => { for (; at < to; at++) { text.push(lines[at]); own.push(at) } }
     for (const one of parts) {
@@ -449,37 +486,40 @@ export function merged(old: string, mine: string, theirs: string): string | null
       at = one.to
     }
     same(lines.length)
-    const deep = depths(text), is = (i: number) => !isBlank(text[i]) && (apart(deep[i]) === deep[i] || text[i].trimEnd().endsWith(':')) && i + 1
-    const [heads, olds] = [is, (i: number) => own[i] < lines.length ? is(i) : undefined].map(number => above(deep.map(apart), number))
+    const deep = depth ?? depths(text), is = (i: number) => !isBlank(text[i]) && (apart(deep[i]) === deep[i] || text[i].trimEnd().endsWith(':')) && i + 1
+    const levels = deep.map(apart), heads = above(levels, is)
+    const olds = above(levels, i => own[i] < lines.length ? is(i) : undefined)
     for (const [i, number] of own.entries()) if (!isBlank(text[i])) {
-      where.set(number, [own[heads[i] - 1] ?? -1, last, i, own[olds[i] - 1] ?? -1])
+      where[number] = [own[heads[i] - 1] ?? -1, last, i, own[olds[i] - 1] ?? -1]
       last = number
     }
-    return { text, names: text.map((line, i) => lines[own[i]] === line ? names[own[i]] : called(line)), where }
+    const labels = text.map((line, i) => lines[own[i]] === line ? names[own[i]] : called(line))
+    let index: Map<string, number>
+    return { text, names: labels, where, repeated: (name: string) => (index ??= places(labels)).get(name) === -1 }
   }
-  const both = write(all), [before, left, right] = [[], a.values(), b.values()].map(write), spots = [before, left, right].map(({ names }) => places(names))
+  const both = write(all), before = write([], deep), left = write(a.values(), sides[0].deep), right = write(b.values(), sides[1].deep)
   // A change to a neighbor can hide a shared addition. Compare whole lines in
   // the same group, including a neighbor already reworded above.
   const added = new Map<string, Part>()
   for (const part of all) for (const [i, line] of part.lines.entries()) {
     const name = unticked(line)
     if (isBlank(line) || !shared(name)) continue
-    const [head, , at] = both.where.get(part.numbers[i])!
+    const [head, , at] = both.where[part.numbers[i]]
     if (part.from + i < part.to && before.names[part.from + i] === both.names[at]) continue
     const key = `${head}\n${name}`, last = added.get(key)
     if (last !== part && last?.to === part.from) return null
     added.set(key, part)
     if (!known.has(name)) for (const n of [part.from - 1, part.to]) {
-      if (lines[n] && unticked(lines[n]) === name && both.where.get(n)?.[0] === head) return null
+      if (lines[n] && unticked(lines[n]) === name && both.where[n]?.[0] === head) return null
     }
   }
   /** Ignore a new group above the line, unless it was elsewhere before or stands beside a name like Ada: and starts another list. */
   const below = ({ names, where }: typeof both, at: number) => {
-    const [head, , , old] = where.get(at)!
-    for (let up = head; up >= lines.length; up = where.get(up)![0]) if (lines[old]?.trimEnd().endsWith(':') && where.get(up)![0] === where.get(old)?.[0] || was(names[where.get(up)![2]])) return up
+    const [head, , , old] = where[at]
+    for (let up = head; up >= lines.length; up = where[up][0]) if (lines[old]?.trimEnd().endsWith(':') && where[up][0] === where[old]?.[0] || was(names[where[up][2]])) return up
     return old
   }
-  for (const [side, parts, other, others, said] of [[left, a, right, more, spots[2]], [right, b, left, own, spots[1]]] as const) {
+  for (const [side, parts, other, others] of [[left, a, right, more], [right, b, left, own]] as const) {
     let could: ReturnType<typeof reworded> | undefined
     /** An equal line beside what came or went could be meant as well. */
     const unsure = (at: number) => others.some(({ from, to, low, high }) => low <= at && at < from || to <= at && at < high)
@@ -487,10 +527,10 @@ export function merged(old: string, mine: string, theirs: string): string | null
      *  what it was below has to be there still. */
     const strays = (at: number) => {
       if (at < 0 || at >= lines.length) return false
-      const moved = other.where.get(at)
-      let up = before.where.get(at)![0], to = moved ? below(other, at) : other.where.has(up) ? up : -1
-      while (up >= 0 && up === to) [up, to] = [before.where.get(up)![0], below(other, to)]
-      return up !== to && ([spots[0], said].some(all => all.get(before.names[at]) === -1) || !!moved && (could ??= reworded(lines, other.text))(at, moved[2]).length > 0)
+      const moved = other.where[at]
+      let up = before.where[at][0], to = moved ? below(other, at) : other.where[up] ? up : -1
+      while (up >= 0 && up === to) [up, to] = [before.where[up][0], below(other, to)]
+      return up !== to && (before.repeated(before.names[at]) || other.repeated(before.names[at]) || !!moved && (could ??= reworded(lines, other.text))(at, moved[2]).length > 0)
     }
     for (const one of parts.values()) {
       for (let at = one.from; at < one.to; at++) if (!isBlank(lines[at]) && strays(at)) return null
@@ -498,7 +538,7 @@ export function merged(old: string, mine: string, theirs: string): string | null
         if (isBlank(one.lines[i]) || one.from + i < one.to && deep[one.from + i] === one.deep[i]) continue // in the place of an old one
         // It has to be below the heading, words or item that it was written for. A new heading above does no harm if the line right above it is
         // still the same.
-        const [head, last] = side.where.get(number)!, [now, above] = both.where.get(number)!
+        const [head, last] = side.where[number], [now, above] = both.where[number]
         if (now !== head && (above !== last || unsure(last) || below(side, number) !== below(both, number))) return null
         // And no other line could be the one that it was written for.
         if (unsure(head) || strays(head)) return null

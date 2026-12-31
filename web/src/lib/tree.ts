@@ -7,10 +7,11 @@ export const shownAs = (note: Note) => isTimed(note.path) ? titleOf(note) : file
 
 /** What is beside its name: the agent that wrote it last. For one of the pins it is the folder if there is no agent. If
  *  another pin has the same name, it is as much of the way there as tells them apart, from the end. */
-export function near(note: Note, pins: Note[] = []): string {
-  const twins = pins.filter(one => one.id !== note.id && shownAs(one) === shownAs(note)).map(one => '/' + folder(one.path))
-  if (note.agent && !isWaiting(note) && !twins.length) return `by ${note.agent}`
-  if (!pins.length) return ''
+export function near(note: Note, pins?: Map<string, Note[]>): string {
+  const group = pins?.get(shownAs(note))
+  if (note.agent && !isWaiting(note) && (!group || group.length === 1)) return `by ${note.agent}`
+  if (!group) return ''
+  const twins = group.filter(one => one.id !== note.id).map(one => '/' + folder(one.path))
   const way = folder(note.path).split('/'), ends = way.map((_, i) => way.slice(-1 - i).join('/'))
   return ends.find(end => !twins.some(one => one.endsWith('/' + end))) ?? folder(note.path)
 }

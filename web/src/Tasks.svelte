@@ -17,7 +17,7 @@
   let typed = $state('')
   let picked = $state(0)
   // A tick here belongs to the same list, also after the server takes it. Keep its box and its Undo.
-  const kept = new Map<string, { note: Note; group: TaskGroup }>()
+  const kept = new Map<string, { note: Note; group: TaskGroup; rows: TaskGroup['rows'] }>()
   const now = $derived.by(() => {
     void app.counts
     return app.store.all().map(note => {
@@ -50,7 +50,7 @@
         const { note, rows } = one.value
         const old = kept.get(note.id)
         const group = $state(old?.note === note ? old.group : one.value)
-        kept.set(note.id, { note, group })
+        kept.set(note.id, { note, group, rows })
         seen.push({ group, rows, name: low(titleOf(note) + '\n' + note.path) })
       }
       const { group, name, rows: tasks } = seen[next++]
@@ -89,7 +89,7 @@
   function find(text: string) {
     if (changed) {
       notes = now
-      all = openTasks(notes, app.pinned)
+      all = openTasks(notes, app.pinned, kept)
       seen.length = 0
     }
     following = document.activeElement === field

@@ -19,7 +19,8 @@ export const unescaped = (address: string) => address.replace(/\\([!-/:-@[-`{-~]
 
 /** The names of files in a text, and other things that are none. */
 export function named(text: string): string[] {
-  const wiki = Array.from(text.matchAll(WIKI), ([, name]) => name.split('#')[0].replace(/\\$/, '').trim()) // \| in a table
+  const wiki = text.includes('[[') ? Array.from(text.matchAll(WIKI), ([, name]) => name.split('#')[0].replace(/\\$/, '').trim()) : [] // \| in a table
+  if (!text.includes('](') && !text.includes(']:') && !text.includes('=')) return wiki
   const plain = Array.from(text.matchAll(LINK), ([, angle, bare, html]) =>
     decoded(unescaped(angle ?? bare ?? html).split('#')[0]))
   return wiki.concat(plain)
@@ -52,8 +53,7 @@ const encoder = new TextEncoder()
 
 // The server takes the shortest path, in bytes. A move can change the order of
 // two equally short ones. It visits the folders in name order, one level at a time.
-function byPath(a: Asset, b: Asset, moved: boolean): number {
-  const left = encoder.encode(a.path), right = encoder.encode(b.path)
+function byPath(left: Uint8Array, right: Uint8Array, moved: boolean): number {
   if (!moved || left.length !== right.length) return left.length - right.length
   const order = (byte: number) => byte === 47 ? 0 : byte // the end of a name comes before any other letter
   for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return order(left[i]) - order(right[i])
@@ -81,15 +81,38 @@ function ending(way: string) {
 /** Finds the file that the note at from means by a name, as Find in vault.go
  *  does. Files are in the order of the server. */
 export function finder(files: Asset[], moved = false): (name: string, from: string) => Asset | undefined {
+  if (!files.length) return () => undefined
   const all = new Map(files.map(file => [file.path, file]))
   const called = Map.groupBy(files, file => key(file.path))
-  for (const some of called.values()) if (some.length > 1) some.sort((a, b) => byPath(a, b, moved))
+  for (const [name, some] of called) if (some.length > 1) {
+    const paths = some.map(file => ({ file, bytes: encoder.encode(file.path) }))
+    paths.sort((a, b) => byPath(a.bytes, b.bytes, moved))
+    called.set(name, paths.map(one => one.file))
+  }
+  // Only split a group further when a link names a folder and several files share the name.
+  const folders = new Map<Asset[], Map<string, Asset[]>>()
   return (name, from) => {
     // Empty parts do not give .. a folder to go back over.
     if (name.startsWith('/') || name.includes('//')) name = name.split('/').filter(Boolean).join('/')
-    const way = beside('', name)
-    return all.get(beside(from, name)) ?? all.get(way) ?? all.get('assets/' + way) ??
-      called.get(key(way))?.find(ending(way))
+    const way = name.includes('/') || name === '.' || name === '..' ? beside('', name) : name
+    let candidates = called.get(key(way))
+    // A path with a last part can only lead to a file with that name.
+    if (way && !candidates) return
+    const exact = all.get(beside(from, name)) ?? all.get(way) ?? all.get('assets/' + way)
+    if (exact || !candidates) return exact
+    if (candidates.length > 1 && way.includes('/')) {
+      const parts = way.split('/')
+      for (let depth = 2; depth <= parts.length && candidates.length > 1; depth++) {
+        let next = folders.get(candidates)
+        if (!next) {
+          next = Map.groupBy(candidates, file => key(file.path.split('/').at(-depth) ?? ''))
+          folders.set(candidates, next)
+        }
+        candidates = next.get(key(parts.at(-depth)!))
+        if (!candidates) return
+      }
+    }
+    return candidates.find(ending(way))
   }
 }
 

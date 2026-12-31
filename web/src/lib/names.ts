@@ -17,9 +17,12 @@ export function typedName(text: string, caret: number): string | null {
   const line = text.slice(text.lastIndexOf('\n', caret - 1) + 1, caret)
   const typed = /\[\[([^[\]|\n]*)$/.exec(line)?.[1]
   if (typed === undefined || caret < frontMatter(text)) return null
-  let link = false
+  // Only a fence, backticks on this line, indentation or a quote can put the link in code.
+  const before = text.slice(0, caret)
+  const part = /^[ \t>]|`/.test(line) || /\0|```|~~~/.test(before) ? before : line
   // The ` at the end close code that was only begun on this line.
-  changeLinks(text.slice(0, caret) + '\0]] ' + (line.match(/`+/g) ?? []).join(' '), target => { link ||= target.endsWith('\0'); return target })
+  let link = false
+  changeLinks(part + '\0]] ' + (line.match(/`+/g) ?? []).join(' '), target => { link ||= target.endsWith('\0'); return target })
   return link ? typed : null
 }
 
@@ -131,25 +134,40 @@ function titlesOf(note: Note, above: string): string[] {
   return titles
 }
 
+/** Prefixes come first. The caller can stop at the seventh one. */
+function* ranked<T>(rows: T[], want: string, name: (one: T) => string) {
+  const words: T[] = [], inside: T[] = []
+  for (const one of rows) {
+    const order = want ? rank(low(name(one)), want) : 0
+    if (!order) yield one
+    else if (order === 1) words.push(one)
+    else if (order === 2) inside.push(one)
+  }
+  yield* words
+  yield* inside
+}
+
 /** The headings of a note that fit what was typed after the # of a link to it.
  *  Of two that are the same, a link means the first. */
 export function headings(note: Note, typed: string): Name[] {
   const start = typed.lastIndexOf('#') + 1, want = low(typed.slice(start).trimStart())
   const above = typed.slice(typed.indexOf('#') + 1, start) // South# in [[Watch#South#Ch
-  return titlesOf(note, above).map(title => ({ title, order: want ? rank(low(title), want) : 0 }))
-    .filter(one => one.title && one.order < 3).sort((a, b) => a.order - b.order).slice(0, ROWS)
-    .map(({ title }, i) => ({ id: 'heading-' + i, title, more: '', link: typed.slice(0, start) + title }))
+  const out: Name[] = []
+  for (const title of ranked(titlesOf(note, above), want, String)) {
+    if (title) out.push({ id: 'heading-' + out.length, title, more: '', link: typed.slice(0, start) + title })
+    if (out.length === ROWS) break
+  }
+  return out
 }
 
 function fileNames(files: Files, typed: string, from: string, most: number): Name[] {
-  const want = low(typed.trimStart())
-  const found = !want ? files.all : files.all.map(({ path }) => ({ path, order: rank(low(want.includes('/') ? path : fileName(path)), want) }))
-    .filter(one => one.order < 3).sort((a, b) => a.order - b.order)
+  const want = low(typed.trimStart()), whole = want.includes('/')
+  const found = ranked(files.all, want, ({ path }) => whole ? path : fileName(path))
   const out: Name[] = []
   for (const { path } of found) {
-    if (out.length === most) break
     const link = files.link(path, from)
     if (link) out.push({ id: 'file-' + out.length, title: fileName(path), more: folder(path), link })
+    if (out.length === most) break
   }
   return out
 }

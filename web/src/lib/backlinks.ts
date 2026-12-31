@@ -50,7 +50,9 @@ function* look(path: string, notes: Note[]): Generator<void, From[]> {
     let names = maybe.get(note)
     if (!names) {
       yield
-      maybe.set(note, names = [...new Set(named(textOf(note)).map(last))])
+      // As in changeLinks, skip notes without a link or a link definition.
+      names = /\[\[|\][(:]/.test(note.draft ?? note.raw) ? [...new Set(named(textOf(note)).map(last))] : []
+      maybe.set(note, names)
     }
     if (names.includes(name) && note.path !== path && !hasPins(note)) some.push(note)
   }

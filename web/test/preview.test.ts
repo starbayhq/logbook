@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { blocks, paint, tasks } from '../src/lib/markdown.ts'
 import { newNote, textOf } from '../src/lib/model.ts'
 import { openTasks, render, source } from '../src/lib/preview.ts'
-import { relinker } from '../src/lib/rename.ts'
-import { linked, shownAt } from '../src/lib/text.ts'
+import { limited, meant, relinker } from '../src/lib/rename.ts'
+import { shownAt } from '../src/lib/text.ts'
 
 const notes = [
   newNote('1', 'Plans/Crew.md', '---\ntags: [x]\n---\n# Crew\n![[Harbor]] Sam[^1]\n\n## Names\n\n- [ ] Ines\n\n### More\n\nBo\n\n## Boats\n\nThree\n\n[^1]: Keeps the books', 1),
@@ -12,7 +12,7 @@ const notes = [
   newNote('3', 'v1.2.beta.md', 'x', 1),
 ]
 const around = {
-  find: (target: string, from: string) => linked(target.startsWith('#') ? from : target, from, notes),
+  find: (target: string, from: string) => limited()(meant(target, false) || from, from, notes),
   text: textOf,
   address: (name: string, from: string) => `/file/${name}?${from}`,
 }
@@ -110,6 +110,12 @@ test('callouts', () => {
   assert.match(show('> [!a"b]'), /<p class="title">A&quot;b</)
   assert.match(show('> [!note] a\n> > [!danger] b\n> > c'), /callout ".*callout danger"/s)
   assert.match(show('> [x] y'), /^<blockquote>/)
+})
+
+test('stars after punctuation can open or close emphasis', () => {
+  assert.equal(show('a:**b c:**d'), '<p>a:**b c:**d</p>')
+  assert.equal(show('a:**b!**'), '<p>a:<strong>b!</strong></p>')
+  assert.equal(show('a:**b**c'), '<p>a:<strong>b</strong>c</p>')
 })
 
 test('highlights, comments and block marks', () => {
@@ -234,6 +240,18 @@ test('a note cannot stop the app', () => {
   }
 })
 
+test('a plain checklist has the same boxes, labels and headings as the full preview', () => {
+  const text = '# Port\n\n- [x] Fuel\n- [ ] Call José at "Noon"  \nMore detail\n## Dock\n+ [ ]\n* [ ] Buy rope'
+  const rows = (body: string) => [...openTasks([newNote('1', 'Port.md', body, 1)], [])][0].rows
+  const tasks = rows(text)
+  assert.deepEqual(tasks, rows(text + '\n\n**More**'))
+  assert.deepEqual(tasks.map(row => [row.heading, row.words, text[row.box]]), [
+    ['Port', 'call jose at "noon"', ' '], ['Dock', 'untitled task', ' '], ['Dock', 'buy rope', ' '],
+  ])
+  assert.equal(tasks[0].html, 'Call José at &quot;Noon&quot;')
+  assert.equal(rows('- [ ] Visit www.example.com')[0].html, 'Visit <span>www.example.com</span>')
+})
+
 test('open tasks follow pins, then the latest notes, with each box in its own place', () => {
   const pinned = newNote('p', 'Home.md', '---\n- [ ] no\n---\n- [x] done\n> 1. [ ] Call **Sam**\n\n## **Boats** & nets\n\n~~~\n# Hidden\n- [ ] code\n~~~\n\n    - [ ] code\n\n- [ ] See [[Port|the pier]]', 1)
   const recent = newNote('r', 'Port.md', '- [ ] Paint', 3)
@@ -245,6 +263,10 @@ test('open tasks follow pins, then the latest notes, with each box in its own pl
   assert.deepEqual(all[0].rows.map(({ at, html }) => [all[0].text.slice(at).split('\n')[0], html]), [
     ['> 1. [ ] Call **Sam**', 'Call <strong>Sam</strong>'], ['- [ ] See [[Port|the pier]]', 'See <span>the pier</span>'],
   ])
+  const kept = new Map(all.map(group => [group.note.id, group]))
+  const [changed, same] = openTasks([{ ...recent, draft: '- [ ] Buy paint' }, old], [], kept)
+  assert.equal(changed.rows[0].words, 'buy paint')
+  assert.equal(same.rows, all[2].rows)
   const table = '|a|b|c|d|\n|-|-|-|-|\n' + '|1|2|3|4|\n'.repeat(18_000) // it is shown, with what comes after it
   const [big, cut] = openTasks([newNote('b', 'B.md', table + `\n- [ ] Sort **it**\n- [ ] ${'m'.repeat(20_000)}`, 2), newNote('c', 'C.md', '%%\n- [ ] no\n%%\n\n    - [ ] no\n\n- [ ] a\n' + '- b\n'.repeat(120_000) + '- [x] no\n- [ ] Not <b>', 1)], [])
   assert.deepEqual([big, cut].map(({ rows }) => rows.map(({ html }) => html)), [['Sort <strong>it</strong>', 'm'.repeat(2000)], ['a', 'Not &lt;b&gt;']])

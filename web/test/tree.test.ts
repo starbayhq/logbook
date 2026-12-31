@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { newNote, type Note } from '../src/lib/model.ts'
-import { above, near, rows, type NameOrder } from '../src/lib/tree.ts'
+import { above, near, rows, shownAs, type NameOrder } from '../src/lib/tree.ts'
 
 const notes = (...paths: string[]): Note[] => paths.map((path, i) => newNote(path, path, 'x', i))
 /** The rows as they look: a step in for each folder, + for a closed one and - for an open one. */
@@ -68,7 +68,12 @@ test('folders with nothing in them', () => {
 
 test('beside a name is the agent that wrote it last, or the folder of a pin', () => {
   const [note] = notes('Projects/Old/a.md'), by: Note = { ...note, draft: null, agent: 'pilot' }
-  assert.deepEqual([near(by), near(by, [by]), near({ ...by, draft: 'more' }, [by]), near(note)], ['by pilot', 'by pilot', 'Old', ''])
-  const twins = (...paths: string[]) => { const all = notes(...paths); return all.map(one => near(one, all)) } // enough to tell them apart, as a long way is cut off at its end
+  const pins = Map.groupBy([by, ...notes('Other/b.md')], shownAs)
+  assert.deepEqual([near(by), near(by, pins), near({ ...by, draft: 'more' }, pins), near(note)], ['by pilot', 'by pilot', 'Old', ''])
+  const twins = (...paths: string[]) => {
+    const all = notes(...paths), groups = Map.groupBy(all, shownAs)
+    return all.map(one => near(one, groups))
+  }
+  assert.equal(near(by, Map.groupBy([by, ...notes('Other/a.md')], shownAs)), 'Old')
   assert.deepEqual([twins('Projects/North/a.md', 'Projects/South/a.md', 'a.md'), twins('A/Work/a.md', 'B/Work/a.md', 'Work/a.md')], [['North', 'South', ''], ['A/Work', 'B/Work', 'Work']])
 })

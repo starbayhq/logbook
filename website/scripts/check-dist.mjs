@@ -38,9 +38,12 @@ if (!readFileSync('dist/404.html', 'utf8').includes('content="noindex"')) proble
 
 if (process.argv.includes('--online')) {
   await Promise.all([...outside].map(async address => {
-    const response = await fetch(address).catch(() => undefined);
+    const [page, section] = address.split('#');
+    const response = await fetch(page).catch(() => undefined);
     // A redirect to another place means that the page isn't up yet.
-    if (!response?.ok || new URL(response.url).href !== new URL(address).href) problems.push(`${address} answers ${response ? `${response.status} at ${response.url}` : 'nothing'}`);
+    if (!response?.ok || response.url !== new URL(page).href) problems.push(`${address} answers ${response ? `${response.status} at ${response.url}` : 'nothing'}`);
+    // GitHub puts user-content- before the names of headings.
+    else if (section && !RegExp(`id="(user-content-)?${section}"`).test(await response.text())) problems.push(`${page} has no #${section}`);
     else console.log(`${response.status} ${address}`);
   }));
 }

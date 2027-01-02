@@ -3,7 +3,6 @@
 set -e
 cd "$(dirname "$0")"
 start=$(date +%s)
-(cd website && mise exec -- node scripts/sync.mjs --check)
 (cd web && mise exec -- pnpm build --logLevel warn)
 CGO_ENABLED=0 mise exec -- go build -trimpath -ldflags "-s -w" -o bin/logbook .
 out=$(mktemp -d)

@@ -18,7 +18,7 @@ This folder builds the homepage of **Starbay Logbook**, a self-hosted notebook, 
 
 ## Run locally
 
-You need Node.js 22.23.4 or newer and pnpm 12.30.1. Run these commands from `website/`. The site has its own lockfile and builds independently of the [notebook app](../web/).
+You need Node.js 22.23.4 or newer and pnpm 12.30.1. Run these commands from `website/`. The site has its own lockfile. Its sample log uses four files of the [notebook app](../web/), so keep the whole repository, but you don’t need to install or build the app.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -31,15 +31,14 @@ Open the [homepage](http://localhost:4321/). Changes appear as you save.
 | --- | --- |
 | `pnpm build` | Builds the site into `dist/` |
 | `pnpm preview` | Serves the built site |
-| `pnpm check` | Compares the sample log’s source with Logbook and checks types |
-| `pnpm run sync` | Copies the editor files from [Logbook](../web/src/) and records the source commit |
+| `pnpm check` | Checks types |
 | `pnpm check:brand` | Compares the brand files with `../../starbay-branding` or `BRANDING_DIR` |
 | `pnpm check:dist` | Checks the built files. With `--online` it also opens every link |
 | `pnpm test` | Tests the built site in a browser. Run `pnpm exec playwright install chromium` once before |
 | `pnpm shoot` | Takes pictures of the built page in light and dark, on a desktop and on a phone. With `--full` it takes the whole page |
 | `pnpm pictures` | Takes the pictures of Logbook again. [AGENTS.md](AGENTS.md) says what it needs |
 
-After changing any of the five files used by the sample log, run `pnpm run sync` and review the changes. Both `pnpm run sync --check` and GitHub Actions compare the copies without writing to them. Set `LOGBOOK_DIR` to use a different Logbook checkout for the editor or the pictures.
+The sample log uses `keys.ts`, `markdown.ts` and `text.ts` from `../web/src/lib/`, and `calc.js` from `../web/src/vendor/`. After changing one of them, run `pnpm check`, `pnpm build`, `pnpm check:dist` and `pnpm test` here. Set `LOGBOOK_DIR` to take the pictures with a different Logbook checkout.
 
 ## Publish on Cloudflare
 
@@ -47,9 +46,9 @@ The [Wrangler configuration](wrangler.jsonc) serves `dist/` at `logbook.starbayh
 
 Automatic builds require the [Cloudflare Workers & Pages GitHub App](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/#repository-access) to have access to `starbayhq/logbook`. In the organization’s **Installed GitHub Apps**, choose **Configure** for that app. If **Repository access** is set to **Only select repositories**, include `logbook` in the list.
 
-In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/logbook`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include path](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*` so app-only changes can skip the build.
+In [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/), choose `starbayhq/logbook`, production branch `main` and root directory `website`. Use `pnpm build` for the build and `npx wrangler deploy` for deployment. Set the [include paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) to `website/*`, `web/src/lib/keys.ts`, `web/src/lib/markdown.ts`, `web/src/lib/text.ts` and `web/src/vendor/calc.js`, so other app changes can skip the build.
 
-After pushing a change under `website/` to `main`, open the build history for `logbook-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Type a line in the [sample log](https://logbook.starbayhq.com/#write).
+After pushing a change to one of these paths to `main`, open the build history for `logbook-website`. Find the build triggered by your push, match its commit to the one you pushed and check that its version is serving traffic. Type a line in the [sample log](https://logbook.starbayhq.com/#write).
 
 ## Where things are
 
@@ -58,7 +57,6 @@ src/pages/index.astro   the homepage
 src/pages/llms.txt.ts   the same facts for agents
 src/data/site.ts        names, descriptions, links and words that several files need
 src/components/         header and footer, and the parts of the page
-src/logbook/            Logbook’s own code for the log on the page, unchanged
 src/assets/             drawings, pictures and fonts
 src/styles/             colors, type and layout
 scripts/                checks and tools

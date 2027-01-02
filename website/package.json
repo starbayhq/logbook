@@ -11,13 +11,12 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "node scripts/sync.mjs --check && astro check",
+    "check": "astro check",
     "check:brand": "node scripts/brand.mjs --check",
     "check:dist": "node scripts/check-dist.mjs",
     "test": "playwright test",
     "shoot": "node scripts/shoot.mjs",
     "pictures": "node scripts/pictures.mjs",
-    "sync": "node scripts/sync.mjs",
     "brand": "node scripts/brand.mjs"
   },
   "dependencies": {

@@ -703,8 +703,9 @@ builds separately in `website/` and stays out of the Logbook binary.
 (cd web && mise exec -- pnpm speed)   # measure with 5,000 made-up notes
 ```
 
-`./check.sh` first checks that the website’s copy of the editor files is current.
-After changing a shared file, run `(cd website && mise exec -- pnpm run sync)`.
+The website’s sample log uses `keys.ts`, `markdown.ts` and `text.ts` from `web/src/lib/`,
+and `calc.js` from `web/src/vendor/`. `./check.sh` does not build the website, so after
+changing one of them, run [its checks](website/README.md#run-locally) too.
 
 Aim to keep a full local run under a minute with the build cache warm.
 `./check.sh` prints the elapsed time. It chooses the number of browser workers

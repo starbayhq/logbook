@@ -83,6 +83,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 /* A box to write in. Its edge can be seen also while it is empty. */
 .field { border: 1px solid var(--secondary); background: var(--raised); }
+.field input::-webkit-search-cancel-button { filter: grayscale(1); }
 .field input { width: 100%; height: calc(var(--control) + 0.25rem); padding: 0 0.625rem; border: 0; outline: 0; background: none; }
 
 /* Folders to choose from. */

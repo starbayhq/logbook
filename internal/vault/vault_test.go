@@ -563,7 +563,7 @@ func TestListSeesNotesThatChangePlaces(t *testing.T) {
 		}
 	}
 	after, _, _, _, _ := v.List()
-	if after[0].Hash != hashOf([]byte("mon")) || after[1].Hash != hashOf([]byte("fri")) || Fingerprint("", before, nil, nil) == Fingerprint("", after, nil, nil) {
+	if after[0].Hash != hashOf([]byte("mon")) || after[1].Hash != hashOf([]byte("fri")) || fingerprint("", before, nil, nil) == fingerprint("", after, nil, nil) {
 		t.Fatal(after)
 	}
 }
@@ -596,7 +596,7 @@ func TestNewFoldersAreNotVeryDeep(t *testing.T) {
 
 // Whoever can work out the marks can find changes that leave the tag as it is.
 func TestMarksCannotBeWorkedOut(t *testing.T) {
-	if sum := hashOf([]byte("Logs")); Fingerprint("Logs", nil, nil, nil) == sum[:32] {
+	if sum := hashOf([]byte("Logs")); fingerprint("Logs", nil, nil, nil) == sum[:32] {
 		t.Fatal("the mark is only the hash of the line")
 	}
 }
@@ -795,7 +795,7 @@ func TestEmptyFolders(t *testing.T) {
 	}
 	mark := func() string {
 		notes, skipped, empty, _, _ := v.List()
-		return Fingerprint("Logs", notes, skipped, empty)
+		return fingerprint("Logs", notes, skipped, empty)
 	}
 	first := mark()
 	for _, p := range []string{"New", "P/In/Deep", "Garden"} {
@@ -1366,4 +1366,13 @@ func TestTrashingAFolderLosesNoSave(t *testing.T) {
 	}
 	saved.Range(func(text, _ any) bool { t.Error("lost:", text); return true })
 	t.Log(trashed, "times in the trash")
+}
+
+// fingerprint is that of a whole list.
+func fingerprint(logs string, notes []Note, skipped []Skipped, empty []string) string {
+	var s NoteSummary
+	for _, n := range notes {
+		s.notes = s.notes.xor(n.mark())
+	}
+	return s.Fingerprint(logs, skipped, empty)
 }

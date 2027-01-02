@@ -945,7 +945,6 @@
   .find { display: flex; gap: 0.25rem; padding: 0.5rem 0.5rem 0.25rem 0.75rem; }
   .field { flex: 1; min-width: 0; }
   .field input { height: calc(var(--control) - 2px); }
-  .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   .scopes { display: flex; gap: 1rem; min-height: calc(var(--control) + 0.5rem); padding: 0.25rem 0.5rem 0.25rem 1rem; border-bottom: 1px solid var(--line); }
   .scopes button:not(.icon) { color: var(--secondary); border-bottom: 2px solid var(--unseen); margin-bottom: -0.3125rem; }
   .scopes button span { font: 0.75rem var(--mono); }

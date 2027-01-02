@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -380,17 +381,11 @@ func (s *Server) tooMany() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	recent := s.guesses[:0]
-	for _, at := range s.guesses {
-		if now.Sub(at) < time.Minute {
-			recent = append(recent, at)
-		}
-	}
-	s.guesses = recent
-	if len(recent) >= 20 {
+	s.guesses = slices.DeleteFunc(s.guesses, func(at time.Time) bool { return now.Sub(at) >= time.Minute })
+	if len(s.guesses) >= 20 {
 		return true
 	}
-	s.guesses = append(recent, now)
+	s.guesses = append(s.guesses, now)
 	return false
 }
 

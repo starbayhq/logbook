@@ -178,7 +178,6 @@
   }
   @media (width >= 40em) { dialog { max-width: 38rem; } }
   .field { margin: 0.75rem 1.25rem 0; }
-  .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   .tasks { flex: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 0 1.25rem 1rem; }
   /* Leave room for Undo so a second tap reaches the same box, even at the bottom. */
   dialog > :global(.says) { position: static; min-height: calc(var(--control) + 1.25rem); }

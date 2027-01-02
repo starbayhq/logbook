@@ -270,13 +270,8 @@ func (s *State) signIn(key string, now time.Time) (secret string, err error) {
 // begin adds a session and returns its secret.
 func (f *stateFile) begin(now time.Time) string {
 	secret := rand.Text() + rand.Text()
-	kept := []session{{digest(pass(secret)), now}}
-	for _, old := range f.Sessions {
-		if now.Sub(old.Used) < sessionLife {
-			kept = append(kept, old)
-		}
-	}
-	f.Sessions = kept
+	f.Sessions = slices.DeleteFunc(f.Sessions, func(old session) bool { return now.Sub(old.Used) >= sessionLife })
+	f.Sessions = slices.Insert(f.Sessions, 0, session{digest(pass(secret)), now})
 	return secret
 }
 
@@ -320,13 +315,7 @@ func (s *State) signOut(pass string) error {
 		return err
 	}
 	return s.update(func(f *stateFile) error {
-		kept := []session{}
-		for _, one := range f.Sessions {
-			if one.Hash != hash {
-				kept = append(kept, one)
-			}
-		}
-		f.Sessions = kept
+		f.Sessions = slices.DeleteFunc(f.Sessions, func(one session) bool { return one.Hash == hash })
 		return nil
 	})
 }

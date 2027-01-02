@@ -142,7 +142,6 @@
   .choices, .field { margin-top: 0.75rem; }
   .field { --control: var(--tool); }
   .field input { scroll-margin-block: 1px 8.5rem; } /* Keep room above the keyboard for a match, even with its size on the next line. */
-  .field input::-webkit-search-cancel-button { filter: grayscale(1); }
   a { color: inherit; text-decoration: none; }
   .row .title { white-space: normal; overflow-wrap: anywhere; }
   .place { grid-column: 1 / -1; }

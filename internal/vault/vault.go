@@ -780,7 +780,7 @@ func (v *Vault) Find(name, from string, may func(string) bool) (string, error) {
 		if !may(p) {
 			continue
 		}
-		if _, err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
+		if err := v.file(p); !errors.Is(err, fs.ErrNotExist) {
 			return p, err
 		}
 	}
@@ -802,20 +802,20 @@ func (v *Vault) Find(name, from string, may func(string) bool) (string, error) {
 }
 
 // file looks at a file that may be shown. Any other is one that is not there.
-func (v *Vault) file(p string) (fs.FileInfo, error) {
+func (v *Vault) file(p string) error {
 	if !validFolder(p) || v.inTrash(p) {
-		return nil, fs.ErrNotExist
+		return fs.ErrNotExist
 	}
-	info, err := v.stat(p)
+	_, err := v.stat(p)
 	if errors.Is(err, ErrPath) {
-		return nil, fs.ErrNotExist
+		return fs.ErrNotExist
 	}
-	return info, err
+	return err
 }
 
 // Open opens the file at p, which Find returned.
 func (v *Vault) Open(p string) (*os.File, fs.FileInfo, error) {
-	if _, err := v.file(p); err != nil {
+	if err := v.file(p); err != nil {
 		return nil, nil, err
 	}
 	file, info, err := v.open(p)
@@ -2115,14 +2115,6 @@ func (s *NoteSummary) Update(n Note, removed bool) {
 // Fingerprint changes whenever what List returns or the folder for entries does.
 // A device that saved a note works out the new one with the Step of the save,
 // so its own notes are no news to it.
-func Fingerprint(logs string, notes []Note, skipped []Skipped, empty []string) string {
-	var s NoteSummary
-	for _, n := range notes {
-		s.notes = s.notes.xor(n.mark())
-	}
-	return s.Fingerprint(logs, skipped, empty)
-}
-
 func (s NoteSummary) Fingerprint(logs string, skipped []Skipped, empty []string) string {
 	all := markOf(logs).xor(s.notes)
 	for _, one := range skipped {

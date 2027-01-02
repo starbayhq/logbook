@@ -229,11 +229,13 @@ func TestADeviceGetsOnlyWhatChanged(t *testing.T) {
 		}
 		w.add(&now, "Logs")
 		var sum uint64
+		var full vault.NoteSummary
 		for _, n := range now.notes {
 			first, _ := strconv.ParseUint(n.Hash, 16, 64)
 			sum += first
+			full.Update(n, false)
 		}
-		if now.summary.Sum != sum || now.mark != vault.Fingerprint("Logs", now.notes, nil, nil) {
+		if now.summary.Sum != sum || now.mark != full.Fingerprint("Logs", nil, nil) {
 			t.Fatalf("turn %d: summary differs from the full list", turn)
 		}
 		for i := range devices {

@@ -489,7 +489,7 @@ func TestListSeesAChangeWithTheSameTime(t *testing.T) {
 				if notes[0].Hash != hashOf([]byte(text)) {
 					t.Errorf("the list has another text than %q", text)
 				}
-				return Fingerprint("", notes, nil, nil)
+				return fingerprint("", notes, nil, nil)
 			}
 			first, before := set("one"), set("two")
 			if first == before {

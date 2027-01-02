@@ -58,7 +58,7 @@
       <button class="button" onclick={() => { onclose(); void app.exportAll() }}>Export</button>
     </div>
   </header>
-  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{app.complete ? '' : ' known so far'}.{#if app.store.server.folder} Server folder <code>{app.store.server.folder}</code>.{/if} Import a ZIP of notes and files into a new folder. Export saves what the server has in a ZIP, without trash, history or hidden files.</p>
+  <p>{app.counts.all.toLocaleString()} {app.counts.all === 1 ? 'note' : 'notes'}{app.complete ? '' : ' known so far'}. {#if app.store.server.folder}Server folder <code>{app.store.server.folder}</code>.{/if} Import a ZIP of notes and files into a new folder. Export saves what the server has in a ZIP, without trash, history or hidden files.</p>
   {#if skipped.length}
     <p>Logbook leaves out {skipped.slice(0, 5).map(one => `${one.path} (${WHY[one.reason] ?? one.reason})`).join(', ')}{skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.</p>
   {/if}

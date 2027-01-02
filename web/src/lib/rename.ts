@@ -120,8 +120,7 @@ export function keepLinks(draft: Note, note: Note) {
 
 function targetsOf(text: string) {
   const targets: string[] = []
-  const record = (target: string) => { targets.push(target); return target }
-  changeLinks(text, record, record)
+  changeLinks(text, target => { targets.push(target); return target })
   return targets
 }
 
@@ -196,7 +195,7 @@ const FILE_LINK = /^[^:?#]+\.\w+(?:#.*)?$/
 const STARTS = /^\s*(?:([-*+]|\d{1,9}[.)])(\s+\S|\s*$)|(\[\^[^\]\s]+\]:)|\[(?:\\.|[^\]\\])+\]:|`{3}|~{3}|(#{1,6}(?:\s|$)|\|))/
 
 /** The text with every link to a note or a file changed. Code stays as it is. */
-export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string, skipSite?: (target: string) => void): string {
+export function changeLinks(text: string, change: (target: string, plain: boolean, line: string) => string): string {
   if (!mayLink(text)) return text
   let now = ''
   const lead = (all: string, url: string) => {
@@ -205,11 +204,7 @@ export function changeLinks(text: string, change: (target: string, plain: boolea
     if (written.length >= 5000) return all // or it can take minutes
     const [said, place] = cut(written), address = unescaped(said), target = address + place
     if (!(NOTE_LINK.test(address) || FILE_LINK.test(address))) return all
-    if (target.startsWith('//')) {
-      // Drafts saved by older versions count this address in their link positions.
-      skipSite?.(target)
-      return all
-    }
+    if (target.startsWith('//')) return all
     const next = change(target, true, now)
     if (next === target) return all
     const [name, part] = cut(next)
@@ -484,6 +479,6 @@ export function relinker(notes: Named[], from: string, to: string, files: Asset[
       }
       const short = shortest(there, here, after.get(last(there)) ?? [], plain)
       return short ? write(short) : target
-    }, () => { index++ })
+    })
   }
 }

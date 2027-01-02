@@ -104,8 +104,6 @@ async function file(event, url, stop, preload) {
   const { method, destination } = event.request, [asked, added] = places(url)
   const match = preload && event.request.headers.get('If-Match')
   if (preload) {
-    // An older window sent "1" for both requests and cannot ask for the version it measured.
-    if (method === 'HEAD' ? preload !== 'check' : !match) return new Response(null, { status: 412 })
     // Only one window holds the preload lock. Its predecessor may still be waiting for a reply.
     if (along && along.client !== event.clientId) along.stop.abort()
     along = { client: event.clientId, stop, method }
@@ -114,7 +112,7 @@ async function file(event, url, stop, preload) {
   // The window can leave while we look for either copy.
   if (!preload && (destination === 'image' || method === 'HEAD')) pictures.set(stop, { client: event.clientId, url: event.request.url, method })
   const files = await caches.open(SHOWN), seen = await saved(files, asked)
-  // An older version kept the file without its size on the key, or another window got here first.
+  // Another window can have got here first.
   if (preload && seen) return method === 'HEAD' ? fileHead(seen) : new Response(null, { status: 204 })
   const own = seen ?? await saved(files, added)
   // A replacement for a saved picture may arrive after the window has gone on.
@@ -207,7 +205,7 @@ async function keep(files, place, answer, replacement) {
     if ((room -= size) > 0) return
     room = 500e6
     for (const one of (await files.keys()).reverse()) {
-      room -= one.headers.get('X-Logbook-Size') ?? (await saved(files, one.url)).headers.get('Content-Length')
+      room -= one.headers.get('X-Logbook-Size')
       if (room < 0 || one.url.split('?')[0] !== place.split('?')[0]) await files.delete(one)
     }
     room = 50e6

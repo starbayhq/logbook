@@ -201,11 +201,8 @@ export interface ImportPreview {
 export async function previewImport(vault: string, file: File, stop: AbortSignal) {
   // Go can close the connection with this much left to send. Safari may lose the busy reply.
   if (file.size >= 256 << 10) {
-    const ready = await call('POST', '/api/import', { action: 'check' }, { 'X-Logbook-Vault': vault }, stop).catch(error => {
-      // Older ZIP servers treat a missing preview ID as expired.
-      if (error.status !== 410 || error.reason !== 'expired') throw error
-    })
-    if (ready && ready.status !== 204) throw new Unreachable('Unexpected import check reply')
+    const ready = await call('POST', '/api/import', { action: 'check' }, { 'X-Logbook-Vault': vault }, stop)
+    if (ready.status !== 204) throw new Unreachable('Unexpected import check reply')
   }
   return upload<ImportPreview>(vault, '/api/import/preview', file, stop)
 }

@@ -159,9 +159,10 @@ can change nothing because the disk has only about 1 GB left.
 
 ## Update, and go back
 
-In **Settings > General**, look under **About**. When a commit ID appears beside
-the version, press it to see the commit on GitHub. **+ local changes** means
-there were uncommitted changes when the server was built.
+In **Settings > General**, look under **About**. It shows the last release, also
+for a server built after it. The commit ID beside it says exactly what runs.
+Press it to see the commit on GitHub. **+ local changes** means there were
+uncommitted changes when the server was built.
 
 Press the version to open the [release notes](https://github.com/starbayhq/logbook/releases).
 They say what changed and what to do before updating. [Download and rename the

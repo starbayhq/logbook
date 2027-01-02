@@ -9,7 +9,7 @@
   import { focus, goOn, Left } from './lib/focus.ts'
   import { titleOf } from './lib/model.ts'
   import { low, words } from './lib/search.ts'
-  import { folder, PDF, PICTURE } from './lib/text.ts'
+  import { baseName, folder, PDF, PICTURE } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
 
   let { app, onclose }: { app: App; onclose: () => void } = $props()
@@ -78,7 +78,6 @@
     }, files => show(files, at))
   }
 
-  const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
   function user(path: string): string {
     const [note, ...others] = used.get(path) ?? []
     if (!note) return ''
@@ -120,11 +119,11 @@
         {const place = $derived(folder(path))}
         <li>
           <a class="row" href={fileAddress(path, '')} title={`${path}, ${fullDate(modified)}`} onclick={event => visit(event, path)}
-            target={preview ? '_blank' : undefined} rel={preview ? 'noopener' : undefined} download={preview ? undefined : name(path)}>
-            <span class="title">{name(path)}</span><span>{sizeName(size)}</span>
+            target={preview ? '_blank' : undefined} rel={preview ? 'noopener' : undefined} download={preview ? undefined : baseName(path)}>
+            <span class="title">{baseName(path)}</span><span>{sizeName(size)}</span>
             <span class="place">{used.has(path) ? `Used in ${user(path)}` : 'Not used'}{place && ` · ${place}`}</span>
           </a>
-          {#if leaving?.path !== path}<button class="link" disabled={work.busy || !inventory?.base} aria-label={`Remove ${name(path)}${place && ` in ${place}`}`} {@attach was.back(path)} onclick={() => remove(path)}>Remove…</button>
+          {#if leaving?.path !== path}<button class="link" disabled={work.busy || !inventory?.base} aria-label={`Remove ${baseName(path)}${place && ` in ${place}`}`} {@attach was.back(path)} onclick={() => remove(path)}>Remove…</button>
           {:else}
             <p class="may" id="may">{used.has(path) ? `${user(path)} would not show it any more. ` : ''}You can take it back from the trash.</p>
             <div class="actions"><button class="button" disabled={work.busy} aria-label={`Move to trash (${path})`} onclick={() => trash(path)}>Move to trash</button><button class="button cancel" disabled={work.busy} aria-describedby="may" {@attach focus} onclick={() => { was.leave(path); leaving = null }}>Cancel</button></div>

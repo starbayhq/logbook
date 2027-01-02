@@ -2,7 +2,7 @@
 // plain data in and plain data out. store.ts saves the result and sync.ts
 // talks to the server.
 import { merged, overlap } from './diff.ts'
-import { bare, fileName, folder, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
+import { bare, baseName, fileName, folder, fromEditor, isBlank, isTimed, noteEnd, summary, toEditor, within } from './text.ts'
 
 /** One version of a note on the server, and the agent that wrote it, if it was one. */
 export interface Version { hash: string; text: string; modified: number; agent?: string }
@@ -96,7 +96,7 @@ export function freeName(path: string, taken: Iterable<string>): string {
   const at = path.lastIndexOf('/') + 1, dir = path.slice(0, at), end = noteEnd(path), stem = path.slice(at, path.length - end.length)
   const key = (name: string) => bare(name).normalize() // the way a Mac writes ü makes no difference
   const used = new Set<string>()
-  for (const one of taken) used.add(key(one.slice(one.lastIndexOf('/') + 1)))
+  for (const one of taken) used.add(key(baseName(one)))
   // The server counts bytes, 255 for the name and 3000 for the path. A long name gives up its last letters.
   const utf8 = new TextEncoder(), room = Math.min(255, 3000 - utf8.encode(dir).length) - end.length
   let name = stem

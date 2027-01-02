@@ -16,7 +16,7 @@ import { closest, search, tags } from './search.ts'
 import { Store, type Moving, type Waiting } from './store.ts'
 import { Sync, type State } from './sync.ts'
 import { above, rowId, rows, shownAs, type NameOrder, type Row } from './tree.ts'
-import { amount, assetName, beside, decoded, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
+import { amount, assetName, baseName, beside, decoded, ENDING, exportName, fileName, folder, freePath, isBlank, isNote, entryName, noteEnd, PDF, PICTURE, same, toEditor, within, type Sight } from './text.ts'
 
 export type Scope = 'log' | 'all'
 const COMING = 'Getting this note.'
@@ -1391,7 +1391,7 @@ export class App {
 
   /** Puts a note or a folder that was dragged into another folder. */
   async drop(from: string, into: string, id?: string) {
-    const to = (into && into + '/') + from.slice(from.lastIndexOf('/') + 1)
+    const to = (into && into + '/') + baseName(from)
     const problem = this.problem(from, to, id === undefined ? 'folder' : 'note') ?? await this.rename(from, to, true, id)
     if (problem) this.say(problem)
   }

@@ -5,7 +5,7 @@
   import type { App } from './lib/app.svelte.ts'
   import { fullDate, shortDate } from './lib/dates.ts'
   import { focus, Left } from './lib/focus.ts'
-  import { amount, folder, isNote, same, summary, toEditor, within } from './lib/text.ts'
+  import { amount, baseName, folder, isNote, same, summary, toEditor, within } from './lib/text.ts'
   import { Work } from './lib/work.svelte.ts'
   import Icon from './Icon.svelte'
 
@@ -23,7 +23,6 @@
   /** The row that was opened last. */
   const was = new Left()
   const work = new Work(untrack(() => app))
-  const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
   const list = $derived.by((): (Trashed | TrashedFolder)[] => {
     const { notes, folders } = all ?? { notes: [], folders: [] }
@@ -32,7 +31,7 @@
   })
   const rows = $derived(list.slice(0, asked).flatMap((one): (Row | TrashedFolder)[] => {
     if ('notes' in one) return [one]
-    if (!isNote(one.path)) return [{ ...one, text: '', title: name(one.from) }]
+    if (!isNote(one.path)) return [{ ...one, text: '', title: baseName(one.from) }]
     const text = texts.get(one.path)
     return text === undefined ? [] : [{ ...one, text, title: summary(text, one.from).title }]
   }))
@@ -109,7 +108,7 @@
 {#if shown || whole}
   <header>
     <button class="icon" aria-label={shown && whole ? 'Back to the folder' : 'Back to the trash'} onclick={back} {@attach focus}><Icon name="back" /></button>
-    <h2>{shown?.title ?? name(whole!.from)}</h2>
+    <h2>{shown?.title ?? baseName(whole!.from)}</h2>
   </header>
 {/if}
 {#if shown}
@@ -128,7 +127,7 @@
   <div class="list">
     {#each rows as row (row.path)}
       <button class="row" {@attach was.back(row.path)} onclick={() => { if ('notes' in row) look(row); else { shown = row; work.problem = '' } }}>
-        <span class="title">{'notes' in row ? name(row.from) : row.title}</span>
+        <span class="title">{'notes' in row ? baseName(row.from) : row.title}</span>
         <time datetime={new Date(row.modified).toISOString()} title={fullDate(row.modified)}>{shortDate(row.modified, new Date())}</time>
         <span class="place">{#if 'notes' in row}Folder with {amount(row) || 'no notes'}{folder(row.from) && ` · ${folder(row.from)}`}{:else}{folder(row.from) || 'No folder'}{/if}</span>
       </button>

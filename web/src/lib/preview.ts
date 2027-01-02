@@ -6,10 +6,10 @@ import { esc, tasks } from './markdown.ts'
 import { textOf, type Note } from './model.ts'
 import { inLink as shownIn, isHeading } from './names.ts'
 import { EACH, LISTED, low } from './search.ts'
-import { decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
+import { baseName, decoded, ENDING, fileName, frontMatter, isBlank, PDF, PICTURE, plain as unmarked, TAG } from './text.ts'
 
 /** What a note needs from the world around it to be shown. */
-export interface Around {
+interface Around {
   /** The note that a link in the note at from means. */
   find: (target: string, from: string) => Note | undefined
   /** The text of a note that is shown inside this one. */
@@ -155,13 +155,13 @@ function read(text: string, path: string, around: Around, number = 0, section = 
     const to = esc(around.address(name, path) + suffix)
     const copy = (href ? '' : ` data-name="${esc(name + suffix)}"`) + original(href, label)
     if (PICTURE.test(name) || PDF.test(name)) return tab(to, inner, copy)
-    return `<a href="${to}" download="${esc(name.slice(name.lastIndexOf('/') + 1))}"${copy}>${inner}</a>`
+    return `<a href="${to}" download="${esc(baseName(name))}"${copy}>${inner}</a>`
   }
 
   /** A file in the page itself, if it is one that can be shown. The label can end in a width. */
   function shown(name: string, part: string | undefined, label: string, href?: string): string {
     const [, words, width] = /^(.*?)(?:\|\s*(\d{1,4})(?:x\d+)?\s*)?$/.exec(href ? label : '|' + label)!
-    const title = esc(words.replace(/^\|/, '').trim() || name.slice(name.lastIndexOf('/') + 1))
+    const title = esc(words.replace(/^\|/, '').trim() || baseName(name))
     if (PICTURE.test(name)) {
       const to = esc(around.address(name, path))
       const picture = `<img src="${to}" data-name="${esc(name)}"${original(href, label)} alt="${title}"${width ? ` width="${width}"` : ''} loading="lazy">`

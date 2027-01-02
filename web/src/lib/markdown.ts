@@ -204,7 +204,9 @@ export function shiftLines(value: string, start: number, end: number, out: boole
     return next
   }).join('\n')
   const at = Math.max(from, start + first)
-  return { from, to, insert, select: [at, Math.max(at, end + total)] }
+  // If the selection ends inside the spaces we removed, it still includes the line break.
+  const last = from + insert.lastIndexOf('\n') + 1
+  return { from, to, insert, select: [at, Math.max(at, last, end + total)] }
 }
 
 /** Ticks or clears the task on this line, or makes the line a task. */

@@ -96,6 +96,7 @@ test('tasks, bullets and indents', () => {
   assert.equal(edit('|- [ ] ab', toggleBullet), '|ab')
   assert.equal(edit('- a|', (v, s, e) => shiftLines(v, s, e, false)), '  - a|')
   assert.equal(edit('  - a|', (v, s, e) => shiftLines(v, s, e, true)), '- a|')
+  assert.equal(edit('|- a\n | - b', (v, s, e) => shiftLines(v, s, e, true)), '|- a\n|- b')
 })
 
 test('bold and italic', () => {

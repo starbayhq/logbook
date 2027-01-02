@@ -202,8 +202,8 @@ func (s *Server) answer(d *desk, req *rpcRequest) (map[string]any, *rpcError) {
 	case "tools/list":
 		return map[string]any{"tools": d.tools(), "ttlMs": 300_000, "cacheScope": "private"}, nil
 	case "tools/call":
-		for _, one := range d.tools() {
-			if one.Name != req.Params.Name {
+		for _, one := range tools {
+			if one.Name != req.Params.Name || d.agent.ReadOnly && !one.Hints.ReadOnly {
 				continue
 			}
 			text, err := one.run(d, req.Params.Arguments)

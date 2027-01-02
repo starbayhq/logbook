@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -1158,6 +1158,29 @@ test('a folder with 1,000 notes', async ({ harbor }) => {
   await page.evaluate(() => document.querySelector('nav')!.scrollTo(0, 0))
   await row(page, 'Archive').click()
   await expect(names(page)).toHaveText(['Archive'])
+})
+
+test('many notes that arrive above leave the list and the keys where they are', async ({ harbor }) => {
+  const write = (from: number, to: number) => {
+    for (let i = from; i < to; i++) {
+      harbor.write(`Day ${i}.md`, `# Day ${i}\n\nAt sea.\n`)
+      utimesSync(join(harbor.notes, `Day ${i}.md`), 1e9, 1e9 - i)
+    }
+  }
+  write(500, 700)
+  const { page } = await harbor.signedIn('/')
+  for (const from of [300, 100]) { // in the folders, then by time
+    const day = row(page, `Day ${from + 250}`), top = () => day.evaluate(node => Math.round(node.getBoundingClientRect().top))
+    await day.focus()
+    await expect(day).toBeInViewport()
+    const before = await top()
+    write(from, from + 200)
+    await wake(page)
+    await expect(page.getByRole('button', { name: `Notes ${700 - from}` })).toBeVisible()
+    await expect(day).toBeFocused()
+    expect(await top()).toBe(before)
+    await page.getByRole('button', { name: 'Latest first' }).click()
+  }
 })
 
 test('folders on a phone', async ({ harbor }) => {

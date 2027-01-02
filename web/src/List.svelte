@@ -75,7 +75,14 @@
   })
 
   const stop = $derived(rows.find(({ id }) => id === app.tabRow)?.id ?? rows[0]?.id)
-  $effect(() => { void app.query; void app.scope; box.scrollTop = 0 })
+  $effect.pre(() => { void app.query; void app.scope; if (box) box.scrollTop = 0 })
+  // Notes that arrive above leave the rows in sight on the page.
+  let last: string | undefined
+  $effect.pre(() => {
+    const at = app.pins.length + app.list.findIndex(note => note.id === last)
+    if (at >= limit && box?.scrollTop) limit = at + 1
+    last = rows.at(-1)?.note.id
+  })
   // Keeps the open note in sight while the keys walk through the list.
   $effect(() => {
     const row = document.getElementById(app.row)

@@ -19,6 +19,13 @@
   const key = ({ note, pin, path }: Row) => note ? rowId(note.id, pin) : 'folder-' + path
   const stop = $derived(Math.max(0, shown.findIndex(row => key(row) === app.tabRow)))
   let height = 0, first = 0, lastRoom = 0
+  /** The place of the row with the keys, or of the open note, if it is in sight. */
+  function held() {
+    const row = box.querySelector('li:focus-within') ?? box.querySelector('[aria-current]')?.closest('li')
+    const i = Number(row?.getAttribute('data-at'))
+    return i + 1 > first && i < first + lastRoom / height ? i : undefined
+  }
+  const draw = () => { from = (Math.floor(first / PAGE) - 1) * PAGE }
   function look(at?: number) {
     const next = box?.querySelector('li')?.getBoundingClientRect().height // a scroll can arrive after the list is gone
     if (!next) return
@@ -27,9 +34,7 @@
     if (at === undefined && height && (height !== next || room < lastRoom)) {
       // A new text size can put every row we drew outside the window.
       if (height !== next) top = first * next
-      const chosen = box.querySelector('li:focus-within') ?? box.querySelector('[aria-current]')?.closest('li')
-      const i = Number(chosen?.getAttribute('data-at'))
-      if (i + 1 > first && i < first + lastRoom / height) at = i
+      at = held()
     }
     height = next
     lastRoom = room
@@ -39,8 +44,22 @@
     }
     if (top !== box.scrollTop) box.scrollTop = top
     first = box.scrollTop / height
-    from = (Math.floor(first / PAGE) - 1) * PAGE
+    draw()
   }
+
+  // Notes that arrive above leave the rows in sight, and the keys, where they are.
+  let last: Row[] = []
+  $effect.pre(() => {
+    const old = last
+    last = rows
+    if (!first) return
+    const at = held() ?? Math.ceil(first), row = old[at] && key(old[at])
+    const by = rows.findIndex(one => key(one) === row) - at
+    if (!by || by < -at) return // still there, or gone
+    first += by
+    draw()
+    void tick().then(() => { box.scrollTop = first * height })
+  })
 
   $effect(() => {
     const watch = new ResizeObserver(() => look())

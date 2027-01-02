@@ -25,8 +25,8 @@ from the browser on every device. Your AI agents can use the notes too, each
 with a key of its own.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/note-dawn.webp">
-  <img src="docs/pictures/note-day.webp" width="100%" alt="Logbook with a list of folders and notes on the left, and a note about a weekend on an island with tasks and a table.">
+  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/pictures/note-dawn.webp">
+  <img src="website/src/assets/pictures/note-day.webp" width="100%" alt="Logbook with a list of folders and notes on the left, and a note about a weekend on an island with tasks and a table.">
 </picture>
 
 Keep a [backup](docs/server.md#back-up) of your notes. Nobody from outside has

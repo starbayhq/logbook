@@ -3,6 +3,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"syscall"
@@ -23,7 +24,12 @@ func publish(root *os.Root, from, to string) error {
 		return err
 	}
 	defer dir.Close()
-	return renameAt(dir, from, to, 1) // RENAME_NOREPLACE
+	err = renameAt(dir, from, to, 1) // RENAME_NOREPLACE
+	if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) {
+		// As in replace, some network drives cannot do that.
+		return root.Rename(from, to)
+	}
+	return err
 }
 
 func renameAt(dir *os.File, a, b string, flags uintptr) error {

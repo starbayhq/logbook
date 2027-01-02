@@ -52,7 +52,7 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
   })
 }
 
-/** The server's version and commit, once it has answered. */
+/** The server's last release and its commit, once it has answered. */
 export let build = { version: '', commit: '' }
 
 /** The next save this device can make. Another window may have taken its turn. */

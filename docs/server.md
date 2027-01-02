@@ -181,7 +181,7 @@ sudo cp -p /usr/local/bin/logbook /usr/local/bin/logbook.before
 sudo install -m 755 logbook /usr/local/bin/logbook
 sudo systemctl restart logbook
 curl --retry 5 --retry-connrefused http://127.0.0.1:1248/healthz # says ok
-logbook version # shows the full version even when About says Development build
+logbook version # says exactly which build it is
 ```
 
 What you write during the restart waits on your device. On each device, open

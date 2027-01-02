@@ -25,10 +25,7 @@
     .filter(([count]) => count).map(([count, one]) => `${count} ${one}${count === 1 ? '' : 's'}`).join(' and '))
 
   const source = 'https://github.com/starbayhq/logbook'
-  const { version: running, commit } = build
-  // The 0.3.0 tag added only documentation and release instructions to this build.
-  const version = running.endsWith('-8cd2a1b1b0c4') ? '0.3.0' : /^v?(\d+\.\d+\.\d+)$/.exec(running)?.[1]
-  const releases = version ? `Logbook v${version}` : running ? 'Development build' : 'Releases'
+  const { commit } = build, [version, changed] = build.version.split('+')
   const short = /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 8) : ''
 
   const THEMES = [['system', 'System'], ['day', 'Day'], ['dawn', 'Dawn']] as const
@@ -93,10 +90,10 @@
   <h2>About</h2>
   <div class="about">
     <p>
-      <a class={['link', { version: running }]} href="{source}/releases" target="_blank" rel="noopener noreferrer" title={version ? 'Release notes' : running || undefined}>{releases}</a>
+      <a class="link version" href="{source}/releases" target="_blank" rel="noopener noreferrer" title="Release notes">Logbook {version}</a>
       {#if short}
         <a class="link" href="{source}/commit/{commit}" target="_blank" rel="noopener noreferrer" title={commit} aria-label="Commit {short}"><code>{short}</code></a>
-        {#if running.endsWith('+dirty')}<span>+ local changes</span>{/if}
+        {#if changed}<span>+ local changes</span>{/if}
       {/if}
     </p>
     <p>

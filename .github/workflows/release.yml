@@ -32,6 +32,7 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "bin/release/logbook-linux-$arch" .
           done
           cp deploy/logbook.service bin/release/
+          grep -Fqx "const Release = \"$GITHUB_REF_NAME\"" internal/server/server.go || [ "$GITHUB_REF_TYPE" != tag ]
           cd bin/release && sha256sum * | tee SHA256SUMS
           ./logbook-linux-amd64 version | tee /dev/stderr | grep -Fxq "logbook $GITHUB_REF_NAME" || [ "$GITHUB_REF_TYPE" != tag ]
 

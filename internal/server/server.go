@@ -30,6 +30,9 @@ import (
 	"github.com/starbayhq/logbook/internal/vault"
 )
 
+// Release is the last release. About shows it, with the commit beside it.
+const Release = "v0.4.0"
+
 // Version is the tag or development version Go records in the program.
 // The commit is available even when the version is a tag.
 var Version, commit = buildVersion()
@@ -338,7 +341,11 @@ func (s *Server) let(w http.ResponseWriter, r *http.Request, pass string, next f
 	if id == "" {
 		return
 	}
-	w.Header().Set("X-Logbook-Version", Version)
+	release := Release
+	if strings.HasSuffix(Version, "+dirty") {
+		release += "+dirty"
+	}
+	w.Header().Set("X-Logbook-Version", release)
 	if commit != "" {
 		w.Header().Set("X-Logbook-Commit", commit)
 	}

@@ -30,7 +30,7 @@ Update the parts that changed. Review the website copy, sample log, pictures and
 
 ## Releases
 
-Make a release only when the owner asks for it. It is a tag such as `v0.2.0` on a commit of `main`, and a page on GitHub with the same text. Go writes the tag into the program, so there is no version number to change in a file.
+Make a release only when the owner asks for it. It is a tag such as `v0.2.0` on a commit of `main`, and a page on GitHub with the same text. In the commit before the tag, change `Release` in `internal/server/server.go`. About shows it with the commit, also between releases.
 
 - **Number:** semantic versions. During `0.x`, fixes raise the last number. New features, and changes that need something from whoever runs a server, raise the middle one.
 - **Before:** `./check.sh` and CI pass on that commit. Try the update from the last release with notes in it, and the way back.

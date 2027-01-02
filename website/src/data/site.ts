@@ -79,6 +79,6 @@ export const limits = [
 export const readers = [
   { who: 'You', reads: 'After you sign in with your access key or a passkey.' },
   { who: 'Whoever controls the server', reads: 'The notes are ordinary files there, and Logbook does not encrypt them. Use a machine that you trust.' },
-  { who: 'Whoever can open your device', reads: 'Each device keeps a copy of your notes until you sign out. Use a screen lock and an encrypted disk.' },
+  { who: 'Whoever can open your device', reads: 'Each device keeps a copy of your notes, and of pictures and PDFs, until you sign out. Use a screen lock and an encrypted disk.' },
   { who: 'Your agents', reads: 'Only what you let them see. What an agent reads goes to whoever runs its model.' }
 ] as const;

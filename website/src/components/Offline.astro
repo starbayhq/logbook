@@ -14,7 +14,7 @@ const alt = 'Logbook on a phone without a connection. Two new logs from this mor
     <div>
       <h2 id="offline-title">No connection? Keep writing.</h2>
       <p>Every device keeps its own copy of your notes. What you write is saved there first, and sent when Logbook is open and has a connection.</p>
-      <p>Pictures and PDFs need a connection.</p>
+      <p>If there is room, your device also keeps pictures and PDFs you open or add. Before a trip, try opening your ticket offline.</p>
     </div>
     {([['for-light', phoneDay], ['for-dark', phoneDawn]] as const).map(([theme, src]) => (
       <Image class={theme} src={src} alt={alt} widths={[320, 640]} sizes="20rem" quality={85} />

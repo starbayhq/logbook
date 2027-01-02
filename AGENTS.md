@@ -17,6 +17,10 @@ Examples:
 - `fix(desktop): change only the Quick Log lines in the settings`
 - `docs(website): explain how to organize notes`
 
+## Tests
+
+Keep only tests that matter. Add one when a mistake could lose, leak or duplicate notes, write into the wrong one, or break something people do every day. Add none for looks or rare timing, and extend a test that is there before you write another. A test that fails now and then gets its cause fixed, or goes. Never hide it with a retry.
+
 ## Documentation
 
 After a major rewrite or feature, check the README, guides and roadmap against the app.

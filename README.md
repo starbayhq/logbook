@@ -722,8 +722,9 @@ made-up notes and fresh browser storage. Tests that kill the browser or reopen
 a device use the `persistent` fixture for a profile on disk. When testing a
 delay, advance the browser clock where possible. GitHub runs
 `./check.sh` on pull requests and pushes to `main`, and the browser tests once
-more in Safari's engine, with `BROWSER=webkit`. Run `pnpm speed` separately
-on Linux. It reads the memory of the server from `/proc`.
+more in Safari's engine, with `BROWSER=webkit`. It splits them over several
+machines. Run `pnpm speed` separately on Linux. It reads the memory of the
+server from `/proc`.
 
 | Where | What |
 | --- | --- |

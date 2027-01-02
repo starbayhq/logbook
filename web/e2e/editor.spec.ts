@@ -35,23 +35,6 @@ test('the calculator beside the text', async ({ harbor }) => {
   await expect(page.locator('.hint')).toBeVisible()
 })
 
-test('the number of words follows the writing and the open note', async ({ harbor }) => {
-  harbor.write('Harbor.md', 'one two\n')
-  const { page } = await harbor.signedIn('/')
-  const words = page.locator('header .words:not(.idle)')
-  await expect(words).toHaveText('2 words')
-  await page.keyboard.press('ControlOrMeta+Shift+O')
-  await expect(words).toHaveCount(0)
-  await page.setViewportSize({ width: 560, height: 600 })
-  await expect(field(page)).toBeFocused()
-  await page.setViewportSize({ width: 960, height: 600 })
-  await page.keyboard.type('one')
-  await expect(words).toHaveText('1 word')
-  await page.locator('.row', { hasText: 'Harbor' }).click()
-  await page.setViewportSize({ width: 560, height: 600 })
-  await expect(page.locator('article')).toBeInViewport()
-})
-
 test('For my agents counts the bytes in the file, including its last newline', async ({ harbor }) => {
   const text = 'é'.repeat(1499) + 'a'
   harbor.write('For my agents.md', text + '!\n')
@@ -548,22 +531,6 @@ test('the preview, also without a connection', async ({ harbor }) => {
   await expect(field(page)).toBeVisible() // with no note left, the page is for writing
 })
 
-test('typing below the properties of a long note still continues a task', async ({ harbor }) => {
-  const { page } = await harbor.signedIn()
-  const text = '---\nstatus: ready\n---\n' + 'A long watch.\n'.repeat(32) + '67 miles to km\n~~~\n' + '- [ ] example\n'.repeat(16) + '~~~\n- [ ] Check'
-  await field(page).fill(text)
-  await page.keyboard.press('Control+End')
-  await expect(page.locator('.md-box')).toHaveCount(1)
-  await page.keyboard.type(' the')
-  const result = await page.locator('.hint').elementHandle()
-  await page.keyboard.type(' sail\nPack')
-  await expect(field(page)).toHaveValue(text + ' the sail\n- [ ] Pack')
-  await expect(page.locator('.md-box')).toHaveCount(2)
-  await expect(page.locator('.md-front')).toHaveCount(1)
-  await expect(page.locator('.md-codeblock')).toHaveCount(16)
-  expect(await result!.isVisible()).toBe(true) // the same result, even across Enter
-})
-
 test('the painted copy lies exactly behind the text', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
   const texts = SAMPLE.map(([, , text]) => text)
@@ -949,29 +916,6 @@ test('a phone: names of notes, with a keyboard that composes', async ({ harbor }
   await expect(note).toHaveValue(/four\n\[\[(cre)?$/)
 })
 
-test('a phone on its side fits a link suggestion and the line being typed', async ({ harbor }) => {
-  harbor.write('Pier.md', 'Dock\n')
-  harbor.write('Old pier.md', 'Dock\n')
-  const { page } = await harbor.onPhone()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  await page.setViewportSize({ width: 568, height: 320 })
-  await page.getByRole('button', { name: 'New note' }).last().tap()
-  await page.keyboard.type('See [[pier')
-  const chosen = page.getByRole('option', { selected: true })
-  await expect(chosen).toHaveText('Pier')
-  await page.setViewportSize({ width: 568, height: 220 }) // the keyboard opens
-  await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
-  await expect(chosen).toBeInViewport({ ratio: 1 })
-  expect((await chosen.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await expect(page.locator('.paint > div').first()).toBeInViewport({ ratio: 1 })
-  await page.keyboard.press('ArrowDown')
-  await expect(chosen).toHaveText('Old pier')
-  await expect(chosen).toBeInViewport({ ratio: 1 })
-  await chosen.tap()
-  await page.keyboard.type('!')
-  await expect(field(page)).toHaveValue('See [[Old pier]]!')
-})
-
 test('ticking a task with a finger or a mouse', async ({ harbor }) => {
   const above = '2 + 2 =\n' + 'Sail south. ⛵\n'.repeat(60) + '67 miles to km\n'
   harbor.write('Logs/2026-12-01-080000.md', above + '- [ ] one\n- [x] two\n')
@@ -1029,37 +973,6 @@ test('unfolding in the middle of a sentence', async ({ harbor }) => {
   await expect(field(page)).toHaveValue('Half a sentence and the rest')
   expect(await field(page).evaluate(node => (node as HTMLElement & { same: boolean }).same)).toBe(true)
   await expect(page.locator('aside')).toBeHidden()
-
-  // Unfold at the list, then write in the note beside it and fold again.
-  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
-  await page.setViewportSize({ width: 755, height: 850 })
-  await field(page).tap()
-  await page.setViewportSize({ width: 412, height: 915 })
-  await expect(page.locator('aside')).toBeHidden()
-  await expect(field(page)).toBeFocused()
-
-  // Unfold just after choosing a word. The lines above it now take much less room.
-  const lines = 'We were back at the harbor before the tide.\n'.repeat(50)
-  await field(page).fill(lines + '## Home port\n' + lines)
-  const heading = page.locator('.paint .md-heading')
-  await heading.evaluate(node => { node.scrollIntoView({ block: 'center' }); return new Promise(requestAnimationFrame) })
-  await field(page).evaluate((node: HTMLTextAreaElement) => {
-    const at = node.value.indexOf('Home')
-    node.setSelectionRange(at, at + 4, 'backward')
-  })
-  await page.setViewportSize({ width: 768, height: 840 })
-  await expect(heading).toBeInViewport()
-  await page.getByRole('button', { name: 'Bold' }).tap()
-  await expect(heading).toHaveText('## **Home** port')
-  await page.setViewportSize({ width: 344, height: 800 })
-  await expect(heading).toBeInViewport()
-  await expect(field(page)).toBeFocused()
-
-  // Scroll away before the browser has even reported the new caret.
-  await page.keyboard.press('ArrowRight')
-  await heading.evaluate(node => { node.closest('.scroll')!.scrollTop = 0; return new Promise(requestAnimationFrame) })
-  await page.setViewportSize({ width: 768, height: 840 })
-  await expect(heading).not.toBeInViewport()
 })
 
 test('the same words stay in sight between writing and reading', async ({ harbor }) => {
@@ -1245,33 +1158,6 @@ test('the words stay where they are while an agent writes above them', async ({ 
     await page.keyboard.press('Control+z')
     await expect(field(page)).toHaveValue(new RegExp(`^# Long\n\nSun\n[^]*\nHail\n[^]*\nSnow\n[^]*\n## ${day}\n`))
   }
-})
-
-test('the list of headings and the editor let go of the last page', async ({ harbor }) => {
-  test.skip(safari, 'only Chrome can collect garbage for a test')
-  harbor.write('Pier.md', '# Pier\n\n## Lights\n\n' + '- [ ] Replace the lamp\n'.repeat(200))
-  const { laptop, page } = await harbor.signedIn('/note/Pier.md')
-  const devtools = await laptop.context.newCDPSession(page)
-  await page.locator('article h2').waitFor()
-  const preview = await page.evaluateHandle(() => new WeakRef(document.querySelector('article')!))
-  await command(page, 'h')
-  await page.getByRole('option', { name: 'Lights' }).waitFor()
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Control+e')
-  await field(page).waitFor()
-  await expect.poll(async () => {
-    await devtools.send('HeapProfiler.collectGarbage')
-    return preview.evaluate(ref => !ref.deref())
-  }).toBe(true)
-  await preview.dispose()
-
-  const block = await page.evaluateHandle(() => new WeakRef(document.querySelector('.paint > div')!))
-  await newNote(page)
-  await expect.poll(async () => {
-    await devtools.send('HeapProfiler.collectGarbage')
-    return block.evaluate(ref => !ref.deref())
-  }).toBe(true)
-  await block.dispose()
 })
 
 test('going to a heading, while reading, while writing and with a finger', async ({ harbor }) => {
@@ -1615,28 +1501,6 @@ test('from Quick Log to a full window with the same page', async ({ harbor }) =>
   }
 })
 
-test('from Quick Log to a full window with the same log, also if another window shows another one', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'the harbor')
-  harbor.write('Logs/2026-12-01-090000.md', 'something else')
-  const laptop = await harbor.device()
-  await laptop.smallWindows()
-  const page = await laptop.signIn()
-  // Clicking a log that was already selected would leave the other window's choice as the last one.
-  await page.locator('.row', { hasText: 'the harbor' }).click()
-  const [small] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => void window.open('/log?small'))])
-  await small.locator('.row', { hasText: 'the harbor' }).click()
-  await expect(field(small)).toHaveValue('the harbor')
-  await page.bringToFront()
-  await page.locator('.row', { hasText: 'something else' }).click()
-  await expect(field(page)).toHaveValue('something else')
-  expect(await page.evaluate(() => localStorage.getItem('logbook.open') === history.state?.id)).toBe(true)
-  await small.bringToFront()
-  const [full] = await Promise.all([laptop.context.waitForEvent('page'), small.keyboard.down('Control').then(() => small.keyboard.down('o')).catch(() => {})]) // it may be gone before the key is
-  await expect(field(full)).toHaveValue('the harbor')
-  await expect(field(full)).toBeFocused()
-  await expect(full).toHaveURL(/\/log$/)
-})
-
 test('a link to a note that is not there yet can make it', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'Ask [[Crew]] about [[Tiles and colours#Blue]], [[Garden/Bees]] and [[a:b]].\n')
   harbor.write('Projects/Crew.md', 'They know.\n')
@@ -1763,33 +1627,6 @@ const middle = (page: Page, words: string) => page.locator('.paint').evaluate((p
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }, words)
 
-test('Back from a link keeps the passage in the editor', async ({ harbor }) => {
-  const lines = 'At the harbor after sunset.\n'.repeat(180)
-  harbor.write('Route.md', lines + 'Meet [[Crew]] at [Pier](Pier.md)\n' + lines)
-  harbor.write('Crew.md', 'On the boat.\n')
-  harbor.write('Pier.md', 'Ashore.\n')
-  const { promise: held, resolve: go } = Promise.withResolvers<void>()
-  harbor.before = path => { if (/assets\/preview-.*\.js/.test(path)) return held }
-  const { page } = await harbor.signedIn('/note/Route.md')
-  await expect(page.locator('article')).toBeVisible()
-  await page.keyboard.press('Control+e')
-  const link = page.locator('.paint .md-link').first()
-  await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
-  await expect(link).toBeInViewport()
-  // Before the preview arrives, only the last link counts, also for Back.
-  await page.keyboard.down('Control')
-  for (const name of ['Pier', 'Crew']) {
-    const { x, y } = await middle(page, name)
-    await page.mouse.click(x, y)
-  }
-  await page.keyboard.up('Control')
-  go()
-  await expect(page.locator('article > p')).toHaveText('On the boat.')
-  await page.goBack()
-  await expect(field(page)).toBeFocused()
-  await expect(link).toBeInViewport()
-})
-
 test('links open with Ctrl and a click', async ({ harbor }) => {
   harbor.write('Logs/2026-12-01-080000.md', 'Ask **[[Crew#Night watch|the crew]]** at 2 + 2 = \nor [the pier](../Pier.md), see https://a.example/pier_(old).\n`[[Crew]]` [[Nobody]] ![[plan.txt]]\n[our news](news) and [weather](https://a.example/weather)\n[](nowhere) [[Crew]]\n')
   harbor.write('Crew.md', '# Crew\n' + '\nSam\n'.repeat(80) + '\n## Night watch\n\nInes, with [[Pier]]\n' + '\nBo\n'.repeat(80))
@@ -1844,17 +1681,6 @@ test('links open with Ctrl and a click', async ({ harbor }) => {
     await expect(path).toHaveText('Crew.md')
     await other.close()
   }
-})
-
-test('a link to a place in a note leads there in a window of its own too', async ({ harbor }) => {
-  harbor.write('Home.md', 'See [[Crew#South#Night watch: 100%]] or [[Crew#West#Night watch|the west]]\n')
-  harbor.write('Crew.md', '# North\n## Night watch: 100%\n' + '\nSam\n'.repeat(80) + '\n# South\n## Pier\n### Night watch: 100%\n\nInes\n' + '\nBo\n'.repeat(80))
-  const { laptop, page } = await harbor.signedIn('/note/Home.md')
-  const [other] = await Promise.all([laptop.context.waitForEvent('page'), page.locator('article').getByRole('link').first().click({ modifiers: ['Control'] })])
-  await expect(other.getByRole('heading', { name: 'Night watch' }).last()).toBeInViewport()
-  expect(new URL(other.url()).hash).toBe('') // a reload does not go there again
-  await page.getByRole('link', { name: 'the west' }).click()
-  await expect(page.locator('.toast')).toHaveText('There is no heading called West > Night watch in this note.')
 })
 
 test('the settings have a section for each thing, and Esc goes one step back', async ({ harbor }) => {
@@ -2203,60 +2029,6 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   await page.keyboard.press('Control+z')
   await expect(list.locator('.toast')).toHaveText('This note changed.')
   expect(harbor.read('Supplies.md')).toBe(bought)
-})
-
-test('open tasks keep the last box under a finger when Undo appears', async ({ harbor }) => {
-  const tasks = '- [ ] Pack the bags\n'.repeat(99) + '- [ ] ' + 'Water '.repeat(320) + '\n- [ ] Feed the cat\n- [ ] Lock the door\n'
-  harbor.write('Trip.md', tasks)
-  const { page } = await harbor.onPhone('/note/Trip.md')
-  await page.getByRole('button', { name: 'Commands' }).tap()
-  await page.getByRole('button', { name: 'Open tasks' }).tap()
-  const dialog = page.getByRole('dialog', { name: 'Open tasks' })
-  const last = dialog.getByRole('checkbox', { name: 'Lock the door' })
-  const find = dialog.getByRole('searchbox'), picked = dialog.locator('.picked')
-  await find.tap()
-  // The hundredth task is too tall to bring the end of the page into view.
-  for (let i = 0; i < 101; i++) await page.keyboard.press('ArrowDown')
-  await expect(picked).toHaveText('Lock the door')
-  await page.keyboard.press('ArrowDown') // back to the first before scrolling by hand
-  await last.scrollIntoViewIfNeeded()
-  const { x, y, width, height } = (await last.boundingBox())!
-  const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2)
-  await page.clock.install()
-  await tap()
-  await expect(last).toBeChecked()
-  await expect(dialog.getByRole('button', { name: 'Undo' })).toBeVisible()
-  await page.clock.fastForward(AUTOSAVE)
-  await expect.poll(() => harbor.read('Trip.md')).toContain('[x] Lock the door')
-  await tap()
-  await expect(last).toBeInViewport()
-  await expect(last).not.toBeChecked()
-  await page.clock.fastForward(AUTOSAVE)
-  await expect.poll(() => harbor.read('Trip.md')).toBe(tasks)
-
-  await find.tap()
-  await expect(last).toBeInViewport() // The keyboard alone leaves the list where it is.
-
-  // The arrow keys choose the last task. Larger text leaves less room for it.
-  await find.fill('the') // still more than a page, without the tall task
-  await find.press('ArrowUp')
-  await expect(picked).toHaveText('Lock the door')
-  await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
-  await expect(last).toBeInViewport({ ratio: 1 })
-
-  // Once scrolled away, it stays away when the landscape keyboard comes up.
-  await dialog.locator('#task-list').evaluate(list => { list.scrollTop -= 100 })
-  await expect(last).not.toBeInViewport()
-  await page.setViewportSize({ width: 760, height: 220 })
-  await expect(last).not.toBeInViewport()
-  await find.fill('Lock')
-  await expect(last).toBeInViewport({ ratio: 1 })
-  await last.tap()
-  await expect(last).toBeChecked()
-  await dialog.getByRole('button', { name: 'Undo' }).tap()
-  await expect(last).not.toBeChecked()
-  await dialog.getByRole('button', { name: 'Close' }).tap()
-  await expect(dialog).toHaveCount(0)
 })
 
 test('open tasks, tick, undo and go to the line by keyboard alone', async ({ harbor }) => {

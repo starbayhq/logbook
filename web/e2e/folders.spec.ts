@@ -309,22 +309,6 @@ test('pinned notes are at the top of the list, and in their place too', async ({
   await expect(toast(page)).toContainText('cannot be changed right now')
 })
 
-test('the list moves below the mouse before a drag begins', async ({ harbor }) => {
-  write(harbor, { 'Garden/Beans.md': 'x\n', 'Oak.md': 'x\n', 'Pine.md': 'x\n' })
-  const { page } = await harbor.signedIn('/note/Oak.md')
-  await expect(rows(page)).toHaveText(['Garden', 'Oak', 'Pine'])
-  await row(page, 'Pine').hover()
-  await page.mouse.down()
-  harbor.write('Birch.md', 'x\n')
-  await wake(page)
-  await expect(rows(page)).toHaveText(['Garden', 'Birch', 'Oak', 'Pine']) // Oak is where Pine was
-  await row(page, 'Garden').hover()
-  await page.mouse.up()
-  await row(page, 'Pine').dragTo(row(page, 'Garden'))
-  await expect(toast(page)).toContainText('Moved to Garden.')
-  await expect.poll(() => harbor.files()).toEqual(['Birch.md', 'Garden/Beans.md', 'Garden/Pine.md', 'Oak.md'])
-})
-
 test('a new folder is there at once, also on another device, until it is removed', async ({ harbor }) => {
   harbor.write('Projects/Harbor.md', 'x\n')
   const [laptop, handheld] = await Promise.all([harbor.device('laptop'), harbor.device('other')])

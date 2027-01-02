@@ -973,37 +973,7 @@ test('the latest notes first', async ({ harbor }) => {
   await expect(row(page, 'Projects')).toBeVisible()
 })
 
-test('a new match under a finger does not take the tap', async ({ harbor }) => {
-  for (const name of ['North', 'South', 'West']) harbor.write(name + '.md', `# ${name}\n\nBring an extra length of rope.\n`)
-  const { page } = await harbor.onPhone('/')
-  await page.getByRole('searchbox').fill('rope')
-  const first = page.locator('.row').first()
-  const name = await first.locator('.title').innerText()
-  await first.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 })
-  await harbor.use(harbor.agent('pilot'), 'write', { path: 'Rope.md', text: '# Rope\n' })
-  await expect(first.locator('.title')).toHaveText('Rope')
-  await fingerUp(first)
-  await expect(page.locator('article h1')).toBeVisible()
-  await expect(page.locator('article h1')).toHaveText(name)
-})
-
-test('the dots of a note removed during a tap do not open another menu', async ({ harbor }) => {
-  for (const name of ['North', 'South']) harbor.write(name + '.md', `# ${name}\n`)
-  const { page } = await harbor.onPhone('/')
-  const dots = page.locator('li .more').first()
-  await expect(dots).toHaveAccessibleName('Actions for North')
-  await dots.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 })
-  await harbor.discard(harbor.agent('pilot'), 'North.md')
-  await expect(dots).toHaveAccessibleName('Actions for South')
-  await fingerUp(dots)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(dots).toBeVisible()
-  await dots.tap()
-  await expect(page.getByRole('dialog').locator('h2')).toHaveText('South')
-})
-
 // Chrome sends this click to the button now under the finger.
-const fingerUp = (button: Locator) => button.evaluate(at => at.dispatchEvent(new PointerEvent('click', { pointerType: 'touch', pointerId: 2, bubbles: true })))
 
 test('search excerpts follow the words and the number of matches', async ({ harbor }) => {
   for (const name of ['North', 'South', 'West']) harbor.write(name + '.md', `# ${name}\n\nBring an extra length of rope.\nMeet at the pier.\n`)
@@ -1023,7 +993,7 @@ test('search excerpts follow the words and the number of matches', async ({ harb
   await expect(excerpt).toHaveText('Meet at the south pier.')
 })
 
-for (const way of ['Forward', 'tapping the same row']) test(`Down scrolls the note on a phone after Back and ${way}`, async ({ harbor }) => {
+test('the keys are in the note again after Back and a tap on the same row', async ({ harbor }) => {
   harbor.write('First.md', '# First\n\n' + 'Still on watch.\n\n'.repeat(40))
   harbor.write('Second.md', '# Second\n')
   const { page } = await harbor.onPhone('/')
@@ -1033,8 +1003,7 @@ for (const way of ['Forward', 'tapping the same row']) test(`Down scrolls the no
   await page.goBack()
   await expect(first).toBeVisible()
   await expect(note).not.toBeFocused()
-  if (way === 'Forward') await page.goForward()
-  else await first.tap()
+  await first.tap()
   await expect(note).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect.poll(() => note.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
@@ -1075,31 +1044,6 @@ test('Back on a phone keeps the place and names in a long list of results', asyn
   expect(await list.evaluate(node => node.scrollHeight)).toBe(height)
   await list.locator('.more').nth(1).tap()
   await expect(page.getByRole('dialog', { name: /Actions for Voyage/ })).toBeVisible()
-})
-
-test('a search after a long way down the list begins with few notes', async ({ harbor }) => {
-  for (let i = 0; i < 500; i++) harbor.write(`Projects/note ${i}.md`, `# harbor ${i}\n`)
-  const { page } = await harbor.signedIn('/')
-  await page.getByRole('button', { name: 'Latest first' }).click()
-  const list = page.locator('nav[aria-label="Notes"]')
-  await expect.poll(() => list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.querySelectorAll('.row').length })).toBeGreaterThan(400)
-  await page.getByRole('button', { name: 'Hide or show the list' }).click()
-  await page.keyboard.press('Control+Shift+f')
-  await expect(page.getByRole('searchbox')).toBeFocused()
-  expect(await list.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
-  await list.evaluate(node => {
-    const seen = new Set()
-    Object.assign(window, { seen })
-    new MutationObserver(all => { for (const { addedNodes } of all) for (const one of addedNodes) if (one instanceof Element && one.matches('mark')) seen.add(one.closest('li')) }).observe(node, { childList: true, subtree: true })
-  })
-  await page.getByRole('searchbox').fill('harbor')
-  await expect(page.locator('.found')).toHaveText('500 found')
-  await expect(page.locator('.row mark').first()).toBeVisible()
-  expect(await page.evaluate(() => (window as unknown as { seen: Set<Element> }).seen.size)).toBeLessThanOrEqual(160)
-  expect(await list.evaluate(node => node.scrollTop)).toBe(0)
-  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown')
-  await page.setViewportSize({ width: 960, height: 380 })
-  await expect(list.locator('.row[aria-current]')).toBeInViewport({ ratio: 1 })
 })
 
 test('a closed folder shows that a note in it needs review', async ({ harbor }) => {

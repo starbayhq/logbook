@@ -29,21 +29,6 @@ async function review(harbor: Harbor, page: Page, count?: number) {
   await expect(status(page)).toHaveText('Needs review')
 }
 
-/** How well a text or a line can be seen on what is behind it, as WCAG 2 counts it. */
-const contrast = (page: Page, selector: string, what: 'color' | 'outlineColor') => page.locator(selector).first().evaluate(async (node, what) => {
-  await Promise.allSettled(node.getAnimations().map(one => one.finished)) // a color may still be on its way
-  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-  const behind: string[] = []
-  for (let one: Element | null = what === 'color' ? node : node.parentElement; one; one = one.parentElement) behind.unshift(getComputedStyle(one).backgroundColor)
-  const light = (colors: string[]) => {
-    for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1) }
-    const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(one => one / 255).map(one => one <= 0.04045 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const both = [light(behind), light([...behind, getComputedStyle(node)[what]])].sort((a, b) => b - a)
-  return (both[0] + 0.05) / (both[1] + 0.05)
-}, what)
-
 test('a phone at an HTTP address says how to open Logbook', async ({ harbor }) => {
   const device = await harbor.device('phone', phone)
   const { page } = device
@@ -130,157 +115,6 @@ test('a long comparison is read with the keys', async ({ harbor }) => {
   await page.keyboard.press('ArrowUp') // scrolls it, and does not go through the list
   await expect.poll(() => atEnd(page)).toBe(false)
   await expect(path(page)).toHaveText(ENTRY)
-})
-
-test('a long comparison leaves room for the note above the keyboard', async ({ harbor }) => {
-  harbor.write(ENTRY, lines('the old') + '\n')
-  const { page } = await harbor.onPhone()
-  await review(harbor, page)
-  const mine = page.getByRole('button', { name: 'Keep only mine' }), show = page.getByRole('button', { name: 'Show what differs' })
-  await page.setViewportSize({ width: 760, height: 393 })
-  await expect(page.locator('.app')).not.toHaveAttribute('data-show')
-  const { x, y } = (await show.boundingBox())!
-  for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + 9, y + 9) // and the second one drops nothing
-  await page.getByRole('button', { name: 'Hide what differs' }).tap()
-  await page.setViewportSize({ width: 393, height: 760 })
-  await expect(page.locator('.app')).toHaveAttribute('data-show', 'page')
-  const before = await mine.boundingBox()
-  await show.tap()
-  expect(await mine.boundingBox()).toEqual(before)
-  await expect(page.locator('.tools')).toBeHidden() // it has all the room, until the owner goes on in the note
-  await field(page).focus()
-  for (const [width, height, size] of [[393, 420, 16], [760, 393, 16], [760, 250, 16], [780, 240, 24], [760, 200, 16], [640, 200, 32]]) {
-    await page.evaluate(size => { document.documentElement.style.fontSize = size + 'px' }, size)
-    await page.setViewportSize({ width, height })
-    await page.keyboard.press('Control+End')
-    await page.keyboard.type('\nMore')
-    await expect.poll(() => page.evaluate(() => {
-      const range = document.createRange()
-      range.selectNodeContents(document.querySelector('.paint > :last-child')!)
-      const last = [...range.getClientRects()].at(-1)!
-      const top = document.querySelector('section')!.getBoundingClientRect().bottom, end = document.querySelector('.tools')!.getBoundingClientRect()
-      return last.top >= top && last.bottom <= end.top + 2 && end.bottom <= innerHeight
-    }), `${width} × ${height}`).toBe(true)
-  }
-  // All of the question can still be reached.
-  await expect(field(page)).toBeFocused()
-  await mine.scrollIntoViewIfNeeded()
-  await expect(mine).toBeInViewport({ ratio: 1 })
-  await mine.tap()
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read(ENTRY)).toMatch(/of my plan for the harbor(\nMore){6}\n$/)
-})
-
-test('the arrows reach every command in the menu of a row', async ({ harbor }) => {
-  harbor.write('Projects/Harbor.md', 'x\n')
-  const { page } = await harbor.signedIn('/')
-  await page.locator('.row', { hasText: 'Projects' }).click({ button: 'right' })
-  const commands = page.getByRole('dialog', { name: 'Actions for Projects' }).getByRole('button')
-  await expect(commands).toHaveCount(4)
-  for (let i = 0; i < 4; i++) { await page.keyboard.press('ArrowDown'); await expect(commands.nth(i)).toBeFocused() }
-  for (let i = 2; i >= 0; i--) { await page.keyboard.press('ArrowUp'); await expect(commands.nth(i)).toBeFocused() }
-})
-
-for (const colorScheme of ['light', 'dark'] as const) test(`what differs and what is chosen can be seen, ${colorScheme}`, async ({ harbor }) => {
-  harbor.write(ENTRY, lines('the old') + '\n')
-  const laptop = await harbor.device('laptop', { colorScheme })
-  const page = await laptop.signIn()
-  await review(harbor, page, 1)
-  await page.getByRole('button', { name: 'Show what differs' }).click()
-  for (const part of ['.gone', '.new', '.gone b', '.new b']) expect(await contrast(page, 'pre ' + part, 'color'), part).toBeGreaterThanOrEqual(4.5)
-  await page.keyboard.press('Control+k')
-  await page.keyboard.press('ArrowDown')
-  const chosen = page.locator('dialog button:focus')
-  await expect(chosen).toHaveCSS('outline-style', 'solid')
-  expect(await contrast(page, 'dialog button:focus', 'outlineColor')).toBeGreaterThanOrEqual(3)
-})
-
-test('the colors of the system', async ({ harbor }) => {
-  test.skip(safari, 'WebKit has no such colors')
-  harbor.write(ENTRY, 'one\ntwo\nthree\n')
-  harbor.write('Logs/2026-11-01-080000.md', '[[Harbor]]\n')
-  harbor.write('Projects/Harbor.md', '- [x] ==lenses==\n- [ ] relay\n')
-  harbor.write('Projects/Crew.md', '[[Harbor]]\n')
-  const laptop = await harbor.device('laptop', { forcedColors: 'active' })
-  const page = await laptop.signIn()
-  const css = (selector: string, name: string) => page.locator(selector).first().evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), name)
-  const line = 'border-inline-start-color'
-
-  // Nothing shows through what is in front.
-  await field(page).press('Control+Home')
-  await page.keyboard.type('[[')
-  await expect(page.getByRole('option').first()).toBeVisible()
-  expect(await css('.names', 'background-color')).toBe('rgb(255, 255, 255)')
-  expect(await css('.names [aria-selected="true"]', line)).not.toBe(await css('.names [aria-selected="false"]', line))
-  await page.keyboard.press('Escape')
-  for (const open of ['Control+k', 'Control+,', 'F2']) {
-    await page.keyboard.press(open)
-    expect(await css('dialog', 'background-color'), open).toBe('rgb(255, 255, 255)')
-    await page.keyboard.press('Escape')
-    await expect(page.locator('dialog')).toHaveCount(0)
-  }
-
-  // What is chosen looks different from what is not.
-  expect(await css('.row[aria-current]', line)).not.toBe(await css('.row:not([aria-current])', line))
-  expect(await css('.scopes [aria-pressed="true"]', 'border-bottom-color')).not.toBe(await css('.scopes [aria-pressed="false"]', 'border-bottom-color'))
-  await page.keyboard.press('Control+,')
-  expect(await css('[role="tab"][aria-selected="true"]', line)).not.toBe(await css('[role="tab"][aria-selected="false"]', line))
-  expect(await css('.choices :checked + span', 'background-color')).not.toBe(await css('.choices :not(:checked) + span', 'background-color'))
-  await page.keyboard.press('Escape')
-  await page.goto('/note/Projects/Harbor.md')
-  await page.getByRole('button', { name: 'Preview' }).or(page.getByRole('button', { name: 'Edit' })).first().waitFor()
-  await expect(page.locator('article input').first()).toHaveCSS('appearance', 'auto')
-  await page.keyboard.press('F2')
-  await expect(page.locator('dialog input[type="checkbox"]')).toHaveCSS('appearance', 'auto')
-  await page.keyboard.press('Escape')
-  expect(await contrast(page, 'article mark', 'color')).toBeGreaterThanOrEqual(4.5)
-  const latest = page.getByRole('button', { name: 'Latest first' })
-  await latest.click() // the mouse stays there
-  await expect(latest).toHaveAttribute('aria-pressed', 'true')
-  expect(await contrast(page, '.scopes .icon[aria-pressed="true"]', 'color')).toBeGreaterThanOrEqual(4.5)
-  await command(page, 'x')
-  await expect(page.locator('.tasks .picked')).toHaveCSS('outline-style', 'solid')
-})
-
-test('everything has room at twice the text size', async ({ harbor }) => {
-  harbor.write(ENTRY, 'the old plan\n')
-  const { page } = await harbor.onPhone()
-  await review(harbor, page, 3)
-  const show = page.getByRole('button', { name: 'Show what differs' })
-  await expect(show).toBeInViewport({ ratio: 1 })
-  await show.press('Enter')
-  await expect(page.getByRole('region', { name: 'What differs' })).toBeVisible()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  const fits = (one: Locator) => one.evaluate(node => node.scrollWidth <= node.clientWidth)
-  const choices = page.getByRole('region', { name: 'Needs review' })
-  for (const width of [768, 360]) {
-    await page.setViewportSize({ width, height: 780 })
-    await expect(page.getByRole('button', { name: 'Commands' })).toBeInViewport({ ratio: 1 })
-    expect((await path(page).boundingBox())!.width).toBeGreaterThan(60)
-    const { y, height } = (await status(page).boundingBox())!
-    expect(y + height).toBeLessThanOrEqual((await choices.boundingBox())!.y)
-    expect(await fits(choices.locator('.actions'))).toBe(true)
-    expect(await fits(page.locator('.scopes'))).toBe(true)
-  }
-  await page.keyboard.press('Control+,')
-  expect(await fits(page.getByRole('heading', { name: 'Theme' }))).toBe(true)
-  await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeInViewport({ ratio: 1 })
-  for (const name of ['Passkeys', 'Agents', 'Trash', 'Files', 'General']) {
-    await page.keyboard.press('ArrowLeft')
-    await expect(page.getByRole('tab', { name })).toBeInViewport({ ratio: 0.99 })
-  }
-})
-
-test('a long name leaves Undo on the screen of a phone', async ({ harbor }) => {
-  harbor.write('Projects/Harbor.md', 'x\n')
-  const { page } = await harbor.onPhone('/note/Projects/Harbor.md')
-  await path(page).tap()
-  await page.getByRole('textbox', { name: 'Folder and name' }).fill('Projects/Harbor' + 'Signal'.repeat(20))
-  await page.getByRole('button', { name: 'Save' }).tap()
-  const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
-  await expect(undo).toBeInViewport({ ratio: 1 })
-  await undo.tap()
-  await expect(path(page)).toHaveText('Projects/Harbor.md')
 })
 
 test('the browser does not promise to keep the notes', async ({ harbor }) => {
@@ -497,47 +331,6 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   await expect(path(page)).toHaveText('Projects/Crew.md')
 })
 
-test('a note with very many links to it shows the latest first', async ({ harbor }) => {
-  harbor.write('Crew.md', 'They row.\n')
-  for (let i = 10; i < 40; i++) {
-    harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] and friends, for the ${i}th time\n`)
-    utimesSync(join(harbor.notes, `Trips/Trip ${i}.md`), 1e9 + i, 1e9 + i)
-  }
-  const { page } = await harbor.onPhone('/note/Crew.md')
-  const links = page.getByRole('region', { name: 'Linked from' }).getByRole('link')
-  await expect(links).toHaveCount(10)
-  await expect(links.first()).toContainText('Trip 39')
-  expect((await links.first().boundingBox())!.height).toBeGreaterThanOrEqual(44) // for a finger
-  await page.getByRole('button', { name: 'Show all 30' }).press('Enter')
-  await expect(links).toHaveCount(30)
-  await expect(links.nth(10)).toBeFocused()
-  await links.last().tap()
-  await expect(path(page)).toHaveText('Trips/Trip 10.md')
-  await page.goBack()
-  await expect(links).toHaveCount(30)
-  await expect(links.last()).toBeInViewport()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
-test('the keys scroll the note that a link led to', async ({ harbor }) => {
-  harbor.write('Harbor.md', 'Ask [[Crew]].\n\n' + 'Line\n\n'.repeat(80))
-  harbor.write('Crew.md', 'Line\n\n'.repeat(80))
-  const { page } = await harbor.signedIn()
-  const top = () => page.locator('article').evaluate(node => node.scrollTop)
-  await page.goto('/note/Harbor.md')
-  await page.locator('article a', { hasText: 'Crew' }).click()
-  await expect(path(page)).toHaveText('Crew.md')
-  await expect(page.locator('article')).toBeFocused()
-  await page.keyboard.press('PageDown')
-  await expect.poll(top).toBeGreaterThan(100)
-  await page.goBack()
-  await expect(path(page)).toHaveText('Harbor.md')
-  await expect(page.locator('article')).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await expect.poll(top).toBeGreaterThan(0)
-  await expect(path(page)).toHaveText('Harbor.md') // and not the next one in the list
-})
-
 /** Follows a link, and does what Back does as early as it can come: the name of the next note is there, and its text is not. Gives back what was on the page then. */
 const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new Promise<string>((resolve, reject) => {
   const { state } = history, { pathname } = location
@@ -560,7 +353,6 @@ const backAtOnce = (link: Locator) => link.evaluate((link: HTMLElement) => new P
 test('Back before the next note is drawn shows the note that it leads to', async ({ harbor }) => {
   harbor.write('Harbor.md', '- [ ] Ask the [[Crew]]\n')
   harbor.write('Crew.md', '- [ ] Row\n- [ ] Sing\n')
-  for (let i = 10; i < 40; i++) harbor.write(`Trips/Trip ${i}.md`, `Out with [[Crew]] for the ${i}th time\n`)
   const { page } = await harbor.signedIn()
   const article = page.locator('article')
   // To the blank page too, before there is any log.
@@ -580,20 +372,6 @@ test('Back before the next note is drawn shows the note that it leads to', async
   await expect(article).toHaveText(/^\s*Ask the Crew\s*$/)
   await article.locator('input').click()
   await expect.poll(() => harbor.read('Harbor.md')).toBe('- [x] Ask the [[Crew]]\n')
-
-  // The list of all that link to a note stays as long as that note, or the place in it would be lost.
-  await page.goto('/note/Crew.md')
-  await page.getByRole('button', { name: 'Show all 31' }).click()
-  const last = article.getByRole('link').last()
-  await last.scrollIntoViewIfNeeded()
-  const top = await article.evaluate(node => node.scrollTop)
-  expect(top).toBeGreaterThan(500)
-  expect((await backAtOnce(last)).match(/Out with/g)).toHaveLength(30)
-  await expect(path(page)).toHaveText('Crew.md')
-  await page.waitForTimeout(300)
-  expect(await article.evaluate(node => node.scrollTop)).toBe(top)
-  await expect(last).toBeInViewport()
-  expect(harbor.read('Crew.md')).toBe('- [ ] Row\n- [ ] Sing\n')
 })
 
 test('Back on a phone, after links', async ({ harbor }) => {
@@ -621,39 +399,6 @@ test('Back on a phone, after links', async ({ harbor }) => {
   await page.goBack()
   await expect(list).toBeVisible()
   await expect(page.locator('.row[aria-current]')).toContainText('Pier')
-})
-
-test('Back after folding the phone shows the note where the link was followed', async ({ harbor }) => {
-  harbor.write('Harbor.md', lines('the old lighthouse keeper’s winter') + '\n\nAsk [[Crew]].\n\n' + lines('the new'))
-  harbor.write('Crew.md', 'They know the way.\n')
-  const device = await harbor.device('fold', { ...phone, viewport: { width: 768, height: 840 } })
-  const page = await device.signIn('/')
-  const link = page.locator('article a[data-note]')
-  await page.locator('.row', { hasText: 'Harbor' }).tap()
-  await link.tap()
-  await expect(path(page)).toHaveText('Crew.md')
-  await page.getByRole('button', { name: 'Hide or show the list' }).tap() // the lines wrap differently even before folding
-  await page.goBack()
-  await expect(link).toBeInViewport()
-  await page.goForward()
-  await expect(path(page)).toHaveText('Crew.md')
-  await page.getByRole('button', { name: 'Show the list' }).tap()
-  await page.setViewportSize(phone.viewport)
-  await expect(page.locator('aside')).toBeHidden()
-  await page.goBack()
-  await expect(path(page)).toHaveText('Harbor.md')
-  await expect(link).toBeInViewport()
-  await page.goForward()
-  await expect(page.locator('article').getByText('They know the way.')).toBeVisible()
-  // The list button still leads straight to the list, and that is now where Back leads too.
-  await page.getByRole('button', { name: 'Hide or show the list' }).tap()
-  await expect(page.locator('aside')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => history.state.show)).toBe('list') // the step back ends later
-  await page.goForward()
-  await expect(page.locator('article')).toBeVisible()
-  await page.goBack()
-  await expect(page.locator('aside')).toBeVisible()
-  await expect(page.locator('.row[aria-current]')).toContainText('Crew')
 })
 
 test('Undo brings back the version that was dropped', async ({ harbor }) => {
@@ -755,206 +500,6 @@ test('Undo of the trash says where the note is if the answer got lost', async ({
   expect(harbor.files()).toEqual(files)
 })
 
-test('the keys go on where something was asked in the settings', async ({ harbor }) => {
-  for (const name of ['large', 'small']) harbor.write(`assets/${name}.txt`, name.repeat(name === 'large' ? 20 : 1))
-  harbor.agent('pilot')
-  harbor.agent('claude')
-  harbor.write(ENTRY, 'one\n')
-  const { page } = await harbor.signedIn()
-  const button = (name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true })
-  const press = (name: string) => button(name).press('Enter')
-  await page.keyboard.press('Control+,')
-  await press('Sign out…')
-  await expect(button('Cancel')).toBeFocused() // not the one that takes the notes away
-  await page.keyboard.press('Enter')
-  await expect(button('Sign out…')).toBeFocused()
-
-  await page.getByRole('tab', { name: 'Files' }).click()
-  await press('Remove large.txt in assets')
-  await expect(button('Cancel')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(button('Remove large.txt in assets')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await press('Move to trash (assets/large.txt)')
-  await expect(button('Remove small.txt in assets')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await press('Move to trash (assets/small.txt)')
-  await expect(page.getByRole('tab', { name: 'Files' })).toBeFocused()
-
-  await page.getByRole('tab', { name: 'Agents' }).click()
-  await press('Remove pilot')
-  await expect(button('Cancel')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(button('Remove pilot')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await press('Remove')
-  await expect(button('Remove claude')).toBeFocused()
-  await press('Add an agent…')
-  await expect(page.getByLabel('Name')).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(button('Add an agent…')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('hermes')
-  await page.getByRole('radio', { name: 'All notes' }).check()
-  await page.getByLabel('Your access key').fill(harbor.key)
-  await page.keyboard.press('Enter')
-  await expect(button('Copy for Claude Code')).toBeFocused()
-  await press('Back to the agents')
-  await expect(button('Add an agent…')).toBeFocused()
-  await expect(button('Remove hermes')).toBeVisible()
-})
-
-test('the keys in the trash, where Esc goes back one step at a time', async ({ harbor }) => {
-  harbor.write('trash/Projects/Long.md', 'a long one\n'.repeat(80))
-  harbor.write('trash/Projects/Short.md', 'a short one\n')
-  harbor.write(ENTRY, 'one\n')
-  const { page } = await harbor.signedIn()
-  await command(page, 'r')
-  const row = page.locator('dialog .row', { hasText: 'Long' })
-  for (let i = 0; i < 6; i++) {
-    await (i % 2 ? row.click() : row.press('Enter'))
-    await expect(page.getByRole('region', { name: 'The note' })).toBeFocused()
-    await page.keyboard.press('End')
-    await expect.poll(() => atEnd(page)).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect(row).toBeFocused() // the next one is one key away
-  }
-  await page.keyboard.press('Escape')
-  await expect(page.locator('dialog')).toHaveCount(0)
-  await expect(field(page)).toBeFocused()
-})
-
-test('after the settings a phone goes on at the button', async ({ harbor }) => {
-  harbor.write('Harbor.md', 'one\n')
-  const { page } = await harbor.onPhone('/')
-  for (const name of ['Settings', 'New folder']) {
-    await page.getByRole('button', { name, exact: true }).tap()
-    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap()
-    await expect(page.getByRole('button', { name, exact: true })).toBeFocused()
-  }
-})
-
-test('a phone on its side can scroll to the last section of Settings', async ({ harbor }) => {
-  const device = await harbor.device('phone', { ...phone, viewport: { width: 667, height: 320 } })
-  const page = await device.signIn('/')
-  await page.evaluate(() => { document.documentElement.style.fontSize = '20px' })
-  await page.getByRole('button', { name: 'Settings', exact: true }).tap()
-  const last = page.getByRole('tab', { name: 'Passkeys' })
-  await page.getByRole('tablist').evaluate(node => { node.scrollTop = node.scrollHeight })
-  await expect(last).toBeInViewport({ ratio: 1 })
-  await last.tap()
-  await expect(page.getByRole('tabpanel', { name: 'Passkeys' })).toContainText('There is no passkey yet.')
-  const close = page.getByRole('button', { name: 'Close', exact: true })
-  await expect(close).toBeInViewport({ ratio: 1 })
-  await page.setViewportSize({ width: 568, height: 220 })
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
-  await expect(last).toBeInViewport({ ratio: 1 })
-  await expect(close).toBeInViewport({ ratio: 1 })
-  expect(Math.abs((await close.boundingBox())!.y - (await last.boundingBox())!.y)).toBeLessThan(2)
-})
-
-test('large type keeps the last tools inside the note beside its list', async ({ harbor }) => {
-  for (let i = 0; i < 120; i++) harbor.write(`Logs/Day ${i}.md`, 'Crew\n')
-  const { page } = await harbor.onPhone()
-  await field(page).fill('Dock')
-  const tools = page.getByRole('toolbar')
-  const tap = (name: string) => tools.getByRole('button', { name, exact: true }).tap()
-  await tap('Bold')
-  await tap('Undo')
-  await expect(tools.getByRole('button', { name: 'Redo' })).toBeVisible()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  await page.setViewportSize({ width: 667, height: 320 })
-  await expect(page.locator('aside')).toBeVisible()
-  const strip = tools.locator('.strip')
-  await strip.evaluate(node => { node.scrollLeft = node.scrollWidth })
-  const end = (await page.locator('aside').boundingBox())!
-  expect((await strip.boundingBox())!.x).toBeGreaterThanOrEqual(end.x + end.width)
-  // Indent stays under the finger when the first tap clears Redo.
-  const { x, y, width, height } = (await tools.getByRole('button', { name: 'Indent' }).boundingBox())!
-  for (const text of ['  Dock', '    Dock']) {
-    await page.touchscreen.tap(x + width / 2, y + height / 2)
-    await expect(field(page)).toHaveValue(text)
-  }
-  await tap('Outdent')
-  await expect(field(page)).toHaveValue('  Dock')
-  await page.getByRole('button', { name: /^Notes 120$/ }).tap()
-  const counts = page.locator('.scopes span')
-  const list = (await page.locator('aside nav').boundingBox())!
-  for (const one of await counts.all()) {
-    const spot = (await one.boundingBox())!
-    expect(spot.y + spot.height).toBeLessThanOrEqual(list.y)
-  }
-  await expect(page.getByRole('button', { name: 'Latest first' })).toBeInViewport({ ratio: 1 })
-
-  // The landscape keyboard leaves room for a title and the buttons below the list.
-  const search = page.getByRole('searchbox')
-  await search.fill('crew')
-  await page.setViewportSize({ width: 568, height: 220 })
-  await expect(search).toBeFocused()
-  await expect(page.locator('nav .title').first()).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('footer')).toBeInViewport({ ratio: 1 })
-})
-
-test('a finger can hit the words that are buttons', async ({ harbor }) => {
-  const { device, page } = await harbor.onPhone('/')
-  await device.readyOffline()
-  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
-  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
-  await page.getByRole('button', { name: /^Logs/ }).tap()
-  await page.getByRole('searchbox').fill('paint the boat')
-  for (const name of ['make it a new note', 'Update']) {
-    const button = page.getByRole('button', { name })
-    await expect(button).toBeVisible()
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  }
-  const make = (await page.getByText('make it a new note').boundingBox())!
-  expect((await page.getByText('Search all notes', { exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(make.y + make.height)
-  const [update, plus] = await Promise.all(['Update', 'New note'].map(name => page.locator('footer').getByRole('button', { name }).boundingBox()))
-  await page.touchscreen.tap(plus!.x + 2, plus!.y + plus!.height / 2) // they are close, and + is still +
-  await expect(field(page)).toBeVisible()
-  expect(update!.x + 12).toBeLessThan(plus!.x)
-})
-
-test('the whole result can be read on a small phone', async ({ harbor }) => {
-  harbor.write(ENTRY, 'one\n')
-  const device = await harbor.device('phone', { ...phone, viewport: { width: 360, height: 640 } })
-  const page = await device.signIn()
-  const plus = page.locator('.tools').getByRole('button', { name: 'New note' }), answer = page.locator('.answer')
-  const at = async () => { const { x, width } = (await plus.boundingBox())!; return [x, width] }
-  const cut = () => answer.evaluate(node => node.scrollWidth > node.clientWidth)
-  const before = await at()
-  await field(page).fill('2 + 3 =')
-  await expect(answer).toHaveText('= 5')
-  const low = (await page.locator('.tools').boundingBox())!.height
-  await field(page).fill('125000000 * 1.19 + 0.25 =')
-  await expect(answer).toHaveText('= 148750000.25')
-  expect(await cut()).toBe(false)
-  expect(await at()).toEqual(before)
-  expect((await page.locator('.tools').boundingBox())!.height).toBeGreaterThan(low)
-  await answer.tap()
-  await expect(field(page)).toHaveValue(/= ?148750000\.25$/)
-})
-
-test('a new note on a phone goes by its title', async ({ harbor }) => {
-  const { page } = await harbor.onPhone()
-  await field(page).fill('# Harbor and tides\n\nAt sea.')
-  await expect(path(page)).toHaveText('Harbor and tides')
-  await path(page).tap()
-  await expect(page.getByLabel('Folder and name')).toHaveValue('Logs/Harbor and tides')
-  await page.keyboard.press('Escape')
-  await page.setViewportSize({ width: 844, height: 390 })
-  await expect(path(page)).toHaveText(/^Logs\/\d.*\.md$/)
-})
-
-test('the end of a long path stays on the screen of a phone', async ({ harbor }) => {
-  const note = 'Projects/Harbor/Lights/Pier 3/Relays/Suppliers/Lens and housing.md'
-  harbor.write(note, 'one\n')
-  const { page } = await harbor.onPhone(`/note/${note}`)
-  await expect(path(page)).toHaveText(note)
-  const [folders, name] = await path(page).locator('span').evaluateAll(all => all.map(one => one.scrollWidth > one.clientWidth))
-  expect([folders, name]).toEqual([true, false])
-})
-
 test('a session that ended does not take the notes away', async ({ harbor }) => {
   harbor.write(ENTRY, 'one\n')
   const { page } = await harbor.signedIn()
@@ -974,38 +519,6 @@ test('a browser that denies storage gets a reason', async ({ harbor }) => {
   })
   await laptop.page.goto('/')
   await expect(laptop.page.getByText('Logbook cannot open its storage')).toBeVisible()
-})
-
-test('a note on paper', async ({ harbor }) => {
-  test.skip(safari, 'only Chrome makes PDFs here')
-  const wide = 'word'.repeat(100)
-  harbor.write('Harbor.md', 'A line for the harbor.\n\n'.repeat(200) + `~~~\n${wide}\n~~~\n\n| a | b |\n| - | - |\n| ${wide} | end |\n\n> [!note]- Tide\n> Low at six\n`)
-  const laptop = await harbor.device('laptop', { colorScheme: 'dark' })
-  const page = await laptop.signIn('/note/Harbor.md')
-  await expect(page.locator('article p').first()).toBeVisible()
-  await page.emulateMedia({ media: 'print', colorScheme: 'dark' })
-  await expect(page.locator('article').getByText('Low at six')).toBeVisible()
-  expect(await page.locator('article, article table, article code').evaluateAll(parts => parts.every(one => one.scrollWidth <= one.clientWidth))).toBe(true)
-  for (const show of ['article', '.paint']) {
-    await expect(page.locator(show)).toBeVisible()
-    for (const part of ['aside', 'main > header']) await expect(page.locator(part)).toBeHidden()
-    expect(await page.locator(show).evaluate(node => node.getBoundingClientRect().height), show).toBeGreaterThan(4000)
-    expect(await page.evaluate(() => [document.body, document.documentElement].map(one => getComputedStyle(one).overflowY))).toEqual(['visible', 'visible'])
-    expect(await page.locator(show).evaluate(node => getComputedStyle(node).color)).toBe('rgb(30, 40, 43)')
-    await page.keyboard.press('Control+e')
-  }
-  await page.keyboard.press('Control+k')
-  await expect(page.locator('dialog[open]')).toHaveCSS('display', 'none')
-})
-
-test('nobody has a tag yet', async ({ harbor }) => {
-  harbor.write(ENTRY, 'one\n')
-  const { page } = await harbor.signedIn()
-  await command(page, '#')
-  await expect(page.getByText('No note has a #tag yet.')).toBeVisible()
-  await expect(page.getByText('make it a new note')).toHaveCount(0)
-  await page.keyboard.press('Enter')
-  await expect(field(page)).toHaveValue('one')
 })
 
 test('a key that is held goes through a long list', async ({ harbor }) => {

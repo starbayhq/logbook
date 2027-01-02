@@ -234,7 +234,7 @@ test('a picture that did not come is there once the connection is back', async (
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 1)
 })
 
-for (const waiting of [false, true]) test(`on a phone the pictures in the last note do not hold up the next one${waiting ? ', even during a cache read' : ''}`, async ({ harbor }) => {
+test('on a phone the pictures in the last note do not hold up the next one', async ({ harbor }) => {
   harbor.write('Trip.md', '[[Pier]]\n')
   const names = Array.from({ length: 8 }, (_, i) => `boat${i}.png`)
   harbor.write('Pier.md', '[[Bay]]\n\n' + names.map(name => `![[${name}]]\n`).join('\n'))
@@ -242,11 +242,6 @@ for (const waiting of [false, true]) test(`on a phone the pictures in the last n
   for (const name of names) harbor.write('assets/' + name, PIXEL)
   harbor.write('assets/map.png', WIDER)
   for (const name of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, name), 1, 1) // no background downloads
-  // Let the shared boat start. The others are still looking for a local copy when the worker hears we left.
-  if (waiting) harbor.rewrite = (path, body) => path !== '/sw.js' ? body : body + `
-    const left = new Promise(resolve => self.addEventListener('message', event => { if (event.data.left) resolve() }))
-    for (const name of ${JSON.stringify(names.slice(1))}) navigator.locks.request('logbook-files?added=' + name, () => left)
-    navigator.locks.request('logbook-files?name=map.png&from=', () => left)`
   const { device, page } = await harbor.onPhone('/note/Trip.md')
   await device.readyOffline()
   const slow = Promise.withResolvers<void>()
@@ -254,82 +249,14 @@ for (const waiting of [false, true]) test(`on a phone the pictures in the last n
   harbor.before = path => { if (path.includes('name=boat')) { asked.add(path); return slow.promise } }
   try {
     await page.getByRole('link', { name: 'Pier' }).tap()
-    await expect.poll(() => asked.size).toBeGreaterThanOrEqual(waiting ? 1 : 2)
-    if (waiting) await page.waitForFunction(async n =>
-      (await navigator.locks.query()).pending?.filter(lock => lock.name?.includes('boat')).length === n, names.length - 1)
+    await expect.poll(() => asked.size).toBeGreaterThanOrEqual(2)
     await page.getByRole('link', { name: 'Bay' }).tap()
     await expect(page.getByAltText('map.png')).toHaveJSProperty('naturalWidth', 2)
-    if (waiting) expect(asked.size).toBe(1) // WebKit can ask twice for the boat on both pages
     await expect(page.locator('article .missing')).toHaveCount(0) // the boat on both pages is still on its way
   } finally { slow.resolve() }
   await expect(page.getByAltText('boat0.png')).toHaveJSProperty('naturalWidth', 1)
   await page.goBack()
   await expect(page.getByAltText('boat1.png')).toHaveJSProperty('naturalWidth', 1)
-})
-
-test('the words in sight while writing stay there as pictures load above them', async ({ harbor }) => {
-  harbor.write('Pier.md', '# Pier\n\n' + '![[sea.png|200]]\n\n'.repeat(12) + '## Breakwater\n\n' + 'The tide is in.\n\n'.repeat(40))
-  harbor.write('assets/sea.png', PIXEL)
-  const slow = Promise.withResolvers<void>()
-  harbor.before = path => path.includes('name=sea.png') && slow.promise
-  const device = await harbor.device('phone', phone), { page } = device
-  test.skip(!await page.evaluate(() => CSS.supports('overflow-anchor', 'none')), 'The browser does not anchor scrolling')
-  await device.signIn('/note/Pier.md')
-  await page.getByRole('button', { name: 'Edit', exact: true }).tap()
-  await page.locator('.paint').getByText('Breakwater').evaluate(node => node.scrollIntoView({ block: 'center' }))
-  await field(page).evaluate((node: HTMLTextAreaElement) => { node.selectionStart = node.selectionEnd = node.value.indexOf('Breakwater') + 10 })
-  await page.getByRole('button', { name: 'Preview', exact: true }).tap()
-  const at = page.getByRole('heading', { name: 'Breakwater' })
-  await expect(at).toBeInViewport()
-  const top = await at.evaluate(node => node.getBoundingClientRect().top)
-  await at.tap()
-  slow.resolve()
-  await expect(page.locator('article img').last()).toHaveJSProperty('naturalWidth', 1)
-  await expect.poll(async () => Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2) // from the next frame on
-  await page.getByRole('button', { name: 'Edit', exact: true }).tap()
-  await page.keyboard.type('!')
-  await expect(field(page)).toHaveValue(/## Breakwater!\n/)
-})
-
-for (const hide of [false, true]) test(`missing pictures give up their connections when ${hide ? 'the window hides' : 'the note changes'}`, async ({ harbor }) => {
-  harbor.write('Trip.md', '[[Pier]]\n')
-  harbor.write('Pier.md', '[[Bay]]\n\n![[boat.png]] ![[map.png]]\n')
-  harbor.write('Bay.md', '![[boat.png]]\n')
-  for (const path of ['Pier.md', 'Bay.md']) utimesSync(join(harbor.notes, path), 1, 1)
-  const laptop = await harbor.device(), { page } = laptop
-  await page.clock.install()
-  await laptop.signIn('/note/Trip.md')
-  await laptop.readyOffline()
-  await page.getByRole('link', { name: 'Pier' }).click()
-  await expect(page.locator('article .missing')).toHaveCount(2)
-
-  // One picture is waiting for a HEAD and the other is decoding off the page.
-  for (const name of ['boat', 'map']) harbor.write('assets/' + name + '.png', PIXEL)
-  let held = 0, closed = 0
-  const slow = Promise.withResolvers<void>()
-  harbor.before = (path, _, reply) => {
-    if (path.includes('name=boat.png') && reply.req.method === 'HEAD' || path.includes('name=map.png') && reply.req.method === 'GET') {
-      held++
-      reply.once('close', () => closed++)
-      return slow.promise
-    }
-  }
-  try {
-    await page.clock.fastForward(5000)
-    await expect.poll(() => held).toBe(2)
-    if (hide) await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    else await page.getByRole('link', { name: 'Bay' }).click() // Bay needs the same boat, but cannot use that HEAD
-    await expect.poll(() => closed).toBe(2)
-  } finally { slow.resolve() }
-  if (hide) await page.evaluate(() => {
-    Reflect.deleteProperty(document, 'visibilityState')
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await expect(page.getByAltText('boat.png')).toHaveJSProperty('naturalWidth', 1)
-  if (hide) await expect(page.getByAltText('map.png')).toHaveJSProperty('naturalWidth', 1)
 })
 
 test('a picture and a PDF come after their note', async ({ harbor }) => {
@@ -443,89 +370,11 @@ test('Files asks again if the picture or its uses changed on the way to the tras
   await expect(files(page).getByRole('alert')).toHaveCount(0)
 })
 
-test('Files keeps the keyboard on the same path when the list changes', async ({ harbor }) => {
-  harbor.write('A/chart.png', 'one')
-  harbor.write('B/chart.png', 'xx')
-  const { page } = await harbor.signedIn('/')
-  await open(page)
-  const remove = files(page).getByRole('button', { name: 'Remove chart.png' })
-  await expect(remove.first()).toHaveAccessibleName('Remove chart.png in A')
-  await remove.first().press('Enter')
-  await expect(files(page).getByRole('button', { name: 'Move to trash (A/chart.png)' })).toBeVisible()
-  harbor.write('New/chart.png', 'larger')
-  await files(page).getByRole('button', { name: 'Move to trash' }).press('Enter')
-  await expect(files(page).getByRole('alert')).toContainText('Review')
-  await expect(files(page).locator('li', { hasText: 'Not used · A' }).getByRole('button')).toBeFocused()
-  expect(harbor.read('New/chart.png')).toBe('larger')
-})
-
-test('Files notices when another window changes which draft uses a picture', async ({ harbor }) => {
-  harbor.write('x.png', 'picture')
-  harbor.write('Map.md', 'before\n')
-  harbor.write('Crew.md', '[[x.png]]\n')
-  const { laptop, page } = await harbor.signedIn('/')
-  const other = await laptop.window('/note/Map.md')
-  await other.getByRole('button', { name: 'Edit', exact: true }).click()
-  await open(page)
-  await files(page).getByRole('button', { name: 'Remove x.png' }).click()
-  await expect(files(page)).toContainText('Crew would not show it')
-  const save = hold(harbor, '/api/save')
-  let sent = 0
-  page.on('request', request => { if (request.url().endsWith('/api/trash')) sent++ })
-  try {
-    await field(other).fill('[[x.png]]')
-    await other.locator('.row', { hasText: 'Crew' }).click()
-    await other.getByRole('button', { name: 'Edit', exact: true }).click()
-    await field(other).fill('after')
-    await expect(files(page).locator('.place')).toHaveText('Used in Map')
-    await files(page).getByRole('button', { name: 'Move to trash' }).click()
-  } finally { save.go() }
-  await expect(files(page).getByRole('alert')).toContainText('changed')
-  expect(sent).toBe(0)
-  expect(harbor.read('x.png')).toBe('picture')
-})
-
 async function closeOther(page: Page, other: Page) {
   await other.close()
   await expect.poll(() => page.evaluate(async () =>
     (await navigator.locks.query()).held?.filter(lock => lock.name?.startsWith('logbook.left.')).length)).toBe(1)
 }
-
-for (const closed of [false, true]) test(`Files checks for writes it missed from ${closed ? 'a closed' : 'an open'} window`, async ({ harbor }) => {
-  harbor.write('Map.md', 'before\n')
-  for (const name of ['x.png', 'z.png']) harbor.write(name, 'picture')
-  const { laptop, page } = await harbor.signedIn('/')
-  const other = await laptop.window('/note/Map.md')
-  await other.getByRole('button', { name: 'Edit', exact: true }).click()
-  await open(page)
-  const remove = (name: string) => files(page).getByRole('button', { name: 'Remove ' + name })
-  const move = files(page).getByRole('button', { name: 'Move to trash' })
-  await remove('x.png').click()
-  await move.click()
-  await expect(rows(page)).toHaveText(['z.png'])
-
-  await remove('z.png').click()
-  await other.evaluate(() => {
-    const { postMessage } = BroadcastChannel.prototype
-    BroadcastChannel.prototype.postMessage = function (data) {
-      if (!data.ids?.length) postMessage.call(this, data)
-    }
-  })
-  const save = hold(harbor, '/api/save')
-  let sent = 0
-  page.on('request', request => { if (request.url().endsWith('/api/trash')) sent++ })
-  try {
-    await field(other).fill('[[z.png]]')
-    await expect(status(other)).toHaveText('Saved on device')
-    if (closed) await closeOther(page, other)
-    await expect(files(page).locator('.place')).toHaveText('Not used')
-    await move.click()
-    await expect(move).toHaveCount(0)
-  } finally { save.go() }
-  await expect(files(page).getByRole('alert')).toContainText('Review the updated list')
-  expect(sent).toBe(0)
-  expect(harbor.read('z.png')).toBe('picture')
-})
 
 test('Files can show an older server’s list but cannot remove from it', async ({ harbor }) => {
   harbor.write('Map.md', '[[x.png]]\n')

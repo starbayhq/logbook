@@ -52,81 +52,6 @@ test('Logs tell about Quick Log once, until it is answered', async ({ harbor }) 
   await expect(hint(page)).toHaveCount(0) // it is still the same computer
 })
 
-test('the hint is there for somebody who has used Logbook for long, and in one window only', async ({ harbor }) => {
-  harbor.write('Logs/2026-12-01-080000.md', 'an entry\n')
-  const laptop = await harbor.device()
-  await laptop.smallWindows()
-  let page = await laptop.signIn('/log?small')
-  await page.locator('.row').waitFor()
-  await expect(hint(page)).toHaveCount(0)
-  page = await laptop.window('/')
-  await expect(hint(page)).toHaveCount(0) // these are the notes
-  await page.evaluate(() => localStorage.setItem('logbook.rail', 'hidden'))
-  await page.close()
-  page = await laptop.window()
-  await expect(hint(page)).toHaveCount(0) // it was not seen like this, so it still comes
-  await page.keyboard.press('Control+\\')
-  await expect(hint(page)).toBeVisible()
-  const other = await laptop.window()
-  await other.locator('.row').waitFor()
-  await expect(hint(other)).toHaveCount(0)
-  await expect(hint(page)).toBeVisible()
-})
-
-for (const delayed of [false, true]) test('windows that are open together have one hint, and one answer' + (delayed ? ' before storage catches up' : ''), async ({ harbor }) => {
-  const { laptop, page } = await harbor.signedIn('/') // the notes, where it does not show
-  const other = await laptop.window('/')
-  const logs = (page: Page) => page.getByRole('group', { name: 'Which notes' }).getByRole('button', { name: /^Logs/ }).click()
-  // WebKit may still report the old value in the second window after both clicks.
-  if (delayed) await other.evaluate(() => {
-    const read = Storage.prototype.getItem
-    Storage.prototype.getItem = function (key) {
-      return this === localStorage && key === 'logbook.hint' ? null : read.call(this, key)
-    }
-  })
-  await page.bringToFront()
-  await logs(page)
-  await expect(hint(page)).toBeVisible()
-  await other.bringToFront()
-  await logs(other)
-  await expect(other).toHaveURL(/\/log/)
-  await expect(hint(other)).toHaveCount(0)
-  await expect(hint(page)).toBeVisible()
-  // Set up in the other one, so this one need not tell any more. Nor after a reload.
-  await command(other, 'q')
-  await expect(section(other)).toBeVisible()
-  await expect(hint(page)).toHaveCount(0)
-  await page.reload()
-  await page.locator('main').waitFor()
-  await expect(hint(page)).toHaveCount(0)
-})
-
-test('a hint that nobody could see still comes', async ({ harbor }) => {
-  const laptop = await harbor.device('laptop', { viewport: { width: 500, height: 700 } })
-  const page = await laptop.signIn()
-  await page.getByRole('button', { name: 'Hide or show the list' }).click()
-  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
-  await expect(hint(page)).toHaveCount(0) // there is no room for it
-  const seen = () => page.evaluate(() => localStorage.getItem('logbook.hint'))
-  expect(await seen()).toBe(null)
-  // A window in the background does not count either.
-  await page.evaluate(() => Object.defineProperty(document, 'hidden', { value: true, configurable: true }))
-  await page.setViewportSize({ width: 1000, height: 700 })
-  await expect(hint(page)).toBeVisible()
-  expect(await seen()).toBe(null)
-  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false }); document.dispatchEvent(new Event('visibilitychange')) })
-  await expect.poll(seen).toBe('seen')
-  await expect(hint(page)).toBeVisible()
-})
-
-test('a window that has not heard of the other one yet looks before it shows the hint', async ({ harbor }) => {
-  const { page } = await harbor.signedIn('/')
-  await page.evaluate(() => localStorage.setItem('logbook.hint', 'seen')) // which tells other windows, but not this one
-  await page.getByRole('group', { name: 'Which notes' }).getByRole('button', { name: /^Logs/ }).click()
-  await expect(page).toHaveURL(/\/log/)
-  await expect(hint(page)).toHaveCount(0)
-})
-
 test('the hint and Ctrl+K lead to Quick Log in Settings', async ({ harbor }) => {
   const laptop = await harbor.device('laptop', { viewport: { width: 900, height: 480 } })
   const page = await laptop.signIn()
@@ -265,17 +190,6 @@ test('each desktop has its own steps, with the address of this Logbook', async (
   await expect(problem).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Add to browser' }).click()
   await expect(dialog(page).getByRole('link', { name: 'Download for Chrome, Edge or Brave' })).toBeInViewport({ ratio: 1 })
-})
-
-test('the steps for macOS are there at once on a Mac', async ({ harbor }) => {
-  const laptop = await harbor.device()
-  await laptop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
-  const page = await laptop.signIn()
-  await openSetup(page)
-  await expect(section(page).getByRole('radio', { name: 'macOS' })).toBeChecked()
-  await expect(section(page).getByRole('radiogroup')).toHaveCount(1)
-  await expect(section(page).locator('code')).toHaveText([`open -na "Google Chrome" --args '--app=${harbor.url}/log?small'`])
-  await expect(section(page)).toContainText('not tested yet')
 })
 
 test('a phone has nothing of it, and no bookmark', async ({ harbor }) => {

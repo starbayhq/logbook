@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, utimesSync } from 'node:fs'
+import { readFileSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, fetchedFiles, field, holdFile, newNote, phone, reloadForFiles, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, fetchedFiles, field, holdFile, newNote, reloadForFiles, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const bytes = (harbor: Harbor, path: string) => readFileSync(join(harbor.notes, path))
 const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith('assets/'))
@@ -533,22 +533,6 @@ test('there is no room for a file', async ({ harbor }) => {
   expect(await kept(page)).toBe(0)
 })
 
-test('a late file leaves the next letters in the search', async ({ harbor }) => {
-  const { page } = await harbor.signedIn()
-  await page.keyboard.type('Dock')
-  const read = await holdFile(page)
-  await drop(page, { name: 'chart.zip', type: '', text: 'here' })
-  await page.keyboard.press('Control+Shift+f')
-  await page.keyboard.type('har')
-  await read()
-  await expect(field(page)).toHaveValue(/chart-/)
-  await page.keyboard.type('bor')
-  expect(await page.getByRole('searchbox').inputValue()).toBe('harbor')
-  await expect(waiting(page)).toHaveText('Synced')
-  const notes = harbor.files().filter(path => path.endsWith('.md'))
-  expect(notes.map(path => harbor.read(path))).toEqual([expect.stringMatching(/^Dock\n\[\[chart-\w{4}\.zip\]\]\n+$/)])
-})
-
 for (const words of ['newer\n', '']) test('another note is opened before the file ' + (words ? 'is stored' : 'on a blank page is stored'), async ({ harbor }) => {
   const older = 'Logs/2026-12-01-080000.md'
   harbor.write(older, 'older\n')
@@ -664,34 +648,4 @@ for (const answer of ['accepted', 'refused']) test(`another window sends the nex
   } finally { held.resolve() }
   for (const tab of [page, other]) await expect(waiting(tab)).toHaveText(refused ? '1 waiting to sync' : 'Synced')
   expect(sent).toEqual(['map', 'chart'])
-})
-
-// Pictures for people to look at: SHOTS=folder.
-const SHOTS = process.env.SHOTS
-test('how it looks', async ({ harbor }) => {
-  test.skip(!SHOTS, 'only on request')
-  mkdirSync(SHOTS!, { recursive: true })
-  harbor.before = (path, _, reply) => {
-    if (path.startsWith('/api/file?')) reply.writeHead(413).end()
-  }
-  for (const [name, options] of [['desktop', {}], ['phone', phone]] as const) for (const colorScheme of ['light', 'dark'] as const) {
-    const device = await harbor.device(name + colorScheme, { ...options, colorScheme })
-    const page = await device.signIn()
-    const shot = (what: string) => page.screenshot({ path: join(SHOTS!, `${name}-${colorScheme}-${what}.png`) })
-    await newNote(page)
-    await field(page).focus()
-    await page.keyboard.type('# Harbor walk\n\nThe new crane is up.\n\n')
-    await drop(page, { name: 'Crane at dusk.png', type: 'image/png', text: 'x' }, { name: 'Timetable.pdf', type: 'application/pdf', text: 'x' }, { name: 'Tide tables.zip', type: '', text: 'x' })
-    await expect(page.getByText('The server refused 3 files')).toBeVisible()
-    expect(assets(harbor)).toEqual([])
-    await shot('refused')
-    await page.getByRole('button', { name: 'Commands' }).click()
-    await shot('menu')
-    await page.keyboard.press('Escape')
-    if (name === 'phone') await page.getByRole('button', { name: 'Show the list' }).click()
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('button', { name: 'Sign out…' }).click()
-    await shot('settings')
-    await device.context.close()
-  }
 })

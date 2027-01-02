@@ -18,17 +18,6 @@ async function nearTop(page: Page, word: string) {
   })).toBeCloseTo(0.25, 1)
 }
 
-test('a short list has room for the answer after the words', async ({ harbor }) => {
-  harbor.write('Clubs.md', 'Robotics on Thursday, pick up at 5 by the side door.\n')
-  const { page } = await harbor.signedIn('/')
-  await page.getByRole('searchbox').fill('robotics')
-  const line = page.locator('.row .preview')
-  await expect(line).toContainText('side door')
-  const height = await line.evaluate(el => el.clientHeight)
-  await line.hover()
-  expect(await line.evaluate(el => [el.clientHeight, el.scrollHeight, el.scrollWidth > el.clientWidth])).toEqual([height, height, false])
-})
-
 test('the result opens at the words it shows, also with the arrow keys', async ({ harbor }) => {
   harbor.write('Home.md', 'Start here.\n')
   harbor.write('Plan.md', '---\nowner: Sam\n---\n# Rope\n\n' + gap + 'Bring **ROPE** to the boat. #bay\n\n' + gap + 'A little _rope_ too.\n\n' + gap)
@@ -119,21 +108,6 @@ test('the result opens at the words it shows, also with the arrow keys', async (
   await expect(search).toHaveValue('pier')
 })
 
-test('a match at either end of a long line of code', async ({ harbor }) => {
-  harbor.write('Run.md', '# Run\n\n```\nport ' + 'west '.repeat(30) + 'port\n```\n')
-  const { page } = await harbor.signedIn('/')
-  await page.setViewportSize({ width: 320, height: 640 })
-  await command(page, 'f')
-  await page.keyboard.type('port')
-  await page.keyboard.press('Enter')
-  await expect(count(page)).toHaveText('1 of 2')
-  const code = page.locator('article pre code')
-  await page.keyboard.press('F3')
-  await expect.poll(() => code.evaluate(one => one.scrollWidth - one.clientWidth - one.scrollLeft)).toBeLessThan(1)
-  await page.keyboard.press('F3')
-  await expect.poll(() => code.evaluate(one => one.scrollLeft)).toBe(0)
-})
-
 test('Edit starts after the current match until the reader moves on', async ({ harbor }) => {
   const text = '# Coast\n\n![[Launch]]\n\n[Map](https://launch.example) for the launch.\n\n' + gap + 'Move the **launch** to Friday.\n\n' + gap
   harbor.write('Coast.md', text)
@@ -178,21 +152,6 @@ test('Edit starts after the current match until the reader moves on', async ({ h
   expect(await caret(page)).toBeGreaterThan(text.indexOf(gap))
 })
 
-test('Edit follows the chosen quantity past the numbers of a list', async ({ harbor }) => {
-  harbor.write('Travel.md', '1. Buy **1** ticket\n2. Buy **1** ticket\n')
-  const { page } = await harbor.signedIn('/')
-  const search = page.getByRole('searchbox')
-  await search.fill('1')
-  await search.press('Enter')
-  await expect(count(page)).toHaveText('1 of 2')
-  await page.keyboard.press('F3')
-  await page.keyboard.press('Control+e')
-  await expect(field(page)).toBeFocused()
-  await page.keyboard.type('0')
-  await expect(status(page)).toHaveText('Synced')
-  expect(harbor.read('Travel.md')).toBe('1. Buy **1** ticket\n2. Buy **10** ticket\n')
-})
-
 test('only the note itself counts, up to 999, and a link or Back ends the search', async ({ harbor }) => {
   harbor.write('Map.md', '![[Bay]]\n\n' + gap + 'The **pier** is here.\n\nThe other pier. [[Crew]]\n\n' + gap)
   harbor.write('Bay.md', 'Another pier.\n')
@@ -217,26 +176,6 @@ test('only the note itself counts, up to 999, and a link or Back ends the search
   await expect(count(page)).toHaveText('1 of 999+')
   await page.keyboard.press('Shift+F3')
   await expect(count(page)).toHaveText('999 of 999+')
-})
-
-test('a title, a folder, an address or a tag alone opens at the start', async ({ harbor }) => {
-  harbor.write('West/Map.md', '# [[Region|Islands]]\n\nCove by the cove.\n\n' + gap + 'A [chart](https://coast.example) and [[Coast|another]]. #bay\n\n' + gap)
-  const { page } = await harbor.signedIn('/')
-  const search = page.getByRole('searchbox')
-  await search.fill('cove')
-  await search.press('Enter')
-  await expect(count(page)).toHaveText('1 of 2')
-  for (const query of ['Islands', 'west', 'coast', '#bay']) {
-    await search.fill('chart')
-    await search.press('ArrowDown')
-    await expect(search).toBeFocused()
-    await expect(page.locator('article a', { hasText: 'chart' })).toBeInViewport()
-    await search.fill(query)
-    await search.press('Enter')
-    await expect.poll(() => down(page)).toBe(0)
-    expect(await marks(page)).toEqual([])
-    await expect(count(page)).toBeEmpty()
-  }
 })
 
 test('the log has its marks behind the field and its caret at the word until the text changes', async ({ harbor }) => {

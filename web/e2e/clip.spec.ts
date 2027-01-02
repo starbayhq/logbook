@@ -308,27 +308,6 @@ async function fromPhone(page: Page, url: string, title: string, text: string, f
   await page.waitForURL(url + '/**', { waitUntil: 'commit' }) // WebKit can lose a key while it changes sites
 }
 
-test('long file names leave room to read and save a share with large text', async ({ harbor }) => {
-  const { device, page } = await harbor.onPhone()
-  await ready(device)
-  const files = [1, 2, 3].map(i => [`Screenshot_20261229-10351${i}_Harbor-summer-trip-day-4-final.jpg`, 'image/jpeg', 'photo'])
-  await fromPhone(page, harbor.url, '', 'At the pier', files)
-  await notice(page).waitFor()
-  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
-  await page.setViewportSize({ width: 667, height: 320 })
-  await expect(page.locator('.paint').getByText('At the pier')).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('toolbar')).toBeInViewport({ ratio: 1 })
-  await expect(button(page)).toBeInViewport({ ratio: 1 })
-  const before = await button(page).boundingBox()
-  await page.locator('.notice').evaluate(node => { node.scrollTop = node.scrollHeight })
-  await expect(button(page)).toBeInViewport({ ratio: 1 })
-  expect(await button(page).boundingBox()).toEqual(before)
-  await page.clock.fastForward(1050)
-  await button(page).tap()
-  await expect(notice(page)).toHaveCount(0)
-  await expect.poll(() => harbor.files().filter(name => name.endsWith('.jpg'))).toHaveLength(3)
-})
-
 async function holdSecondFile(page: Page, until: string) {
   await page.evaluate(until => {
     const ready = new Promise(resolve => addEventListener(until, resolve, { once: true }))

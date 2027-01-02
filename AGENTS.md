@@ -22,7 +22,7 @@ Examples:
 After a major rewrite or feature, check the README, guides and roadmap against the app.
 Update the parts that changed. Review the website copy, sample log, pictures and
 `llms.txt` too. Prepare any website changes separately and follow
-[the website instructions](website/AGENTS.md). A push under `website/` publishes it.
+[the website instructions](website/AGENTS.md). A push under `website/` publishes it, and so does one that changes the app files its sample log uses.
 
 ## Releases
 

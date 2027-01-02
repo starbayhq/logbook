@@ -369,6 +369,8 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   expect(Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2)
   for (const delay of [10_000, 20_000, 40_000, 80_000]) {
     const check = page.waitForResponse(answer => answer.url().includes('name=never.png'))
+    // The jump would cancel a sync that is under way. The app is then offline for a moment, and asks once more.
+    await page.evaluate(() => navigator.locks.request('logbook.sync', () => {}))
     await page.clock.fastForward(delay)
     await (await check).finished()
   }

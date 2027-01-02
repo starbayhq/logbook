@@ -1,6 +1,6 @@
 /**
  * The words that more than one file needs: the page, its tags, the manifest and llms.txt.
- * Every claim was checked in Logbook's source at the commit in src/logbook/commit.txt.
+ * Every claim was checked in Logbook's source.
  */
 
 import sky from './sky.json' with { type: 'json' };

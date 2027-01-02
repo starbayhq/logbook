@@ -1,13 +1,13 @@
 /**
- * Writing in a log, as in Logbook. This follows web/src/Editor.svelte there, at the commit in
- * src/logbook/commit.txt, without its lists of names, its files and its other notes. MIT License.
+ * Writing in a log, as in Logbook. This follows web/src/Editor.svelte, without its lists of
+ * names, its files and its other notes. MIT License.
  *
  * It is a plain text field with a painted copy of its text behind it. The field does the typing,
  * the selection and the undo, and its own letters are transparent.
  */
-import { pressed } from '../logbook/lib/keys';
-import { continueList, isListLine, paint, shiftLines, toggleMarker, toggleTask, typedBox, type Change } from '../logbook/lib/markdown';
-import { commitEdit, lineAnswer } from '../logbook/vendor/calc.js';
+import { pressed } from '../../../web/src/lib/keys';
+import { continueList, isListLine, paint, shiftLines, toggleMarker, toggleTask, typedBox, type Change } from '../../../web/src/lib/markdown';
+import { commitEdit, lineAnswer } from '../../../web/src/vendor/calc.js';
 
 export function editor(field: HTMLTextAreaElement, copy: HTMLElement, onanswer: (answer: string | null) => void) {
   const at = () => [field.value, field.selectionStart, field.selectionEnd] as const;

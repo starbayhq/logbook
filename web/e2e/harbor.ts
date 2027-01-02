@@ -137,9 +137,11 @@ export class Harbor {
   }
   read(path: string) { return existsSync(join(this.notes, path)) ? readFileSync(join(this.notes, path), 'utf8') : null }
   /** Without what the server is still writing. A note is there a moment before that is gone. */
-  files() {
-    return readdirSync(this.notes, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && !/^\.logbook-[A-Z2-7]{26}\./.test(entry.name))
-      .map(entry => join(entry.parentPath, entry.name).slice(this.notes.length + 1)).sort()
+  files(): string[] {
+    try {
+      return readdirSync(this.notes, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && !/^\.logbook-[A-Z2-7]{26}\./.test(entry.name))
+        .map(entry => join(entry.parentPath, entry.name).slice(this.notes.length + 1)).sort()
+    } catch { return this.files() } // the server moved a folder meanwhile
   }
 
   /** Each device has its own storage. With the persistent fixture, its name reopens it after a restart. */
@@ -248,6 +250,9 @@ export async function finishAutosave(page: Page) {
   await expect(status(page)).toHaveText('Synced')
 }
 
+/** Stops a clock that is installed, far enough ahead for a slow machine to get there in time. */
+export const stopClock = ({ clock }: Page | BrowserContext) => clock.pauseAt(Date.now() + 5000)
+
 export async function saveOffline(harbor: Harbor, page: Page, text: string) {
   await page.clock.install()
   harbor.cut()
@@ -272,8 +277,17 @@ export const wake = (page: Page) => page.evaluate(() => dispatchEvent(new Event(
 
 /** With the clock installed, pass the pause before fetching files for offline use. */
 export async function reloadForFiles(page: Page) {
-  await Promise.all([page.waitForRequest('**/api/wait'), page.reload()])
+  await page.reload({ waitUntil: 'commit' }) // the page before it can ask the same
+  await page.waitForRequest('**/api/wait') // after the first sync
   await page.clock.fastForward(3000)
+}
+
+/** A page fetches files 3 seconds after its first sync. On a slow machine, that can be in the middle of a test.
+ *  After this, only a reload fetches any. */
+export async function fetchedFiles(page: Page) {
+  await page.clock.install()
+  await reloadForFiles(page)
+  await page.evaluate(() => navigator.locks.request('logbook.preload', () => {}))
 }
 
 /** Holds one kind of request until it is let go. */

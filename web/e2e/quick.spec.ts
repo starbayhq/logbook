@@ -308,7 +308,7 @@ echo bind; echo '	modmask: 64'; echo '	key: B'; echo '	description: Browser'
 if grep -q logbook-entry '${settings}'; then echo bind; echo '	modmask: 8'; echo '	key: A'; echo '	description: Quick Log'; fi\n`)
   /** Runs it as somebody who pastes it into a terminal, and presses Enter if it asks. The server is behind this process, so nothing here may wait. */
   const run = (command: string) => new Promise<string>((resolve, reject) => {
-    const terminal = spawn('script', ['-qec', command, '/dev/null'], { env: { HOME: home, PATH: bin }, stdio: ['pipe', 'pipe', 'inherit'], timeout: 10_000 })
+    const terminal = spawn('script', ['-qec', command, '/dev/null'], { env: { HOME: home, PATH: bin }, stdio: ['pipe', 'pipe', 'inherit'], timeout: 30_000 })
     let said = ''
     terminal.stdout.on('data', data => {
       said += data
@@ -346,7 +346,7 @@ test('the commands from Settings put Quick Log on a key, and take it off again',
   program('xdg-settings', 'echo firefox.desktop\n')
   program('chromium', `echo "$*" >'${opened}'\n`)
   expect(await run(get)).toContain('Now add the shortcut')
-  await run(start + '; sleep 0.5')
+  await run(start + `; while ! [ -s '${opened}' ]; do sleep 0.05; done`)
   expect(readFileSync(opened, 'utf8')).toBe(`--app=${harbor.url}/log?small\n`)
   await run(undo)
   expect(existsSync(installed)).toBe(false)

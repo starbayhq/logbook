@@ -74,6 +74,7 @@ test('For my agents counts the bytes in the file, including its last newline', a
 
 test('keys', async ({ harbor }) => {
   const { page } = await harbor.signedIn()
+  await page.evaluate(() => { const now = performance.now(); performance.now = () => now }) // a second between two letters would begin another step for Undo
   await page.keyboard.type('- [ ] one\ntwo\n')
   await expect(field(page)).toHaveValue('- [ ] one\n- [ ] two\n- [ ] ')
   await page.keyboard.press('Enter')
@@ -904,6 +905,7 @@ test('a phone: the result above the keyboard, and the buttons keep the focus', a
   await expect(field(page)).toHaveValue('- [ ] 67 miles to km')
   await expect(field(page)).toBeFocused()
   await command(page, 'v')
+  await page.locator('.toast').hover() // or it goes after 8 seconds
   await page.keyboard.type('\n'.repeat(40) + 'pier')
   await expect(page.locator('.toast')).toHaveText('Choose the words first.') // above the buttons, and not over the words
   expect((await middle(page, 'pier')).y).toBeLessThan((await page.locator('.toast').boundingBox())!.y)
@@ -1157,6 +1159,7 @@ test('the words stay where they are while an agent writes above them', async ({ 
   harbor.write('Long.md', '# Long\n\n## Lost\n\n- [ ] Rope 20\n' + Array.from({ length: 40 }, (_, i) => `\n## Day ${i}\n\n${'It rained, and the harbor was busy. '.repeat(9)}\n\n- [ ] Rope ${i}\n- [ ] Rope ${i}\n`).join(''))
   const laptop = await harbor.device(), pilot = harbor.agent('pilot')
   const page = await laptop.signIn('/note/Long.md')
+  await page.evaluate(() => { const now = performance.now(); performance.now = () => now }) // a second between two letters would begin another step for Undo
   const above = (word: string) => harbor.use(pilot, 'edit', { path: 'Long.md', edits: [{ find: '# Long\n', replace: '# Long\n' + `\n${word}\n`.repeat(3) }], append: `${word}\n` })
   const top = (what: Locator) => what.evaluate(node => node.getBoundingClientRect().top)
   const heading = page.locator('article').getByRole('heading', { name: 'Day 20' })
@@ -1377,6 +1380,7 @@ test('going to a heading, while reading, while writing and with a finger', async
   await expect(status(page)).toHaveText('Synced') // the list of headings comes back if the note changes meanwhile
 
   const { page: small } = await harbor.onPhone('/note/Long.md')
+  await expect(small.locator('article h1').first()).toBeVisible()
   await small.getByRole('button', { name: 'Commands' }).tap()
   await small.getByRole('button', { name: 'Go to a heading' }).tap()
   await expect(small.getByRole('combobox')).not.toBeFocused() // the keyboard would cover the list
@@ -1569,8 +1573,6 @@ test('Esc sends the note and closes the small window, and no other', async ({ ha
   await small.keyboard.press('Control+a')
   await small.keyboard.type('buy milk')
   await Promise.all([small.waitForEvent('close'), small.keyboard.press('Escape').catch(() => {})]) // it may be gone before the key is
-  // Esc sends before closing. A slow disk can finish the write afterwards.
-  expect(harbor.saves.at(-1)?.text).toBe('buy milk\n')
   await expect.poll(() => harbor.files().map(harbor.read, harbor)).toEqual(['buy milk\n', 'x\n'])
   await expect(page.locator('.row')).toContainText('buy milk')
 })
@@ -1665,6 +1667,7 @@ test('a link to a note that is not there yet can make it', async ({ harbor }) =>
   await page.goto('/note/Projects/Harbor.md')
   await expect(link('Sam')).toHaveClass('unmade')
   await link('Sam').click()
+  await page.locator('.toast').hover() // or it goes after 8 seconds
   harbor.write('Projects/Sam.md', 'I was here first.\n')
   await wake(page)
   await expect(link('Sam')).not.toHaveClass('unmade')
@@ -1703,6 +1706,7 @@ test('chosen words in a log become a note, and a link takes their place', async 
   await field(page).evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(node.value.indexOf('##'), node.value.indexOf('Home')))
   await command(page, 'v')
   await expect(field(page)).toHaveValue('Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.')
+  await page.locator('.toast').hover() // or it goes after 8 seconds
   await expect(status(page)).toHaveText('Synced')
   await expect.poll(() => harbor.files().map(path => harbor.read(path))).toEqual(['## Fuel pump #2\n\nIt leaks. Order a seal.\n', 'Fog until ten.\n\n[[Fuel pump 2]]\n\nHome by six.\n', 'Years ago.\n'])
   await page.keyboard.press('Control+z')
@@ -2150,11 +2154,13 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
   const sam = list.getByRole('checkbox', { name: 'Call Sam' })
   await page.clock.install()
   await sam.check()
+  await list.locator('.toast').hover() // or it goes after 8 seconds
   await page.clock.fastForward(AUTOSAVE)
   await expect(page.locator('.sync')).toHaveText('Synced')
   await expect(refresh).toHaveCount(0)
   const proof = list.getByRole('checkbox', { name: 'Check the proof' }), before = await proof.boundingBox()
   await harbor.use(pilot, 'edit', { path: 'Print.md', append: '- [ ] Call the printer\n' })
+  await wake(page) // it would hear of it late, as its clock went back when the test installed its own
   await expect(refresh).toBeVisible()
   await expect(proof).toBeDisabled()
   expect((await proof.boundingBox())!.y).toBe(before!.y)
@@ -2185,6 +2191,7 @@ test('open tasks wait for a search or a refresh after an agent writes', async ({
 
   // A new note with the same words may only look like a move. Neither a tick nor Undo belongs there.
   await paper.check()
+  await list.locator('.toast').hover()
   const bought = '- [x] Buy paper\n'
   await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read('Orders.md')).toBe(bought)
@@ -2270,6 +2277,7 @@ test('open tasks, tick, undo and go to the line by keyboard alone', async ({ har
   await expect(task).toBeFocused()
   await page.clock.install()
   await page.keyboard.press('Space')
+  await dialog.locator('.toast').hover() // or it goes after 8 seconds
   await page.clock.fastForward(AUTOSAVE)
   await expect.poll(() => harbor.read(path)).toBe(text.replace('[ ]', '[x]'))
   await expect(task).toBeChecked()

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, readAll, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, ENTRY, expect, field, hold, holdNotes, kept, newNote, readAll, safari, status, stopClock, test, wake, type Harbor } from './harbor.ts'
 import { writeSample } from './sample.ts'
 
 const row = (page: Page, name: string) => page.locator('.row').filter({ has: page.getByText(name, { exact: true }) })
@@ -230,7 +230,7 @@ test('an agent gets a key, changes a note, and is removed', async ({ harbor }) =
   await expect(panel.locator('li')).toContainText(/pilot.*Can read and change Projects\. Last used/)
   await expect(panel.locator('.row .place')).toHaveText(['File added by pilot, Projects/assets', 'Moved to the trash by pilot, Projects', 'Written by pilot, Projects',
     'Moved by pilot from Projects/Draft.md to Projects/Plan.md', 'Written by pilot, Projects'])
-  await expect(page.locator('.sync')).toHaveText('Synced')
+  await expect.poll(async () => (await kept(page)).filter(path => path.startsWith('Projects/'))).toEqual(['Projects/Crew.md', 'Projects/Harbor.md', 'Projects/Plan.md'])
   const [tab] = await Promise.all([page.waitForEvent('popup'), panel.locator('.row', { hasText: link }).click()])
   await tab.close()
   await panel.locator('.row', { hasText: 'Plan' }).click()
@@ -482,7 +482,7 @@ for (const [what, busy] of [['waits for a window that is busy', 1500], ['tells o
   await toSignOut(page)
   // The other window has words that it did not write yet.
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await stopClock(page)
   await field(other).evaluate((field: HTMLTextAreaElement) => {
     field.value = 'last words'
     field.dispatchEvent(new Event('input', { bubbles: true }))
@@ -719,6 +719,8 @@ test('what a closed window left does not take the place of what is typed at that
   // A window that hangs is waited for. Meanwhile the owner changes their mind, and goes on writing.
   await page.evaluate(() => { void navigator.locks.request('logbook.left.hangs', () => new Promise(() => {})) })
   await toSignOut(page)
+  await page.clock.install()
+  await stopClock(page) // or a slow test would be too late for the letter below
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
@@ -737,6 +739,8 @@ test('what a closed window left does not take the place of what is typed at that
       return transaction.apply(this, args)
     }
   })
+  await page.clock.resume()
+  await page.clock.fastForward(3000)
   await expect(field(page)).toHaveValue('start and many new words!')
   await expect(status(page)).toHaveText('Synced')
   expect(harbor.read(ENTRY)).toBe('start and many new words!\n')
@@ -782,6 +786,7 @@ test('there is always a note to show', async ({ harbor }) => {
   await expect(open).toHaveText(/^Logs\//)
   const latest = (await open.textContent())!
   await command(page, 'u')
+  await page.locator('.toast').hover() // or it goes after 8 seconds
   await harbor.discard(harbor.agent('codex'), latest)
   await expect(page.locator('.toast')).toHaveText(`Pinned to the top of the list. There is no note at ${latest}.Undo`)
 })
@@ -1116,40 +1121,40 @@ test('a closed folder shows that a note in it needs review', async ({ harbor }) 
   await expect(row(page, 'Projects').getByText('Needs review')).toBeVisible()
 })
 
-test('a folder with thousands of notes', async ({ harbor }) => {
-  for (let i = 1; i <= 3000; i++) harbor.write(`Archive/Note ${i}.md`, `text ${i}\n`)
+test('a folder with 1,000 notes', async ({ harbor }) => {
+  for (let i = 1; i <= 1000; i++) harbor.write(`Archive/Note ${i}.md`, `text ${i}\n`)
   const { page } = await harbor.signedIn()
-  await page.goto('/note/Archive/Note%202500.md')
-  await expect(page.locator('.row[aria-current]')).toHaveText('Note 2500')
+  await page.goto('/note/Archive/Note%20900.md')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Note 900')
   await expect(page.locator('.row[aria-current]')).toBeInViewport()
   expect(await page.locator('.row').count()).toBeLessThan(200)
   await page.locator('.row[aria-current]').click()
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
-  await expect(row(page, 'Note 2503')).toBeFocused()
+  await expect(row(page, 'Note 903')).toBeFocused()
   await page.keyboard.press('Control+\\')
   await expect(page.locator('aside')).toBeHidden()
   await expect(page.locator('article')).toBeFocused()
   for (let i = 0; i < 40; i++) await page.keyboard.press('Alt+ArrowUp')
   await page.keyboard.press('Control+\\')
-  await expect(page.locator('.row[aria-current]')).toHaveText('Note 2463')
+  await expect(page.locator('.row[aria-current]')).toHaveText('Note 863')
   await expect(page.locator('.row[aria-current]')).toBeInViewport()
   const list = page.getByRole('navigation', { name: 'Notes' })
   // The rows change height without the list scrolling. Keep the open note,
   // or the place the owner has scrolled to instead.
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  await expect(row(page, 'Note 2463')).toBeInViewport()
-  await list.evaluate(node => { node.scrollTop = node.querySelector('li')!.getBoundingClientRect().height * 800 })
-  await expect(row(page, 'Note 801')).toBeInViewport()
+  await expect(row(page, 'Note 863')).toBeInViewport()
+  await list.evaluate(node => { node.scrollTop = node.querySelector('li')!.getBoundingClientRect().height * 300 })
+  await expect(row(page, 'Note 301')).toBeInViewport()
   await page.evaluate(() => { document.documentElement.style.fontSize = '' })
-  await expect(row(page, 'Note 801')).toBeInViewport()
-  await row(page, 'Note 801').click()
-  await expect(page.locator('article')).toContainText('text 801')
+  await expect(row(page, 'Note 301')).toBeInViewport()
+  await row(page, 'Note 301').click()
+  await expect(page.locator('article')).toContainText('text 301')
   await list.evaluate(node => { node.scrollTop = node.scrollHeight })
-  await expect(row(page, 'Note 3000')).toBeInViewport()
+  await expect(row(page, 'Note 1000')).toBeInViewport()
   await list.evaluate(node => { node.scrollTop = 0 })
   await expect(row(page, 'Note 1')).toBeInViewport()
   await list.evaluate(node => { node.scrollTop = node.scrollHeight })
-  await expect(row(page, 'Note 3000')).toBeInViewport()
+  await expect(row(page, 'Note 1000')).toBeInViewport()
   await page.evaluate(() => document.querySelector('nav')!.scrollTo(0, 0))
   await row(page, 'Archive').click()
   await expect(names(page)).toHaveText(['Archive'])

@@ -217,8 +217,10 @@ test('a picture that did not come is there once the connection is back', async (
   await expect(page.locator('article img')).toHaveJSProperty('naturalWidth', 2)
   harbor.wire = 'fine'
   rmSync(join(harbor.notes, 'assets/pier.png'))
-  await page.reload()
-  await expect(missing).toHaveText(['pier.png', 'never.png'])
+  await expect(async () => { // after a second without an answer, the saved one is shown once more
+    await page.reload()
+    await expect(missing).toHaveText(['pier.png', 'never.png'], { timeout: 3000 })
+  }).toPass()
   await expect.poll(kept).toEqual([])
   // What new notes show comes along, also if nobody opens them here, and once for all in one folder.
   harbor.write('assets/bo.png', PIXEL)
@@ -283,7 +285,7 @@ test('the words in sight while writing stay there as pictures load above them', 
   await at.tap()
   slow.resolve()
   await expect(page.locator('article img').last()).toHaveJSProperty('naturalWidth', 1)
-  expect(Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2)
+  await expect.poll(async () => Math.abs(await at.evaluate(node => node.getBoundingClientRect().top) - top)).toBeLessThan(2) // from the next frame on
   await page.getByRole('button', { name: 'Edit', exact: true }).tap()
   await page.keyboard.type('!')
   await expect(field(page)).toHaveValue(/## Breakwater!\n/)
@@ -360,7 +362,9 @@ test('a picture and a PDF come after their note', async ({ harbor }) => {
   harbor.write('assets/late.png', PIXEL)
   // A broken PDF makes Chrome focus the error in the frame and scroll to it.
   harbor.write('assets/plan.pdf', PDF)
+  const awake = page.waitForResponse(answer => answer.url().includes('name=never.png'))
   await turn('visible')
+  await (await awake).finished() // or it would count as the first one below
   await expect(read.getByAltText('late.png')).toHaveJSProperty('naturalWidth', 1)
   await expect(read.locator('a[data-note="Bay.md"] img[alt="Map"]')).toHaveJSProperty('naturalWidth', 1)
   expect(late).toBe(2) // one check and one download for both places

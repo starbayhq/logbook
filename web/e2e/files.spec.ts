@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { command, expect, field, holdFile, newNote, phone, reloadForFiles, safari, status, test, wake, type Harbor } from './harbor.ts'
+import { command, expect, fetchedFiles, field, holdFile, newNote, phone, reloadForFiles, safari, status, test, wake, type Harbor } from './harbor.ts'
 
 const bytes = (harbor: Harbor, path: string) => readFileSync(join(harbor.notes, path))
 const assets = (harbor: Harbor) => harbor.files().filter(file => file.startsWith('assets/'))
@@ -310,6 +310,7 @@ const loads = (page: Page, src: string) => page.evaluate(src => new Promise<bool
 test('keeping pictures offline checks an upload once and gets a replacement', async ({ harbor }) => {
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
+  await fetchedFiles(page)
   await drop(page, { name: 'pier.png', type: 'image/png', text: 'pier' }, { name: 'boat.png', type: 'image/png', text: 'boat' },
     { name: 'tide.csv', type: 'text/csv', text: 'tide' }) // only the pictures are kept
   await expect.poll(() => kept(page)).toBe(2)
@@ -317,7 +318,6 @@ test('keeping pictures offline checks an upload once and gets a replacement', as
   harbor.write(assets(harbor).find(path => path.includes('boat-'))!, 'another boat')
   let pier = 0
   harbor.before = path => { if (path.includes('name=pier-')) pier++ }
-  await page.clock.install()
   await reloadForFiles(page)
   await expect.poll(() => kept(page)).toBe(3) // the new boat, after checking the pier
   expect(pier).toBe(1)
@@ -328,16 +328,16 @@ test('keeping files offline skips a file that grew after the size check', async 
   harbor.write('Trip.md', '[[map.pdf]] [[plan.pdf]]\n')
   utimesSync(join(harbor.notes, 'Trip.md'), 1, 1) // only the pin brings it along
   harbor.write('Today.md', '[[ticket.pdf]] [[map.pdf]] [[missing.pdf]]\n')
-  for (const name of ['map', 'plan', 'ticket']) harbor.write('assets/' + name + '.pdf', name)
   const { laptop, page } = await harbor.signedIn('/note/Today.md')
   await laptop.readyOffline()
+  await fetchedFiles(page)
+  for (const name of ['map', 'plan', 'ticket']) harbor.write('assets/' + name + '.pdf', name)
   let plan = 0, map = 0, missing = 0
   harbor.before = path => {
     if (path.includes('name=plan.pdf') && ++plan === 2) harbor.write('assets/plan.pdf', 'a larger plan')
     if (path.includes('name=map.pdf')) map++
     if (path.includes('name=missing.pdf')) missing++
   }
-  await page.clock.install()
   await reloadForFiles(page)
   await expect.poll(() => missing).toBe(1)
   expect(await kept(page)).toBe(2) // the map and ticket
@@ -351,9 +351,10 @@ test('keeping files offline skips a file that grew after the size check', async 
 test('another window can keep files offline when the first one freezes', async ({ harbor }) => {
   // A PDF alone on its line would make a separate request for a preview.
   harbor.write('Trip.md', 'Ticket [[ticket.pdf]]\n')
-  harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')
   const { laptop, page } = await harbor.signedIn()
   await laptop.readyOffline()
+  await fetchedFiles(page)
+  harbor.write('assets/ticket.pdf', '%PDF-1.4\nFrom the harbor.\n%%EOF')
   const slow = Promise.withResolvers<void>()
   let asked = 0, closed = 0
   harbor.before = (path, _, reply) => {
@@ -363,7 +364,6 @@ test('another window can keep files offline when the first one freezes', async (
       return slow.promise
     }
   }
-  await page.clock.install()
   await reloadForFiles(page)
   await expect.poll(() => asked).toBe(1)
   await page.evaluate(() => document.dispatchEvent(new Event('freeze')))
@@ -383,7 +383,7 @@ test('another window can keep files offline when the first one freezes', async (
   harbor.wire = 'stall files'
   try { expect(await ticket()).toContain('From the harbor.') } finally { harbor.cut() }
   harbor.wire = 'fine'
-  expect(await ticket()).toContain('A later crossing.')
+  await expect.poll(ticket).toContain('A later crossing.') // after a second without an answer, it is the saved one once more
   harbor.wire = 'cut'
   expect(await ticket()).toContain('A later crossing.')
 })
@@ -441,8 +441,10 @@ test('a picture is shown before it is sent', async ({ harbor }) => {
   // A navigation must not wait for the window it is about to open.
   harbor.wire = 'fine'
   harbor.write(assets(harbor).find(path => path.endsWith('.svg'))!, drawing.replace('width="9"', 'width="18"'))
-  await alone.reload()
-  await expect(alone.locator('svg')).toHaveAttribute('width', '18')
+  await expect(async () => { // as with the ticket above
+    await alone.reload()
+    await expect(alone.locator('svg')).toHaveAttribute('width', '18', { timeout: 3000 })
+  }).toPass()
   harbor.cut()
   await page.bringToFront()
   await page.getByRole('button', { name: 'Settings' }).first().click()

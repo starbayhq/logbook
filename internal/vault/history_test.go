@@ -151,6 +151,7 @@ func TestHistory(t *testing.T) {
 	if got := said(t, v, "P/b.md"); !slices.Equal(got, []string{"owner: now"}) {
 		t.Fatalf("%q", got)
 	}
+	time.Sleep(time.Millisecond) // or the next version can have the same name as the one of P/b.md
 
 	put(t, dir, "P/a.md", "by an editor\n")
 	text = "by an editor\n"

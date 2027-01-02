@@ -95,7 +95,7 @@ const begin = async (answer: Response) => localStorage.setItem(SESSION, JSON.str
 export const signIn = async (key: string) => begin(await call('POST', '/api/session', { key }))
 
 /** What a device signed to show that it has a passkey, in base64. */
-export interface Proof { id: string; client: string; device: string; signature: string }
+interface Proof { id: string; client: string; device: string; signature: string }
 /** What the device has to sign. '' if no passkey works at this address. */
 export const askPasskey = async () => (await json<{ challenge: string }>(await call('GET', '/api/session/passkey'))).challenge
 export const signInPasskey = async (proof: Proof) => begin(await call('POST', '/api/session/passkey', proof))

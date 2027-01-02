@@ -181,6 +181,8 @@ func TestAgentsLeaveRoomOnTheDisk(t *testing.T) {
 // Every command fits when it is given, but not all of them together.
 func TestFilesAtOnceDoNotGoOverTheLimit(t *testing.T) {
 	c := start(t, nil).agent(Agent{})
+	now := time.Now() // room comes back with time, in a slow test too
+	c.inner.now = func() time.Time { return now }
 	const size = 100_000
 	c.left(2*(size+2*least) + size)
 	var secrets []string
@@ -243,6 +245,8 @@ func TestNoLoopMakesFoldersForNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			c := start(t, nil).agent(Agent{})
+			now := time.Now()
+			c.inner.now = func() time.Time { return now }
 			c.do("write", m{"path": "a" + deep + "/n.md", "text": "x"})
 			used, there := c.uses(), c.count()
 			for i := range 10 {

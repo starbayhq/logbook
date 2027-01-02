@@ -170,7 +170,7 @@ test('Undo stays available when another note finishes moving', async ({ harbor }
   await expect(path(page)).toHaveText('Spare.md')
   await command(page, 'd')
   const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
-  await expect(undo).toBeVisible()
+  await undo.hover() // or it goes after 8 seconds
   harbor.wire = 'fine'
   await wake(page)
   await expect.poll(() => harbor.read('Plan.md')).toBe('See [[One]]\n')
@@ -403,7 +403,7 @@ test('Undo keeps a link to a draft when a move finishes in the background', asyn
   await expect(path(page)).toHaveText('Links.md')
   await command(page, 'd')
   const undo = page.locator('.toast').getByRole('button', { name: 'Undo' })
-  await expect(undo).toBeVisible()
+  await undo.hover() // or it goes after 8 seconds
   takeName(harbor)
   await wake(page)
   await expect.poll(() => harbor.read('B/Folder/Plan-2.md')).toBe('Plan from this device\n')
@@ -754,27 +754,28 @@ test('a note that goes to another folder still shows the same pictures and files
   }
   const { page } = await harbor.signedIn('/note/A/a.md')
   const before = ['map of A', 'map of A', 'plan of A', 'plan of A', 'map of A', 'map of A', '20amap of A']
-  expect(await shows(page)).toEqual(before)
+  await expect.poll(() => shows(page)).toEqual(before)
   // The box is about the links in other notes.
   await page.keyboard.press('F2')
   await dialog(page).getByRole('checkbox').uncheck()
   await name(page).fill('B/C/a')
   await page.keyboard.press('Enter')
   await expect(path(page)).toHaveText('B/C/a.md')
+  await page.locator('.toast').hover()
   await expect.poll(() => shows(page)).toEqual(before)
   await expect.poll(() => harbor.read('B/C/a.md')).toBe(text.replace('](map.svg)', '](../../A/map.svg)').replace(': map', ': ../../A/map').replaceAll('[[map', '[[A/map').replace('[[plan', '[[A/plan').replace('(plan', '(../../A/plan'))
   expect(harbor.read('A/other.md')).toBe('See [[A/a]]\n')
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
   await expect(path(page)).toHaveText('A/a.md')
   await expect.poll(() => harbor.read('A/a.md')).toBe(text)
-  expect(await shows(page)).toEqual(before)
+  await expect.poll(() => shows(page)).toEqual(before)
 })
 
 test('a note shows its pictures from where it is now, also if its text stays the same', async ({ harbor }) => {
   harbor.write('A/a.md', '![](map.svg)\n')
   for (const [file, place] of [['A/map.svg', 'A'], ['map.svg', 'all']]) harbor.write(file, `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><title>map of ${place}</title></svg>`)
   const { page } = await harbor.signedIn('/note/A/a.md')
-  expect(await shows(page)).toEqual(['map of A'])
+  await expect.poll(() => shows(page)).toEqual(['map of A'])
   await page.locator('.row[title="A"]').press('F2')
   await page.getByRole('textbox', { name: /^Folder/ }).fill('B')
   await page.keyboard.press('Enter')

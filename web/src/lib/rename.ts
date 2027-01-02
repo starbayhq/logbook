@@ -3,7 +3,7 @@
 import type { Asset } from './api.ts'
 import { ADDRESS, finder, unescaped } from './files.ts'
 import { after, type Inside } from './markdown.ts'
-import { bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
+import { baseName, bare, beside, decoded, exportName, fileName, folder, freePath, frontMatter, noteEnd, NOTE_LINK, PDF, PICTURE, same, TIME_NAME, toEditor, within } from './text.ts'
 import { freeName, textOf, type Move, type Note, type References } from './model.ts'
 import type { Moving, Server } from './store.ts'
 import { above } from './tree.ts'
@@ -137,7 +137,7 @@ export function spelled(path: string, every: string[], as = (path: string) => pa
  *  the title, and must not get its words into the notes that every agent or the list follows. */
 export function suggested(path: string, raw: string, others: string[], fresh = false): string {
   const taken = [...others, FOR_AGENTS, PINNED]
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = baseName(path)
   const timed = TIME_NAME.test(name) && !/[^\d\s:._Th-]/.test(name.slice(0, name.length - noteEnd(name).length))
   const title = (exportName(raw, path).slice(0, -3).replace(/[#^[\]\s\p{Cs}]+/gu, ' ').replace(/^[. ]+|(?:[. ]|\.(?:md|markdown))+$/gi, '') || fileName(path)) + '.md'
   const wish = timed ? path.slice(0, -name.length) + title : path
@@ -313,7 +313,7 @@ const named = (said: string, plain: boolean) => plain ? decoded(said) : said
 export const meant = (target: string, plain: boolean) => named(cut(target)[0], plain)
 
 /** What the last part of a link has to be, to lead to this path. */
-export const last = (path: string) => bare(path.slice(path.lastIndexOf('/') + 1).trim()).trim()
+export const last = (path: string) => bare(baseName(path).trim()).trim()
 
 const lasts = new WeakMap<Named, string>()
 

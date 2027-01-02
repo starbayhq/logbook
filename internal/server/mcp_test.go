@@ -1401,7 +1401,7 @@ func TestFewCallsAtOnce(t *testing.T) {
 	open[0].Close()
 	select {
 	case <-next:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it waits for too long")
 	}
 	for _, more := range open {

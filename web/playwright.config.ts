@@ -26,9 +26,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: Math.max(1, Math.min(byCPU, byMemory, 24)),
   // Only what fails takes this long. A busy machine of GitHub can need more than the 5 seconds that are usual.
-  timeout: 60_000,
+  timeout: 120_000,
   expect: { timeout: 15_000 },
   reporter: process.env.GITHUB_ACTIONS ? [['line'], ['github']] : 'line',
-  // WebKit on Linux now and then fails to keep a file. The report then calls the test flaky.
-  retries: webkit ? 1 : 0,
 })

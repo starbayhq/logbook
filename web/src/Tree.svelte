@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte'
   import { isWaiting } from './lib/model.ts'
   import { near, rowId, shownAs, type Row } from './lib/tree.ts'
-  import { folder, within } from './lib/text.ts'
+  import { baseName, folder, within } from './lib/text.ts'
 
   let { app, rows, onmenu, onkey }: { app: App; rows: Row[]; onmenu: (event: MouseEvent, row: Row, name: string) => void; onkey: (event: KeyboardEvent, row: Row) => void } = $props()
 
@@ -49,7 +49,7 @@
     return () => watch.disconnect()
   })
 
-  const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? shownAs(note) : path.slice(path.lastIndexOf('/') + 1)
+  const called = ({ note, path }: Pick<Row, 'note' | 'path'>) => note ? shownAs(note) : baseName(path)
 
   // Keeps the open note in sight, also when it was opened from elsewhere.
   $effect(() => {

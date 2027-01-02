@@ -123,15 +123,10 @@ export class Sync {
     else void this.leave() // what was typed is sent, also if the owner has gone on already
   }
 
-  /** Cancel the long poll and any retry until the next sync. */
-  stopWaiting() {
-    this.#waiting?.abort()
-    this.#waiting = undefined
-  }
-
   /** The window may be closed at any moment now. */
   async leave() {
-    this.stopWaiting()
+    this.#waiting?.abort()
+    this.#waiting = undefined
     await this.#store.leave()
     if (this.hasDue()) this.soon(0)
   }

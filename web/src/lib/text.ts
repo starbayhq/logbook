@@ -50,7 +50,8 @@ export const frontMatter = (text: string) => text.startsWith('---') ? FRONT_MATT
 
 export const TIME_NAME = /^\d{4}-?\d{2}-?\d{2}[-_ T]?\d{2}[-:.h]?\d{2}/
 
-export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
+export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+export const fileName = (path: string) => baseName(path).replace(/\.md$/i, '')
 export const folder = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const within = (path: string, dir: string) => path === dir || path.startsWith(dir + '/')
 /** For names that count as the same: capitals make no difference, nor does the way a Mac writes ü. */

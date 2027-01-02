@@ -212,7 +212,7 @@ test('the theme switch works and is remembered, and a command can be copied', as
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('#setup [data-copy]').click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(setup);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(setup);
 });
 
 test('nothing moves while the page loads or is read', async ({ page }) => {

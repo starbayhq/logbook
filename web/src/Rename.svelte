@@ -10,7 +10,7 @@
   import type { App } from './lib/app.svelte.ts'
   import { bytesOf, textOf, type Note } from './lib/model.ts'
   import { leadsTo, pathFor, spelled, suggested } from './lib/rename.ts'
-  import { folder, within } from './lib/text.ts'
+  import { baseName, folder, within } from './lib/text.ts'
   import Icon from './Icon.svelte'
 
   let { app, named, onclose }: { app: App; named: Named; onclose: (path: string) => void } = $props()
@@ -76,7 +76,7 @@
   }
 
   function put(into: string) {
-    field.value = written = (into && into + '/') + written.slice(written.lastIndexOf('/') + 1)
+    field.value = written = (into && into + '/') + baseName(written)
     problem = ''
     mark()
   }

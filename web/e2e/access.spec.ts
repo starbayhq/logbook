@@ -490,6 +490,7 @@ test('a note tells where it is linked from, and leads to that line', async ({ ha
   harbor.write('Pier.md', 'Nobody.\n')
   await wake(page)
   await expect(links).toHaveCount(2)
+  await laptop.readyOffline()
   harbor.wire = 'cut'
   const [other] = await Promise.all([laptop.context.waitForEvent('page'), links.filter({ hasText: 'The plan' }).click({ modifiers: ['Control'] })])
   await expect(path(other)).toHaveText('Projects/Plan.md')
@@ -647,6 +648,7 @@ test('Back after folding the phone shows the note where the link was followed', 
   // The list button still leads straight to the list, and that is now where Back leads too.
   await page.getByRole('button', { name: 'Hide or show the list' }).tap()
   await expect(page.locator('aside')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => history.state.show)).toBe('list') // the step back ends later
   await page.goForward()
   await expect(page.locator('article')).toBeVisible()
   await page.goBack()
@@ -743,8 +745,8 @@ test('Undo of the trash says where the note is if the answer got lost', async ({
   await undo.focus() // so it stays
   harbor.wire = 'lose answers'
   await page.clock.fastForward(11_000) // send the deletion while Undo still has focus
-  await expect.poll(() => harbor.files().includes(ENTRY)).toBe(false)
-  const files = harbor.files()
+  const files = ['trash/' + ENTRY.replace('.md', '-2.md'), 'trash/' + ENTRY]
+  await expect.poll(() => harbor.files()).toEqual(files)
   harbor.wire = 'fine'
   await wake(page)
   await expect.poll(() => kept(page)).not.toContain(ENTRY) // the device has heard of it. Synced is only about words

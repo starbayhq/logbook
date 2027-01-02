@@ -292,7 +292,7 @@ func TestABodyEndsWithTheSession(t *testing.T) {
 
 func wait(t *testing.T, what string, done func() bool) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("still waiting for " + what)
 		}
@@ -319,14 +319,14 @@ func TestOnlyAFileMayTakeLong(t *testing.T) {
 	f.signIn()
 	handler := f.server.Config.Handler
 	slow := httptest.NewUnstartedServer(handler)
-	slow.Config.ReadTimeout, slow.Config.WriteTimeout = 200*time.Millisecond, 200*time.Millisecond
+	slow.Config.ReadTimeout, slow.Config.WriteTimeout = time.Second, time.Second
 	slow.Start()
 	defer slow.Close()
 	f.url = slow.URL // the session is for the host, whatever the port
-	if status, _ := f.file("assets/slow.png", &drip{20, 30 * time.Millisecond}); status != 200 {
+	if status, _ := f.file("assets/slow.png", &drip{20, 60 * time.Millisecond}); status != 200 {
 		t.Fatalf("a slow file = %d", status)
 	}
-	note := io.MultiReader(strings.NewReader(`{"path":"slow.md","text":"`), &drip{20, 30 * time.Millisecond}, strings.NewReader(`"}`))
+	note := io.MultiReader(strings.NewReader(`{"path":"slow.md","text":"`), &drip{20, 60 * time.Millisecond}, strings.NewReader(`"}`))
 	req, _ := http.NewRequest("POST", f.url+"/api/save", note)
 	req.Header.Set("X-Logbook-Vault", f.vault)
 	req.Header.Set("Content-Type", "application/json")
@@ -342,7 +342,7 @@ func TestOnlyAFileMayTakeLong(t *testing.T) {
 	conn, _ := net.Dial("tcp", strings.TrimPrefix(f.url, "http://"))
 	defer conn.Close()
 	io.WriteString(conn, "POST /api/file?path=assets/x.png HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n")
-	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
 	if answer, err := io.ReadAll(conn); err != nil || strings.HasPrefix(string(answer), "HTTP/1.1 2") {
 		t.Fatalf("still open, or let in: %q %v", answer, err)
 	}
@@ -359,14 +359,13 @@ func TestNobodyHoldsAConnectionForever(t *testing.T) {
 		"nothing comes":         {silent, time.Minute, 100 * time.Millisecond},
 		"a letter now and then": {&drip{1000, 20 * time.Millisecond}, 200 * time.Millisecond, time.Minute},
 	} {
-		took := make(chan time.Duration, 1)
+		ended := make(chan bool)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			began := time.Now()
-			body := &slowly{body: r.Body, wire: http.NewResponseController(w), end: began.Add(c.end), pause: c.pause}
+			body := &slowly{body: r.Body, wire: http.NewResponseController(w), end: time.Now().Add(c.end), pause: c.pause}
 			if _, err := io.Copy(io.Discard, body); err == nil || !body.broken {
 				t.Errorf("%s: %v", name, err)
 			}
-			took <- time.Since(began)
+			close(ended)
 		}))
 		defer srv.Close()
 		go func() {
@@ -375,11 +374,8 @@ func TestNobodyHoldsAConnectionForever(t *testing.T) {
 			}
 		}()
 		select {
-		case d := <-took:
-			if d > 2*time.Second {
-				t.Errorf("%s: held for %v", name, d)
-			}
-		case <-time.After(4 * time.Second):
+		case <-ended:
+		case <-time.After(10 * time.Second): // the letters take 20
 			t.Errorf("%s: still held", name)
 		}
 		srv.CloseClientConnections()

@@ -2,7 +2,7 @@
 import { deviceAddress, fileAddress, type Asset } from './api.ts'
 import { textOf, type Note } from './model.ts'
 import type { Store } from './store.ts'
-import { beside, decoded } from './text.ts'
+import { baseName, beside, decoded } from './text.ts'
 
 // What may name a file. This finds everything that preview.ts takes for one,
 // and more: also in code, in comments and in HTML. A file only counts as unused
@@ -26,8 +26,6 @@ export function named(text: string): string[] {
   return wiki.concat(plain)
 }
 
-const last = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-
 // Chrome remembers the picture this window showed even after the worker has kept a newer one.
 // Give just that picture another address the next time the window shows it.
 const replaced = new Map<string, number>()
@@ -39,7 +37,7 @@ navigator.serviceWorker?.addEventListener('message', ({ data }) => {
 export function addresses(store: Store) {
   const made = new Map<string, string>()
   function address(name: string, from: string): string {
-    const own = last(name)
+    const own = baseName(name)
     const data = store.files.get(own)?.data
     if (data && !made.has(own)) made.set(own, deviceAddress(data))
     const url = made.get(own) ?? fileAddress(name, from), revision = replaced.get(url)
@@ -61,7 +59,7 @@ function byPath(left: Uint8Array, right: Uint8Array, moved: boolean): number {
 }
 
 // Group σ and ς together. This also groups ß with ss, so check each match below.
-const key = (path: string) => last(path).toLowerCase().toUpperCase()
+const key = (path: string) => baseName(path).toLowerCase().toUpperCase()
 
 // Find compares a suffix of the same byte length with strings.EqualFold.
 // The iu flags give the same simple case folding, without normalizing accents.

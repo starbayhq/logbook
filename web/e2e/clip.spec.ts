@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { AUTOSAVE, command, expect, field, finishAutosave, holdNotes, newNote, safari, status, test, wake, type Device } from './harbor.ts'
+import { AUTOSAVE, command, expect, field, finishAutosave, holdNotes, newNote, safari, status, stopClock, test, wake, type Device } from './harbor.ts'
 
 let site: Server
 let address = ''
@@ -86,6 +86,7 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await finishAutosave(first)
   const code = await bookmark(first)
 
+  await stopClock(laptop.context) // or a slow test would be past the first second
   const page = await clip(laptop, code)
   await expect(field(page)).toHaveValue(entry())
   // A click and keys that were meant for the other site, which can open this window under them.
@@ -96,6 +97,7 @@ test('a page is saved only when the owner says so', async ({ harbor }) => {
   await expect(notice(page)).toBeVisible()
   expect(new URL(page.url()).pathname).toBe('/log')
   await page.clock.fastForward(1500)
+  await laptop.context.clock.resume()
   expect(harbor.files()).toHaveLength(1)
   await expect(page.locator('.row')).toHaveCount(1)
   await page.setViewportSize({ width: 500, height: 200 })
@@ -217,7 +219,9 @@ From a part of its own
 test('keys and clicks that go on from another site do not save a shared page', async ({ harbor }) => {
   const { laptop, page: first } = await harbor.signedIn()
   await ready(laptop)
-  const page = await clip(laptop, (await bookmark(first)).replace('/share', '/share?search')) // a site can add what gives the keys to the search
+  const code = (await bookmark(first)).replace('/share', '/share?search')
+  await stopClock(laptop.context)
+  const page = await clip(laptop, code) // a site can add what gives the keys to the search
   await notice(page).waitFor()
   const box = (await field(page).boundingBox())!
   await page.locator('main').dispatchEvent('drop', { dataTransfer: await page.evaluateHandle(() => {
@@ -511,6 +515,10 @@ test('signed out, and before the app is on the device', async ({ harbor }) => {
   expect(harbor.files()).toEqual([])
 
   const fresh = await harbor.device('fresh')
+  await fresh.context.addInitScript(() => { // a message goes after 8 seconds, and on a slow machine that is too soon
+    const wait = window.setTimeout
+    Object.assign(window, { setTimeout: (run: () => void, ms?: number) => wait(run, ms === 8000 ? 60_000 : ms) })
+  })
   const lost = await clip(fresh, made)
   await expect(lost.getByRole('status')).toContainText('Nothing arrived')
   await lost.evaluate(() => navigator.serviceWorker.ready)

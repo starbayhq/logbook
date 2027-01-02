@@ -1701,12 +1701,6 @@ export class App {
     else this.say(text, 'Reload', this.reload)
   }
 
-  // Chrome can leave an update waiting if a long poll starts just as the new worker takes over.
-  applyUpdate(worker: ServiceWorker) {
-    this.#sync.stopWaiting()
-    worker.postMessage('use-now')
-  }
-
   reload = async () => {
     // A file can arrive while the new version takes over or the note is being saved.
     if (await this.store.flush() && !this.shared && !this.picking && !this.keeping) location.reload()
@@ -1848,7 +1842,7 @@ export async function serviceWorker(app: App) {
   const offer = () => {
     const { waiting } = installed, { controller } = navigator.serviceWorker
     // On the first visit, Safari can say for a moment that one version is both.
-    if (waiting && controller && waiting !== controller) app.update = () => { asked = true; app.applyUpdate(waiting) }
+    if (waiting && controller && waiting !== controller) app.update = () => { asked = true; waiting.postMessage('use-now') }
   }
   offer()
   installed.addEventListener('updatefound', () => installed.installing?.addEventListener('statechange', offer))

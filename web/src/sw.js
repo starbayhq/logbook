@@ -20,6 +20,9 @@ self.addEventListener('install', event => {
     integrity: file === '/index.html' ? 'sha256-__INDEX__' : '',
   }))
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)))
+  // A request that comes here just as the next version takes over can keep Chrome from ever finishing that. So these go past.
+  const past = ['/healthz', '/api/notes', '/api/read', '/api/wait'].map(urlPattern => ({ condition: { urlPattern }, source: 'network' }))
+  event.waitUntil(event.addRoutes?.(past).catch(() => {}))
 })
 
 self.addEventListener('activate', event => {

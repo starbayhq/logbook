@@ -1508,7 +1508,6 @@ test('coming back online after an hour finds an update, and a picture arrives be
     document.querySelector('main')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }))
   }))
   await expect(status(page)).toHaveText('Saving')
-  await expect.poll(() => harbor.waits).toBe(0) // the update stopped the listener, even with a picture still saving
   await read()
   await expect(field(page)).toHaveValue(/^a night in port\n\[\[pier-\w{4}\.png\]\]\n$/)
   const text = await field(page).inputValue()
@@ -1516,6 +1515,19 @@ test('coming back online after an hour finds an update, and a picture arrives be
   await expect(field(page)).toHaveValue(text)
   await expect(page.locator('.sync')).toHaveText('Synced')
   expect(harbor.read('assets/' + /\[\[(.*)\]\]/.exec(text)![1])).toBe('lights')
+})
+
+test('an update takes over while two windows take turns to wait for news', async ({ harbor }) => {
+  const { laptop, page: first } = await harbor.signedIn()
+  await laptop.readyOffline()
+  const page = await laptop.window()
+  await first.reload() // now it is the turn of the other one, which gets the update
+  await expect(first.locator('.sync')).toHaveText('Synced')
+  await expect.poll(() => harbor.waits).toBe(1)
+  harbor.rewrite = (path, body) => path === '/sw.js' ? body.replace(/logbook-[0-9a-f]+/, 'logbook-next') : body
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update() })
+  await page.getByRole('button', { name: 'Update' }).click()
+  await expect(first.getByRole('button', { name: 'Reload' })).toBeVisible()
 })
 
 for (const full of ['Update', 'Reload']) test(`a new version of the app arrives while a note is not synced and ${full} cannot save it`, async ({ harbor }) => {

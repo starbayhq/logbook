@@ -166,6 +166,14 @@ test('writing in the log feels like Logbook', async ({ page }) => {
   await page.locator('#write .md-box').first().click();
   await expect(field(page)).toHaveValue(/^- \[x\] Rope/);
 
+  await field(page).fill('- Pack\n  gloves');
+  await field(page).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(2, 8, 'backward'));
+  await page.keyboard.press('Shift+Tab');
+  await expect(field(page)).toHaveValue('- Pack\ngloves');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.type(' Bring ');
+  await expect(field(page)).toHaveValue('- Bring gloves');
+
   // Tab belongs to the text, so Esc lets the keyboard out.
   await field(page).focus();
   await page.keyboard.press('Escape');

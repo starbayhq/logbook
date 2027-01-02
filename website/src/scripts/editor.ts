@@ -37,22 +37,23 @@ export function editor(field: HTMLTextAreaElement, copy: HTMLElement, onanswer: 
   function apply(change: Change | null) {
     if (!change) return;
     field.focus({ preventScroll: true });
-    const old = field.value;
+    const old = field.value, way = field.selectionDirection;
     const expected = old.slice(0, change.from) + change.insert + old.slice(change.to);
     if (expected !== old) {
       field.setSelectionRange(change.from, change.to);
       const done = change.insert ? document.execCommand('insertText', false, change.insert) : document.execCommand('delete');
       if (!done || field.value !== expected) field.value = expected;
     }
-    field.setSelectionRange(...change.select);
+    field.setSelectionRange(...change.select, way);
     draw();
   }
 
   /** The same for something that was pressed while nobody was writing. It leaves the keyboard of a phone closed. */
   function put(change: Change) {
     if (document.activeElement === field) return apply(change);
+    const way = field.selectionDirection;
     field.setRangeText(change.insert, change.from, change.to);
-    field.setSelectionRange(...change.select);
+    field.setSelectionRange(...change.select, way);
     draw();
   }
 
